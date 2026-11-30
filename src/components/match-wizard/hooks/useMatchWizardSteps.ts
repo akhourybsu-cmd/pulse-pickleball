@@ -3,14 +3,17 @@ import { todayInEasternTime } from "@/lib/utils";
 export interface PlayerSlot {
   playerId: string | null;
   isGuest: boolean;
+  guestPlayerId?: string;
   guestName?: string;
+  // Undefined leaves the saved note alone. An empty string clears it.
   guestNotes?: string;
 }
 
+export const SCORE_PRESETS = [11, 15, 21] as const;
+export type ScorePreset = typeof SCORE_PRESETS[number] | "custom";
+
 export interface MatchWizardFormData {
-  // Tile 0: Date & Location
   matchDate: string; // YYYY-MM-DD
-  locationId: string | null; // legacy: UUID from courts table; no longer used by the wizard
   customLocation: {
     id?: string;
     placeId?: string;
@@ -20,33 +23,31 @@ export interface MatchWizardFormData {
     country?: string;
   } | null;
   
-  // Tile 1: Match Type
   matchFormat: 'singles' | 'doubles';
-  
-  // Tile 2: Player Selection
   team1: PlayerSlot[];
   team2: PlayerSlot[];
-  
-  // Tile 3: Score Entry
   winner: 1 | 2 | null;
+  scorePreset: ScorePreset | null;
   winnerScore: number | null;
   loserScore: number | null;
-  
-  // Tile 4: Review
   updateRatings: boolean;
 }
+
+export type MatchFieldUpdater = <K extends keyof MatchWizardFormData>(
+  field: K,
+  value: MatchWizardFormData[K],
+) => void;
 
 export interface WizardStep {
   id: string;
   label: string;
-  isOptional?: boolean;
 }
 
 // Natural flow: "What kind?" → "Who?" → "Score?" → "Where/When?" → "Review".
 // Asking the player to set a venue before they've even picked singles vs doubles
 // is the wrong mental order; this matches how a casual player narrates a match
 // they just finished.
-const ALL_STEPS: WizardStep[] = [
+export const MATCH_STEPS: WizardStep[] = [
   { id: 'match-type', label: 'Match Type' },
   { id: 'players', label: 'Players' },
   { id: 'score', label: 'Score' },
@@ -54,66 +55,43 @@ const ALL_STEPS: WizardStep[] = [
   { id: 'review', label: 'Review' },
 ];
 
-export function useMatchWizardSteps(formData: MatchWizardFormData) {
-  const steps = ALL_STEPS;
-  const totalSteps = steps.length;
+export function guestNameKey(name: string) {
+  return name.trim().toLowerCase();
+}
 
-  const hasGuests = () => {
-    const allPlayers = [...formData.team1, ...formData.team2];
-    return allPlayers.some(p => p.isGuest);
-  };
+export const recentMatchGuestsQueryKey = (userId: string | null) => ["match-recent-guests", userId] as const;
 
-  const getRequiredPlayerCount = () => {
-    return formData.matchFormat === 'singles' ? 1 : 2;
-  };
+export function hasCompleteTeams({ matchFormat, team1, team2 }: MatchWizardFormData) {
+  const size = matchFormat === "singles" ? 1 : 2;
+  if (team1.length !== size || team2.length !== size) return false;
+  const keys = [...team1, ...team2].map((slot) => {
+    if (slot.playerId && !slot.isGuest) return "player:" + slot.playerId;
+    const name = slot.isGuest ? guestNameKey(slot.guestName ?? "") : "";
+    return name ? "guest:" + name : null;
+  });
+  return keys.every(Boolean) && new Set(keys).size === keys.length;
+}
 
-  const isStepValid = (stepId: string): boolean => {
-    switch (stepId) {
-      case 'date-location':
-        // Location is optional — only the date is required to advance.
-        return !!formData.matchDate;
-      
-      case 'match-type':
-        return !!formData.matchFormat;
-      
-      case 'players': {
-        const requiredCount = getRequiredPlayerCount();
-        const team1Valid = formData.team1.filter(p => p.playerId || p.isGuest).length === requiredCount;
-        const team2Valid = formData.team2.filter(p => p.playerId || p.isGuest).length === requiredCount;
-        return team1Valid && team2Valid;
-      }
-      
-      case 'score':
-        return formData.winner !== null && 
-               formData.winnerScore !== null && 
-               formData.loserScore !== null &&
-               formData.winnerScore > formData.loserScore;
-      
-      case 'review':
-        return true;
-      
-      default:
-        return false;
-    }
-  };
+export function isFinalScoreValid(winner: number | null, loser: number | null) {
+  return winner !== null && loser !== null && Number.isInteger(winner) &&
+    Number.isInteger(loser) && loser >= 0 && winner <= 99 && winner - loser >= 2;
+}
 
-  const getStepIndex = (stepId: string): number => {
-    return steps.findIndex(s => s.id === stepId);
-  };
-
-  const getStepById = (stepId: string): WizardStep | undefined => {
-    return steps.find(s => s.id === stepId);
-  };
-
-  return {
-    steps,
-    totalSteps,
-    isStepValid,
-    getStepIndex,
-    getStepById,
-    hasGuests,
-    getRequiredPlayerCount,
-  };
+export function isMatchStepValid(stepId: string, form: MatchWizardFormData): boolean {
+  switch (stepId) {
+    case "match-type":
+      return !!form.matchFormat;
+    case "players":
+      return hasCompleteTeams(form);
+    case "score":
+      return form.winner !== null && isFinalScoreValid(form.winnerScore, form.loserScore);
+    case "date-location":
+      return /^\d{4}-\d{2}-\d{2}$/.test(form.matchDate) && form.matchDate <= todayInEasternTime();
+    case "review":
+      return ["players", "score", "date-location"].every((step) => isMatchStepValid(step, form));
+    default:
+      return false;
+  }
 }
 
 export function getInitialFormData(): MatchWizardFormData {
@@ -124,7 +102,6 @@ export function getInitialFormData(): MatchWizardFormData {
   // any previously persisted preference.
   return {
     matchDate: today,
-    locationId: null,
     customLocation: null,
     matchFormat: 'doubles',
     team1: [
@@ -136,6 +113,7 @@ export function getInitialFormData(): MatchWizardFormData {
       { playerId: null, isGuest: false },
     ],
     winner: null,
+    scorePreset: null,
     winnerScore: null,
     loserScore: null,
     updateRatings: true,

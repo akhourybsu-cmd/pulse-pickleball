@@ -1,280 +1,155 @@
-import { useState, useEffect } from "react";
-import { Trophy, Check, AlertCircle } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { motion, useReducedMotion } from "framer-motion";
+import { Trophy } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { supabase } from "@/integrations/supabase/client";
-import { MatchWizardFormData, PlayerSlot } from "../hooks/useMatchWizardSteps";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
+import { MatchScore } from "../MatchScore";
+import { useMatchTeams } from "../hooks/useMatchTeams";
+import { SCORE_PRESETS, isFinalScoreValid, type MatchFieldUpdater, type MatchWizardFormData, type ScorePreset } from "../hooks/useMatchWizardSteps";
 
-interface ScoreEntryStepProps {
+const numberFieldClass = "h-16 w-full min-w-0 border-white/25 bg-white/10 px-1 text-center text-3xl font-bold tabular-nums text-secondary-foreground placeholder:text-secondary-foreground/50 focus-visible:ring-primary/80 sm:h-[4.5rem] sm:text-4xl";
+
+export function ScoreEntryStep({ formData, updateFormData }: {
   formData: MatchWizardFormData;
-  updateFormData: <K extends keyof MatchWizardFormData>(field: K, value: MatchWizardFormData[K]) => void;
-}
+  updateFormData: MatchFieldUpdater;
+}) {
+  const { winner, winnerScore, loserScore, scorePreset } = formData;
+  const names = useMatchTeams(formData);
+  const reduced = useReducedMotion();
+  const complete = winnerScore !== null && loserScore !== null;
+  const valid = isFinalScoreValid(winnerScore, loserScore);
+  const invalidScore = complete && !valid;
 
-const SCORE_PRESETS = [11, 15, 21];
-
-export function ScoreEntryStep({ formData, updateFormData }: ScoreEntryStepProps) {
-  const [team1Names, setTeam1Names] = useState<string[]>([]);
-  const [team2Names, setTeam2Names] = useState<string[]>([]);
-  const [selectedPreset, setSelectedPreset] = useState<number | 'custom' | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-
-  const slotsPerTeam = formData.matchFormat === 'singles' ? 1 : 2;
-
-  useEffect(() => {
-    loadPlayerNames();
-  }, [formData.team1, formData.team2]);
-
-  const loadPlayerNames = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) setCurrentUserId(user.id);
-
-    const loadTeamNames = async (slots: PlayerSlot[]): Promise<string[]> => {
-      const names: string[] = [];
-      for (const slot of slots.slice(0, slotsPerTeam)) {
-        if (slot.isGuest) {
-          names.push(slot.guestName || 'Guest');
-        } else if (slot.playerId) {
-          if (slot.playerId === user?.id) {
-            names.push('You');
-          } else {
-            const { data } = await supabase
-              .from('profiles')
-              .select('display_name, full_name')
-              .eq('id', slot.playerId)
-              .single();
-            names.push(data?.display_name || data?.full_name || 'Unknown');
-          }
-        }
-      }
-      return names;
-    };
-
-    const [t1Names, t2Names] = await Promise.all([
-      loadTeamNames(formData.team1),
-      loadTeamNames(formData.team2),
-    ]);
-    setTeam1Names(t1Names);
-    setTeam2Names(t2Names);
-  };
-
-  const handleWinnerSelect = (winner: 1 | 2) => {
-    updateFormData('winner', winner);
-    // Reset scores when winner changes
-    if (selectedPreset && selectedPreset !== 'custom') {
-      updateFormData('winnerScore', selectedPreset);
-      updateFormData('loserScore', null);
-    }
-  };
-
-  const handlePresetSelect = (preset: number | 'custom') => {
-    setSelectedPreset(preset);
-    if (preset !== 'custom') {
-      updateFormData('winnerScore', preset);
-      // Clear loser score to let user input
-      updateFormData('loserScore', null);
-    }
-  };
-
-  const handleLoserScoreChange = (value: string) => {
-    const score = parseInt(value);
-    if (!isNaN(score) && score >= 0) {
-      updateFormData('loserScore', score);
-    } else if (value === '') {
-      updateFormData('loserScore', null);
-    }
-  };
-
-  const handleCustomWinnerScore = (value: string) => {
-    const score = parseInt(value);
-    if (!isNaN(score) && score >= 0) {
-      updateFormData('winnerScore', score);
-    } else if (value === '') {
-      updateFormData('winnerScore', null);
-    }
-  };
-
-  const formatTeamName = (names: string[]) => {
-    if (names.length === 0) return 'Team';
-    if (names.length === 1) return names[0];
-    return names.join(' & ');
-  };
-
-  const isScoreValid = formData.winnerScore !== null &&
-                       formData.loserScore !== null &&
-                       formData.winnerScore > formData.loserScore;
-
-  // Soft heuristic for "this looks unusual for pickleball" — not a hard block,
-  // just a gentle nudge. Standard pickleball games are played to 11 (win by 2).
-  // 11-game scores: anything above 10 for the loser implies the game went into
-  // overtime past expected win-by-2 territory. 15- and 21-game scores have
-  // their own thresholds. This is presentational only — never blocks submit.
-  const unusualScoreReason: string | null = (() => {
-    const w = formData.winnerScore;
-    const l = formData.loserScore;
-    if (w == null || l == null || w <= l) return null;
-    // Allow up to win-by-2 + a small overtime buffer for each preset
-    if (w === 11 && l > 13) return "Pickleball games to 11 usually end before 11–14.";
-    if (w === 15 && l > 17) return "Pickleball games to 15 usually end before 15–18.";
-    if (w === 21 && l > 23) return "Pickleball games to 21 usually end before 21–24.";
-    if (w - l > 15) return "That's a wide margin — double-check the score.";
-    return null;
-  })();
+  function selectPreset(preset: ScorePreset) {
+    updateFormData("scorePreset", preset);
+    if (preset !== "custom") updateFormData("winnerScore", preset);
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Winner Selection */}
-      <div className="space-y-3">
-        <div className="text-sm font-medium text-muted-foreground text-center">
-          Who won?
-        </div>
-        
-        <div className="space-y-2">
-          <Card
-            className={`p-4 cursor-pointer transition-all ${
-              formData.winner === 1
-                ? 'ring-2 ring-primary bg-primary/5'
-                : 'hover:bg-accent'
-            }`}
-            onClick={() => handleWinnerSelect(1)}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                  {formData.winner === 1 ? (
-                    <Trophy className="h-5 w-5 text-primary" />
-                  ) : (
-                    <span className="text-sm font-bold text-muted-foreground">1</span>
-                  )}
-                </div>
-                <div>
-                  <div className="font-medium">{formatTeamName(team1Names)}</div>
-                  <div className="text-xs text-muted-foreground">Team 1</div>
-                </div>
-              </div>
-              {formData.winner === 1 && (
-                <Check className="h-5 w-5 text-primary" />
+    <section aria-labelledby="match-score-heading" className="space-y-4">
+      <h2 id="match-score-heading" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
+        Who won?
+      </h2>
+      <div role="group" aria-label="Winning team" className="grid grid-cols-2 gap-3">
+        {([1, 2] as const).map((team) => {
+          const active = winner === team;
+          return (
+            <button
+              key={team}
+              type="button"
+              onClick={() => updateFormData("winner", team)}
+              aria-pressed={active}
+              className={cn(
+                "min-h-24 min-w-0 rounded-2xl border bg-card p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                "motion-safe:transition-colors sm:p-4",
+                active ? "border-primary bg-primary/10" : "border-border hover:bg-muted",
               )}
-            </div>
-          </Card>
-
-          <Card
-            className={`p-4 cursor-pointer transition-all ${
-              formData.winner === 2
-                ? 'ring-2 ring-primary bg-primary/5'
-                : 'hover:bg-accent'
-            }`}
-            onClick={() => handleWinnerSelect(2)}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                  {formData.winner === 2 ? (
-                    <Trophy className="h-5 w-5 text-primary" />
-                  ) : (
-                    <span className="text-sm font-bold text-muted-foreground">2</span>
-                  )}
-                </div>
-                <div>
-                  <div className="font-medium">{formatTeamName(team2Names)}</div>
-                  <div className="text-xs text-muted-foreground">Team 2</div>
-                </div>
-              </div>
-              {formData.winner === 2 && (
-                <Check className="h-5 w-5 text-primary" />
-              )}
-            </div>
-          </Card>
-        </div>
+            >
+              <span className="mb-1 flex min-h-5 items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
+                Team {team}
+                {active && (
+                  <motion.span
+                    aria-hidden="true"
+                    initial={reduced ? false : { scale: 0.55, rotate: -16 }}
+                    animate={{ scale: 1, rotate: 0 }}
+                    transition={{ type: "spring", stiffness: 460, damping: 23 }}
+                    className="rounded-full bg-primary p-1 text-slate-950"
+                  >
+                    <Trophy className="h-3.5 w-3.5" />
+                  </motion.span>
+                )}
+              </span>
+              <span className="block break-words text-sm font-semibold sm:text-base">
+                {names[team - 1].map((player) => player.name).join(" & ")}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Score Entry - Only show after winner selected */}
-      {formData.winner && (
-        <div className="space-y-4">
-          <div className="text-sm font-medium text-muted-foreground text-center">
-            Final Score
+      {winner && (
+        <motion.div
+          initial={reduced ? false : { opacity: 0, y: 7 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.17 }}
+          className="space-y-3 rounded-3xl border border-white/10 bg-secondary p-4 text-secondary-foreground shadow-sm sm:p-5"
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="font-semibold">Final score</h3>
+            <p className="text-xs text-secondary-foreground/80">Win by 2</p>
           </div>
-
-          {/* Score Presets */}
-          <div className="flex gap-2">
-            {SCORE_PRESETS.map(preset => (
-              <Button
+          <div role="group" aria-label="Winning score presets" className="grid grid-cols-[1fr_1fr_1fr_1.35fr] gap-1.5 sm:gap-2">
+            {[...SCORE_PRESETS, "custom" as const].map((preset) => (
+              <button
                 key={preset}
-                variant={selectedPreset === preset ? "default" : "outline"}
-                className="flex-1"
-                onClick={() => handlePresetSelect(preset)}
+                type="button"
+                aria-pressed={scorePreset === preset}
+                onClick={() => selectPreset(preset)}
+                className={cn(
+                  "min-h-10 min-w-0 rounded-lg border px-1 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition-colors",
+                  scorePreset === preset ? "border-primary bg-primary text-slate-950" :
+                    "border-white/25 bg-white/5 hover:bg-white/15",
+                )}
               >
-                {preset}
-              </Button>
+                {preset === "custom" ? "Custom" : preset}
+              </button>
             ))}
-            <Button
-              variant={selectedPreset === 'custom' ? "default" : "outline"}
-              className="flex-1"
-              onClick={() => handlePresetSelect('custom')}
-            >
-              Custom
-            </Button>
           </div>
-
-          {/* Score Input */}
-          {selectedPreset && (
-            <div className="flex items-center gap-4 justify-center">
-              <div className="text-center">
-                <div className="text-xs text-muted-foreground mb-1">Winner</div>
-                {selectedPreset === 'custom' ? (
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    value={formData.winnerScore ?? ''}
-                    onChange={(e) => handleCustomWinnerScore(e.target.value)}
-                    className="w-20 text-center text-2xl font-bold h-14"
-                    min={0}
-                    max={99}
-                  />
+          {scorePreset !== null && (
+            <div className="mx-auto grid max-w-sm grid-cols-[1fr_auto_1fr] items-end gap-2 text-center sm:gap-4">
+              <div className="min-w-0 space-y-1.5">
+                {scorePreset === "custom" ? (
+                  <>
+                    <Label className="text-secondary-foreground/85" htmlFor="match-winning-score">Winner</Label>
+                    <Input
+                      id="match-winning-score"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={99}
+                      aria-invalid={invalidScore || undefined}
+                      aria-describedby={invalidScore ? "match-score-error" : undefined}
+                      placeholder="–"
+                      value={winnerScore ?? ""}
+                      onChange={(event) => updateFormData("winnerScore", Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : null)}
+                      className={numberFieldClass}
+                    />
+                  </>
                 ) : (
-                  <div className="w-20 h-14 flex items-center justify-center bg-primary/10 rounded-md text-2xl font-bold text-primary">
-                    {selectedPreset}
-                  </div>
+                  <>
+                    <p className="text-sm font-medium text-secondary-foreground/85">Winner</p>
+                    <div className="flex h-16 items-center justify-center rounded-md border border-primary/40 bg-primary/10 sm:h-[4.5rem]">
+                      <MatchScore value={winnerScore} className="text-4xl text-primary sm:text-5xl" />
+                    </div>
+                  </>
                 )}
               </div>
-              
-              <div className="text-2xl font-bold text-muted-foreground">—</div>
-              
-              <div className="text-center">
-                <div className="text-xs text-muted-foreground mb-1">Loser</div>
+              <span aria-hidden="true" className="grid h-16 place-items-center text-lg text-secondary-foreground/60 sm:h-[4.5rem]">–</span>
+              <div className="min-w-0 space-y-1.5">
+                <Label className="text-secondary-foreground/85" htmlFor="match-losing-score">Loser</Label>
                 <Input
+                  id="match-losing-score"
                   type="number"
                   inputMode="numeric"
-                  value={formData.loserScore ?? ''}
-                  onChange={(e) => handleLoserScoreChange(e.target.value)}
-                  className="w-20 text-center text-2xl font-bold h-14"
-                  placeholder="?"
                   min={0}
-                  max={formData.winnerScore ? formData.winnerScore - 1 : 99}
-                  autoFocus
+                  max={99}
+                  aria-invalid={invalidScore || undefined}
+                  aria-describedby={invalidScore ? "match-score-error" : undefined}
+                  placeholder="–"
+                  value={loserScore ?? ""}
+                  onChange={(event) => updateFormData("loserScore", Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : null)}
+                  className={numberFieldClass}
                 />
               </div>
             </div>
           )}
-
-          {/* Hard validation — submit is blocked while this is shown */}
-          {formData.loserScore !== null && formData.winnerScore !== null && !isScoreValid && (
-            <div className="text-center text-sm text-destructive">
-              Winner's score must be higher than loser's score
-            </div>
+          {invalidScore && (
+            <p id="match-score-error" role="alert" className="text-sm font-medium text-red-200">
+              Use whole numbers from 0 to 99. The winner must lead by at least two points.
+            </p>
           )}
-
-          {/* Soft warning — informational only, does NOT block submission */}
-          {isScoreValid && unusualScoreReason && (
-            <div className="flex items-start gap-2 p-3 rounded-md bg-amber-500/10 border border-amber-500/30">
-              <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
-              <p className="text-xs text-amber-700 dark:text-amber-300">
-                <span className="font-medium">Looks unusual.</span> {unusualScoreReason} You can still submit if this is correct.
-              </p>
-            </div>
-          )}
-        </div>
+        </motion.div>
       )}
-    </div>
+    </section>
   );
 }

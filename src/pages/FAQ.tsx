@@ -33,7 +33,7 @@ const FAQ_SCHEMA_ITEMS: { q: string; a: string }[] = [
   { q: "What is PULSE?", a: "PULSE is the home for pickleball players. Track matches, earn a Pulse rating, join leagues and round robins, find events, and connect with your local community." },
   { q: "What's a Pulse Score?", a: "Your Pulse Score is a single rating that summarizes your pickleball skill based on the matches you record, who you played, and how the results went." },
   { q: "How does my rating change?", a: "Ratings update after each verified match. Beating higher-rated opponents moves you up faster; expected wins move you up a little." },
-  { q: "How do I record a match?", a: "Tap Record Match, pick the players for each team, enter the score, and submit. Opponents verify and the rating updates automatically." },
+  { q: "How do I record a match?", a: "Tap Record Match, choose Doubles, add both teams, and enter the final score. Check the date and rating setting in Review, then submit." },
   { q: "What if someone isn't on PULSE yet?", a: "You can add them as a guest during match entry. Their results count toward your rating and they can claim the profile later." },
   { q: "How do I join a round robin?", a: "Open the Play tab, browse live round robins near you, and tap Join. The host approves and you'll get court assignments in the app." },
 ];
@@ -228,8 +228,7 @@ const FAQ = () => {
                 <li><strong>Profile</strong> — your stats, settings, and preferences</li>
               </ul>
               <p className="text-muted-foreground">
-                The lime <strong>Record Match</strong> button — PULSE's signature
-                accent color — is always one tap away from Home and Matches.
+                Start a match from <strong>Record Match</strong> on Home or <strong>Record</strong> on Matches.
               </p>
             </FAQItem>
 
@@ -359,15 +358,15 @@ const FAQ = () => {
           <Accordion type="single" collapsible className="space-y-3">
             <FAQItem value="record" icon={CalendarDays} question="How do I record a match?">
               <ol className="list-decimal list-inside ml-2 space-y-1">
-                <li>Tap the lime <strong>Record Match</strong> button (Home or Matches tab)</li>
-                <li>Pick all four players — yourself, your partner, and both opponents</li>
-                <li>Enter the final score</li>
-                <li>Choose the match type: Casual, Ladder, League, or Playoffs</li>
-                <li>Submit</li>
+                <li>Open <strong>Record Match</strong> from Home, Matches, or Play and choose Doubles.</li>
+                <li>Add two players to each team. Use <strong>Add a guest</strong> in a player slot for someone without a PULSE account.</li>
+                <li>Choose the winning team and enter the final score.</li>
+                <li>Check the date and choose a city or town if you want to include a location.</li>
+                <li>Review the teams, score, and rating setting, then submit.</li>
               </ol>
               <p className="text-muted-foreground">
-                The match lands in everyone's history immediately. Ratings update on
-                the next Monday freeze.
+                If you played, the saved match opens after you submit. Registered opponents can confirm
+                the result. Eligible matches update ratings after verification.
               </p>
               <p>
                 <Link to="/player/matches/new" className="text-primary hover:underline inline-flex items-center gap-1">
@@ -378,9 +377,9 @@ const FAQ = () => {
 
             <FAQItem value="guest" icon={Users} question="What if someone isn't on PULSE yet?">
               <p>
-                When you pick players, tap <strong>Add as guest</strong> and enter
-                their name. The match still counts for the registered players. When
-                the guest joins PULSE, their history can be linked to their account.
+                When you pick players, tap <strong>Add a guest</strong> and enter their name
+                or reuse a saved guest. Guest matches stay in your history without changing
+                PULSE ratings. When a guest joins PULSE, their history can be linked to their account.
               </p>
             </FAQItem>
 

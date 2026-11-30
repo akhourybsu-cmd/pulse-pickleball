@@ -368,7 +368,11 @@ export default function MatchHistory() {
             {linked ? <>
               {renderMatch(linked.match, linked.pending)}
               {linked.match.rr_event_id && <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4" to={`/round-robin/${encodeURIComponent(linked.match.rr_event_id)}`}>View round robin</Link>}
-            </> : <div role="status" className="rounded-2xl border border-border/60 bg-card p-5">
+            </> : history.isFetching ? (
+              <div role="status" className="rounded-2xl border border-border/60 bg-card p-5 text-sm text-muted-foreground">
+                Loading match…
+              </div>
+            ) : !history.isError && <div role="status" className="rounded-2xl border border-border/60 bg-card p-5">
               <p className="font-semibold">This match isn’t available</p>
               <p className="mt-2 text-sm text-muted-foreground">It may have been removed or belong to another account. You can still view your available matches.</p>
             </div>}

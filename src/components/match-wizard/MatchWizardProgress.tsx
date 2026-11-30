@@ -1,53 +1,55 @@
+import { motion, useReducedMotion } from "framer-motion";
 import { ChevronLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { WizardStep } from "./hooks/useMatchWizardSteps";
+import { cn } from "@/lib/utils";
+import type { WizardStep } from "./hooks/useMatchWizardSteps";
 
-interface MatchWizardProgressProps {
+export function MatchWizardProgress({ steps, currentStepIndex, onBack, disabled }: {
   steps: WizardStep[];
   currentStepIndex: number;
-  onBack: () => void;
-  canGoBack: boolean;
-}
-
-export function MatchWizardProgress({
-  steps,
-  currentStepIndex,
-  onBack,
-  canGoBack,
-}: MatchWizardProgressProps) {
+  onBack?: () => void;
+  disabled: boolean;
+}) {
+  const reduced = useReducedMotion();
   return (
-    <div className="flex items-center justify-between mb-6">
-      <div className="flex items-center gap-2">
-        {canGoBack && (
-          <Button
-            variant="ghost"
-            size="icon"
+    <div className="mt-3">
+      <div className="flex min-h-9 items-center justify-between gap-3">
+        <p className="text-sm text-secondary-foreground/80">
+          <span className="font-semibold text-secondary-foreground">{steps[currentStepIndex].label}</span>
+          <span aria-hidden="true"> · </span>
+          <span>Step {currentStepIndex + 1} of {steps.length}</span>
+        </p>
+        {onBack && (
+          <button
+            type="button"
             onClick={onBack}
-            className="h-8 w-8"
+            disabled={disabled}
+            aria-label={`Back to ${steps[currentStepIndex - 1].label}`}
+            className="inline-flex min-h-9 shrink-0 items-center gap-0.5 rounded-lg px-2 text-sm font-medium hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50"
           >
-            <ChevronLeft className="h-5 w-5" />
-          </Button>
+            <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+            Back
+          </button>
         )}
-        <div className="text-sm text-muted-foreground">
-          Step {currentStepIndex + 1} of {steps.length}
-        </div>
       </div>
-      
-      {/* Progress dots */}
-      <div className="flex items-center gap-1.5">
+      <ol aria-label="Match progress" className="mt-1 grid grid-cols-5 gap-1.5">
         {steps.map((step, index) => (
-          <div
+          <li
             key={step.id}
-            className={`h-2 w-2 rounded-full transition-all duration-300 ${
-              index < currentStepIndex
-                ? 'bg-primary'
-                : index === currentStepIndex
-                ? 'bg-primary w-4'
-                : 'bg-muted'
-            }`}
-          />
+            aria-current={index === currentStepIndex ? "step" : undefined}
+            aria-label={step.label}
+            className={cn("relative h-1.5 rounded-full bg-white/15", index < currentStepIndex && "bg-primary/65")}
+          >
+            {index === currentStepIndex && (
+              <motion.span
+                aria-hidden="true"
+                layoutId={reduced ? undefined : "match-entry-progress"}
+                transition={{ type: "spring", stiffness: 420, damping: 35 }}
+                className="absolute inset-0 rounded-full bg-primary shadow-[0_0_10px_hsl(var(--primary)/0.6)]"
+              />
+            )}
+          </li>
         ))}
-      </div>
+      </ol>
     </div>
   );
 }
