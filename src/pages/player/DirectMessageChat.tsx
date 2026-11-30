@@ -4,7 +4,7 @@ import { useReturnNavigation } from '@/hooks/useReturnNavigation';
 import { useConversationRestriction } from '@/hooks/useConversationRestriction';
 import { withAuthDeadline } from '@/lib/authDeadline';
 import { ArrowLeft, ArrowDown, MoreVertical, BellOff, Bell, Shield, Flag, UserX, Check, RefreshCw, MessageCircle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { format, isToday, isYesterday, isSameDay } from 'date-fns';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useConversation, useDirectMessages, type DirectMessage } from '@/hooks/useDirectMessages';
 import { useTypingIndicator } from '@/hooks/useTypingIndicator';
 import { TypingIndicator } from '@/components/community/TypingIndicator';
+import { SocialEmptyState, socialPrimaryAction } from '@/components/social/_shared';
 import { supabase } from '@/integrations/supabase/client';
 import { reportUser, useBlockedUsers } from '@/hooks/useMessagingSafety';
 import { cn } from '@/lib/utils';
@@ -70,6 +71,7 @@ export default function DirectMessageChat() {
   const { conversationId } = useParams<{ conversationId: string }>();
   const navigate = useNavigate();
   const chatReturn = useReturnNavigation('/player/social', 'Chats', true);
+  const reduceMotion = useReducedMotion();
   const {
     messages,
     loading,
@@ -86,6 +88,7 @@ export default function DirectMessageChat() {
     sendMessage,
     retryMessage,
   } = useConversation(conversationId || null);
+  const showThread = !loading && !notFound && (!loadError || !!participant);
   const { markRead } = useDirectMessages();
   const privacy = useConversationRestriction(currentUserId, participant?.id);
   const restricted = privacy.data ?? null;
@@ -190,11 +193,11 @@ export default function DirectMessageChat() {
   const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
     const container = scrollContainerRef.current;
     if (!container) return;
-    container.scrollTo({ top: container.scrollHeight, behavior });
+    container.scrollTo({ top: container.scrollHeight, behavior: reduceMotion ? 'auto' : behavior });
     setAtBottom(true);
     setNewBelowCount(0);
     markNewestRead();
-  }, [markNewestRead]);
+  }, [markNewestRead, reduceMotion]);
 
   // Load older messages and keep the viewport anchored on the message the user
   // was looking at (prepending above the viewport would otherwise jump them).
@@ -253,7 +256,7 @@ export default function DirectMessageChat() {
   // iOS, Android, and their Capacitor webviews.
   useLayoutEffect(() => {
     const container = scrollContainerRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
+    if (!showThread || !container || typeof ResizeObserver === 'undefined') return;
 
     let previousHeight = container.clientHeight;
     let frame = 0;
@@ -289,7 +292,7 @@ export default function DirectMessageChat() {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [conversationId]);
+  }, [conversationId, showThread]);
 
   // First time this thread's messages land, jump straight to the bottom so an
   // opened chat always starts on the latest message. A layout effect makes the
@@ -438,10 +441,10 @@ export default function DirectMessageChat() {
 
   if (loading) {
     return (
-      <div className="flex flex-col min-h-[calc(100vh-120px)]">
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-border/30 bg-gradient-to-b from-primary/[0.06] via-background to-background">
-          <Skeleton className="h-8 w-8 rounded-full" />
-          <Skeleton className="h-5 w-32" />
+      <div role="status" aria-label="Loading conversation" className="mx-auto flex h-[100dvh] w-full max-w-[1000px] flex-col bg-card sm:border-x sm:border-border/70" style={paneStyle}>
+        <div className="flex h-[68px] items-center gap-3 border-b border-border/60 bg-primary/5 px-3 sm:px-5">
+          <Skeleton className="h-11 w-11 rounded-full" />
+          <Skeleton className="h-5 w-36" />
         </div>
         <div className="flex-1 p-4 space-y-4">
           <Skeleton className="h-12 w-48 ml-auto" />
@@ -453,12 +456,12 @@ export default function DirectMessageChat() {
 
   if (loadError && !participant) {
     return (
-      <div className="px-4 py-12 text-center" role="status">
+      <div className="mx-auto mt-5 max-w-lg rounded-2xl border border-border/70 bg-card px-4 py-12 text-center" role="status">
         <h2 className="text-lg font-medium">Conversation couldn't load</h2>
         <p className="mt-1 text-sm text-muted-foreground">Check your connection and try again.</p>
         <div className="mt-4 flex justify-center gap-2">
-          <Button variant="outline" onClick={chatReturn.goBack}>Back to Chats</Button>
-          <Button disabled={refreshing} onClick={() => void refetch()}>{refreshing ? 'Retrying…' : 'Try again'}</Button>
+          <Button variant="outline" onClick={chatReturn.goBack}>Back to {chatReturn.label}</Button>
+          <Button className={socialPrimaryAction} disabled={refreshing} onClick={() => void refetch()}>{refreshing ? 'Retrying…' : 'Try again'}</Button>
         </div>
       </div>
     );
@@ -469,13 +472,13 @@ export default function DirectMessageChat() {
   // empty chat headed "Player" with no indication anything was wrong.
   if (notFound) {
     return (
-      <div className="px-4 py-12 text-center">
+      <div className="mx-auto mt-5 max-w-lg rounded-2xl border border-border/70 bg-card px-4 py-12 text-center">
         <h2 className="text-lg font-medium">Conversation not found</h2>
         <p className="text-sm text-muted-foreground mt-1">
           This conversation doesn't exist or you no longer have access to it.
         </p>
-        <Button onClick={() => navigate('/player/messages')} variant="outline" size="sm" className="mt-4">
-          Back to Messages
+        <Button onClick={chatReturn.goBack} variant="outline" className="mt-4 h-11 rounded-xl">
+          Back to {chatReturn.label}
         </Button>
       </div>
     );
@@ -487,42 +490,46 @@ export default function DirectMessageChat() {
     : privacy.isPending ? 'Checking messaging settings…' : restricted;
 
   return (
-    <div className="flex flex-col h-[100dvh] z-40 bg-gradient-to-b from-primary/[0.04] via-background to-background" style={paneStyle}>
-      <div className="shrink-0 border-b border-border/30 bg-background/80 pb-3 shadow-[0_1px_3px_-1px_hsl(220_10%_10%/0.12)] backdrop-blur-sm [padding-top:calc(0.75rem+env(safe-area-inset-top))]">
-        <div className="mx-auto flex w-full max-w-[820px] items-center gap-3 px-4">
+    <div className="relative z-40 mx-auto flex h-[100dvh] w-full max-w-[1000px] flex-col overflow-hidden bg-card sm:border-x sm:border-border/70" style={paneStyle}>
+      <header className="shrink-0 border-b border-border/60 bg-[linear-gradient(120deg,hsl(var(--primary)/0.14),transparent_59%)] pb-3 [padding-top:calc(0.75rem+env(safe-area-inset-top))]">
+        <h1 className="sr-only">Chat with {name}</h1>
+        <div className="flex w-full items-center gap-2.5 px-3 sm:gap-4 sm:px-5">
           <Button
             variant="ghost"
-            size="icon"
             onClick={chatReturn.goBack}
-            className="h-8 w-8"
-            aria-label="Back to messages"
+            className="h-11 w-11 shrink-0 gap-2 rounded-xl p-0 sm:w-auto sm:px-3"
+            aria-label={`Back to ${chatReturn.label}`}
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            <span className="hidden text-xs sm:inline">{chatReturn.label}</span>
           </Button>
 
           <button
             type="button"
             onClick={() => participant?.id && navigate(`/profile/${participant.id}`)}
-            className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="group/contact flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label={`View ${name}'s profile`}
           >
-            <Avatar className="h-8 w-8">
+            <Avatar className="h-11 w-11 ring-1 ring-border/70">
               <AvatarImage src={participant?.avatar_url || undefined} />
-              <AvatarFallback>{getInitials(name)}</AvatarFallback>
+              <AvatarFallback className="bg-primary/15 font-display text-xs font-semibold">{getInitials(name)}</AvatarFallback>
             </Avatar>
-            <div className="min-w-0 text-left">
-              <p className="truncate text-sm font-medium">{name}</p>
+            <span className="min-w-0">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate font-display text-sm font-semibold tracking-tight group-hover/contact:underline sm:text-base">{name}</span>
+                {muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />}
+              </span>
               {participant?.current_rating != null && (
-                <p className="text-xs text-muted-foreground">
+                <span className="block text-xs text-muted-foreground">
                   {participant.current_rating.toFixed(2)} rating
-                </p>
+                </span>
               )}
-            </div>
+            </span>
           </button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Conversation options">
+              <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-xl" aria-label="Conversation options">
                 <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -580,7 +587,7 @@ export default function DirectMessageChat() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      </div>
+      </header>
 
       {(loadError || privacy.isError) && (
         <div role="status" className="flex items-center justify-between gap-3 border-b border-border/30 px-4 py-2 text-xs text-muted-foreground">
@@ -588,7 +595,7 @@ export default function DirectMessageChat() {
           <Button variant="ghost" size="sm" disabled={refreshing || privacy.isFetching} onClick={() => { if (privacy.isError) void privacy.refetch(); if (loadError) void refetch(); }}>Try again</Button>
         </div>
       )}
-      <div className="relative min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1 bg-background">
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
@@ -596,15 +603,15 @@ export default function DirectMessageChat() {
           aria-live="polite"
           aria-relevant="additions text"
           aria-label={`Conversation with ${name}`}
-          className="h-full touch-pan-y overflow-y-auto overscroll-contain px-3 py-4 [overflow-anchor:none] sm:px-5"
+          className="h-full touch-pan-y overflow-y-auto overscroll-contain px-3 pb-5 pt-4 [overflow-anchor:none] sm:px-6"
         >
-          <div className="mx-auto w-full max-w-[820px] space-y-1">
+          <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col space-y-1">
             {hasMore && (
               <div className="flex justify-center pb-2">
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-7 rounded-full text-xs text-muted-foreground"
+                  className="h-11 rounded-full text-xs text-muted-foreground"
                   onClick={handleLoadOlder}
                   disabled={loadingOlder}
                 >
@@ -613,14 +620,8 @@ export default function DirectMessageChat() {
               </div>
             )}
             {messages.length === 0 && (
-              <div className="flex min-h-[45vh] flex-col items-center justify-center px-6 text-center">
-                <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <MessageCircle className="h-6 w-6" aria-hidden />
-                </div>
-                <p className="text-sm font-semibold text-foreground">Start the conversation</p>
-                <p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">
-                  Send a message to {name}. Your conversation will stay here.
-                </p>
+              <div className="flex flex-1 items-center justify-center">
+                <SocialEmptyState icon={MessageCircle} title="Start the conversation" description={sendDisabled ? 'New messages will appear here.' : `Send your first message to ${name}.`} />
               </div>
             )}
             <AnimatePresence initial={false}>
@@ -633,19 +634,22 @@ export default function DirectMessageChat() {
                 const isLastInRun = !next || !shouldGroupWithPrevious(next, message);
                 const isFailed = message._status === 'failed';
                 const showTail = isLastInRun && !isFailed;
+                // The optimistic bubble and its server acknowledgement share a
+                // client id. Keep one element through that hand-off.
+                const messageKey = message.client_id ? `${message.sender_id}:${message.client_id}` : message.id;
                 return (
-                  <div key={message.id}>
+                  <div key={messageKey}>
                     {showDate && (
                       <div className="my-4 flex justify-center">
-                        <span className="rounded-full border border-border/50 bg-card px-3 py-1 text-xs text-muted-foreground shadow-sm">
+                        <time dateTime={format(new Date(message.created_at), 'yyyy-MM-dd')} className="rounded-full border border-border/70 bg-card px-3 py-1 text-[11px] font-semibold text-muted-foreground">
                           {formatMessageDate(new Date(message.created_at))}
-                        </span>
+                        </time>
                       </div>
                     )}
                     <motion.div
-                      initial={{ opacity: 0, y: 10 }}
+                      initial={reduceMotion ? false : { opacity: 0, y: 7 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.2 }}
+                      transition={{ duration: reduceMotion ? 0 : 0.18 }}
                       className={cn(
                         'flex items-end gap-2',
                         isOwn ? 'flex-row-reverse' : 'flex-row',
@@ -663,35 +667,35 @@ export default function DirectMessageChat() {
                         >
                           <Avatar className="h-7 w-7 ring-1 ring-border/60">
                             <AvatarImage src={participant?.avatar_url || undefined} />
-                            <AvatarFallback className="text-[9px]">{getInitials(name)}</AvatarFallback>
+                            <AvatarFallback className="bg-primary/15 font-display text-[9px] font-semibold">{getInitials(name)}</AvatarFallback>
                           </Avatar>
                         </button>
                       ) : !isOwn ? (
                         <div className="w-7 shrink-0" aria-hidden />
                       ) : null}
 
-                      <div className={cn('flex max-w-[82%] flex-col', isOwn ? 'items-end' : 'items-start')}>
+                      <div className={cn('flex min-w-0 max-w-[82%] flex-col sm:max-w-[72%]', isOwn ? 'items-end' : 'items-start')}>
                         <div className={cn(
-                          'rounded-2xl px-3.5 py-2.5 text-[15px] leading-[1.42] transition-opacity duration-200',
+                          'min-w-0 rounded-2xl px-3.5 py-2.5 text-[15px] leading-[1.45] transition-opacity duration-200 motion-reduce:transition-none',
                           isOwn
                             ? (isFailed
-                                ? 'bg-destructive/15 text-destructive-foreground/90 ring-1 ring-destructive/60'
+                                ? 'bg-destructive/15 text-foreground ring-1 ring-destructive/60'
                                 : outgoingBubble)
                             : incomingBubble,
                           showTail && (isOwn ? 'chat-tail-right' : 'chat-tail-left'),
                           message._status === 'sending' && 'opacity-70',
                         )}>
-                          <p className="whitespace-pre-wrap break-words select-text">
+                          <p className="select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
                             {linkifyContent(message.content)}
                           </p>
                         </div>
 
                         {isLastInRun && (
                           <div className={cn(
-                            'mt-1 flex items-center gap-1 px-1 text-[10px] text-muted-foreground',
+                            'mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground',
                             isOwn && 'justify-end',
                           )}>
-                            <span className="tabular-nums">{format(new Date(message.created_at), 'h:mm a')}</span>
+                            <time dateTime={message.created_at} className="tabular-nums">{format(new Date(message.created_at), 'h:mm a')}</time>
                             {isOwn && message._status === 'sending' && (
                               <span className="inline-flex items-center gap-1" aria-label="Sending">
                                 <span className="h-1.5 w-1.5 rounded-full bg-current opacity-50 animate-pulse" />
@@ -708,10 +712,10 @@ export default function DirectMessageChat() {
                           <button
                             type="button"
                             onClick={() => retryMessage(message._clientId!)}
-                            className="mt-1 flex items-center gap-1 px-1 text-[10px] text-destructive underline hover:opacity-80"
+                            className="mt-1 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-destructive underline underline-offset-2 hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
-                            <RefreshCw className="h-2.5 w-2.5" />
-                            Failed — tap to retry
+                            <RefreshCw className="h-3 w-3" aria-hidden />
+                            Retry message
                           </button>
                         )}
                       </div>
@@ -724,23 +728,23 @@ export default function DirectMessageChat() {
           </div>
         </div>
 
-        <AnimatePresence>
-          {!atBottom && (
-            <motion.button
+        <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
+          <AnimatePresence>
+            {!atBottom && <motion.button
               type="button"
-              initial={{ opacity: 0, y: 8 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 8 }}
-              transition={{ duration: 0.18 }}
+              exit={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
               onClick={() => scrollToLatest()}
-              className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-background/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur transition-colors hover:bg-muted"
+              className="pointer-events-auto flex min-h-11 items-center gap-1.5 rounded-full border border-border/70 bg-card px-3.5 text-xs font-semibold text-foreground shadow-lg transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               aria-label={newBelowCount > 0 ? `${newBelowCount} new messages. Jump to latest` : 'Jump to latest message'}
             >
               <ArrowDown className="h-3.5 w-3.5 text-primary" />
               {newBelowCount > 0 ? `${newBelowCount} new` : 'Latest'}
-            </motion.button>
-          )}
-        </AnimatePresence>
+            </motion.button>}
+          </AnimatePresence>
+        </div>
       </div>
 
       {typingUsers.length > 0 && (
@@ -757,7 +761,7 @@ export default function DirectMessageChat() {
         </div>
       )}
 
-      <div className="shrink-0 border-t border-border/60 bg-background/95 backdrop-blur-sm">
+      <div className="shrink-0 border-t border-border/60 bg-card">
         <MessageComposer
           ref={inputRef}
           value={newMessage}
@@ -768,7 +772,9 @@ export default function DirectMessageChat() {
           disabled={!!sendDisabled}
           placeholder={sendDisabled ? 'Messaging unavailable' : 'Type a message…'}
           sendLabel="Send message"
-          className="mx-auto w-full max-w-[820px] border-t-0 bg-transparent"
+          className="mx-auto w-full max-w-[820px] border-t-0 bg-transparent px-3 pt-3 sm:px-5"
+          inputClassName="min-h-11 rounded-[1.35rem] border-border/70 bg-background/70 px-4 py-2.5 text-base shadow-none"
+          sendButtonClassName={cn(socialPrimaryAction, 'h-11 w-11 rounded-full')}
         />
       </div>
 

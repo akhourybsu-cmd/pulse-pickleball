@@ -1,5 +1,5 @@
 import { playerProfileUrl, shareLink, copyText } from "@/lib/share";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
@@ -7,7 +7,6 @@ import {
   Search,
   UserPlus,
   Check,
-  Clock,
   QrCode,
   Copy,
   Share2,
@@ -32,12 +31,12 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
 import { SearchField } from "@/components/ui/search-field";
 import {
-  GlassPanel,
   glassRow,
   SocialEmptyState,
+  socialPrimaryAction,
+  socialSheetClassName,
 } from "@/components/social/_shared";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -58,6 +57,7 @@ import { toast } from "sonner";
 interface ConnectSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocusRef: RefObject<HTMLButtonElement>;
 }
 
 interface SearchResult {
@@ -71,7 +71,6 @@ interface SearchResult {
 }
 
 type SourceKey =
-  | "suggested"
   | "recent"
   | "nearby"
   | "search"
@@ -79,11 +78,10 @@ type SourceKey =
   | "code";
 
 const SOURCES: { key: SourceKey; label: string; icon: LucideIcon }[] = [
-  { key: "suggested", label: "Suggested", icon: Sparkles },
+  { key: "search", label: "Search", icon: Search },
   { key: "recent", label: "Recent", icon: History },
   { key: "nearby", label: "Nearby", icon: MapPin },
-  { key: "search", label: "Search", icon: Search },
-  { key: "enter", label: "Handle", icon: AtSign },
+  { key: "enter", label: "Exact handle", icon: AtSign },
   { key: "code", label: "My code", icon: QrCode },
 ];
 
@@ -100,7 +98,7 @@ const displayName = (p: {
   full_name: string | null;
 }) => p.display_name || p.full_name || "Community member";
 
-export function ConnectSheet({ open, onOpenChange }: ConnectSheetProps) {
+export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectSheetProps) {
   const {
     sendFriendRequest,
     acceptRequest,
@@ -114,7 +112,21 @@ export function ConnectSheet({ open, onOpenChange }: ConnectSheetProps) {
     error,
     refetch,
   } = useFriends({ enabled: open });
-  const [source, setSource] = useState<SourceKey>("suggested");
+  const [source, setSource] = useState<SourceKey>("search");
+  const [initialHandle, setInitialHandle] = useState("");
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const selectSource = (next: SourceKey, handle = "") => {
+    setInitialHandle(handle);
+    setSource(next);
+    bodyRef.current?.scrollTo(0, 0);
+  };
+  useEffect(() => {
+    if (!open) {
+      setSource("search");
+      setInitialHandle("");
+    }
+  }, [open]);
   const location = useLocation();
   const previousPath = useRef(location.pathname);
   useEffect(() => {
@@ -161,28 +173,30 @@ export function ConnectSheet({ open, onOpenChange }: ConnectSheetProps) {
       );
     }
     if (status === "pending_sent") {
+      const request = sentRequests.find((row) => row.user_id === userId);
       return (
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-11 shrink-0 rounded-xl"
-          disabled={!!error}
-          aria-label={`Cancel request to ${displayName(player)}`}
-          onClick={() => {
-            const request = sentRequests.find((row) => row.user_id === userId);
-            if (request) void cancelRequest(request.id);
-          }}
-        >
-          <Clock className="h-3.5 w-3.5 mr-1" /> Sent
-        </Button>
+        <div className="shrink-0 text-right">
+          <p className="text-xs font-medium text-muted-foreground">Request sent</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-11 rounded-xl px-2"
+            disabled={!!error || !request || request.id.startsWith("optimistic:")}
+            aria-label={`Cancel request to ${displayName(player)}`}
+            onClick={() => { if (request) void cancelRequest(request.id); }}
+          >
+            Cancel
+          </Button>
+        </div>
       );
     }
     if (status === "pending_received") {
       return (
         <Button
           size="sm"
-          className="h-11 shrink-0 rounded-xl"
+          className={cn(socialPrimaryAction, "h-11 shrink-0 rounded-xl")}
           disabled={!!error}
+          aria-label={`Accept request from ${displayName(player)}`}
           onClick={() => {
             const request = pendingRequests.find(
               (row) => row.user_id === userId
@@ -197,13 +211,14 @@ export function ConnectSheet({ open, onOpenChange }: ConnectSheetProps) {
     return (
       <Button
         size="sm"
-        className="h-11 shrink-0 rounded-xl"
+        className={cn(socialPrimaryAction, "h-11 shrink-0 gap-1.5 rounded-xl")}
+        aria-label={`Add ${displayName(player)} as a friend`}
         onClick={() =>
           void sendFriendRequest(userId, { ...player, gender: null })
         }
         disabled={!!error}
       >
-        <UserPlus className="h-3.5 w-3.5 mr-1" />
+        <UserPlus className="h-3.5 w-3.5" aria-hidden />
         Add
       </Button>
     );
@@ -213,54 +228,57 @@ export function ConnectSheet({ open, onOpenChange }: ConnectSheetProps) {
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="flex h-[92dvh] min-h-0 flex-col rounded-t-2xl p-0 sm:inset-y-4 sm:left-auto sm:right-4 sm:h-[calc(100dvh-2rem)] sm:w-[480px] sm:max-w-[calc(100vw-2rem)] sm:rounded-2xl [&>button]:right-3 [&>button]:top-3 [&>button]:h-11 [&>button]:w-11"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          headingRef.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          returnFocusRef.current?.focus({ preventScroll: true });
+        }}
+        className={cn(socialSheetClassName, "h-[92dvh]")}
       >
-        <div className="shrink-0 border-b border-border/50">
-          <SheetHeader className="px-5 pb-4 pt-6 pr-16 text-left">
-            <SheetTitle className="text-xl font-semibold tracking-tight">
-              Find your people
+        <div className="shrink-0 border-b border-border/60 bg-[linear-gradient(135deg,hsl(var(--primary)/0.13),transparent_64%)]">
+          <SheetHeader className="space-y-1 px-4 pb-4 pr-16 pt-5 text-left sm:px-5">
+            <SheetTitle ref={headingRef} tabIndex={-1} className="font-display text-2xl font-semibold tracking-tight focus:outline-none">
+              Find players
             </SheetTitle>
             <SheetDescription className="text-sm">
-              Connect on court. Keep in touch here.
+              Search your Pulse network or look up an exact handle.
             </SheetDescription>
           </SheetHeader>
 
-          {/* Scrollable segmented source rail. */}
-          <div className="relative -mx-0 px-3 pb-3">
-            <div className="grid grid-cols-3 gap-1.5">
+          <div role="group" aria-label="Ways to find players" className="grid grid-cols-6 gap-1.5 px-4 pb-3 sm:px-5">
               {SOURCES.map(({ key, label, icon: Icon }) => {
                 const activeTab = source === key;
                 return (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setSource(key)}
+                    onClick={() => selectSource(key)}
                     aria-pressed={activeTab}
                     className={cn(
-                      "flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-medium transition-colors active:scale-[0.98] motion-reduce:transform-none",
+                      "col-span-2 flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] motion-reduce:transform-none",
+                      (key === "enter" || key === "code") && "col-span-3",
                       activeTab
-                        ? "border-primary/40 bg-primary/15 text-primary"
-                        : "border-transparent bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground"
+                        ? "border-primary/40 bg-primary/15 text-foreground"
+                        : "border-border/60 bg-background/50 text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
-                    <Icon className="h-3.5 w-3.5" />
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
                     {label}
                   </button>
                 );
               })}
-            </div>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-5">
           {error && (
             <DiscoveryError retry={() => void refetch()} message={error} />
           )}
           {open && (
             <>
-              {source === "suggested" && (
-                <SuggestionsPanel actionButton={actionButton} />
-              )}
               {source === "recent" && (
                 <RecentPanel actionButton={actionButton} />
               )}
@@ -271,10 +289,10 @@ export function ConnectSheet({ open, onOpenChange }: ConnectSheetProps) {
                 />
               )}
               {source === "search" && (
-                <ScopedSearchPanel actionButton={actionButton} />
+                <ScopedSearchPanel actionButton={actionButton} onExactHandle={(handle) => selectSource("enter", handle)} />
               )}
               {source === "enter" && (
-                <EnterCodePanel actionButton={actionButton} />
+                <EnterCodePanel actionButton={actionButton} initialHandle={initialHandle} />
               )}
               {source === "code" &&
                 (handleQuery.isPending ? (
@@ -335,28 +353,28 @@ function PersonRow({
   const navigate = useNavigate();
   const name = displayName(player);
   return (
-    <div className={cn(glassRow, "flex-wrap gap-3 sm:flex-nowrap")}>
+    <div className={cn(glassRow, "min-w-0 gap-2.5 bg-background/50 hover:bg-background/80")}>
       <button
         onClick={() => navigate(`/profile/${player.id}`)}
         aria-label={`View ${name}'s profile`}
-        className="flex min-w-0 flex-1 basis-full items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:basis-auto"
+        className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Avatar className="h-10 w-10 ring-1 ring-border/60">
           <AvatarImage src={player.avatar_url || undefined} />
-          <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
+          <AvatarFallback className="bg-primary/15 font-display text-xs font-semibold text-foreground">
             {getInitials(name)}
           </AvatarFallback>
         </Avatar>
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-sm font-semibold leading-snug tracking-tight">
+          <span className="block text-sm font-semibold leading-snug tracking-tight [overflow-wrap:anywhere]">
             {name}
           </span>
-          <span className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
             {meta}
           </span>
         </span>
       </button>
-      <div className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto">
+      <div className="flex shrink-0 items-center justify-end gap-1">
         {onDismiss && (
           <Button
             size="icon"
@@ -398,7 +416,7 @@ function SuggestionsPanel({
 
   return (
     <div className="space-y-2">
-      <PanelHint>People you've crossed paths with</PanelHint>
+      <h3 className="px-0.5 pb-1 text-sm font-semibold">Suggested players</h3>
       {suggestions.map((s: SuggestedFriend) => (
         <PersonRow
           key={s.id}
@@ -699,11 +717,13 @@ function MyCodePanel({
 // ---------- Enter handle ----------
 function EnterCodePanel({
   actionButton,
+  initialHandle,
 }: {
   actionButton: (player: SearchResult) => JSX.Element;
+  initialHandle: string;
 }) {
   const { user } = useAuthState();
-  const [code, setCode] = useState("");
+  const [code, setCode] = useState(initialHandle);
   const [submitted, setSubmitted] = useState("");
   const cleaned = code.trim().replace(/^@/, "").toLowerCase();
   const query = useQuery({
@@ -721,19 +741,19 @@ function EnterCodePanel({
   const result = submitted === cleaned ? query.data : null;
   const notFound = submitted === cleaned && query.isSuccess && !result;
   const lookup = () => {
-    if (!cleaned || loading) return;
+    if (cleaned.length < 2 || loading) return;
     if (submitted === cleaned) void query.refetch();
     else setSubmitted(cleaned);
   };
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
+      <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); lookup(); }}>
         <label htmlFor="friend-handle" className="text-sm font-medium">
           Friend's handle
         </label>
         <div className="flex gap-2">
-          <div className="relative flex-1">
+          <div className="relative min-w-0 flex-1">
             <AtSign className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               id="friend-handle"
@@ -742,19 +762,17 @@ function EnterCodePanel({
                 setCode(e.target.value);
                 setSubmitted("");
               }}
-              onKeyDown={(e) => e.key === "Enter" && lookup()}
               placeholder="alex-7q4"
-              className="h-11 rounded-xl border-border/60 pl-9 text-base"
+              className="h-11 rounded-xl border-border/70 bg-background/60 pl-9 text-base"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              autoFocus
             />
           </div>
           <Button
-            onClick={lookup}
+            type="submit"
             disabled={loading || cleaned.length < 2}
-            className="h-11 rounded-xl"
+            className={cn(socialPrimaryAction, "h-11 rounded-xl")}
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Find"}
           </Button>
@@ -763,28 +781,10 @@ function EnterCodePanel({
           Ask your friend for their handle from their{" "}
           <span className="font-medium">My code</span> tab.
         </p>
-      </div>
+      </form>
 
       {result && (
-        <GlassPanel divided={false} className="p-3">
-          <div className="flex items-center gap-3">
-            <Avatar className="h-12 w-12 ring-1 ring-border/60">
-              <AvatarImage src={result.avatar_url || undefined} />
-              <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
-                {getInitials(displayName(result))}
-              </AvatarFallback>
-            </Avatar>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold tracking-tight">
-                {displayName(result)}
-              </p>
-              <p className="truncate text-xs text-muted-foreground">
-                @{result.handle}
-              </p>
-            </div>
-            {actionButton(result)}
-          </div>
-        </GlassPanel>
+        <PersonRow player={result} meta={result.handle && `@${result.handle}`} action={actionButton(result)} />
       )}
 
       {notFound && (
@@ -805,8 +805,10 @@ function EnterCodePanel({
 // ---------- Scoped search ----------
 function ScopedSearchPanel({
   actionButton,
+  onExactHandle,
 }: {
   actionButton: (player: SearchResult) => JSX.Element;
+  onExactHandle: (handle: string) => void;
 }) {
   const { user } = useAuthState();
   const [query, setQuery] = useState("");
@@ -845,13 +847,21 @@ function ScopedSearchPanel({
           message="Couldn't search your network."
         />
       );
-    if (results.length === 0) {
+    if (trimmed.length < 2) {
+      return <SuggestionsPanel actionButton={actionButton} />;
+    }
+    if (!results.length) {
       return (
-        <div className="py-8 text-center text-sm text-muted-foreground">
-          {query.trim().length < 2
-            ? "Type at least 2 characters to search"
-            : "No matches in your network"}
-        </div>
+        <SocialEmptyState
+          icon={Search}
+          title="No matching players"
+          description="Try another name, or use the exact handle from your friend's profile."
+          action={
+            <Button variant="outline" className="h-11 rounded-xl" onClick={() => onExactHandle(/\s/.test(trimmed) ? "" : trimmed)}>
+              Find by exact handle
+            </Button>
+          }
+        />
       );
     }
     return results.map((r) => (
@@ -861,15 +871,9 @@ function ScopedSearchPanel({
         action={actionButton(r)}
         meta={
           <>
-            {r.handle && <span className="truncate">@{r.handle}</span>}
-            {r.reason && (
-              <>
-                <span className="opacity-50">·</span>
-                <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                  {r.reason}
-                </Badge>
-              </>
-            )}
+            {r.handle && <span className="max-w-full truncate">@{r.handle}</span>}
+            {r.handle && r.reason && <span aria-hidden>·</span>}
+            {r.reason && <span>{r.reason}</span>}
           </>
         }
       />
@@ -882,17 +886,17 @@ function ScopedSearchPanel({
         value={query}
         onValueChange={setQuery}
         loading={pending}
-        placeholder="Search by name or handle..."
-        autoFocus
-        className="h-11 rounded-xl border-border/60 text-base"
+        placeholder="Name or @handle"
+        className="h-12 rounded-xl border-border/70 bg-background/60 text-base shadow-none"
         aria-label="Search for players by name or handle"
       />
 
-      <div className="flex items-start gap-2 rounded-xl border border-border/60 bg-card/60 px-3 py-2 backdrop-blur-sm">
-        <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary/80" />
+      <div className="flex items-start gap-2 px-0.5">
+        <Users className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          We only show players you share a group, event, tournament, match, or
-          mutual friend with.
+          {trimmed.length === 1
+            ? "Enter at least two characters to search."
+            : "Search includes your friends, mutual connections, and players from shared matches, groups, or events."}
         </p>
       </div>
 

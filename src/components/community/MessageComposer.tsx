@@ -38,6 +38,8 @@ interface MessageComposerProps {
   topAddon?: React.ReactNode;
   /** Optional extra classes on the outer container. */
   className?: string;
+  inputClassName?: string;
+  sendButtonClassName?: string;
   /** When true (default), submits on Enter / new line on Shift+Enter. */
   submitOnEnter?: boolean;
   /** When true (default false), focuses the textarea on mount. */
@@ -72,6 +74,8 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
       leadingAddon,
       topAddon,
       className,
+      inputClassName,
+      sendButtonClassName,
       submitOnEnter = true,
       autoFocus = false,
       onBlur,
@@ -178,12 +182,13 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
             placeholder={placeholder}
             disabled={disabled}
             rows={1}
+            aria-label="Message"
             enterKeyHint={submitOnEnter ? 'send' : 'enter'}
-            className="min-h-[40px] max-h-32 resize-none overflow-y-hidden py-2 leading-5"
+            className={cn('min-h-[40px] max-h-32 resize-none overflow-y-hidden py-2 leading-5', inputClassName)}
           />
           <Button
             size="icon"
-            className="h-10 w-10 shrink-0"
+            className={cn('h-10 w-10 shrink-0', sendButtonClassName)}
             onClick={onSubmit}
             disabled={!canSubmit}
             aria-label={sendLabel}

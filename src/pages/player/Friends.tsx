@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   MessageCircle,
@@ -9,9 +9,11 @@ import {
   UserPlus,
   Users,
   AlertCircle,
+  Compass,
   MoreHorizontal,
   User,
   Loader2,
+  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -40,29 +42,36 @@ import { useFriendsPresence } from "@/hooks/useFriendsPresence";
 import { useFriendSuggestions } from "@/hooks/useFriendSuggestions";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
 import { ConnectSheet } from "@/components/community/ConnectSheet";
-import { SocialHero } from "@/components/social/_shared";
+import { SocialEmptyState, SocialHero, socialPrimaryAction } from "@/components/social/_shared";
 import {
   friendName,
   matchesFriend,
   type FriendProfile,
 } from "@/lib/social/friends";
 import { cn } from "@/lib/utils";
+import { returnContextState } from "@/lib/navigation/returnContext";
 
 const VALID_TABS = ["friends", "requests", "suggestions"] as const;
 type FriendsTab = (typeof VALID_TABS)[number];
+const PAGE_SIZE = 24;
 const grid = "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3";
 const card =
-  "min-w-0 rounded-2xl border border-border/40 bg-card p-4";
+  "min-w-0 rounded-2xl border border-border/65 bg-background/55 p-3 transition-colors focus-within:border-primary/45 hover:bg-background/90 sm:p-4";
 
 export default function Friends({
   embedded = false,
 }: { embedded?: boolean } = {}) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connectOpen, setConnectOpen] = useState(false);
-  const [friendQuery, setFriendQuery] = useState("");
-  const [onlineOnly, setOnlineOnly] = useState(false);
-  const [friendsShown, setFriendsShown] = useState(24);
+  const findButtonRef = useRef<HTMLButtonElement>(null);
+  const friendQuery = searchParams.get("q") ?? "";
+  const onlineOnly = searchParams.get("online") === "1";
+  const requestedShown = Number(searchParams.get("shown"));
+  const friendsShown = Number.isSafeInteger(requestedShown) && requestedShown >= PAGE_SIZE
+    ? requestedShown
+    : PAGE_SIZE;
   const [removeTarget, setRemoveTarget] = useState<{
     id: string;
     userId: string;
@@ -85,6 +94,20 @@ export default function Friends({
     if (value === "friends") next.delete("tab");
     else next.set("tab", value);
     setSearchParams(next, { replace: true });
+  };
+  const setFriendFilters = (query: string, online: boolean) => {
+    const next = new URLSearchParams(searchParams);
+    if (query) next.set("q", query);
+    else next.delete("q");
+    if (online) next.set("online", "1");
+    else next.delete("online");
+    next.delete("shown");
+    setSearchParams(next, { replace: true, state: { preserveScroll: true } });
+  };
+  const showMoreFriends = () => {
+    const next = new URLSearchParams(searchParams);
+    next.set("shown", String(friendsShown + PAGE_SIZE));
+    setSearchParams(next, { replace: true, state: { preserveScroll: true } });
   };
   useEffect(() => {
     if (searchParams.get("connect") !== "1") return;
@@ -132,9 +155,6 @@ export default function Friends({
       ),
     [friends, friendQuery, onlineOnly, onlineFriends]
   );
-  useEffect(() => {
-    setFriendsShown(24);
-  }, [friendQuery, onlineOnly]);
   const availableSuggestions = suggestions.filter(
     (person) => getFriendshipStatus(person.id) === "none"
   );
@@ -144,24 +164,20 @@ export default function Friends({
     setOpening(userId);
     try {
       const id = await startConversation(userId);
-      if (id && mounted.current) navigate(`/player/messages/${id}`);
+      if (id && mounted.current) {
+        navigate(`/player/messages/${id}`, { state: returnContextState(location, "Friends") });
+      }
     } finally {
       openingRef.current = false;
       if (mounted.current) setOpening(null);
     }
   };
-  const findPlayers = (
-    <Button className="h-11 rounded-xl" onClick={() => setConnectOpen(true)}>
-      <UserPlus className="mr-2 h-4 w-4" />
-      Find players
-    </Button>
-  );
 
   return (
     <div
       className={cn(
         "flex min-w-0 flex-col",
-        !embedded && "min-h-[calc(100dvh-120px)]"
+        !embedded && "mx-auto min-h-[calc(100dvh-120px)] w-full max-w-[1240px] gap-4 px-4 pt-5 sm:px-6"
       )}
     >
       {!embedded && (
@@ -179,46 +195,40 @@ export default function Friends({
               <ArrowLeft className="h-5 w-5" />
             </Button>
           }
-        >
-          <p className="mt-1 text-sm text-muted-foreground">
-            Good games start with good company.
-          </p>
-        </SocialHero>
+          className="rounded-[1.5rem] border border-border/70"
+        />
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8">
-        <div>
-          <p className="text-sm font-semibold">Your circle</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {loading
-              ? "Loading connections…"
-              : error && !friends.length
-              ? "Connections unavailable"
-              : `${friends.length} ${
-                  friends.length === 1 ? "friend" : "friends"
-                }`}
-            {isConnected && onlineFriends.size > 0 && (
-              <span className="ml-2 text-emerald-600 dark:text-emerald-400">
-                • {onlineFriends.size} online
-              </span>
-            )}
-          </p>
-        </div>
-        {findPlayers}
-      </div>
-      <ConnectSheet open={connectOpen} onOpenChange={setConnectOpen} />
-      {error && (
-        <div className="px-4 sm:px-6 lg:px-8">
-          <LoadError message={error} retry={() => void refetch()} />
-        </div>
-      )}
+      <ConnectSheet open={connectOpen} onOpenChange={setConnectOpen} returnFocusRef={findButtonRef} />
       <Tabs
         value={activeTab}
         onValueChange={setActiveTab}
-        className="flex min-w-0 flex-1 flex-col"
+        className="min-w-0 rounded-[1.5rem] border border-border/70 bg-card shadow-sm"
       >
-        <div className="border-b border-border/50 px-4 sm:px-6 lg:px-8">
-          <TabsList className="h-auto w-full justify-start gap-5 overflow-x-auto rounded-none bg-transparent p-0 sm:gap-7">
-            <FriendTab value="friends" label="Friends" />
+        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 pb-2 pt-4 sm:px-6 sm:pt-5">
+          <div>
+            <h2 className="font-display text-xl font-semibold tracking-tight">Your friends</h2>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+              {loading ? "Loading friends…" : error && !friends.length ? "Friends unavailable" : `${friends.length} ${friends.length === 1 ? "friend" : "friends"}`}
+              {isConnected && onlineFriends.size > 0 && (
+                <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {onlineFriends.size} online
+                </span>
+              )}
+            </p>
+          </div>
+          <Button
+            ref={findButtonRef}
+            className={cn(socialPrimaryAction, "h-11 shrink-0 gap-2 rounded-full px-3.5")}
+            onClick={() => setConnectOpen(true)}
+          >
+            <UserPlus className="h-4 w-4" aria-hidden />
+            Find players
+          </Button>
+        </div>
+        <div className="border-b border-border/60 px-3.5 sm:px-6">
+          <TabsList className="h-auto w-full justify-start gap-4 overflow-x-auto rounded-none bg-transparent p-0 sm:gap-7">
+            <FriendTab value="friends" label="All friends" />
             <FriendTab
               value="requests"
               label="Requests"
@@ -227,35 +237,39 @@ export default function Friends({
             <FriendTab value="suggestions" label="Discover" />
           </TabsList>
         </div>
+        {error && (
+          <div className="px-3.5 pt-4 sm:px-6">
+            <LoadError message={error} retry={() => void refetch()} />
+          </div>
+        )}
         <TabsContent
           value="friends"
-          className="m-0 space-y-4 px-4 py-5 sm:px-6 lg:px-8"
+          className="m-0 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5"
         >
           {loading ? (
             <FriendsSkeleton />
           ) : error && !friends.length ? null : !friends.length ? (
             <EmptyState
-              title="Make your first connection"
-              description="Find a court partner, reconnect with someone you've played, or share your player code."
-              action={findPlayers}
+              title="No friends yet"
+              description="Use Find players to look up a name or handle and send a friend request."
             />
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="min-w-0 flex-1 basis-48 sm:max-w-lg">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="min-w-0 flex-1 basis-36 sm:max-w-lg">
                   <SearchField
                     value={friendQuery}
-                    onValueChange={setFriendQuery}
-                    placeholder="Search name or @handle"
+                    onValueChange={(query) => setFriendFilters(query, onlineOnly)}
+                    placeholder="Search friends"
                     aria-label="Search your friends"
-                    className="h-11 rounded-xl text-base sm:text-sm"
+                    className="h-11 rounded-xl border-border/60 bg-background/60 text-base shadow-none sm:text-sm"
                   />
                 </div>
                 <Button
                   variant={onlineOnly ? "secondary" : "outline"}
-                  onClick={() => setOnlineOnly((value) => !value)}
+                  onClick={() => setFriendFilters(friendQuery, !onlineOnly)}
                   aria-pressed={onlineOnly}
-                  className="h-11 rounded-xl"
+                  className={cn("h-11 rounded-xl", onlineOnly && "border border-primary/40 bg-primary/15 text-foreground hover:bg-primary/25")}
                 >
                   <span
                     className={cn(
@@ -273,7 +287,8 @@ export default function Friends({
                   action={
                     <Button
                       variant="outline"
-                      onClick={() => setOnlineOnly(false)}
+                      className="h-11 rounded-xl"
+                      onClick={() => setFriendFilters(friendQuery, false)}
                     >
                       Show all friends
                     </Button>
@@ -295,10 +310,7 @@ export default function Friends({
                     <Button
                       variant="outline"
                       className="h-11 rounded-xl"
-                      onClick={() => {
-                        setFriendQuery("");
-                        setOnlineOnly(false);
-                      }}
+                    onClick={() => setFriendFilters("", false)}
                     >
                       Show all friends
                     </Button>
@@ -319,10 +331,10 @@ export default function Friends({
                             profile={friend.profile}
                             online={online}
                             meta={
-                              online
-                                ? "Online now"
-                                : friend.profile.handle
+                              friend.profile.handle
                                 ? `@${friend.profile.handle}`
+                                : online
+                                ? "Online now"
                                 : friend.profile.current_rating != null
                                 ? `${friend.profile.current_rating.toFixed(
                                     2
@@ -331,25 +343,25 @@ export default function Friends({
                             }
                           />
                           <Button
-                            variant="secondary"
-                            size="icon"
-                            className="h-11 w-11 shrink-0 rounded-xl"
+                            variant="outline"
+                            className="h-11 w-11 shrink-0 gap-1.5 rounded-xl border-primary/30 bg-primary/10 p-0 hover:bg-primary/20 hover:text-foreground sm:w-auto sm:px-2.5"
                             disabled={!!opening || isPending(friend.profile.id)}
                             onClick={() => void openDM(friend.profile.id)}
                             aria-label={`Message ${name}`}
                           >
                             {opening === friend.profile.id ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
+                              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
                             ) : (
-                              <MessageCircle className="h-4 w-4" />
+                              <MessageCircle className="h-4 w-4" aria-hidden />
                             )}
+                            <span className="hidden text-xs sm:inline">Message</span>
                           </Button>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="-ml-2 h-11 w-9 shrink-0 rounded-xl text-muted-foreground"
+                                className="-ml-2 h-11 w-11 shrink-0 rounded-xl text-muted-foreground"
                                 aria-label={`More actions for ${name}`}
                               >
                                 <MoreHorizontal className="h-4 w-4" />
@@ -392,7 +404,7 @@ export default function Friends({
                     <Button
                       variant="outline"
                       className="h-11 w-full rounded-xl"
-                      onClick={() => setFriendsShown((count) => count + 24)}
+                      onClick={showMoreFriends}
                     >
                       Show more · {visibleFriends.length - friendsShown}{" "}
                       remaining
@@ -405,7 +417,7 @@ export default function Friends({
         </TabsContent>
         <TabsContent
           value="requests"
-          className="m-0 space-y-7 px-4 py-5 sm:px-6 lg:px-8"
+          className="m-0 space-y-6 px-3.5 py-4 sm:px-6 sm:py-5"
         >
           {loading ? (
             <FriendsSkeleton />
@@ -414,14 +426,10 @@ export default function Friends({
             !sentRequests.length ? null : (
             <>
               <section className="space-y-3">
-                <SectionTitle
-                  title="Received"
-                  count={pendingRequests.length}
-                  description="Accept a request to connect and start chatting."
-                />
+                <SectionTitle title="Received" count={pendingRequests.length} />
                 {!pendingRequests.length ? (
                   <p className="rounded-xl bg-muted/30 px-4 py-5 text-sm text-muted-foreground">
-                    You're all caught up. New requests will appear here.
+                    No incoming requests.
                   </p>
                 ) : (
                   <div className={grid}>
@@ -435,8 +443,9 @@ export default function Friends({
                         />
                         <div className="mt-3 flex gap-2">
                           <Button
-                            className="h-11 flex-1 rounded-xl"
+                            className={cn(socialPrimaryAction, "h-11 flex-1 rounded-xl")}
                             disabled={isPending(request.profile.id)}
+                            aria-label={`Accept request from ${friendName(request.profile)}`}
                             onClick={() => void acceptRequest(request.id)}
                           >
                             <Check className="mr-1.5 h-4 w-4" />
@@ -446,6 +455,7 @@ export default function Friends({
                             variant="outline"
                             className="h-11 flex-1 rounded-xl"
                             disabled={isPending(request.profile.id)}
+                            aria-label={`Decline request from ${friendName(request.profile)}`}
                             onClick={() => void declineRequest(request.id)}
                           >
                             Decline
@@ -457,11 +467,7 @@ export default function Friends({
                 )}
               </section>
               <section className="space-y-3">
-                <SectionTitle
-                  title="Sent"
-                  count={sentRequests.length}
-                  description="Waiting for the other player to accept."
-                />
+                <SectionTitle title="Sent" count={sentRequests.length} />
                 {!sentRequests.length ? (
                   <p className="text-sm text-muted-foreground">
                     No requests waiting for a reply.
@@ -482,6 +488,7 @@ export default function Friends({
                         <Button
                           variant="ghost"
                           className="h-11 shrink-0 rounded-xl text-muted-foreground"
+                          aria-label={`Cancel request to ${friendName(request.profile)}`}
                           disabled={
                             isPending(request.profile.id) ||
                             request.id.startsWith("optimistic:")
@@ -504,7 +511,7 @@ export default function Friends({
         </TabsContent>
         <TabsContent
           value="suggestions"
-          className="m-0 space-y-4 px-4 py-5 sm:px-6 lg:px-8"
+          className="m-0 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5"
         >
           <SectionTitle
             title="People you may know"
@@ -519,9 +526,9 @@ export default function Friends({
             />
           ) : !availableSuggestions.length ? (
             <EmptyState
-              title="Find your next court partner"
-              description="Suggestions grow as you play. You can also find someone by their handle or player code."
-              action={findPlayers}
+              icon={Compass}
+              title="No suggestions yet"
+              description="Players from your matches and groups will appear here. Use Find players to look up someone specific."
             />
           ) : (
             <div className={grid}>
@@ -550,8 +557,9 @@ export default function Friends({
                   </div>
                   <Button
                     variant="outline"
-                    className="mt-3 h-11 w-full rounded-xl"
+                    className="mt-3 h-11 w-full rounded-xl border-primary/30 bg-primary/10 hover:bg-primary/20 hover:text-foreground"
                     disabled={isPending(person.id) || loading || !!error}
+                    aria-label={`Add ${friendName(person)} as a friend`}
                     onClick={() =>
                       void sendFriendRequest(person.id, {
                         ...person,
@@ -620,14 +628,15 @@ function PersonLink({
   const name = friendName(profile);
   return (
     <button
-      className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="group/person flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => navigate(`/profile/${profile.id}`)}
       aria-label={`View ${name}'s profile`}
+      aria-description={online ? "Online now" : undefined}
     >
       <span className="relative shrink-0">
         <Avatar className="h-11 w-11">
           <AvatarImage src={profile.avatar_url || undefined} />
-          <AvatarFallback className="bg-muted text-sm font-medium">
+          <AvatarFallback className="bg-primary/15 font-display text-xs font-semibold text-foreground">
             {name
               .split(/\s+/)
               .map((word) => word[0])
@@ -638,23 +647,14 @@ function PersonLink({
         </Avatar>
         {online && (
           <span
-            aria-label="Online"
-            className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-card"
+            aria-hidden
+            className="absolute bottom-0 right-0 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-background"
           />
         )}
       </span>
       <span className="min-w-0">
-        <span className="block truncate text-sm font-semibold">{name}</span>
-        <span
-          className={cn(
-            "mt-0.5 block truncate text-xs",
-            online
-              ? "text-emerald-600 dark:text-emerald-400"
-              : "text-muted-foreground"
-          )}
-        >
-          {meta}
-        </span>
+        <span className="block truncate text-sm font-semibold group-hover/person:underline">{name}</span>
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground">{meta}</span>
       </span>
     </button>
   );
@@ -671,12 +671,12 @@ function FriendTab({
   return (
     <TabsTrigger
       value={value}
-      className="relative h-12 shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 text-sm text-muted-foreground shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none"
+      className="relative h-12 shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 text-xs font-semibold text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none sm:text-sm"
     >
       {label}
       {count > 0 && (
-        <Badge className="ml-1.5 h-5 bg-primary/15 px-1.5 text-[11px] text-primary hover:bg-primary/15">
-          {count}
+        <Badge className="ml-1.5 h-5 border-0 bg-primary/15 px-1.5 text-[11px] text-foreground hover:bg-primary/15">
+          {count > 99 ? "99+" : count}
         </Badge>
       )}
     </TabsTrigger>
@@ -693,12 +693,12 @@ function SectionTitle({
 }) {
   return (
     <div>
-      <h2 className="text-sm font-semibold">
+      <h3 className="text-sm font-semibold">
         {title}
         {count != null && (
-          <span className="ml-2 text-muted-foreground">{count}</span>
+          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{count}</span>
         )}
-      </h2>
+      </h3>
       {description && (
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
           {description}
@@ -708,24 +708,19 @@ function SectionTitle({
   );
 }
 function EmptyState({
+  icon = Users,
   title,
   description,
   action,
 }: {
+  icon?: LucideIcon;
   title: string;
   description: string;
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl border border-dashed border-border/70 px-5 py-12 text-center">
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-        <Users className="h-5 w-5" />
-      </div>
-      <h3 className="text-base font-semibold tracking-tight">{title}</h3>
-      <p className="mb-5 mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">
-        {description}
-      </p>
-      {action}
+    <div className="rounded-2xl border border-dashed border-border/70 bg-background/40">
+      <SocialEmptyState icon={icon} title={title} description={description} action={action} />
     </div>
   );
 }

@@ -1,13 +1,14 @@
 import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { DirectMessage } from '@/hooks/useDirectMessages';
 const mocks = vi.hoisted(() => ({ conversation: 'chat-a', user: 'alice', navigate: vi.fn(), write: vi.fn(), from: vi.fn(),
-  loadError: false, participant: true, refetch: vi.fn(), privacyError: false, privacyRetry: vi.fn() }));
+  messages: [] as DirectMessage[], loadError: false, participant: true, refetch: vi.fn(), privacyError: false, privacyRetry: vi.fn() }));
 vi.mock('react-router-dom', () => ({ useParams: () => ({ conversationId: mocks.conversation }), useNavigate: () => mocks.navigate }));
-vi.mock('@/hooks/useReturnNavigation', () => ({ useReturnNavigation: () => ({ goBack: mocks.navigate }) }));
-vi.mock('@/hooks/useDirectMessages', () => ({ useConversation: () => ({ messages: [], loading: false, hasMore: false,
+vi.mock('@/hooks/useReturnNavigation', () => ({ useReturnNavigation: () => ({ label: 'Chats', goBack: mocks.navigate }) }));
+vi.mock('@/hooks/useDirectMessages', () => ({ useConversation: () => ({ messages: mocks.messages, loading: false, hasMore: false,
   currentUserId: mocks.user, participant: mocks.participant ? { id: mocks.conversation, display_name: 'Friend' } : null,
-  viewerMembership: null, loadError: mocks.loadError, refetch: mocks.refetch }), useDirectMessages: () => ({ markRead: vi.fn() }) }));
+  viewerMembership: null, loadError: mocks.loadError, refetch: mocks.refetch }), useDirectMessages: () => ({ markRead: async () => true }) }));
 vi.mock('@/hooks/useConversationRestriction', () => ({ useConversationRestriction: () => ({ data: null, isPending: false, isError: mocks.privacyError, refetch: mocks.privacyRetry }) }));
 vi.mock('@/hooks/useTypingIndicator', () => ({ useTypingIndicator: () => ({ typingUsers: [], startTyping: vi.fn(), stopTyping: vi.fn() }) }));
 vi.mock('@/hooks/useMessagingSafety', () => ({ useBlockedUsers: () => ({ block: vi.fn() }), reportUser: vi.fn() }));
@@ -43,6 +44,7 @@ const render = async () => { await act(async () => { if (view) view.update(<Dire
 const button = (label: string) => view.root.findAllByType('button').find(node => node.children.includes(label))!;
 beforeEach(() => {
   view = undefined as unknown as ReactTestRenderer; mocks.conversation = 'chat-a'; mocks.user = 'alice';
+  mocks.messages = [];
   mocks.loadError = false; mocks.participant = true; mocks.privacyError = false; vi.clearAllMocks();
   vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
   mocks.write.mockReset().mockResolvedValue({ error: null });
@@ -79,4 +81,23 @@ it('offers an initial-load retry and disables sending when privacy settings fail
   mocks.participant = true; mocks.loadError = false; mocks.privacyError = true; await render();
   expect(view.root.findByType('textarea').props.disabled).toBe(true);
   await act(async () => { button('Try again').props.onClick(); }); expect(mocks.privacyRetry).toHaveBeenCalled();
+});
+
+it('keeps the same bubble while the server confirms a sent message', async () => {
+  const message = {
+    client_id: 'message-client-id',
+    conversation_id: 'chat-a',
+    sender_id: 'alice',
+    content: 'Courts at six?',
+    created_at: '2026-11-29T16:00:00Z',
+  };
+  mocks.messages = [{ ...message, id: 'temp-message', _clientId: message.client_id, _status: 'sending' }];
+  await render();
+  const bubble = () => view.root.findAllByType('div').find(node => node.props.role === 'group');
+  const optimisticBubble = bubble();
+  expect(optimisticBubble).toBeDefined();
+
+  mocks.messages = [{ ...message, id: 'server-message', _status: 'sent' }];
+  await render();
+  expect(bubble()).toBe(optimisticBubble);
 });
