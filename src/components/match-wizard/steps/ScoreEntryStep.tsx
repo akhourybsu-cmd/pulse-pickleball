@@ -16,13 +16,20 @@ export function ScoreEntryStep({ formData, updateFormData }: {
   const { winner, winnerScore, loserScore, scorePreset } = formData;
   const names = useMatchTeams(formData);
   const reduced = useReducedMotion();
-  const complete = winnerScore !== null && loserScore !== null;
-  const valid = isFinalScoreValid(winnerScore, loserScore);
-  const invalidScore = complete && !valid;
+  const isCustom = scorePreset === "custom";
+  const invalidScore = isCustom && winnerScore !== null && loserScore !== null &&
+    !isFinalScoreValid(winnerScore, loserScore);
+  const losingScores = scorePreset !== null && scorePreset !== "custom"
+    ? Array.from({ length: scorePreset - 1 }, (_, points) => points)
+    : [];
 
   function selectPreset(preset: ScorePreset) {
     updateFormData("scorePreset", preset);
-    if (preset !== "custom") updateFormData("winnerScore", preset);
+    if (preset === "custom") return;
+    updateFormData("winnerScore", preset);
+    if (loserScore !== null && !isFinalScoreValid(preset, loserScore)) {
+      updateFormData("loserScore", null);
+    }
   }
 
   return (
@@ -98,7 +105,7 @@ export function ScoreEntryStep({ formData, updateFormData }: {
           {scorePreset !== null && (
             <div className="mx-auto grid max-w-sm grid-cols-[1fr_auto_1fr] items-end gap-2 text-center sm:gap-4">
               <div className="min-w-0 space-y-1.5">
-                {scorePreset === "custom" ? (
+                {isCustom ? (
                   <>
                     <Label className="text-secondary-foreground/85" htmlFor="match-winning-score">Winner</Label>
                     <Input
@@ -126,22 +133,65 @@ export function ScoreEntryStep({ formData, updateFormData }: {
               </div>
               <span aria-hidden="true" className="grid h-16 place-items-center text-lg text-secondary-foreground/60 sm:h-[4.5rem]">–</span>
               <div className="min-w-0 space-y-1.5">
-                <Label className="text-secondary-foreground/85" htmlFor="match-losing-score">Loser</Label>
-                <Input
-                  id="match-losing-score"
-                  type="number"
-                  inputMode="numeric"
-                  min={0}
-                  max={99}
-                  aria-invalid={invalidScore || undefined}
-                  aria-describedby={invalidScore ? "match-score-error" : undefined}
-                  placeholder="–"
-                  value={loserScore ?? ""}
-                  onChange={(event) => updateFormData("loserScore", Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : null)}
-                  className={numberFieldClass}
-                />
+                {isCustom ? (
+                  <>
+                    <Label className="text-secondary-foreground/85" htmlFor="match-losing-score">Loser</Label>
+                    <Input
+                      id="match-losing-score"
+                      type="number"
+                      inputMode="numeric"
+                      min={0}
+                      max={99}
+                      aria-invalid={invalidScore || undefined}
+                      aria-describedby={invalidScore ? "match-score-error" : undefined}
+                      placeholder="–"
+                      value={loserScore ?? ""}
+                      onChange={(event) => updateFormData("loserScore", Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : null)}
+                      className={numberFieldClass}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium text-secondary-foreground/85">Loser</p>
+                    <div className="flex h-16 items-center justify-center rounded-md border border-white/25 bg-white/10 sm:h-[4.5rem]">
+                      <MatchScore
+                        value={loserScore}
+                        className={cn("text-4xl sm:text-5xl", loserScore === null && "text-secondary-foreground/60")}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
             </div>
+          )}
+          {losingScores.length > 0 && (
+            <motion.div
+              key={scorePreset}
+              role="group"
+              aria-labelledby="match-losing-score-label"
+              initial={reduced ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.15 }}
+              className="space-y-2 border-t border-white/15 pt-3"
+            >
+              <p id="match-losing-score-label" className="text-sm font-semibold">Losing score</p>
+              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                {losingScores.map((points) => (
+                  <button
+                    key={points}
+                    type="button"
+                    aria-pressed={loserScore === points}
+                    onClick={() => updateFormData("loserScore", points)}
+                    className={cn(
+                      "min-h-11 rounded-lg border px-1 text-base font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition motion-safe:active:scale-95",
+                      loserScore === points ? "border-primary bg-primary text-slate-950" : "border-white/20 bg-white/5 hover:bg-white/15",
+                    )}
+                  >
+                    {points}
+                  </button>
+                ))}
+              </div>
+            </motion.div>
           )}
           {invalidScore && (
             <p id="match-score-error" role="alert" className="text-sm font-medium text-red-200">

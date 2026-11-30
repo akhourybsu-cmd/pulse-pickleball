@@ -145,6 +145,7 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
   const [profileCache, setProfileCache] = useState<Record<string, Player>>({});
   const slotButtons = useRef(new Map<string, HTMLButtonElement>());
   const lastSlot = useRef<SlotTarget | null>(null);
+  const guestTitle = useRef<HTMLHeadingElement>(null);
   const selectedIds = useMemo(() => [...new Set(
     [...formData.team1, ...formData.team2].flatMap((slot) => slot.playerId ? [slot.playerId] : []),
   )], [formData.team1, formData.team2]);
@@ -321,9 +322,18 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
         setShowGuestModal(open);
         if (!open) setActiveSlot(null);
       }}>
-        <DialogContent className="max-h-[85svh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl" onCloseAutoFocus={restoreSlotFocus}>
+        <DialogContent
+          className="max-h-[85svh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            guestTitle.current?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={restoreSlotFocus}
+        >
           <DialogHeader>
-            <DialogTitle>{currentSlot?.isGuest ? "Edit Guest Player" : "Add Guest Player"}</DialogTitle>
+            <DialogTitle ref={guestTitle} tabIndex={-1} className="outline-none">
+              {currentSlot?.isGuest ? "Edit Guest Player" : "Add Guest Player"}
+            </DialogTitle>
             <DialogDescription>
               {activeSlot ? TEAM_LABEL[activeSlot.team] + " · Player " + (activeSlot.index + 1) : "Add a guest to this match."}
             </DialogDescription>
@@ -510,6 +520,7 @@ function AddPlayerSheet({
 
   const [tab, setTab] = useState<TabKey>("suggested");
   const [search, setSearch] = useState("");
+  const pickerTitle = useRef<HTMLHeadingElement>(null);
   const debounced = useDebounce(search, 250);
 
   const { friends, loading: friendsLoading } = useFriends();
@@ -676,11 +687,17 @@ function AddPlayerSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          pickerTitle.current?.focus({ preventScroll: true });
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
         className="mx-auto flex h-[85svh] max-w-lg flex-col gap-0 rounded-t-3xl border-t border-border/70 p-0"
       >
         <SheetHeader className="px-5 pt-5 pb-2 text-left">
-          <SheetTitle className="text-xl tracking-tight">{replacing ? "Replace Player" : "Add Player"}</SheetTitle>
+          <SheetTitle ref={pickerTitle} tabIndex={-1} className="text-xl tracking-tight outline-none">
+            {replacing ? "Replace Player" : "Add Player"}
+          </SheetTitle>
           <SheetDescription>{target ?? "Choose a player for this match."}</SheetDescription>
         </SheetHeader>
 
@@ -690,7 +707,8 @@ function AddPlayerSheet({
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               aria-label="Search players by name"
-              placeholder="Search name..."
+              placeholder="Search by name"
+              enterKeyHint="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-10 h-12 rounded-xl bg-muted/40 border-border/60 text-sm"
