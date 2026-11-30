@@ -38,6 +38,8 @@ beforeAll(async () => {
     CREATE SCHEMA auth;
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
       $$ SELECT nullif(current_setting('test.uid', true), '')::uuid $$;
+    CREATE FUNCTION public.pulse_has_required_mfa() RETURNS boolean LANGUAGE sql STABLE AS
+      $$ SELECT current_setting('test.mfa', true) = 'true' $$;
     GRANT USAGE ON SCHEMA auth TO authenticated, anon;
 
     CREATE TABLE guest_players (id uuid PRIMARY KEY, created_by uuid, archived_at timestamptz, linked_user_id uuid);
@@ -69,11 +71,13 @@ beforeAll(async () => {
   await db.exec(sql("20260620004241_0dd46f8d-1de1-46e3-8a4a-0ea04e57298b.sql").split("-- 2. Update verification-needed")[0]);
   await db.exec(sql("20261130170000_private_guest_player_notes.sql"));
   await db.exec(sql("20261130171000_record_casual_match.sql"));
+  await db.exec(sql("20261130190500_guest_player_notes_mfa_policy.sql"));
   await db.query("INSERT INTO guest_players (id, created_by) SELECT unnest($1::uuid[]), $2", [guests, owner]);
 }, 30_000);
 
 beforeEach(async () => {
   await db.exec("TRUNCATE match_participants, match_approvals, matches, guest_player_notes");
+  await db.query("SELECT set_config('test.mfa', 'true', false)");
 });
 
 afterAll(async () => { await db?.close(); });
@@ -104,6 +108,21 @@ describe("record an ordinary match under database permissions", () => {
     expect((await db.query("SELECT status, rating_eligible FROM matches WHERE id = $1", [id])).rows)
       .toEqual([{ status: "approved", rating_eligible: false }]);
     expect(await asUser(owner, "SELECT note FROM guest_player_notes")).toEqual([{ note: "" }]);
+  });
+
+  it("requires a verified session even for the guest note's owner", async () => {
+    await db.query("INSERT INTO guest_player_notes VALUES ($1, 'Previous note')", [guests[0]]);
+    await db.query("SELECT set_config('test.mfa', 'false', false)");
+
+    expect(await asUser(owner, "SELECT note FROM guest_player_notes")).toEqual([]);
+    await expect(record([
+      { team: 1, player_id: owner }, guestSlot(1, 0, "Changed"),
+      { team: 2, player_id: opponent }, guestSlot(2, 1),
+    ])).rejects.toThrow(/row-level security/);
+    expect((await db.query("SELECT * FROM matches")).rows).toEqual([]);
+
+    await db.query("SELECT set_config('test.mfa', 'true', false)");
+    expect(await asUser(owner, "SELECT note FROM guest_player_notes")).toEqual([{ note: "Previous note" }]);
   });
 
   it("rolls back the score, roster, and notes if an approval write fails", async () => {
