@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { isToday, isThisWeek } from 'date-fns';
-import { AlertCircle, ArrowUpRight, CheckCheck, Compass, Loader2, MessageCircle, PenSquare, RefreshCw, Search, UserPlus, Users } from 'lucide-react';
+import { AlertCircle, ArrowUpRight, CheckCheck, Compass, Loader2, MessageCircle, PenSquare, RefreshCw, Search, UserPlus, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SearchField } from '@/components/ui/search-field';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -10,14 +10,14 @@ import { cn } from '@/lib/utils';
 import { filterConversations, inboxCount, inboxFilter, type InboxFilter, type SocialConversation } from '@/lib/social/inbox';
 import { useSocialInbox } from '@/hooks/useSocialInbox';
 import { useFriends } from '@/hooks/useFriends';
-import { SocialEmptyState } from './_shared';
+import { SocialEmptyState, socialPrimaryAction } from './_shared';
 import { ConversationRow } from './ConversationRow';
 import { MessageFriendPickerSheet } from '@/components/messaging/MessageFriendPickerSheet';
 
 const PAGE_SIZE = 30;
 export function SocialInbox() {
   const { conversations, loading, refreshing, error, markRead, setMuted, leaveConversation, refetch } = useSocialInbox();
-  const { friends, pendingRequests } = useFriends();
+  const { pendingRequests } = useFriends();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const query = params.get('q') ?? '';
@@ -25,6 +25,7 @@ export function SocialInbox() {
   const requestedShown = Number(params.get('shown'));
   const shown = Number.isSafeInteger(requestedShown) && requestedShown >= PAGE_SIZE ? Math.min(requestedShown, 10000) : PAGE_SIZE;
   const [pickerOpen, setPickerOpen] = useState(false);
+  const composeButtonRef = useRef<HTMLButtonElement>(null);
   const [leaving, setLeaving] = useState<SocialConversation | null>(null);
   const [saving, setSaving] = useState(false);
   const [leaveError, setLeaveError] = useState(false);
@@ -34,7 +35,7 @@ export function SocialInbox() {
     if (next.query !== undefined) { if (next.query) copy.set('q', next.query); else copy.delete('q'); }
     if (next.filter !== undefined) { if (next.filter === 'all') copy.delete('filter'); else copy.set('filter', next.filter); }
     copy.delete('shown');
-    setParams(copy, { replace: true });
+    setParams(copy, { replace: true, state: { preserveScroll: true } });
   };
   const showMore = () => {
     const copy = new URLSearchParams(params);
@@ -64,22 +65,28 @@ export function SocialInbox() {
   };
   const filtered = !!query.trim() || filter !== 'all';
   return (
-    <div className="grid min-w-0 gap-8 pb-6 sm:px-6 lg:grid-cols-[minmax(0,1fr)_248px] lg:gap-10 lg:px-8">
-      <section aria-label="Conversations" className="min-w-0 overflow-hidden border-y border-border/40 bg-card sm:rounded-2xl sm:border">
-        <div className="space-y-3 border-b border-border/40 px-4 pb-3 pt-4 sm:px-6 sm:pt-5">
-          <h2 className="sr-only">Conversations</h2>
+    <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-5">
+      <aside aria-label="Connections" className="grid auto-cols-fr grid-flow-col gap-1.5 sm:flex sm:flex-wrap sm:gap-2 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex-col lg:self-start lg:rounded-[1.5rem] lg:border lg:border-border/70 lg:bg-card lg:p-3 lg:shadow-sm">
+        <h2 className="hidden px-3 pb-1 pt-2 text-sm font-semibold lg:block">Connections</h2>
+        <QuickLink icon={UserPlus} label="Find players" accent onClick={() => navigate('/player/friends?connect=1')} />
+        {pendingRequests.length > 0 && <QuickLink icon={Users} label={`${pendingRequests.length} friend ${pendingRequests.length === 1 ? 'request' : 'requests'}`} onClick={() => navigate('/player/friends?tab=requests')} />}
+        <QuickLink icon={Compass} label="Communities" onClick={() => navigate('/player/community?view=explore')} />
+      </aside>
+      <section aria-labelledby="social-inbox-title" className="min-w-0 overflow-hidden rounded-[1.5rem] border border-border/70 bg-card shadow-sm lg:col-start-1 lg:row-start-1">
+        <div className="space-y-3 border-b border-border/60 px-3 pb-2 pt-3.5 sm:px-5 sm:pt-5">
           <div className="flex items-center justify-between gap-3">
-            <SearchField value={query} onValueChange={value => change({ query: value })} placeholder="Search chats" aria-label="Search chats" containerClassName="min-w-0 flex-1" className="h-11 rounded-xl border-transparent bg-muted/50 shadow-none" />
-            <Button onClick={() => setPickerOpen(true)} className="h-11 w-11 shrink-0 gap-2 rounded-full p-0 shadow-none transition-[background-color,transform] active:scale-95 motion-reduce:transform-none sm:w-auto sm:px-4">
-              <PenSquare className="h-4 w-4" aria-hidden /><span className="hidden sm:inline">New message</span><span className="sr-only sm:hidden">New message</span>
+            <h2 id="social-inbox-title" className="font-display text-xl font-semibold tracking-tight">Inbox</h2>
+            <Button ref={composeButtonRef} onClick={() => setPickerOpen(true)} className={cn(socialPrimaryAction, "h-11 shrink-0 gap-2 rounded-full px-3.5")}>
+              <PenSquare className="h-4 w-4" aria-hidden />New message
             </Button>
           </div>
-          <div role="group" aria-label="Filter conversations" className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+          <SearchField value={query} onValueChange={value => change({ query: value })} placeholder="Search chats" aria-label="Search chats" className="h-11 rounded-xl border-border/60 bg-background/60 text-base shadow-none sm:text-sm" />
+          <div role="group" aria-label="Filter conversations" className="flex flex-wrap gap-x-1 gap-y-1">
             {([['all', 'All'], ['unread', 'Unread'], ['direct', 'Direct'], ['groups', 'Groups'], ['muted', 'Muted']] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => change({ filter: value })}
-                className={cn('inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-                  filter === value ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')}>
-                {label}{value === 'unread' && unreadChats > 0 && <span className={cn('rounded-full px-1.5 py-0.5 text-[10px] tabular-nums', filter === value ? 'bg-background/15 text-background' : 'bg-primary/10 text-foreground')}>{inboxCount(unreadChats)}</span>}
+                className={cn('inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-3.5',
+                  filter === value ? 'bg-primary/15 text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')}>
+                {label}{value === 'unread' && unreadChats > 0 && <span className="rounded-full bg-primary/20 px-1.5 py-0.5 text-[10px] text-foreground tabular-nums">{inboxCount(unreadChats)}</span>}
               </button>
             ))}
           </div>
@@ -94,32 +101,23 @@ export function SocialInbox() {
             {[0, 1, 2, 3].map(id => <div key={id} className="flex h-[88px] items-center gap-3 px-4 sm:px-6"><Skeleton className="h-12 w-12 shrink-0 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-4/5" /></div></div>)}
           </div> : error && !conversations.length ? null : !visible.length ? (
             <SocialEmptyState icon={filter === 'unread' && !query ? CheckCheck : filtered ? Search : MessageCircle}
-              title={query.trim() ? 'No matching conversations' : filter === 'unread' ? "You're all caught up" : filtered ? 'No chats in this view' : 'Your next game starts here'}
-              description={query.trim() ? 'Try a name or words from the latest message.' : filter === 'unread' ? 'New messages will appear here.' : filtered ? 'Switch to All to see your conversations.' : 'Message a friend or meet your people in a community.'}
-              action={filtered ? <Button variant="outline" className="min-h-11 rounded-xl" onClick={clearFilters}>Show all chats</Button> : <div className="flex flex-wrap justify-center gap-2"><Button className="min-h-11 rounded-xl" onClick={() => setPickerOpen(true)}>New message</Button><Button variant="outline" className="min-h-11 rounded-xl" onClick={() => navigate('/player/community?view=explore')}>Explore communities</Button></div>} />
+              title={query.trim() ? 'No matching conversations' : filter === 'unread' ? "You're all caught up" : filtered ? 'No chats in this view' : 'No conversations yet'}
+              description={query.trim() ? 'Try a name or words from the latest message.' : filter === 'unread' ? 'New messages will appear here.' : filtered ? 'Switch to All to see your conversations.' : 'Use New message to start a conversation with a friend.'}
+              action={filtered ? <Button variant="outline" className="min-h-11 rounded-xl" onClick={clearFilters}>Show all chats</Button> : undefined} />
           ) : <div className="space-y-3">
             {sections.map(([label, items]) => <section key={label} aria-label={label}>
-              <h3 className="px-4 pb-1 pt-2 text-[11px] font-medium text-muted-foreground sm:px-6">{label}</h3>
-              <ul className="divide-y divide-border/30">{items.map(conversation => <ConversationRow key={conversation.type + ':' + conversation.id} conversation={conversation} onMarkRead={markRead} onToggleMute={setMuted} onLeave={requestLeave} />)}</ul>
+              <h3 className="px-4 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.11em] text-muted-foreground sm:px-5">{label}</h3>
+              <ul className="space-y-0.5 px-1.5 sm:px-2.5">{items.map(conversation => <ConversationRow key={conversation.type + ':' + conversation.id} conversation={conversation} onMarkRead={markRead} onToggleMute={setMuted} onLeave={requestLeave} />)}</ul>
             </section>)}
             {visible.length > shown && <div className="px-4 sm:px-6"><Button variant="ghost" className="min-h-11 w-full rounded-xl" onClick={showMore}>Load more conversations</Button></div>}
           </div>}
         </div>
         {conversations.length > 0 && <div className="flex min-h-12 items-center justify-between gap-2 border-t border-border/40 px-4 text-[11px] text-muted-foreground sm:px-6">
-          <span role="status">{refreshing ? 'Updating chats…' : loading ? 'Loading more chats…' : filtered ? visible.length + (visible.length === 1 ? ' conversation' : ' conversations') : 'Chats update automatically'}</span>
+          <span role="status">{refreshing ? 'Updating chats…' : loading ? 'Loading more chats…' : visible.length + (visible.length === 1 ? ' conversation' : ' conversations')}</span>
           <Button variant="ghost" size="icon" className="h-11 w-11 rounded-xl" aria-label="Refresh conversations" disabled={refreshing || loading} onClick={refetch}><RefreshCw aria-hidden className={cn('h-4 w-4', refreshing && 'animate-spin motion-reduce:animate-none')} /></Button>
         </div>}
       </section>
-      <aside aria-label="Your social circle" className="px-4 sm:px-0 lg:sticky lg:top-24 lg:self-start">
-        <div className="border-t border-border/40 pt-5 lg:border-0 lg:pt-2">
-          <h2 className="mb-4 px-2 text-sm font-semibold tracking-tight">Your circle</h2>
-          {pendingRequests.length > 0 && <button type="button" onClick={() => navigate('/player/friends?tab=requests')} className="mb-3 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl bg-primary/10 px-3 text-left text-sm font-medium focus-visible:ring-2 focus-visible:ring-primary"><span>{pendingRequests.length} friend {pendingRequests.length === 1 ? 'request' : 'requests'}</span><ArrowUpRight className="h-4 w-4 shrink-0" aria-hidden /></button>}
-          <QuickLink icon={Users} label="Friends" detail={friends.length ? friends.length + ' in your circle' : 'Familiar faces'} onClick={() => navigate('/player/friends')} />
-          <QuickLink icon={UserPlus} label="Find players" detail="New connections" onClick={() => navigate('/player/friends?connect=1')} />
-          <QuickLink icon={Compass} label="Communities" detail="Find your crew" onClick={() => navigate('/player/community?view=explore')} />
-        </div>
-      </aside>
-      <MessageFriendPickerSheet open={pickerOpen} onOpenChange={setPickerOpen} />
+      <MessageFriendPickerSheet open={pickerOpen} onOpenChange={setPickerOpen} returnFocusRef={composeButtonRef} />
       <AlertDialog open={!!leaving} onOpenChange={open => { if (!open && !leaveLock.current) setLeaving(null); }}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave this conversation?</AlertDialogTitle><AlertDialogDescription>The chat with {leaving?.title} will leave your inbox and you'll stop receiving its message notifications.</AlertDialogDescription></AlertDialogHeader>
           {leaveError && <p role="alert" className="text-sm text-destructive">Couldn't leave this conversation. Please try again.</p>}
@@ -129,6 +127,15 @@ export function SocialInbox() {
     </div>
   );
 }
-function QuickLink({ icon: Icon, label, detail, onClick }: { icon: typeof Users; label: string; detail: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} className="group flex min-h-14 w-full items-center gap-3 rounded-xl px-2 py-3 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" /><span className="min-w-0 flex-1"><span className="block text-sm font-medium">{label}</span><span className="mt-0.5 block text-xs text-muted-foreground">{detail}</span></span><ArrowUpRight aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none" /></button>;
+function QuickLink({ icon: Icon, label, accent, onClick }: { icon: LucideIcon; label: string; accent?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn(
+      'group flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-border/70 bg-card px-1.5 py-2 text-center text-[11px] font-semibold leading-snug transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:text-left sm:text-xs lg:min-h-14 lg:w-full lg:text-sm',
+      accent && 'border-primary/30 bg-primary/10 hover:bg-primary/20',
+    )}>
+      <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <span className="sm:flex-1">{label}</span>
+      <ArrowUpRight aria-hidden className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none lg:block" />
+    </button>
+  );
 }
