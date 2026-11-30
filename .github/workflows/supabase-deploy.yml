@@ -119,7 +119,7 @@ jobs:
         if: ${{ steps.changes.outputs.deploy_functions == 'true' }}
         run: |
           node scripts/check-production-release.mjs
-          supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF"
+          supabase functions deploy --project-ref "$SUPABASE_PROJECT_REF" --yes
 
       # Venue address provisioning runs in venue-addresses.yml with GitHub secrets.
 
