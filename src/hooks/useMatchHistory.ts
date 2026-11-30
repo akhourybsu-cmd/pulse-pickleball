@@ -3,6 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { loadMatchHistory } from "@/lib/loadMatchHistory";
 
+export const matchHistoryQueryKey = (playerId: string | null, viewerId: string | null) =>
+  ["match-history", playerId, viewerId] as const;
+
 export function useMatchHistory(
   playerId: string | null,
   viewerId: string | null
@@ -11,7 +14,7 @@ export function useMatchHistory(
   const channelId = useId();
   const query = useQuery({
     // Account and subject are both part of the cache key. Never carry a previous player's data forward.
-    queryKey: ["match-history", playerId, viewerId],
+    queryKey: matchHistoryQueryKey(playerId, viewerId),
     enabled: !!playerId && !!viewerId,
     staleTime: 30_000,
     retry: 1,
@@ -37,7 +40,7 @@ export function useMatchHistory(
     if (!playerId || !viewerId) return;
     const refresh = () => {
       void client.invalidateQueries({
-        queryKey: ["match-history", playerId, viewerId],
+        queryKey: matchHistoryQueryKey(playerId, viewerId),
       });
     };
     const ids = new Set(

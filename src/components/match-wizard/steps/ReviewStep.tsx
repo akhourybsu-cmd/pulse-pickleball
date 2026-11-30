@@ -1,245 +1,81 @@
-import { useState, useEffect } from "react";
-import { format } from "date-fns";
-import { Calendar, MapPin, Trophy, AlertCircle, Info } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Calendar, MapPin, Trophy } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { supabase } from "@/integrations/supabase/client";
-import { MatchWizardFormData, PlayerSlot } from "../hooks/useMatchWizardSteps";
+import { cn, formatDateEST } from "@/lib/utils";
+import { MatchScore } from "../MatchScore";
+import { useMatchTeams } from "../hooks/useMatchTeams";
+import type { MatchFieldUpdater, MatchWizardFormData } from "../hooks/useMatchWizardSteps";
 
-interface ReviewStepProps {
+export function ReviewStep({ formData, updateFormData }: {
   formData: MatchWizardFormData;
-  updateFormData: <K extends keyof MatchWizardFormData>(field: K, value: MatchWizardFormData[K]) => void;
-}
-
-interface PlayerInfo {
-  name: string;
-  isGuest: boolean;
-}
-
-export function ReviewStep({ formData, updateFormData }: ReviewStepProps) {
-  const [team1Players, setTeam1Players] = useState<PlayerInfo[]>([]);
-  const [team2Players, setTeam2Players] = useState<PlayerInfo[]>([]);
-  const [locationName, setLocationName] = useState<string>('');
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-
-  const slotsPerTeam = formData.matchFormat === 'singles' ? 1 : 2;
-  
-  const hasGuests = [...formData.team1, ...formData.team2]
-    .slice(0, slotsPerTeam * 2)
-    .some(slot => slot.isGuest);
-
-  useEffect(() => {
-    loadAllData();
-  }, [formData]);
-
-  // Auto-disable ratings if guests present
-  useEffect(() => {
-    if (hasGuests && formData.updateRatings) {
-      updateFormData('updateRatings', false);
-    }
-  }, [hasGuests]);
-
-  const loadAllData = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) setCurrentUserId(user.id);
-
-    // Load player names
-    const loadTeamPlayers = async (slots: PlayerSlot[]): Promise<PlayerInfo[]> => {
-      const players: PlayerInfo[] = [];
-      for (const slot of slots.slice(0, slotsPerTeam)) {
-        if (slot.isGuest) {
-          players.push({ name: slot.guestName || 'Guest', isGuest: true });
-        } else if (slot.playerId) {
-          if (slot.playerId === user?.id) {
-            players.push({ name: 'You', isGuest: false });
-          } else {
-            const { data } = await supabase
-              .from('profiles')
-              .select('display_name, full_name')
-              .eq('id', slot.playerId)
-              .single();
-            players.push({ 
-              name: data?.display_name || data?.full_name || 'Unknown', 
-              isGuest: false 
-            });
-          }
-        }
-      }
-      return players;
-    };
-
-    const [t1, t2] = await Promise.all([
-      loadTeamPlayers(formData.team1),
-      loadTeamPlayers(formData.team2),
-    ]);
-    setTeam1Players(t1);
-    setTeam2Players(t2);
-
-    // Location label — the wizard now stores a city/town string in
-    // customLocation.name; we no longer reach into the courts table.
-    if (formData.customLocation) {
-      const loc = formData.customLocation;
-      setLocationName(
-        loc.name?.trim() ||
-          [loc.city, loc.state].filter(Boolean).join(', ') ||
-          'Unknown Location'
-      );
-    } else {
-      setLocationName('Unknown Location');
-    }
-  };
-
-  const winningTeam = formData.winner === 1 ? team1Players : team2Players;
-  const losingTeam = formData.winner === 1 ? team2Players : team1Players;
-  const winnerScore = formData.winnerScore;
-  const loserScore = formData.loserScore;
-
-  // Presentational rating-eligibility status — describes what WILL happen on
-  // submit using existing form state. This does not change any rating logic;
-  // it only surfaces the system's behavior so the player isn't surprised.
-  //
-  // The four honest states map to:
-  //  - guests present       → ratings are auto-disabled by existing logic
-  //  - toggle off           → "casual" save with no rating impact
-  //  - real players only    → submits as pending; rating impact waits on verification
-  //  - toggle on but solo   → defensive fallback (shouldn't normally hit valid review)
-  const eligibility: {
-    tone: 'amber' | 'green' | 'muted';
-    label: string;
-    description: string;
-  } = (() => {
-    if (hasGuests) {
-      return {
-        tone: 'amber',
-        label: 'Guest players — no rating impact',
-        description: "Guest players don't have PULSE ratings, so this match won't change anyone's rating. It will still be saved to your history.",
-      };
-    }
-    if (!formData.updateRatings) {
-      return {
-        tone: 'muted',
-        label: 'Casual match — saved to history',
-        description: "This match won't change PULSE ratings. Toggle Update Ratings below if you want it to count.",
-      };
-    }
-    return {
-      tone: 'green',
-      label: 'Likely rating eligible — pending verification',
-      description: 'Other players will be asked to verify the result. Ratings update once enough players confirm.',
-    };
-  })();
-
-  const eligibilityToneClasses: Record<typeof eligibility.tone, string> = {
-    amber: 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300',
-    green: 'bg-green-500/10 border-green-500/30 text-green-700 dark:text-green-300',
-    muted: 'bg-muted border-border text-muted-foreground',
-  };
+  updateFormData: MatchFieldUpdater;
+}) {
+  const teams = useMatchTeams(formData);
+  const hasGuests = teams.some((team) => team.some((player) => player.isGuest));
+  const updatesRatings = formData.updateRatings && !hasGuests;
 
   return (
-    <div className="space-y-6">
-      <div className="text-sm font-medium text-muted-foreground text-center">
+    <section aria-labelledby="match-review-heading" className="space-y-3">
+      <h2 id="match-review-heading" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
         Review Match
-      </div>
-
-      {/* Match Info */}
-      <Card className="p-4 space-y-3">
-        <div className="flex items-center gap-2 text-sm">
-          <Calendar className="h-4 w-4 text-muted-foreground" />
-          {format(new Date(formData.matchDate), 'EEEE, MMMM d, yyyy')}
+      </h2>
+      <div className="overflow-hidden rounded-3xl border border-white/10 bg-secondary text-secondary-foreground shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 px-4 py-3 text-sm sm:px-5">
+          <span className="font-semibold">{formData.matchFormat === "singles" ? "Singles" : "Doubles"}</span>
+          <span className="inline-flex items-center gap-1.5 text-secondary-foreground/85">
+            <Calendar aria-hidden="true" className="h-4 w-4 shrink-0" />
+            {formatDateEST(formData.matchDate, "EEEE, MMMM d, yyyy")}
+          </span>
         </div>
-        <div className="flex items-center gap-2 text-sm">
-          <MapPin className="h-4 w-4 text-muted-foreground" />
-          {locationName || 'Loading...'}
+        <div className="grid grid-cols-2 divide-x divide-white/15">
+          {([1, 2] as const).map((team) => {
+            const won = formData.winner === team;
+            return (
+              <div key={team} className={cn("min-w-0 p-4 sm:px-5", won && "bg-primary/10")}>
+                <div className="flex min-h-5 items-center gap-1.5 text-xs font-semibold">
+                  {won && <Trophy aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />}
+                  {won ? "Winner" : `Team ${team}`}
+                </div>
+                <MatchScore
+                  value={won ? formData.winnerScore : formData.loserScore}
+                  className={cn("my-1.5 text-4xl sm:text-5xl", won && "text-primary")}
+                />
+                <ul className="mt-0.5 space-y-1 text-sm">
+                  {teams[team - 1].map((player, index) => (
+                    <li key={index} className="flex flex-wrap items-baseline gap-x-1.5 break-words">
+                      <span className="min-w-0 break-words font-medium">{player.name}</span>
+                      {player.isGuest && <span className="text-xs text-secondary-foreground/75">Guest</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
         </div>
-        <Badge variant="secondary" className="mt-2">
-          {formData.matchFormat === 'singles' ? 'Singles' : 'Doubles'}
-        </Badge>
-      </Card>
-
-      {/* Teams & Score */}
-      <div className="grid grid-cols-2 gap-3">
-        {/* Winner */}
-        <Card className={`p-4 ${formData.winner === 1 ? 'ring-2 ring-primary' : ''}`}>
-          <div className="flex items-center gap-2 mb-2">
-            <Trophy className="h-4 w-4 text-primary" />
-            <span className="text-xs font-medium text-primary">Winner</span>
-          </div>
-          <div className="space-y-1">
-            {winningTeam.map((player, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="font-medium text-sm">{player.name}</span>
-                {player.isGuest && (
-                  <Badge variant="outline" className="text-[10px] px-1">GUEST</Badge>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="text-3xl font-bold text-primary mt-3">{winnerScore}</div>
-        </Card>
-
-        {/* Loser */}
-        <Card className="p-4">
-          <div className="text-xs font-medium text-muted-foreground mb-2">
-            {formData.winner === 1 ? 'Team 2' : 'Team 1'}
-          </div>
-          <div className="space-y-1">
-            {losingTeam.map((player, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="font-medium text-sm">{player.name}</span>
-                {player.isGuest && (
-                  <Badge variant="outline" className="text-[10px] px-1">GUEST</Badge>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="text-3xl font-bold text-muted-foreground mt-3">{loserScore}</div>
-        </Card>
+        <div className="flex items-center gap-2 border-t border-white/15 px-4 py-2.5 text-sm text-secondary-foreground/85 sm:px-5">
+          <MapPin aria-hidden="true" className="h-4 w-4 shrink-0" />
+          {formData.customLocation?.name || "No location added"}
+        </div>
       </div>
-
-      {/* Rating eligibility — honest preview of what will happen on submit */}
-      <div className={`p-3 rounded-lg border ${eligibilityToneClasses[eligibility.tone]}`}>
-        <p className="text-sm font-medium leading-tight">{eligibility.label}</p>
-        <p className="text-xs mt-1 leading-snug opacity-90">{eligibility.description}</p>
-      </div>
-
-      {/* Rating Toggle */}
-      <Card className="p-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Label htmlFor="update-ratings" className="font-medium">
-              Update Ratings
-            </Label>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Info className="h-4 w-4 text-muted-foreground cursor-help" />
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Adjusts player ratings based on match outcome</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+      <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <Label htmlFor="update-ratings" className="font-semibold">Update Ratings</Label>
+            <p id="match-rating-help" className="mt-1 text-sm text-muted-foreground">
+              {hasGuests ? "Matches with guests are saved without changing PULSE ratings." :
+                updatesRatings ? "PULSE ratings update after players verify the score." :
+                  "This score will be saved without changing PULSE ratings."}
+            </p>
           </div>
           <Switch
             id="update-ratings"
-            checked={formData.updateRatings}
-            onCheckedChange={(checked) => updateFormData('updateRatings', checked)}
+            aria-describedby="match-rating-help"
+            checked={updatesRatings}
             disabled={hasGuests}
+            onCheckedChange={(checked) => updateFormData("updateRatings", checked)}
           />
         </div>
-        
-        {hasGuests && (
-          <div className="flex items-start gap-2 mt-3 p-3 bg-muted rounded-md">
-            <AlertCircle className="h-4 w-4 text-amber-500 mt-0.5 shrink-0" />
-            <div className="text-xs text-muted-foreground">
-              Rating updates are disabled because guest players are present. Guest players don't have ratings in the system.
-            </div>
-          </div>
-        )}
-      </Card>
-    </div>
+      </div>
+    </section>
   );
 }

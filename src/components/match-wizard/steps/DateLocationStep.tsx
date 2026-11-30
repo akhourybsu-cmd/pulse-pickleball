@@ -25,6 +25,7 @@ interface RecentLocation {
 export function DateLocationStep({ formData, updateFormData }: DateLocationStepProps) {
   const [recentLocations, setRecentLocations] = useState<RecentLocation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const todayStr = todayInEasternTime();
   const todayDate = parseDateLocal(todayStr);
@@ -62,11 +63,11 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
   const handleCustomDateSelect = (date: Date | undefined) => {
     if (date) {
       updateFormData("matchDate", formatDateLocal(date));
+      setCalendarOpen(false);
     }
   };
 
   const handleRecentLocationSelect = (location: RecentLocation) => {
-    updateFormData("locationId", null);
     updateFormData("customLocation", {
       id: location.id,
       name: location.name,
@@ -76,7 +77,6 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
   };
 
   const handleVerifiedSelect = (city: VerifiedCity) => {
-    updateFormData("locationId", null);
     updateFormData("customLocation", {
       placeId: city.placeId,
       name: city.name,
@@ -87,7 +87,6 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
   };
 
   const clearLocation = () => {
-    updateFormData("locationId", null);
     updateFormData("customLocation", null);
   };
 
@@ -96,23 +95,27 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
   const isVerifiedSelection = selected && !selected.id; // came from autocomplete, not recents
 
   return (
-    <div className="space-y-6">
+    <section aria-labelledby="match-date-heading" className="space-y-4">
+      <h2 id="match-date-heading" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
+        When &amp; Where
+      </h2>
       {/* Date Selection */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-          <Calendar className="h-4 w-4" />
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <Calendar aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
           When did you play?
         </div>
 
         <div className="flex gap-2">
           <Button
             variant={!isCustomDate ? "default" : "outline"}
+            aria-pressed={!isCustomDate}
             onClick={() => handleDateSelect(todayStr)}
             className="flex-1"
           >
             Today
           </Button>
-          <Popover>
+          <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
             <PopoverTrigger asChild>
               <Button
                 variant={isCustomDate ? "default" : "outline"}
@@ -138,16 +141,16 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
       </div>
 
       {/* Location Selection */}
-      <div className="space-y-3">
+      <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
-            <MapPin className="h-4 w-4" />
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <MapPin aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
             Where did you play?
           </div>
           <span className="text-xs text-muted-foreground">Optional</span>
         </div>
         <p className="text-xs text-muted-foreground -mt-1">
-          Search a verified city or town — no free typing, so spelling stays consistent across players.
+          Choose a city or town from the suggestions.
         </p>
 
         {/* Currently selected (verified pick from autocomplete) */}
@@ -161,9 +164,6 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
                   <div className="text-xs text-muted-foreground">Verified location</div>
                 </div>
               </div>
-              <Button variant="ghost" size="icon" onClick={clearLocation} className="h-7 w-7 flex-shrink-0">
-                <X className="h-4 w-4" />
-              </Button>
             </div>
           </Card>
         )}
@@ -185,13 +185,15 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
             <div className="text-xs text-muted-foreground uppercase tracking-wide">Recent</div>
             <div className="space-y-1.5">
               {recentLocations.map((location) => (
-                <Card
+                <button
                   key={location.id}
+                  type="button"
+                  aria-pressed={isRecentSelected(location.id)}
                   className={`p-3 cursor-pointer transition-all ${
                     isRecentSelected(location.id)
                       ? "ring-2 ring-primary bg-primary/5"
                       : "hover:bg-accent"
-                  }`}
+                  } w-full rounded-xl border border-border bg-background/60 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
                   onClick={() => handleRecentLocationSelect(location)}
                 >
                   <div className="flex items-center justify-between">
@@ -202,7 +204,7 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
                       <Check className="h-4 w-4 text-primary flex-shrink-0" />
                     )}
                   </div>
-                </Card>
+                </button>
               ))}
             </div>
           </div>
@@ -215,6 +217,6 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
           </Button>
         )}
       </div>
-    </div>
+    </section>
   );
 }

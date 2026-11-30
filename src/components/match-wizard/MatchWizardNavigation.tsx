@@ -1,51 +1,26 @@
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { ArrowRight, Check, Loader2 } from "lucide-react";
 
-interface MatchWizardNavigationProps {
+export function MatchWizardNavigation({ onContinue, isValid, isLoading, isLastStep }: {
   onContinue: () => void;
   isValid: boolean;
-  isLoading?: boolean;
+  isLoading: boolean;
   isLastStep: boolean;
-  showSkip?: boolean;
-  onSkip?: () => void;
-}
-
-export function MatchWizardNavigation({
-  onContinue,
-  isValid,
-  isLoading = false,
-  isLastStep,
-  showSkip = false,
-  onSkip,
-}: MatchWizardNavigationProps) {
+}) {
+  const Icon = isLoading ? Loader2 : isLastStep ? Check : ArrowRight;
   return (
-    <div className="fixed bottom-0 left-0 right-0 p-4 bg-background/95 backdrop-blur border-t safe-area-bottom z-50">
-      <div className="max-w-lg mx-auto flex gap-3">
-        {showSkip && onSkip && (
-          <Button
-            variant="outline"
-            onClick={onSkip}
-            className="flex-1"
-            disabled={isLoading}
-          >
-            Skip
-          </Button>
-        )}
+    <footer className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur">
+      <div className="mx-auto max-w-xl sm:px-2">
         <Button
+          type="button"
           onClick={onContinue}
           disabled={!isValid || isLoading}
-          className="flex-1"
+          className="h-12 w-full gap-2 rounded-xl text-base font-semibold text-slate-950 shadow-sm motion-safe:active:scale-[0.99]"
         >
-          {isLoading ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              {isLastStep ? 'Submitting...' : 'Loading...'}
-            </>
-          ) : (
-            isLastStep ? 'Submit Match' : 'Continue'
-          )}
+          {isLoading ? "Saving match…" : isLastStep ? "Submit Match" : "Continue"}
+          <Icon aria-hidden="true" className={isLoading ? "motion-safe:animate-spin" : ""} />
         </Button>
       </div>
-    </div>
+    </footer>
   );
 }

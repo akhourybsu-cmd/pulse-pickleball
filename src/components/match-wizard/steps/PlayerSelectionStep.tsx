@@ -1,14 +1,13 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Search,
   UserPlus,
   X,
-  User,
   ChevronRight,
-
   Users,
   Star,
-  MapPin,
   Sparkles,
   UserCheck,
   Swords,
@@ -20,6 +19,7 @@ import {
   SheetContent,
   SheetHeader,
   SheetTitle,
+  SheetDescription,
 } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -28,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogFooter,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -38,14 +39,12 @@ import { useFriends } from "@/hooks/useFriends";
 import { useFriendSuggestions } from "@/hooks/useFriendSuggestions";
 import { useRecentCoPlayers } from "@/hooks/useRecentCoPlayers";
 import { useDebounce } from "@/hooks/useDebounce";
-import { MatchWizardFormData, PlayerSlot } from "../hooks/useMatchWizardSteps";
+import { useAuthState } from "@/hooks/useAuthState";
+import { guestNameKey, recentMatchGuestsQueryKey, type MatchFieldUpdater, type MatchWizardFormData, type PlayerSlot } from "../hooks/useMatchWizardSteps";
 
 interface PlayerSelectionStepProps {
   formData: MatchWizardFormData;
-  updateFormData: <K extends keyof MatchWizardFormData>(
-    field: K,
-    value: MatchWizardFormData[K],
-  ) => void;
+  updateFormData: MatchFieldUpdater;
 }
 
 interface Player {
@@ -66,19 +65,15 @@ interface RowPlayer extends Player {
 
 
 type SlotTarget = { team: "team1" | "team2"; index: number };
-type TabKey = "suggested" | "friends" | "nearby";
+type TabKey = "suggested" | "friends";
 
 const TEAM_LABEL: Record<"team1" | "team2", string> = {
   team1: "Team 1",
   team2: "Team 2",
 };
 
-function shortName(p: { display_name?: string | null; full_name?: string | null }) {
-  const raw = (p.display_name || p.full_name || "").trim();
-  if (!raw) return "Player";
-  const parts = raw.split(/\s+/);
-  if (parts.length === 1) return parts[0];
-  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
+function playerName(p: Player) {
+  return (p.display_name || p.full_name || "").trim() || "Player";
 }
 
 function initials(p: { display_name?: string | null; full_name?: string | null }) {
@@ -135,455 +130,376 @@ function relationshipMeta(rel: Relationship) {
 }
 
 
-export function PlayerSelectionStep({
-  formData,
-  updateFormData,
-}: PlayerSelectionStepProps) {
-  const slotsPerTeam = formData.matchFormat === "singles" ? 1 : 2;
+type SavedGuest = { id: string; display_name: string; note: string };
+type GuestDraft = { name: string; notes: string; guestId?: string; noteEdited: boolean };
+const teamKeys = ["team1", "team2"] as const;
 
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectionStepProps) {
+  const { user, profile } = useAuthState();
+  const currentUserId = user?.id ?? null;
+  const currentUserProfile: Player | null = profile && currentUserId ? { ...profile, id: currentUserId } : null;
   const [activeSlot, setActiveSlot] = useState<SlotTarget | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showGuestModal, setShowGuestModal] = useState(false);
-  const [guestData, setGuestData] = useState({ name: "", notes: "" });
+  const [draft, setDraft] = useState<GuestDraft>({ name: "", notes: "", noteEdited: false });
   const [profileCache, setProfileCache] = useState<Record<string, Player>>({});
-  const [currentUserProfile, setCurrentUserProfile] = useState<Player | null>(null);
-  const [recentGuests, setRecentGuests] = useState<{ id: string; display_name: string }[]>([]);
-
-  useEffect(() => {
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return;
-      setCurrentUserId(user.id);
-      const { data } = await supabase
-        .from("profiles_public")
-        .select("id, display_name, full_name, avatar_url, current_rating")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (data) {
-        const me = data as Player;
-        setCurrentUserProfile(me);
-        setProfileCache((prev) => ({ ...prev, [me.id]: me }));
-      }
-
-      // Recent guests owned by this user — RLS scopes to created_by = auth.uid()
-      const { data: guests } = await supabase
-        .from("guest_players")
-        .select("id, display_name")
-          .is("archived_at", null).is("linked_user_id", null)
-        .eq("created_by", user.id)
+  const slotButtons = useRef(new Map<string, HTMLButtonElement>());
+  const lastSlot = useRef<SlotTarget | null>(null);
+  const guestTitle = useRef<HTMLHeadingElement>(null);
+  const selectedIds = useMemo(() => [...new Set(
+    [...formData.team1, ...formData.team2].flatMap((slot) => slot.playerId ? [slot.playerId] : []),
+  )], [formData.team1, formData.team2]);
+  const { data: recentGuests = [] } = useQuery<SavedGuest[]>({
+    queryKey: recentMatchGuestsQueryKey(currentUserId),
+    enabled: !!currentUserId,
+    queryFn: async () => {
+      const { data: guests, error } = await supabase.from("guest_players").select("id, display_name")
+        .eq("created_by", currentUserId!)
+        .is("archived_at", null)
+        .is("linked_user_id", null)
         .order("created_at", { ascending: false })
         .limit(10);
-      if (guests) setRecentGuests(guests as { id: string; display_name: string }[]);
-    });
-  }, []);
+      if (error) throw error;
+      if (!guests?.length) return [];
+      const { data: notes } = await supabase.from("guest_player_notes").select("guest_player_id, note")
+        .in("guest_player_id", guests.map((guest) => guest.id));
+      return guests.map((guest) => ({
+        ...guest,
+        note: notes?.find((note) => note.guest_player_id === guest.id)?.note ?? "",
+      }));
+    },
+  });
 
-
-  const selectedIds = useMemo(() => {
-    const ids = new Set<string>();
-    [...formData.team1, ...formData.team2].forEach((s) => {
-      if (s?.playerId) ids.add(s.playerId);
-    });
-    return ids;
-  }, [formData.team1, formData.team2]);
-
-  // Hydrate profile cache for any selected real players (skip current user — already cached)
   useEffect(() => {
-    const missing = [...selectedIds].filter(
-      (id) => !profileCache[id] && id !== currentUserId,
-    );
-    if (missing.length === 0) return;
-    supabase
-      .from("profiles_public")
-      .select("id, display_name, full_name, avatar_url, current_rating")
-      .in("id", missing)
-      .then(({ data }) => {
-        if (!data) return;
-        setProfileCache((prev) => {
-          const next = { ...prev };
-          for (const p of data) {
-            if (p.id) next[p.id] = p as Player;
-          }
+    const missing = selectedIds.filter((id) => !profileCache[id] && id !== currentUserId);
+    if (!missing.length) return;
+    let cancelled = false;
+    void supabase.from("profiles_public").select("id, display_name, full_name, avatar_url, current_rating")
+      .in("id", missing).then(({ data }) => {
+        if (cancelled || !data?.some((player) => player.id)) return;
+        setProfileCache((previous) => {
+          const next = { ...previous };
+          for (const player of data) if (player.id) next[player.id] = { ...player, id: player.id };
           return next;
         });
       });
-  }, [selectedIds, profileCache, currentUserId]);
+    return () => { cancelled = true; };
+  }, [selectedIds, currentUserId, profileCache]);
 
-  const openSheetForSlot = (target: SlotTarget) => {
+  const emptySlot = teamKeys.flatMap((team) => formData[team].map((slot, index) => ({ team, index, slot })))
+    .find(({ slot }) => !slot.playerId && !slot.isGuest);
+  const currentSlot = activeSlot ? formData[activeSlot.team][activeSlot.index] : null;
+  const otherSlots = teamKeys.flatMap((team) => formData[team].filter((_, index) =>
+    team !== activeSlot?.team || index !== activeSlot?.index,
+  ));
+  const occupiedGuestNames = new Set(otherSlots.flatMap((slot) =>
+    slot.isGuest && slot.guestName ? [guestNameKey(slot.guestName)] : [],
+  ));
+  const duplicateGuest = occupiedGuestNames.has(guestNameKey(draft.name));
+
+  function restoreSlotFocus(event: Event) {
+    event.preventDefault();
+    const previousSlot = lastSlot.current;
+    if (!previousSlot) return;
+    requestAnimationFrame(() => {
+      if (!document.querySelector('[role="dialog"][data-state="open"]')) {
+        slotButtons.current.get(previousSlot.team + ":" + previousSlot.index)?.focus();
+      }
+    });
+  }
+
+  function openPicker(target: SlotTarget) {
+    lastSlot.current = target;
     setActiveSlot(target);
     setSheetOpen(true);
-  };
+  }
 
-  const handleSheetOpenChange = (open: boolean) => {
-    setSheetOpen(open);
-    if (!open) setActiveSlot(null);
-  };
+  function openGuestEditor(target: SlotTarget) {
+    const slot = formData[target.team][target.index];
+    const name = slot.guestName ?? "";
+    const saved = recentGuests.find((guest) => guest.id === slot.guestPlayerId ||
+      guestNameKey(guest.display_name) === guestNameKey(name));
+    lastSlot.current = target;
+    setActiveSlot(target);
+    setDraft({
+      name,
+      notes: slot.guestNotes ?? saved?.note ?? "",
+      guestId: slot.guestPlayerId ?? saved?.id,
+      noteEdited: slot.guestNotes !== undefined,
+    });
+    setSheetOpen(false);
+    setShowGuestModal(true);
+  }
 
-  const commitPlayerToSlot = (player: Player, target: SlotTarget) => {
-    setProfileCache((prev) => ({ ...prev, [player.id]: player }));
-    const team = [...formData[target.team]];
-    while (team.length < slotsPerTeam) team.push({ playerId: null, isGuest: false });
-    team[target.index] = { playerId: player.id, isGuest: false };
-    updateFormData(target.team, team);
+  function setSlot(target: SlotTarget, player: PlayerSlot) {
+    const slots = [...formData[target.team]];
+    slots[target.index] = player;
+    updateFormData(target.team, slots);
+  }
+
+  function pickPlayer(player: Player) {
+    if (!activeSlot || otherSlots.some((slot) => slot.playerId === player.id)) return;
+    setProfileCache((previous) => ({ ...previous, [player.id]: player }));
+    setSlot(activeSlot, { playerId: player.id, isGuest: false });
     setSheetOpen(false);
     setActiveSlot(null);
-  };
+  }
 
-
-  const commitGuestToSlot = (name: string, notes: string, target: SlotTarget) => {
-    const team = [...formData[target.team]];
-    while (team.length < slotsPerTeam) team.push({ playerId: null, isGuest: false });
-    team[target.index] = {
+  function pickGuest() {
+    const name = draft.name.trim();
+    if (!activeSlot || !name || duplicateGuest) return;
+    setSlot(activeSlot, {
       playerId: null,
       isGuest: true,
       guestName: name,
-      guestNotes: notes || undefined,
-    };
-    updateFormData(target.team, team);
+      guestPlayerId: draft.guestId,
+      guestNotes: draft.noteEdited ? draft.notes.trim() : undefined,
+    });
+    setShowGuestModal(false);
     setActiveSlot(null);
-  };
-
-
-  const handleAddGuestFromHeader = () => {
-    // Pick first empty slot, defaulting to team 1
-    const findEmpty = (team: "team1" | "team2"): number => {
-      for (let i = 0; i < slotsPerTeam; i++) {
-        const s = formData[team][i];
-        if (!s?.playerId && !s?.isGuest) return i;
-      }
-      return -1;
-    };
-    let target: SlotTarget | null = null;
-    const t1 = findEmpty("team1");
-    if (t1 >= 0) target = { team: "team1", index: t1 };
-    else {
-      const t2 = findEmpty("team2");
-      if (t2 >= 0) target = { team: "team2", index: t2 };
-    }
-    if (!target) return;
-    setActiveSlot(target);
-    setShowGuestModal(true);
-  };
-
-  const handleRemove = (team: "team1" | "team2", index: number) => {
-    if (
-      team === "team1" &&
-      index === 0 &&
-      formData.team1[0]?.playerId === currentUserId
-    ) {
-      return;
-    }
-    const next = [...formData[team]];
-    next[index] = { playerId: null, isGuest: false };
-    updateFormData(team, next);
-  };
-
-  const teamHasSelection = (team: "team1" | "team2") =>
-    formData[team].slice(0, slotsPerTeam).some((s) => s?.playerId || s?.isGuest);
+  }
 
   return (
-    <div className="space-y-5">
-      {/* Section header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <div className="h-9 w-9 rounded-full bg-secondary/10 flex items-center justify-center">
-            <Users className="h-4 w-4 text-secondary" strokeWidth={1.75} />
-          </div>
-          <h2 className="text-base font-semibold tracking-tight">Who played?</h2>
-        </div>
+    <section aria-labelledby="match-players-heading" className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="match-players-heading" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">Who played?</h2>
         <Button
           variant="outline"
           size="sm"
-          className="rounded-full h-10 px-4 text-xs gap-1.5 border-border/70"
-          onClick={handleAddGuestFromHeader}
+          className="h-10 rounded-full px-3"
+          disabled={!emptySlot}
+          aria-describedby={emptySlot ? undefined : "guest-replace-hint"}
+          onClick={() => emptySlot && openGuestEditor(emptySlot)}
         >
-          <UserPlus className="h-3.5 w-3.5" />
+          <UserPlus aria-hidden="true" className="h-4 w-4" />
           Add Guest
         </Button>
       </div>
-
-      {/* Team panels */}
-      <div className="grid grid-cols-2 gap-3">
-        {(["team1", "team2"] as const).map((teamKey) => {
-          const active = teamHasSelection(teamKey);
-          return (
-            <div
-              key={teamKey}
-              className="rounded-2xl border border-border/60 bg-card p-3.5"
-            >
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-semibold">
-                  {TEAM_LABEL[teamKey]}
-                </span>
-                <span
-                  className={cn(
-                    "h-2 w-2 rounded-full transition-colors",
-                    active ? "bg-primary" : "bg-muted-foreground/25",
-                  )}
-                  aria-hidden
+      {!emptySlot && (
+        <p id="guest-replace-hint" className="text-sm text-muted-foreground">Both teams are full. Select a player to replace them.</p>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {teamKeys.map((team) => (
+          <div key={team} className="min-w-0 space-y-2.5 rounded-2xl border border-border bg-card p-3.5">
+            <h3 className="text-sm font-semibold">{TEAM_LABEL[team]}</h3>
+            {formData[team].map((slot, index) => {
+              const id = team + ":" + index;
+              return (
+                <SlotButton
+                  key={id}
+                  slot={slot}
+                  label={TEAM_LABEL[team] + ", player " + (index + 1)}
+                  isSelf={!!currentUserId && slot.playerId === currentUserId}
+                  player={slot.playerId === currentUserId ? currentUserProfile ?? undefined : profileCache[slot.playerId ?? ""]}
+                  setButton={(node) => {
+                    if (node) slotButtons.current.set(id, node);
+                    else slotButtons.current.delete(id);
+                  }}
+                  onOpen={() => openPicker({ team, index })}
+                  onRemove={() => setSlot({ team, index }, { playerId: null, isGuest: false })}
                 />
-              </div>
-              <div className="space-y-2.5">
-                {Array.from({ length: slotsPerTeam }).map((_, idx) => (
-                  <SlotButton
-                    key={idx}
-                    slot={formData[teamKey][idx]}
-                    isActive={
-                      activeSlot?.team === teamKey && activeSlot.index === idx
-                    }
-                    isCurrentUser={
-                      formData[teamKey][idx]?.playerId === currentUserId
-                    }
-                    cachedPlayer={
-                      formData[teamKey][idx]?.playerId
-                        ? profileCache[formData[teamKey][idx]!.playerId!]
-                        : undefined
-                    }
-                    onOpen={() =>
-                      openSheetForSlot({ team: teamKey, index: idx })
-                    }
-                    onRemove={() => handleRemove(teamKey, idx)}
-                  />
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <AddPlayerSheet
+        open={sheetOpen}
+        onOpenChange={(open) => {
+          setSheetOpen(open);
+          if (!open) setActiveSlot(null);
+        }}
+        onCloseAutoFocus={restoreSlotFocus}
+        target={activeSlot ? TEAM_LABEL[activeSlot.team] + " · Player " + (activeSlot.index + 1) : undefined}
+        replacing={!!(currentSlot?.playerId || currentSlot?.isGuest)}
+        editingGuest={!!currentSlot?.isGuest}
+        excludeIds={new Set(otherSlots.flatMap((slot) => slot.playerId ? [slot.playerId] : []))}
+        currentUserProfile={currentUserProfile}
+        onPick={pickPlayer}
+        onPickGuest={() => activeSlot && openGuestEditor(activeSlot)}
+      />
+      <Dialog open={showGuestModal} onOpenChange={(open) => {
+        setShowGuestModal(open);
+        if (!open) setActiveSlot(null);
+      }}>
+        <DialogContent
+          className="max-h-[85svh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            guestTitle.current?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={restoreSlotFocus}
+        >
+          <DialogHeader>
+            <DialogTitle ref={guestTitle} tabIndex={-1} className="outline-none">
+              {currentSlot?.isGuest ? "Edit Guest Player" : "Add Guest Player"}
+            </DialogTitle>
+            <DialogDescription>
+              {activeSlot ? TEAM_LABEL[activeSlot.team] + " · Player " + (activeSlot.index + 1) : "Add a guest to this match."}
+            </DialogDescription>
+          </DialogHeader>
+          {recentGuests.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Recent guests</p>
+              <div className="flex flex-wrap gap-1.5">
+                {recentGuests.map((guest) => (
+                  <Button
+                    key={guest.id}
+                    type="button"
+                    variant={draft.guestId === guest.id ? "default" : "outline"}
+                    size="sm"
+                    className="min-h-9 h-auto max-w-full whitespace-normal rounded-full text-left"
+                    disabled={occupiedGuestNames.has(guestNameKey(guest.display_name))}
+                    onClick={() => setDraft({
+                      name: guest.display_name,
+                      notes: guest.id === draft.guestId ? draft.notes : guest.note,
+                      guestId: guest.id,
+                      noteEdited: guest.id === draft.guestId && draft.noteEdited,
+                    })}
+                  >
+                    {guest.display_name}
+                  </Button>
                 ))}
               </div>
             </div>
-          );
-        })}
-      </div>
-
-      {/* Add-player bottom sheet */}
-      <AddPlayerSheet
-        open={sheetOpen}
-        onOpenChange={handleSheetOpenChange}
-        excludeIds={selectedIds}
-        currentUserId={currentUserId}
-        currentUserProfile={currentUserProfile}
-        onPick={(p) => activeSlot && commitPlayerToSlot(p, activeSlot)}
-        onPickGuest={() => {
-          setSheetOpen(false);
-          setShowGuestModal(true);
-        }}
-      />
-
-
-
-      {/* Guest dialog */}
-      <Dialog open={showGuestModal} onOpenChange={setShowGuestModal}>
-        <DialogContent className="rounded-2xl">
-          <DialogHeader>
-            <DialogTitle>Add Guest Player</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            {recentGuests.length > 0 && (
-              <div className="space-y-2">
-                <Label className="text-xs text-muted-foreground">
-                  Recent guests
-                </Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {recentGuests.map((g) => (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => {
-                        if (!activeSlot) return;
-                        commitGuestToSlot(g.display_name, "", activeSlot);
-                        setShowGuestModal(false);
-                        setGuestData({ name: "", notes: "" });
-                      }}
-                      className="rounded-full border border-border/70 bg-muted/40 px-3 py-1 text-xs font-medium hover:bg-muted transition-colors"
-                    >
-                      {g.display_name}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-[10px] text-muted-foreground">
-                  Tap a name to reuse — their history stays linked.
-                </p>
-              </div>
-            )}
+          )}
+          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); pickGuest(); }}>
             <div className="space-y-2">
               <Label htmlFor="guest-name">Display name</Label>
               <Input
                 id="guest-name"
-                placeholder="Guest's name"
-                value={guestData.name}
-                onChange={(e) =>
-                  setGuestData((p) => ({ ...p, name: e.target.value }))
-                }
+                placeholder="Guest’s name"
+                maxLength={80}
+                value={draft.name}
+                aria-invalid={duplicateGuest || undefined}
+                aria-describedby={duplicateGuest ? "duplicate-match-guest" : undefined}
+                onChange={(event) => {
+                  const name = event.target.value;
+                  const saved = recentGuests.find((guest) => guestNameKey(guest.display_name) === guestNameKey(name));
+                  setDraft({
+                    name,
+                    guestId: saved?.id,
+                    notes: draft.noteEdited ? draft.notes : saved?.note ?? "",
+                    noteEdited: draft.noteEdited,
+                  });
+                }}
               />
+              {duplicateGuest && (
+                <p id="duplicate-match-guest" role="alert" className="text-sm text-destructive">
+                  This guest is already on a team.
+                </p>
+              )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="guest-notes">Notes (optional)</Label>
+              <Label htmlFor="guest-notes">Private note (optional)</Label>
               <Textarea
                 id="guest-notes"
-                placeholder="e.g. visiting friend"
+                placeholder="e.g. Visiting friend"
                 rows={2}
-                value={guestData.notes}
-                onChange={(e) =>
-                  setGuestData((p) => ({ ...p, notes: e.target.value }))
-                }
+                maxLength={300}
+                value={draft.notes}
+                aria-describedby="guest-notes-help"
+                onChange={(event) => setDraft({ ...draft, notes: event.target.value, noteEdited: true })}
               />
+              <p id="guest-notes-help" className="text-xs text-muted-foreground">Saved with the guest. Only you can see it.</p>
             </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setShowGuestModal(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={!guestData.name.trim()}
-              onClick={() => {
-                if (!activeSlot) return;
-                commitGuestToSlot(
-                  guestData.name.trim(),
-                  guestData.notes.trim(),
-                  activeSlot,
-                );
-                setShowGuestModal(false);
-                setGuestData({ name: "", notes: "" });
-              }}
-            >
-              Add Guest
-            </Button>
-          </DialogFooter>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => { setShowGuestModal(false); setActiveSlot(null); }}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={!draft.name.trim() || duplicateGuest}>
+                {currentSlot?.isGuest ? "Update Guest" : "Add Guest"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 }
 
-/* ============================ Slot button ============================ */
-
-interface SlotButtonProps {
-  slot: PlayerSlot | undefined;
-  isActive: boolean;
-  isCurrentUser: boolean;
-  cachedPlayer: Player | undefined;
+function SlotButton({ slot, label, isSelf, player, setButton, onOpen, onRemove }: {
+  slot: PlayerSlot;
+  label: string;
+  isSelf: boolean;
+  player?: Player;
+  setButton: (node: HTMLButtonElement | null) => void;
   onOpen: () => void;
   onRemove: () => void;
-}
-
-function SlotButton({
-  slot,
-  isActive,
-  isCurrentUser,
-  cachedPlayer,
-  onOpen,
-  onRemove,
-}: SlotButtonProps) {
-  const filled = !!(slot?.playerId || slot?.isGuest);
-
-  if (!filled) {
+}) {
+  const reduced = useReducedMotion();
+  const name = slot.isGuest ? slot.guestName || "Guest" : isSelf ? "You" : player ? playerName(player) : "Player";
+  if (!slot.playerId && !slot.isGuest) {
     return (
       <button
+        ref={setButton}
         type="button"
+        aria-label={"Add player to " + label}
         onClick={onOpen}
-        className={cn(
-          "w-full flex items-center gap-3 rounded-xl border bg-background/40 px-3 py-3 text-left transition-all min-h-[52px]",
-          isActive
-            ? "border-primary ring-2 ring-primary/25 shadow-[0_0_0_4px_hsl(var(--primary)/0.06)]"
-            : "border-border/70 hover:border-primary/40",
-        )}
+        className="flex min-h-[3.5rem] w-full items-center gap-2.5 rounded-xl border border-dashed border-border bg-background/50 px-3 text-left text-sm font-medium hover:border-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition-colors"
       >
-        <span
-          className={cn(
-            "h-9 w-9 rounded-full flex items-center justify-center shrink-0",
-            isActive
-              ? "bg-primary/10 text-primary ring-1 ring-primary/30"
-              : "bg-muted text-muted-foreground",
-          )}
-        >
-          <User className="h-4 w-4" strokeWidth={1.75} />
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted">
+          <UserPlus aria-hidden="true" className="h-4 w-4" />
         </span>
-        <span
-          className={cn(
-            "flex-1 text-sm font-medium truncate",
-            isActive ? "text-primary" : "text-foreground/80",
-          )}
-        >
-          Add player
-        </span>
-        <ChevronRight
-          className={cn(
-            "h-4 w-4 shrink-0",
-            isActive ? "text-primary" : "text-muted-foreground/60",
-          )}
-        />
+        <span className="flex-1">Add player</span>
+        <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
       </button>
     );
   }
-
-  const displayName = slot?.isGuest
-    ? slot.guestName
-    : isCurrentUser
-      ? "You"
-      : cachedPlayer
-        ? shortName(cachedPlayer)
-        : "Player";
-
   return (
-    <div
-      className={cn(
-        "w-full flex items-center gap-2.5 rounded-xl border pl-2.5 pr-1 py-2 min-h-[52px]",
-        slot?.isGuest
-          ? "border-dashed border-primary/40 bg-primary/5"
-          : "border-border/70 bg-muted/40",
-      )}
+    <motion.div
+      initial={reduced ? false : { opacity: 0, scale: 0.97, y: 3 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 450, damping: 31 }}
+      className={cn("flex min-h-[3.5rem] min-w-0 items-center gap-1 rounded-xl border bg-background/65 p-1.5",
+        slot.isGuest ? "border-dashed border-primary/50" : "border-border")}
     >
       <button
+        ref={setButton}
         type="button"
         onClick={onOpen}
-        aria-label="Replace player"
-        className="flex-1 min-w-0 flex items-center gap-2.5 text-left rounded-lg -m-1 p-1 hover:bg-foreground/[0.02] active:bg-foreground/[0.04] transition-colors"
+        aria-label={"Replace " + name + " on " + label}
+        className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <Avatar className="h-9 w-9">
-          <AvatarImage src={cachedPlayer?.avatar_url || undefined} />
+        <Avatar className="h-8 w-8 shrink-0">
+          <AvatarImage src={player?.avatar_url || undefined} />
           <AvatarFallback className="text-[10px]">
-            {slot?.isGuest
-              ? (slot.guestName?.[0] || "G").toUpperCase()
-              : cachedPlayer
-                ? initials(cachedPlayer)
-                : "?"}
+            {slot.isGuest ? name[0].toUpperCase() : player ? initials(player) : "?"}
           </AvatarFallback>
         </Avatar>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium truncate leading-tight">
-            {displayName}
-          </p>
-          {slot?.isGuest ? (
-            <p className="text-[10px] uppercase tracking-wide text-primary/80 font-semibold">
-              Guest
-            </p>
-          ) : cachedPlayer?.current_rating ? (
-            <p className="text-[10px] text-muted-foreground tabular-nums">
-              PULSE {cachedPlayer.current_rating.toFixed(1)}
-            </p>
-          ) : null}
-        </div>
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold leading-tight [overflow-wrap:anywhere]">{name}</span>
+          {slot.isGuest ? (
+            <span className="block text-xs text-muted-foreground">Guest</span>
+          ) : player?.current_rating != null && (
+            <span className="block text-xs tabular-nums text-muted-foreground">PULSE {player.current_rating.toFixed(1)}</span>
+          )}
+        </span>
       </button>
-      {!isCurrentUser && (
+      {!isSelf && (
         <button
           type="button"
           onClick={onRemove}
-          aria-label="Remove player"
-          className="h-8 w-8 shrink-0 rounded-full flex items-center justify-center text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors"
+          aria-label={"Remove " + name}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <X className="h-4 w-4" />
+          <X aria-hidden="true" className="h-4 w-4" />
         </button>
       )}
-    </div>
+    </motion.div>
   );
 }
-
 
 /* =========================== Add player sheet =========================== */
 
 interface AddPlayerSheetProps {
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  onCloseAutoFocus: (event: Event) => void;
+  target?: string;
+  replacing: boolean;
+  editingGuest: boolean;
   excludeIds: Set<string>;
-  currentUserId: string | null;
   currentUserProfile: Player | null;
   onPick: (player: Player) => void;
   onPickGuest: () => void;
@@ -592,15 +508,19 @@ interface AddPlayerSheetProps {
 function AddPlayerSheet({
   open,
   onOpenChange,
+  onCloseAutoFocus,
+  target,
+  replacing,
+  editingGuest,
   excludeIds,
-  currentUserId: _currentUserId,
   currentUserProfile,
   onPick,
-  onPickGuest: _onPickGuest,
+  onPickGuest,
 }: AddPlayerSheetProps) {
 
   const [tab, setTab] = useState<TabKey>("suggested");
   const [search, setSearch] = useState("");
+  const pickerTitle = useRef<HTMLHeadingElement>(null);
   const debounced = useDebounce(search, 250);
 
   const { friends, loading: friendsLoading } = useFriends();
@@ -767,10 +687,18 @@ function AddPlayerSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="bottom"
-        className="max-h-[85vh] h-[85vh] p-0 flex flex-col gap-0 rounded-t-3xl border-t border-border/70"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          pickerTitle.current?.focus({ preventScroll: true });
+        }}
+        onCloseAutoFocus={onCloseAutoFocus}
+        className="mx-auto flex h-[85svh] max-w-lg flex-col gap-0 rounded-t-3xl border-t border-border/70 p-0"
       >
         <SheetHeader className="px-5 pt-5 pb-2 text-left">
-          <SheetTitle className="text-xl tracking-tight">Add Player</SheetTitle>
+          <SheetTitle ref={pickerTitle} tabIndex={-1} className="text-xl tracking-tight outline-none">
+            {replacing ? "Replace Player" : "Add Player"}
+          </SheetTitle>
+          <SheetDescription>{target ?? "Choose a player for this match."}</SheetDescription>
         </SheetHeader>
 
         {/* Search */}
@@ -778,7 +706,9 @@ function AddPlayerSheet({
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Search name..."
+              aria-label="Search players by name"
+              placeholder="Search by name"
+              enterKeyHint="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-10 h-12 rounded-xl bg-muted/40 border-border/60 text-sm"
@@ -794,7 +724,6 @@ function AddPlayerSheet({
                 [
                   { key: "suggested", label: "Suggested", icon: Star },
                   { key: "friends", label: "Friends", icon: Users },
-                  { key: "nearby", label: "Nearby", icon: MapPin },
                 ] as { key: TabKey; label: string; icon: typeof Star }[]
               ).map((p) => {
                 const Icon = p.icon;
@@ -803,6 +732,7 @@ function AddPlayerSheet({
                   <button
                     key={p.key}
                     type="button"
+                    aria-pressed={isActive}
                     onClick={() => setTab(p.key)}
                     className={cn(
                       "shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 min-h-[36px] min-w-[88px] text-sm font-medium border transition-colors",
@@ -855,7 +785,7 @@ function AddPlayerSheet({
                   ))}
                 </>
               )
-            ) : tab === "friends" ? (
+            ) : (
               friendsLoading ? (
                 <EmptyHint text="Loading friends…" />
               ) : friendsList.length === 0 ? (
@@ -865,11 +795,15 @@ function AddPlayerSheet({
                   <ResultRow key={p.id} player={p} onAdd={() => onPick(p)} />
                 ))
               )
-            ) : (
-              <EmptyHint text="Nearby player discovery is coming soon. For now use Suggested or Search." />
             )}
           </div>
         </ScrollArea>
+        <div className="border-t border-border/70 px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+          <Button type="button" variant="outline" className="h-11 w-full rounded-xl" onClick={onPickGuest}>
+            <UserPlus aria-hidden="true" className="h-4 w-4" />
+            {editingGuest ? "Edit guest details" : "Add a guest"}
+          </Button>
+        </div>
       </SheetContent>
     </Sheet>
   );
@@ -908,8 +842,8 @@ function ResultRow({
         <AvatarFallback>{initials(player)}</AvatarFallback>
       </Avatar>
       <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-semibold leading-tight truncate">
-          {isSelf ? "You" : shortName(player)}
+        <p className="text-[15px] font-semibold leading-tight [overflow-wrap:anywhere]">
+          {isSelf ? "You" : playerName(player)}
         </p>
         {rel && RelIcon && (
           <span
@@ -938,6 +872,7 @@ function ResultRow({
           size="sm"
           variant="ghost"
           onClick={onAdd}
+          aria-label={isSelf ? "Add me" : "Add " + playerName(player)}
           className="h-10 px-3 text-primary hover:bg-primary/10 font-semibold text-sm"
         >
           {isSelf ? "Add me" : "+ Add"}

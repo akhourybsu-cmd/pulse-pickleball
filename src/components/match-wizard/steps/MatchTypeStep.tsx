@@ -1,77 +1,34 @@
-import { User, Users } from "lucide-react";
-import { Card } from "@/components/ui/card";
-import { MatchWizardFormData } from "../hooks/useMatchWizardSteps";
+import { ArrowRight, User, Users } from "lucide-react";
 
-interface MatchTypeStepProps {
-  formData: MatchWizardFormData;
-  updateFormData: <K extends keyof MatchWizardFormData>(field: K, value: MatchWizardFormData[K]) => void;
-  onAutoAdvance: () => void;
-}
-
-export function MatchTypeStep({ formData, updateFormData, onAutoAdvance }: MatchTypeStepProps) {
-  const handleSelect = (type: 'singles' | 'doubles') => {
-    updateFormData('matchFormat', type);
-    
-    // Reset teams based on format
-    const slotsPerTeam = type === 'singles' ? 1 : 2;
-    const emptySlots = Array(slotsPerTeam).fill(null).map(() => ({
-      playerId: null,
-      isGuest: false,
-    }));
-    
-    updateFormData('team1', emptySlots);
-    updateFormData('team2', emptySlots);
-    
-    // Save preference
-    localStorage.setItem('pulse-last-match-format', type);
-    
-    // Auto-advance after short delay
-    setTimeout(onAutoAdvance, 150);
-  };
-
+export function MatchTypeStep({ onSelectDoubles }: { onSelectDoubles: () => void }) {
   return (
-    <div className="space-y-4">
-      <div className="text-sm font-medium text-muted-foreground text-center mb-6">
+    <section aria-labelledby="match-type-heading" className="space-y-3">
+      <h2 id="match-type-heading" tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
         What type of match?
+      </h2>
+      <button
+        type="button"
+        onClick={onSelectDoubles}
+        className="group flex min-h-24 w-full items-center gap-4 rounded-2xl border border-primary/50 bg-primary/10 p-4 text-left shadow-sm hover:bg-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-safe:transition motion-safe:active:scale-[0.99]"
+      >
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-primary text-slate-950">
+          <Users aria-hidden="true" className="h-6 w-6" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-semibold">Doubles</span>
+          <span className="block text-sm text-muted-foreground">Two players per team</span>
+        </span>
+        <ArrowRight aria-hidden="true" className="h-5 w-5 shrink-0 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+      </button>
+      <div aria-disabled="true" className="flex items-center gap-4 rounded-2xl border border-border bg-card p-4 text-muted-foreground">
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-muted">
+          <User aria-hidden="true" className="h-6 w-6" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-semibold">Singles</p>
+          <p className="text-sm">Coming soon</p>
+        </div>
       </div>
-
-      <div className="space-y-3">
-        <Card
-          className="p-6 opacity-60 cursor-not-allowed bg-muted/30"
-          aria-disabled="true"
-        >
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div className="h-16 w-16 rounded-full bg-muted flex items-center justify-center">
-              <User className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div>
-              <div className="text-xl font-semibold text-muted-foreground">Singles</div>
-              <div className="text-xs font-semibold text-primary mt-1 uppercase tracking-wide">
-                Coming soon
-              </div>
-            </div>
-          </div>
-        </Card>
-
-        <Card
-          className={`p-6 cursor-pointer transition-all ${
-            formData.matchFormat === 'doubles'
-              ? 'ring-2 ring-primary bg-primary/5'
-              : 'hover:bg-accent'
-          }`}
-          onClick={() => handleSelect('doubles')}
-        >
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center">
-              <Users className="h-8 w-8 text-primary" />
-            </div>
-            <div>
-              <div className="text-xl font-semibold">Doubles</div>
-              <div className="text-sm text-muted-foreground">2 vs 2 match</div>
-            </div>
-          </div>
-        </Card>
-      </div>
-    </div>
+    </section>
   );
 }

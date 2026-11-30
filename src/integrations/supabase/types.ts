@@ -2430,6 +2430,29 @@ export type Database = {
           },
         ]
       }
+      guest_player_notes: {
+        Row: {
+          guest_player_id: string
+          note: string
+        }
+        Insert: {
+          guest_player_id: string
+          note: string
+        }
+        Update: {
+          guest_player_id?: string
+          note?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "guest_player_notes_guest_player_id_fkey"
+            columns: ["guest_player_id"]
+            isOneToOne: true
+            referencedRelation: "guest_players"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       guest_players: {
         Row: {
           archived_at: string | null
@@ -10073,6 +10096,18 @@ export type Database = {
           last_played_at: string
           reason: string
         }[]
+      }
+      record_casual_match: {
+        Args: {
+          p_format: string
+          p_location: string | null
+          p_match_date: string
+          p_rating_eligible: boolean
+          p_slots: Json
+          p_team1_score: number
+          p_team2_score: number
+        }
+        Returns: string
       }
       record_ladder_tiebreak: {
         Args: { p_group_id: string; p_ordered_ids: string[] }

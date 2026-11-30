@@ -1,0 +1,28 @@
+.match-entry-court {
+  position: absolute;
+  z-index: -1;
+  inset: -1.5rem -1.5rem auto auto;
+  width: 11rem;
+  height: 7rem;
+  transform: rotate(-21deg);
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  background:
+    linear-gradient(currentColor, currentColor) center / 100% 1px,
+    linear-gradient(currentColor, currentColor) center / 1px 100%;
+  background-repeat: no-repeat;
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+@keyframes match-entry-saved {
+  0% { transform: scale(0.65) rotate(-12deg); }
+  65% { transform: scale(1.15) rotate(3deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .match-entry-saved-icon {
+    animation: match-entry-saved 240ms ease-out;
+  }
+}

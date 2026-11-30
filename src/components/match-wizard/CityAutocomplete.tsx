@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Search, Loader2, MapPin } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
@@ -47,6 +47,7 @@ export function CityAutocomplete({ onSelect }: CityAutocompleteProps) {
       const q = debounced.trim();
       if (q.length < 2) {
         setSuggestions([]);
+        setLoading(false);
         return;
       }
       setLoading(true);
@@ -92,14 +93,16 @@ export function CityAutocomplete({ onSelect }: CityAutocompleteProps) {
   const showDropdown = open && (loading || suggestions.length > 0 || (debounced.trim().length >= 2 && !loading));
 
   return (
-    <div className="relative">
+    <div className="relative" onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
       <div className="relative">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           value={query}
           onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          aria-label="Search for a city or town"
           placeholder="Search city or town…"
           className="pl-9"
           disabled={resolving}
