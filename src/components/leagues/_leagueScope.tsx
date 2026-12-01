@@ -105,11 +105,12 @@ export function LeagueHero({
           {rightSlot && <div className="shrink-0">{rightSlot}</div>}
         </div>
 
-        <LeagueBrandMark name={league.name} branding={league.branding} className="mt-4 h-16 w-16 text-[64px] ring-1 ring-white/20" />
-        {/* Title */}
-        <h1 className="font-display mt-4 break-words text-2xl sm:text-3xl lg:text-4xl leading-tight text-[color:var(--lg-hero-text)]">
-          {league.name}
-        </h1>
+        <div className="mt-4 flex min-w-0 items-center gap-3.5 sm:gap-4">
+          <LeagueBrandMark name={league.name} branding={league.branding} className="h-12 w-12 shrink-0 text-[48px] ring-1 ring-white/20 sm:h-16 sm:w-16 sm:text-[64px]" />
+          <h1 className="min-w-0 font-display text-2xl leading-tight text-[color:var(--lg-hero-text)] [overflow-wrap:anywhere] sm:text-3xl lg:text-4xl">
+            {league.name}
+          </h1>
+        </div>
 
         {league.description && (
           <p className="text-[color:var(--lg-hero-text-dim)] text-sm mt-2 max-w-2xl break-words leading-relaxed">

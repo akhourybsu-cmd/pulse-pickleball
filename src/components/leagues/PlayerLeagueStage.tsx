@@ -1,7 +1,6 @@
 import { LeagueBrandMark, LeagueCover } from "./LeagueIdentity";
 import type { LeagueBrand } from "@/lib/leagues/branding";
 import type { ReactNode } from "react";
-import { Logo } from "@/components/Logo";
 import { cn } from "@/lib/utils";
 import "./playerLeague.css";
 
@@ -83,26 +82,22 @@ export function PlayerLeagueStage({
       <LeagueCover branding={branding} />
       {!branding?.cover_url && <LeagueCourtArt />}
       <div className="league-stage-content">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <Logo compact className="w-20 text-[#faf7ef]" />
-          <span className="border-l border-white/25 pl-4 text-[10px] font-bold uppercase tracking-[.22em] text-[color:var(--league-brand-accent,#e6c782)]">
-            Leagues
-          </span>
-        </div>
-        {showIdentity && <LeagueBrandMark name={title} branding={branding} className="mt-5 h-20 w-20 text-[80px] ring-1 ring-white/20 shadow-lg" />}
-        {eyebrow && (
-          <div className="mt-6 flex flex-wrap items-center gap-2 text-xs text-[#e8e3d8]">
-            {eyebrow}
+        {eyebrow && <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-[#e8e3d8]">{eyebrow}</div>}
+        <div className="flex items-center gap-3.5 sm:gap-4">
+          {showIdentity && (
+            <LeagueBrandMark name={title} branding={branding} className="h-12 w-12 shrink-0 text-[48px] shadow-lg ring-1 ring-white/20 sm:h-16 sm:w-16 sm:text-[64px]" />
+          )}
+          <div className="min-w-0">
+            <h1 className="league-stage-title">{title}</h1>
+            {description && (
+              <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-[#d4d5cf] [overflow-wrap:anywhere] sm:text-base">
+                {description}
+              </p>
+            )}
           </div>
-        )}
-        <h1 className="league-stage-title">{title}</h1>
-        {description && (
-          <p className="mt-3 max-w-xl break-words text-sm leading-relaxed text-[#d4d5cf] sm:text-base">
-            {description}
-          </p>
-        )}
+        </div>
         {children && (
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 sm:mt-5">
             {children}
           </div>
         )}
@@ -126,9 +121,10 @@ export function PlayerLeagueStage({
 }
 
 export function leagueSessionTime(time: string | null) {
-  if (!time) return "Time to be announced";
-  const [hour, minute] = time.split(":").map(Number);
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString(undefined, {
+  const match = /^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d(?:\.\d+)?)?$/.exec(time ?? "");
+  if (!match) return "Time to be announced";
+  const [, hour, minute] = match;
+  return new Date(2000, 0, 1, Number(hour), Number(minute)).toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
   });

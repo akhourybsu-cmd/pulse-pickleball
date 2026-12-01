@@ -40,7 +40,11 @@ export function parseWholeNumber(value: string): number | null {
 export function validateScorePair(a: string, b: string, required = false): string | null {
   if (!a.trim() && !b.trim() && !required) return null;
   const x = parseWholeNumber(a), y = parseWholeNumber(b);
-  if (x === null || y === null) return 'Enter a non-negative whole number for both scores, or leave both blank.';
+  if (x === null || y === null) {
+    return required
+      ? 'Enter a non-negative whole number for both scores.'
+      : 'Enter a non-negative whole number for both scores, or leave both blank.';
+  }
   return x === y ? 'Scores cannot be tied.' : null;
 }
 

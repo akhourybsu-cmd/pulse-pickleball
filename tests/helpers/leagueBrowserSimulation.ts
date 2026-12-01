@@ -48,7 +48,7 @@ export async function seedLeagueBrowserSimulation(db: PGlite) {
   const actor = leagueActor(db, owner);
   await actor("UPDATE leagues SET status='active' WHERE id=$1", [league]);
   const season = (
-    await actor<any>(
+    await actor<{ id: string }>(
       "INSERT INTO league_seasons(league_id,name,status,start_date,end_date,registration_deadline) VALUES($1,'Five-week rotation','active',CURRENT_DATE-7,CURRENT_DATE+28,CURRENT_DATE+28) RETURNING id",
       [league]
     )
@@ -107,13 +107,13 @@ export async function seedLeagueBrowserSimulation(db: PGlite) {
   });
   for (let batch = 1; batch <= 2; batch++) {
     const current = (
-      await db.query<any>(
+      await db.query<{ id: string }>(
         "SELECT id FROM ladder_batches WHERE season_id=$1 AND week_number=1 AND batch_number=$2",
         [season, batch]
       )
     ).rows[0].id;
     const games = (
-      await db.query<any>(
+      await db.query<{ id: string; ladder_game_number: number }>(
         "SELECT m.* FROM league_matches m JOIN ladder_batch_groups g ON g.id=m.ladder_batch_group_id WHERE g.batch_id=$1",
         [current]
       )
@@ -152,5 +152,23 @@ export async function seedLeagueBrowserSimulation(db: PGlite) {
     p_session_id: sessions[2],
     p_note: "Out of town for Week 3",
   });
+  await actor("UPDATE league_sessions SET status='completed' WHERE id=$1", [sessions[0]]);
+  await actor("UPDATE league_sessions SET status='canceled' WHERE id=$1", [sessions[4]]);
+
+  const publicOwner = users[11].id;
+  const publicLeague = await rpc(publicOwner, "create_league", {
+    p_name: "Riverfront Doubles",
+    p_league_type: "doubles",
+    p_location: "Riverside Park",
+  });
+  const publicActor = leagueActor(db, publicOwner);
+  await publicActor(
+    "UPDATE leagues SET status='active',visibility='public_future',invite_code='RIVER26' WHERE id=$1",
+    [publicLeague]
+  );
+  await publicActor(
+    "INSERT INTO league_seasons(league_id,name,status,registration_deadline) VALUES($1,'Winter Doubles','active',CURRENT_DATE+21)",
+    [publicLeague]
+  );
   return { league, season, users, handlers };
 }

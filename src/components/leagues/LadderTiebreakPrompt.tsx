@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -82,26 +83,38 @@ interface PendingTie {
 
 export function LadderTiebreakPrompt({
   leagueId,
+  seasonId,
+  currentUserId,
   playersById,
   onResolved,
 }: {
   leagueId: string;
+  seasonId: string;
+  currentUserId: string;
   playersById: Record<string, ProfileLite>;
   onResolved: () => void;
 }) {
-  const [ties, setTies] = useState<PendingTie[]>([]);
-
-  const load = useCallback(async () => {
-    const { data } = await supabase
-      .from("ladder_tiebreaks" as never)
-      .select("id, season_id, group_id, court_number, tied_player_ids, boundaries")
-      .eq("league_id", leagueId)
-      .is("resolved_at", null);
-    setTies((data ?? []) as unknown as PendingTie[]);
-  }, [leagueId]);
-
-  useEffect(() => { load(); }, [load]);
-
+  const query = useQuery({
+    queryKey: ["league-tiebreaks", currentUserId, leagueId, seasonId],
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase
+        .from("ladder_tiebreaks")
+        .select("id, season_id, group_id, court_number, tied_player_ids, boundaries")
+        .eq("league_id", leagueId)
+        .eq("season_id", seasonId)
+        .is("resolved_at", null)
+        .abortSignal(signal);
+      if (error) throw error;
+      return (data ?? []) as PendingTie[];
+    },
+  });
+  const ties = query.data ?? [];
+  if (query.isError && ties.length === 0) {
+    return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-card px-3 py-2 text-sm">
+      <p>Couldn't load the season's tiebreaks.</p>
+      <Button variant="outline" className="h-11 rounded-xl" onClick={() => void query.refetch()}>Try again</Button>
+    </div>;
+  }
   if (ties.length === 0) return null;
 
   const nameOf = (id: string) =>
@@ -119,7 +132,7 @@ export function LadderTiebreakPrompt({
         the ladder move on without waiting for the organizer.
       </p>
       {ties.map((t) => (
-        <TieCard key={t.id} tie={t} nameOf={nameOf} onDone={() => { load(); onResolved(); }} />
+        <TieCard key={t.id} tie={t} nameOf={nameOf} onDone={onResolved} />
       ))}
     </div>
   );

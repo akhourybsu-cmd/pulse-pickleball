@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter, Routes, Route, useNavigate } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "sonner";
 import { PulseActivityBar } from "@/components/ui/pulse-activity";
+import { ScrollManager } from "@/components/ScrollManager";
 import AdminLeagueDetail from "@/pages/admin/AdminLeagueDetail";
 import PlayerLeagueDetail from "@/pages/player/PlayerLeagueDetail";
 import PlayerLeagues from "@/pages/player/PlayerLeagues";
@@ -27,9 +28,10 @@ function Preview({
     setTheme(dark ? 'dark' : 'light');
   }, [dark, setTheme]);
   const navigate = useNavigate();
+  const location = useLocation();
   return (
     <QaAuth user={user}>
-      <div className="flex flex-wrap gap-2 bg-slate-900 p-3 text-xs text-white">
+      <div data-qa-controls className="flex flex-wrap gap-2 bg-slate-900 p-3 text-xs text-white">
         <strong className="w-full">
           ISOLATED SIMULATION · real league rules · fictional players
         </strong>
@@ -46,22 +48,23 @@ function Preview({
         >
           Dark theme
         </button>
-        {[0, 1, 2, 3, 10].map((index) => (
-          <button
-            className="rounded border p-2"
-            key={index}
-            onClick={() => {
-              client.clear();
-              setUser(state.users[index].id);
-              navigate(
-                `/player/leagues/${state.league}${index < 2 ? "/manage?tab=ladder" : ""}`
-              );
-            }}
-          >
-            {state.users[index].name}
-          </button>
-        ))}
+        <select
+          aria-label="Simulated player"
+          className="rounded border bg-slate-900 p-2"
+          value={user}
+          onChange={(event) => {
+            const next = event.target.value;
+            const index = state.users.findIndex((player) => player.id === next);
+            client.clear();
+            setUser(next);
+            navigate(`/player/leagues/${state.league}${index < 2 ? "/manage?tab=ladder" : ""}`);
+          }}
+        >
+          {state.users.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
+        </select>
+        <output className="sr-only" data-testid="league-path">{location.pathname}{location.search}{location.hash}</output>
       </div>
+      <ScrollManager />
       <Routes>
         <Route path="/player/leagues" element={<PlayerLeagues />} />
         <Route

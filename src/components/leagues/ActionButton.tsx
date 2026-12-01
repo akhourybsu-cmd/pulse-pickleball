@@ -36,7 +36,7 @@ export interface ActionButtonProps extends ButtonProps {
   success?: boolean;
   /**
    * Async handler. While the returned promise is pending the button is in
-   * its loading state; on resolve it flashes success. Rejections re-throw
+   * its loading state; on resolve it flashes success unless it returned false. Rejections re-throw
    * after clearing loading, so callers can still toast the error.
    */
   onClickAsync?: (e: React.MouseEvent<HTMLButtonElement>) => Promise<unknown>;
@@ -55,6 +55,7 @@ const ActionButton = React.forwardRef<HTMLButtonElement, ActionButtonProps>(
     const reduced = useReducedMotion();
     const [pending, setPending] = React.useState(false);
     const [flash, setFlash] = React.useState(false);
+    const inFlight = React.useRef(false);
     const flashTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const mounted = React.useRef(true);
 
@@ -80,14 +81,16 @@ const ActionButton = React.forwardRef<HTMLButtonElement, ActionButtonProps>(
 
     const handleClick = React.useCallback(
       async (e: React.MouseEvent<HTMLButtonElement>) => {
-        if (isLoading) return; // guard against double submits
+        if (isLoading || inFlight.current) return;
         onClick?.(e);
         if (e.defaultPrevented || !onClickAsync) return;
+        inFlight.current = true;
         try {
           setPending(true);
-          await onClickAsync(e);
-          if (mounted.current) startSuccessFlash();
+          const result = await onClickAsync(e);
+          if (mounted.current && result !== false) startSuccessFlash();
         } finally {
+          inFlight.current = false;
           if (mounted.current) setPending(false);
         }
       },

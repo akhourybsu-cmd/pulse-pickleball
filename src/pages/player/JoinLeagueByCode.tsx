@@ -27,6 +27,7 @@ import {
   stashPostAuthRedirect,
 } from "@/lib/authRedirect";
 import { LeagueScope } from "@/components/leagues/_leagueScope";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { Logo } from "@/components/Logo";
 import "@/components/leagues/playerLeague.css";
 
@@ -38,10 +39,11 @@ export default function JoinLeagueByCode() {
 
 export function LeagueInvitation({ code }: { code: string }) {
   const navigate = useNavigate();
+  const invitationReturn = useReturnNavigation("/player/leagues", "My leagues");
   const client = useQueryClient();
   const auth = useAuthState();
   const [joining, setJoining] = useState(false);
-  const [joined, setJoined] = useState(false);
+  const [joinedUser, setJoinedUser] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
   const busy = useRef(false);
   const active = useRef(true);
@@ -76,7 +78,8 @@ export function LeagueInvitation({ code }: { code: string }) {
       await joinLeagueInvitation(code, league.id);
       void client.invalidateQueries({ queryKey: ["my-leagues"] });
       void client.invalidateQueries({ queryKey: ["player-league-detail"] });
-      if (active.current && actor.current === userId) setJoined(true);
+      void client.invalidateQueries({ queryKey: ["browseable-leagues"] });
+      if (active.current && actor.current === userId) setJoinedUser(userId);
     } catch (error) {
       if (active.current && actor.current === userId)
         setErrorMsg(leagueInvitationError(error));
@@ -94,7 +97,7 @@ export function LeagueInvitation({ code }: { code: string }) {
       ? "loading"
       : preview.isError
       ? "error"
-      : joined
+      : joinedUser && joinedUser === auth.user?.id
       ? "success"
       : joining
       ? "joining"
@@ -253,9 +256,9 @@ export function LeagueInvitation({ code }: { code: string }) {
                     <Button
                       variant="ghost"
                       className="w-full"
-                      onClick={() => navigate("/player/leagues")}
+                      onClick={invitationReturn.goBack}
                     >
-                      My leagues
+                      {invitationReturn.label}
                     </Button>
                   </div>
                 )}
@@ -267,7 +270,7 @@ export function LeagueInvitation({ code }: { code: string }) {
               <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto" />
               <div>
                 <p className="text-2xl font-bold break-words">
-                  You joined {league.name}
+                  {league.registration_open ? `You joined ${league.name}` : "Membership confirmed"}
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
                   You're in. Check your schedule and standings any time.

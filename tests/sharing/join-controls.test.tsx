@@ -216,6 +216,7 @@ it("keeps the previewed invitation when the code input changes during a lookup",
   await flush();
   expect(state.rpc).toHaveBeenCalledWith("join_league_by_code", {
     p_code: "FALL",
+    p_expected_league_id: "FALL",
   });
   expect(onJoined).toHaveBeenCalledWith("FALL");
 });

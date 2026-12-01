@@ -31,7 +31,10 @@ export async function joinLeagueInvitation(
 ): Promise<string> {
   const { data, error } = await withAuthDeadline((signal) =>
     supabase
-      .rpc("join_league_by_code" as never, { p_code: code.trim() } as never)
+      .rpc("join_league_by_code", {
+        p_code: code.trim(),
+        p_expected_league_id: expectedLeagueId,
+      })
       .abortSignal(signal)
   );
   if (error) throw error;
@@ -49,6 +52,8 @@ export function leagueInvitationError(error: unknown): string {
     return "This invitation has changed. Ask the organizer for a current code.";
   if (info?.code === "22023")
     return "Registration is not open. Ask the organizer about joining the next season.";
+  if (info?.code === "42501" && info.message?.includes("membership for this season"))
+    return info.message;
   if (info?.name === "TimeoutError")
     return "The connection timed out. Please try again. If you were joining, check My leagues first.";
   if (error instanceof Error && !info.code && !(error instanceof TypeError))

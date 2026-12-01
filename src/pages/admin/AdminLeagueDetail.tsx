@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, ReactNode } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { AdminLayout } from "@/components/admin/AdminLayout";
@@ -52,6 +53,7 @@ export default function AdminLeagueDetail() {
   const isPlayerContext = location.pathname.startsWith("/player/");
   // Venue-managed leagues return to their venue workspace.
   const backHref = groupId ? `/player/community/group/${groupId}/competitions?tab=leagues` : "/player/leagues";
+  const leagueReturn = useReturnNavigation(backHref, groupId ? "Venue leagues" : "All leagues");
   const [loading, setLoading] = useState(true);
   const [league, setLeague] = useState<League | null>(null);
   const [counts, setCounts] = useState<Counts | null>(null);
@@ -219,7 +221,7 @@ export default function AdminLeagueDetail() {
   const onDataMutated = () => {
     bumpDataVersion();
     void refetchCounts();
-    for (const key of ['my-leagues', 'my-upcoming-league-matches', 'player-league-detail', 'league-seasons', 'league-actions', 'league-sub-requests', 'venue-occasions', 'venue-competitions']) {
+    for (const key of ['my-leagues', 'my-upcoming-league-matches', 'player-league-detail', 'league-seasons', 'league-actions', 'league-sub-requests', 'browseable-leagues', 'league-tiebreaks', 'venue-occasions', 'venue-competitions']) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
   };
@@ -255,10 +257,10 @@ export default function AdminLeagueDetail() {
         </p>
         <button
           type="button"
-          onClick={() => navigate(backHref)}
+          onClick={leagueReturn.goBack}
           className="text-xs text-primary hover:underline"
         >
-          ← {groupId ? "Back to venue leagues" : "Back to My Leagues"}
+          ← Back to {leagueReturn.label}
         </button>
       </div>,
       "Access denied"
@@ -275,18 +277,20 @@ export default function AdminLeagueDetail() {
     <LeagueScope brand={league.branding}>
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-5 max-w-[1440px] space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button variant="ghost" className="h-11 rounded-xl" onClick={() => navigate(backHref)}>
-            <ArrowLeft className="h-4 w-4" /> {groupId ? "Venue leagues" : "All leagues"}
+          <Button variant="ghost" className="h-11 rounded-xl" onClick={leagueReturn.goBack}>
+            <ArrowLeft className="h-4 w-4" aria-hidden /> {leagueReturn.label}
           </Button>
           <Button variant="outline" className="h-11 rounded-xl" onClick={() => navigate(`/player/leagues/${league.id}${searchParams.get('season') ? `?season=${encodeURIComponent(searchParams.get('season')!)}` : ''}`)}>
             <ExternalLink className="h-4 w-4" /> Player view
           </Button>
         </div>
-        {activeTab === 'actions' ? <section className="lg-hero-gradient rounded-2xl p-5 sm:p-6">
-          <LeagueBrandMark name={league.name} branding={league.branding} className="mb-3 h-14 w-14 text-[56px]" /><p className="text-sm text-[color:var(--lg-hero-text-dim)]">League management</p>
-          <h1 className="mt-1 break-words text-2xl sm:text-3xl font-semibold text-[color:var(--lg-hero-text)]">{league.name}</h1>
-          <p className="mt-2 text-sm text-[color:var(--lg-hero-text-dim)]">Your requests, roster decisions and results in one place.</p>
-        </section> : <LeagueHero
+        {activeTab === 'actions' ? <header className="lg-hero-gradient flex min-w-0 items-center gap-3.5 rounded-2xl p-4 sm:p-6">
+          <LeagueBrandMark name={league.name} branding={league.branding} className="h-12 w-12 shrink-0 text-[48px] sm:h-14 sm:w-14 sm:text-[56px]" />
+          <div className="min-w-0">
+            <p className="text-sm text-[color:var(--lg-hero-text-dim)]">League management</p>
+            <h1 className="mt-1 font-display text-xl font-semibold leading-tight text-[color:var(--lg-hero-text)] [overflow-wrap:anywhere] sm:text-3xl">{league.name}</h1>
+          </div>
+        </header> : <LeagueHero
           league={league}
           managerName={managerName}
           eyebrow={
