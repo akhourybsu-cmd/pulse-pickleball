@@ -12,6 +12,10 @@ export function leagueInviteUrl(code: string) {
   return `https://pulsepb.com${leagueInvitePath(code)}`;
 }
 
+export function isVenueLeagueManagementPath(pathname: string) {
+  return /^\/player\/community\/group\/[^/]+\/competitions\/leagues\/[^/]+\/manage\/?$/.test(pathname);
+}
+
 export const PLAYER_LEAGUE_TABS = [
   "gameday",
   "standings",

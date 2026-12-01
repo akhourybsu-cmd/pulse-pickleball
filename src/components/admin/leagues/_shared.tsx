@@ -411,7 +411,7 @@ export function FormShell({
       {/* Quiet ink header with one gold accent; fields carry the hierarchy. */}
       <div className="relative shrink-0 overflow-hidden lg-hero-gradient">
         <div className={cn("absolute top-0 bottom-0 left-0 w-1.5", t.bar)} aria-hidden />
-        <DialogHeader className="relative p-5 pr-12 pb-4 space-y-0 text-left">
+        <DialogHeader className="relative space-y-0 px-4 py-3.5 pr-14 text-left sm:px-5 sm:pb-4 sm:pr-14 sm:pt-5 [@media(max-height:450px)]:py-3">
           <div className="flex items-start gap-3">
             <div
               className={cn(
@@ -442,11 +442,11 @@ export function FormShell({
         </DialogHeader>
       </div>
 
-      <div className="lg-scroll-area px-5 pb-5 pt-5 space-y-5 min-h-0 overflow-y-auto overscroll-contain">
+      <div className="lg-scroll-area min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:space-y-5 sm:p-5">
         {children}
       </div>
 
-      <DialogFooter className="shrink-0 p-4 pt-3 border-t border-border/60 bg-muted/20 gap-2 sm:gap-2 flex-col-reverse sm:flex-row">
+      <DialogFooter className="shrink-0 gap-2 border-t border-border/60 bg-muted/20 p-3 sm:p-4 sm:pt-3 [@media(max-height:450px)]:flex-row [@media(max-height:450px)]:py-2">
         {secondary}
         <Button
           type="button"
@@ -659,7 +659,7 @@ export function ChoiceGrid<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "relative rounded-xl border p-2.5 pr-7 text-left transition-colors",
+              "relative min-h-11 rounded-xl border p-2.5 pr-7 text-left transition-colors",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
               PRESSABLE_CARD,
               active

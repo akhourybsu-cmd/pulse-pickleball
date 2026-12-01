@@ -74,7 +74,7 @@ export function LeagueSetupChecklist({
             <h3 className="text-sm font-semibold text-[color:var(--lg-text)]">Set up your ladder</h3>
             <button
               type="button" onClick={dismiss} aria-label="Dismiss setup guide"
-              className="text-[color:var(--lg-text-dim)] hover:text-[color:var(--lg-text)]"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[color:var(--lg-text-dim)] hover:bg-muted"
             >
               <X className="h-4 w-4" />
             </button>
@@ -91,7 +91,7 @@ export function LeagueSetupChecklist({
             <button
               type="button"
               onClick={() => onGoToTab(s.tab)}
-              className="flex w-full items-center gap-3 rounded-lg border border-[color:var(--lg-border)] bg-[color:var(--lg-surface-2)] px-3 py-2 text-left transition-colors hover:border-[color:var(--lg-gold)]/40"
+              className="flex min-h-11 w-full items-center gap-3 rounded-lg border border-[color:var(--lg-border)] bg-[color:var(--lg-surface-2)] px-3 py-2 text-left transition-colors hover:border-[color:var(--lg-gold)]/40"
             >
               <span className={cn(
                 "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold",

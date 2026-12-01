@@ -47,7 +47,7 @@ import { JoinGroupDialog } from "@/components/community/JoinGroupDialog";
 import { joinLeagueInvitation } from "@/lib/leagues/invitations";
 
 let root: ReactTestRenderer, client: QueryClient;
-let navigate: ReturnType<typeof useNavigate>, path: string;
+let navigate: ReturnType<typeof useNavigate>, path: string, routeState: unknown;
 const teaser = (code = "FALL") => ({
   id: code,
   name: `${code} Courtside League`,
@@ -63,6 +63,7 @@ function Location() {
   navigate = useNavigate();
   const location = useLocation();
   path = location.pathname + location.search;
+  routeState = location.state;
   return <p>{path}</p>;
 }
 async function flush() {
@@ -146,6 +147,22 @@ it("requires an explicit join, deduplicates rapid clicks and only opens a confir
   ).toHaveLength(1);
   expect(visible()).toContain("You joined ");
   expect(visible()).toContain("FALL Courtside League");
+});
+it("keeps the Discover search when opening a league from a confirmed invitation", async () => {
+  Object.assign(state.auth, { user: { id: "player" }, isAuthenticated: true });
+  await mount();
+  const returnContext = {
+    to: "/player/leagues?view=discover&q=courtside",
+    label: "Discover",
+    scrollY: 160,
+  };
+  await act(async () => navigate("/player/leagues/join/FALL", { state: { returnContext } }));
+  await flush();
+  await act(async () => button("Join league").props.onClick());
+  await flush();
+  await act(async () => button("Open ").props.onClick());
+  expect(path).toBe("/player/leagues/FALL");
+  expect(routeState).toEqual({ returnContext });
 });
 it("ignores a join response after navigating to a different invitation", async () => {
   Object.assign(state.auth, { user: { id: "player" }, isAuthenticated: true });

@@ -13,7 +13,6 @@ import {
   ChevronRight,
   Info,
   MapPin,
-  ArrowUpRight,
   Activity,
   Megaphone,
 } from "lucide-react";
@@ -22,9 +21,11 @@ import { isSkillAssessmentEnabled } from "@/lib/skill/featureFlag";
 import { supabase } from "@/integrations/supabase/client";
 import type { LeagueMatch, LeagueMatchStatus, LeagueMatchSubstitution, LeagueSession } from "@/lib/leagues/types";
 import { useLeagueDetailForPlayer } from "@/hooks/useLeagueDetailForPlayer";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { sideName } from "@/lib/leagues/matchSides";
 import { resolvePlayerName } from "@/lib/matchDisplay";
 import { LeaguePlayerName } from "@/components/leagues/LeaguePlayerName";
+import { LeagueBrandMark, LeagueCover } from "@/components/leagues/LeagueIdentity";
 import { LeagueScorecard } from "@/components/leagues/LeagueScorecard";
 import {
   leaguePlayerName,
@@ -51,19 +52,16 @@ import {
 import { cn } from "@/lib/utils";
 import { SeasonSelect } from "@/components/admin/leagues/_shared";
 import { leagueErrorMessage } from "@/lib/leagues/data";
-import {
-  PlayerLeagueStage,
-  LeagueDateTile,
-  leagueSessionTime,
-} from "@/components/leagues/PlayerLeagueStage";
+import { LeagueDateTile, leagueSessionTime } from "@/components/leagues/PlayerLeagueStage";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { playerLeagueTabFromHash, visiblePlayerLeagueTabs } from "@/lib/leagues/playerNavigation";
 import { LeagueHostLink } from '@/components/leagues/LeagueHostLink';
 import { useReturnNavigation } from '@/hooks/useReturnNavigation';
 import { LeagueFeed } from "@/components/leagues/LeagueFeed";
-import { needsMatchAction } from "@/lib/leagues/operations";
+import { needsMatchAction, selectLeagueSeason } from "@/lib/leagues/operations";
 import { upcomingLeagueDate, upcomingLeagueWhen } from "@/lib/leagues/upcoming";
-import { returnContextState } from "@/lib/navigation/returnContext";
+import { readReturnContext, returnContextState } from "@/lib/navigation/returnContext";
+import "./PlayerLeagueDetail.css";
 
 const MATCH_STATUS_TONE: Record<LeagueMatchStatus, string> = {
   scheduled: "bg-[color:var(--lg-surface-2)] text-[color:var(--lg-text-dim)]",
@@ -123,7 +121,9 @@ export default function PlayerLeagueDetail() {
   const isTeamMode =
     league?.league_type === "doubles" || league?.league_type === "team";
 
-  // Fetch manager display name for the hero.
+  const isMobileLayout = useIsMobile(1024);
+
+  // Resolve the organizer's display name for League info.
   const [managerName, setManagerName] = useState<string | null>(null);
   useEffect(() => {
     let canceled = false;
@@ -230,10 +230,26 @@ export default function PlayerLeagueDetail() {
     .filter((match) => !needsMatchAction(match))
     .sort((a, b) => matchDate(b) - matchDate(a));
 
-  const record = myRow ? `${myRow.wins}–${myRow.losses}` : "0–0";
-  // Anyone who can manage the league — the creator OR an assistant manager
-  // (membership.role === "manager") — gets the Manage entry. Gating on the
-  // creator alone locked co-organizers out of the console entirely.
+  const seasonRecord = [
+    { label: "Your record", value: myRow ? `${myRow.wins}–${myRow.losses}` : "0–0" },
+    { label: "Games played", value: myRow?.gamesPlayed ?? 0 },
+    {
+      label: "Win rate",
+      value: myRow?.gamesPlayed ? `${Math.round((myRow.wins / myRow.gamesPlayed) * 100)}%` : "—",
+    },
+  ];
+
+  const leaguePathId = encodeURIComponent(league.id);
+  const returnContext = readReturnContext(location.state);
+  const returnUrl = returnContext && new URL(returnContext.to, window.location.origin);
+  const returnPath = returnUrl?.pathname.replace(/\/$/, "");
+  const venueManagePath = league.community_id &&
+    `/player/community/group/${encodeURIComponent(league.community_id)}/competitions/leagues/${leaguePathId}/manage`;
+  const managePath = venueManagePath && returnPath === venueManagePath
+    ? venueManagePath
+    : `/player/leagues/${leaguePathId}/manage`;
+  const returningToManager = returnUrl && returnPath === managePath &&
+    selectLeagueSeason(seasons, returnUrl.searchParams.get("season"))?.id === season?.id;
 
   const activeTab =
     requestedTab === "team" && !isTeamMode ? "info" : requestedTab;
@@ -263,13 +279,16 @@ export default function PlayerLeagueDetail() {
     feed: { label: "Feed", icon: Megaphone },
   };
   const tabs = visiblePlayerLeagueTabs(isTeamMode).map(id => ({ id, ...tabLabels[id] }));
-  const changeTab = (tab: string) =>
+  const changeTab = (tab: string) => {
+    if (tab === activeTab) return;
     navigate(
       { pathname: location.pathname, search: location.search, hash: `#${tab}` },
       { replace: true, state: { ...location.state, preserveScroll: true } }
     );
+    window.scrollTo(0, 0);
+  };
   const renderMatches = (rows: typeof matches, allowPlay: boolean) => (
-    <ul className="grid gap-4 xl:grid-cols-2">
+    <ul className="league-player-match-grid grid gap-3">
       {rows.map((m) => (
         <MatchRow
           key={m.id}
@@ -293,156 +312,128 @@ export default function PlayerLeagueDetail() {
     </ul>
   );
 
+  const matchSchedule = nextSession && (
+    <button
+      type="button"
+      className="league-player-next-session flex w-full items-center gap-3 px-3 py-2.5 text-left sm:px-4"
+      onClick={() => changeTab("schedule")}
+    >
+      <CalendarClock className="h-5 w-5 shrink-0 text-[color:var(--lg-accent-gold)]" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block text-xs font-semibold text-[color:var(--lg-text-dim)]">Next on the calendar</span>
+        <span className="mt-0.5 block text-sm font-bold [overflow-wrap:anywhere]">{nextSession.name}</span>
+        <span className="block text-xs leading-relaxed text-[color:var(--lg-text-dim)]">
+          {new Date(`${nextSession.scheduled_date}T12:00:00`).toLocaleDateString(undefined, {
+            weekday: "short", month: "short", day: "numeric",
+          })} · {leagueSessionTime(nextSession.start_time)}
+        </span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-[color:var(--lg-accent-gold)]" aria-hidden />
+    </button>
+  );
+
   return (
-    <LeagueScope brand={league.branding} className="league-player">
-      <div className="container mx-auto max-w-6xl space-y-5 px-4 py-5 sm:px-6 sm:py-7">
-        <div className="flex items-center justify-between gap-2">
+    <LeagueScope brand={league.branding} className="league-player league-player-detail">
+      <div className="mx-auto max-w-[1360px] px-3 pb-6 pt-2 sm:px-6 sm:pb-9 sm:pt-3 lg:px-8 lg:pt-5">
+        <div className="mb-2 flex items-center justify-between gap-2 sm:mb-3">
           <ActionButton
             variant="ghost"
             size="sm"
             onClick={leagueReturn.goBack}
-            className="-ml-2 h-11 rounded-xl text-muted-foreground"
+            className="-ml-2 h-11 min-w-0 rounded-xl text-muted-foreground [&>span:first-child]:min-w-0"
           >
-            <ArrowLeft className="mr-1.5 h-4 w-4" />
-            {leagueReturn.label}
+            <ArrowLeft className="mr-1.5 h-4 w-4 shrink-0" />
+            <span className="truncate">{leagueReturn.label}</span>
           </ActionButton>
-          {canManage && (
+          {canManage && !returningToManager && (
             <ActionButton
               size="sm"
               variant="outline"
               onClick={() => navigate(
-                `/player/leagues/${league.id}/manage${season ? `?season=${encodeURIComponent(season.id)}` : ""}`,
+                `${managePath}${season ? `?season=${encodeURIComponent(season.id)}` : ""}`,
                 { state: returnContextState(location, "League") }
               )}
-              className="h-11 rounded-xl"
+              className="h-11 shrink-0 rounded-xl"
             >
               <Settings className="mr-1.5 h-4 w-4" />
               Manage league
             </ActionButton>
           )}
         </div>
-        <PlayerLeagueStage
-          compact
-          title={league.name}
-          branding={league.branding}
-          showIdentity
-          description={season?.name}
-          eyebrow={
-            <>
-              <LeagueTypeChip type={league.league_type} onHero />
-              {(league.status !== "active" || !season) && <LeagueStatusPill status={league.status} onHero />}
-              {season && (
-                <span className="rounded-full border border-white/20 px-3 py-1 capitalize">
-                  {season.status} season
-                </span>
-              )}
-            </>
-          }
-          stats={[
-            { label: "Your record", value: record },
-            { label: "Games played", value: myRow?.gamesPlayed ?? 0 },
-            {
-              label: "Win rate",
-              value: myRow?.gamesPlayed
-                ? `${Math.round((myRow.wins / myRow.gamesPlayed) * 100)}%`
-                : "—",
-            },
-          ]}
-        >
-          {league.location && (
-            <span className="inline-flex items-center gap-1.5 text-xs text-[#d4d5cf]">
-              <MapPin className="h-4 w-4 shrink-0" />
-              {league.location}
-            </span>
+        <header className="league-player-banner">
+          {league.branding?.cover_url && (
+            <div className="league-player-banner-cover" aria-hidden>
+              <LeagueCover branding={league.branding} />
+            </div>
           )}
-          {league.community_id && <LeagueHostLink communityId={league.community_id} userId={currentUserId} onHero />}
-          {managerName && (
-            <span className="text-xs text-[#d4d5cf]">
-              Organized by {managerName}
-            </span>
-          )}
-        </PlayerLeagueStage>
+          <div className="league-player-banner-identity">
+            <LeagueBrandMark name={league.name} branding={league.branding} className="league-player-banner-mark" />
+            <div className="min-w-0">
+              <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                <LeagueTypeChip type={league.league_type} />
+                {(league.status !== "active" || !season) && <LeagueStatusPill status={league.status} />}
+              </div>
+              <h1 className="league-player-title font-display font-extrabold">{league.name}</h1>
+            </div>
+          </div>
+        </header>
 
         {error && (
-          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm">
+          <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm">
             <p>Couldn't refresh the latest league data.</p>
             <ActionButton variant="outline" className="h-11 rounded-xl" onClick={refresh}>Try again</ActionButton>
           </div>
         )}
 
-        {seasons.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-sm font-semibold text-muted-foreground">Season</span>
-            <SeasonSelect
-              seasons={seasons}
-              value={season?.id ?? ""}
-              onChange={setSeasonId}
-              className="min-w-0 basis-full sm:basis-auto sm:max-w-sm"
-            />
-          </div>
-        )}
-
-        <Tabs value={activeTab} onValueChange={changeTab}>
-          <div className="league-player-nav">
+        <Tabs
+          value={activeTab}
+          onValueChange={changeTab}
+          activationMode="manual"
+          orientation={isMobileLayout ? "horizontal" : "vertical"}
+          className="league-player-workspace"
+        >
+          <div className="league-player-section-rail">
+            {seasons.length > 0 && (
+              <div className="league-player-season">
+                <SeasonSelect
+                  seasons={seasons}
+                  value={season?.id ?? ""}
+                  onChange={setSeasonId}
+                  className="league-player-season-trigger"
+                />
+                {season && <span className="league-player-season-state">{season.status} season</span>}
+              </div>
+            )}
             <TabsList
-              className="league-player-tabs"
+              className={cn("league-player-section-tabs", isTeamMode && "league-player-section-tabs-team")}
               aria-label="League sections"
             >
               {tabs.map((tab) => (
                 <TabsTrigger
                   key={tab.id}
                   value={tab.id}
-                  className="league-player-tab"
+                  className="league-player-section-tab"
                 >
-                  <tab.icon className="h-4 w-4" aria-hidden />
+                  <tab.icon className="league-player-section-icon" aria-hidden />
                   {tab.label}
                 </TabsTrigger>
               ))}
             </TabsList>
+            <dl className="league-player-rail-stats" aria-label="Your season record">
+              {seasonRecord.map(({ label, value }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
 
           <TabsContent
             value="gameday"
-            className="league-player-panel space-y-5"
+            className="league-player-panel league-player-gameday"
           >
-            {nextSession && (
-              <button
-                type="button"
-                className="group flex w-full items-center gap-3 rounded-2xl border border-[color:var(--lg-border)] bg-[color:var(--lg-surface)] p-3.5 text-left transition-colors hover:border-[color:var(--lg-gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-4 sm:p-4"
-                onClick={() => changeTab("schedule")}
-              >
-                <LeagueDateTile date={nextSession.scheduled_date} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[10px] font-bold uppercase tracking-[.15em] text-[color:var(--lg-accent-gold)]">
-                    Next on the calendar
-                  </span>
-                  <span className="mt-1 block break-words text-base font-semibold">
-                    {nextSession.name}
-                  </span>
-                  <span className="mt-1 block text-sm text-muted-foreground">
-                    {new Date(
-                      `${nextSession.scheduled_date}T12:00:00`
-                    ).toLocaleDateString(undefined, {
-                      weekday: "long",
-                      month: "short",
-                      day: "numeric",
-                    })}{" "}
-                    · {leagueSessionTime(nextSession.start_time)}
-                  </span>
-                </span>
-                <ArrowUpRight
-                  className="h-5 w-5 shrink-0 text-[color:var(--lg-accent-gold)]"
-                  aria-hidden
-                />
-              </button>
-            )}
-            {league.league_type === "ladder" && (
-              <LadderMyWeekCard
-                dataVersion={detail.dataVersion}
-                seasonId={season?.id ?? null}
-                currentUserId={currentUserId}
-              />
-            )}
+            {matchSchedule}
             {league.league_type === "ladder" && leagueId && season?.status === "active" && currentUserId && (
               <LadderTiebreakPrompt
                 leagueId={leagueId}
@@ -456,8 +447,8 @@ export default function PlayerLeagueDetail() {
               <LgSectionHeader
                 icon={Swords}
                 action={
-                  <span className="text-xs text-muted-foreground">
-                    {upcoming.length} to play or finish
+                  upcoming.length > 0 && <span className="league-player-match-count">
+                    {upcoming.length} open
                   </span>
                 }
               >
@@ -486,6 +477,13 @@ export default function PlayerLeagueDetail() {
               )}
             </section>
             {league.league_type === "ladder" && (
+              <LadderMyWeekCard
+                dataVersion={detail.dataVersion}
+                seasonId={season?.id ?? null}
+                currentUserId={currentUserId}
+              />
+            )}
+            {league.league_type === "ladder" && (
               <LadderSubRequestCard
                 leagueId={league.id}
                 seasonId={season?.id ?? null}
@@ -509,6 +507,14 @@ export default function PlayerLeagueDetail() {
                   : null}{" "}
                 Confirmed results only.
               </p>
+              <dl className="league-player-mobile-stats" aria-label="Your season record">
+                {seasonRecord.map(({ label, value }) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
               <StandingsTable
                 substituteIds={
                   isTeamMode
@@ -546,11 +552,11 @@ export default function PlayerLeagueDetail() {
             >
               <LgSectionHeader icon={CalendarDays}>Season schedule</LgSectionHeader>
               {visibleSessions.length ? (
-                <ol className="mt-4 grid gap-3 sm:grid-cols-2">
+                <ol className="league-player-match-grid mt-4 grid gap-3">
                   {visibleSessions.map((s) => (
                     <li
                       key={s.id}
-                      className="flex min-w-0 items-start gap-4 rounded-2xl border border-[color:var(--lg-border)] p-4"
+                      className="league-player-session flex min-w-0 items-start gap-3 rounded-2xl border border-[color:var(--lg-border)] p-3 sm:p-4"
                     >
                       <LeagueDateTile date={s.scheduled_date} />
                       <div className="min-w-0">
@@ -633,15 +639,17 @@ export default function PlayerLeagueDetail() {
 
           {isTeamMode && (
             <TabsContent value="team" className="league-player-panel">
-              {isTeamMode && teammates.length > 0 && (
+              {teammates.length > 0 && (
                 <div id="team" className="lg-card p-5 sm:p-6">
                   <LgSectionHeader icon={Users}>
-                    Your team{myTeams.length === 1 ? "" : "s"}
-                    {myTeams.length === 1 && (
-                      <span className="ml-1 text-[color:var(--lg-text-dim)] normal-case font-medium tracking-normal">
-                        · {myTeams[0].name}
-                      </span>
-                    )}
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      Your team{myTeams.length === 1 ? "" : "s"}
+                      {myTeams.length === 1 && (
+                        <span className="ml-1 text-[color:var(--lg-text-dim)] font-medium tracking-normal">
+                          · {myTeams[0].name}
+                        </span>
+                      )}
+                    </span>
                   </LgSectionHeader>
                   <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {teammates.map((tm) => (
@@ -784,9 +792,9 @@ function LeaguePlayerEmpty({
   description: string;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-[color:var(--lg-border)] bg-[color:var(--lg-surface)] px-5 py-10 text-center">
-      <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-primary/10 text-[color:var(--lg-accent-gold)]">
-        <Icon className="h-6 w-6" aria-hidden />
+    <div className="rounded-2xl border border-dashed border-[color:var(--lg-border)] bg-[color:var(--lg-surface)] px-4 py-6 text-center sm:px-6 sm:py-8">
+      <span className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-[color:var(--lg-accent-gold)]">
+        <Icon className="h-5 w-5" aria-hidden />
       </span>
       <h3 className="text-base font-semibold">{title}</h3>
       <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">

@@ -1777,7 +1777,7 @@ function WeekSessionDialog({
             <Input id="wk-date" type="date" value={date}
               onChange={(e) => setDate(e.target.value)} className={FIELD_H} />
           </FormRow>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 min-[400px]:grid-cols-2">
             <FormRow label="Start" htmlFor="wk-start" required>
               <Input id="wk-start" type="time" value={start}
                 onChange={(e) => setStart(e.target.value)} className={FIELD_H} />

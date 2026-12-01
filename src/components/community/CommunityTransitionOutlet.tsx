@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { isVenueLeagueManagementPath } from "@/lib/leagues/playerNavigation";
 
 /**
  * Depth-aware enter transition for the three Community routes:
@@ -40,7 +41,7 @@ export function CommunityTransitionOutlet() {
   }, [currentDepth]);
 
   return (
-    <div className="relative overflow-x-hidden">
+    <div className={isVenueLeagueManagementPath(location.pathname) ? "relative overflow-x-clip" : "relative overflow-x-hidden"}>
       <div
         key={location.pathname}
         className={fadeOnly ? "pulse-route-enter-fade" : "pulse-route-enter"}

@@ -2,16 +2,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, ReactNode } from "re
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { readReturnContext, returnContextState } from "@/lib/navigation/returnContext";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import type { League } from "@/lib/leagues/types";
 import {
   CalendarDays, Users, UsersRound, CalendarClock,
-  Trophy,
-  ArrowLeft, ExternalLink,
+  ArrowLeft, ArrowUpRight, MapPin, Trophy, UserCircle2,
 } from "lucide-react";
-import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
+import { LeagueBrandMark, LeagueCover } from "@/components/leagues/LeagueIdentity";
 import { BrandingTab } from "@/components/admin/leagues/BrandingTab";
 import { OverviewTab } from "@/components/admin/leagues/OverviewTab";
 import { SeasonsTab } from "@/components/admin/leagues/SeasonsTab";
@@ -26,8 +26,8 @@ import { AuditLogTab } from "@/components/admin/leagues/AuditLogTab";
 import { LeagueSetupChecklist } from "@/components/admin/leagues/LeagueSetupChecklist";
 import { LeagueManageNav } from "@/components/admin/leagues/LeagueManageNav";
 import { type ManageTab, MANAGE_TABS, visibleManageTabs } from "@/components/admin/leagues/leagueManageTabs";
-import { LeagueScope, LeagueHero, LeaguePageSkeleton } from "@/components/leagues/_leagueScope";
-import { cn } from '@/lib/utils';
+import { HeroStat, LeaguePageSkeleton, LeagueScope, LeagueStatusPill, LeagueTypeChip } from "@/components/leagues/_leagueScope";
+import { playerLeaguePath, type PlayerLeagueTab } from '@/lib/leagues/playerNavigation';
 import { DUR, EASE_OUT, contentVariants } from "@/lib/leagues/motion";
 import { useLeagueLiveRefresh } from '@/hooks/useLeagueLiveRefresh';
 import { useQueryClient } from '@tanstack/react-query';
@@ -42,17 +42,23 @@ interface Counts {
   sessions: number;
 }
 
+const playerSectionFor: Partial<Record<ManageTab, PlayerLeagueTab>> = {
+  ladder: 'schedule',
+  sessions: 'schedule',
+  matches: 'results',
+  standings: 'standings',
+  teams: 'team',
+};
+
 export default function AdminLeagueDetail() {
   const { leagueId, groupId } = useParams<{ leagueId: string; groupId?: string }>();
   const navigate = useNavigate();
   const location = useLocation();
-  // The same component now backs BOTH /admin/leagues/:id (platform
-  // admin surface with sidebar chrome) AND /player/leagues/:id/manage
-  // (self-serve owner surface, no admin chrome). Detect by URL prefix
-  // so we can wrap the render conditionally.
+  // Self-serve and venue management share the PlayerShell chrome.
   const isPlayerContext = location.pathname.startsWith("/player/");
   // Venue-managed leagues return to their venue workspace.
-  const backHref = groupId ? `/player/community/group/${groupId}/competitions?tab=leagues` : "/player/leagues";
+  const backHref = groupId ? `/player/community/group/${groupId}/competitions?tab=leagues`
+    : isPlayerContext ? "/player/leagues" : "/admin/leagues";
   const leagueReturn = useReturnNavigation(backHref, groupId ? "Venue leagues" : "All leagues");
   const [loading, setLoading] = useState(true);
   const [league, setLeague] = useState<League | null>(null);
@@ -76,18 +82,27 @@ export default function AdminLeagueDetail() {
   // Active tab is synced to the URL (?tab=…) so a refresh keeps your place and
   // organizers can share a link straight to a section. Unknown values fall
   // back to Actions; the type-validity guard below handles hidden tabs.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const paramTab = searchParams.get("tab");
   const activeTab: ManageTab =
     paramTab && MANAGE_TABS.some((t) => t.key === paramTab)
       ? (paramTab as ManageTab)
       : "actions";
-  const setActiveTab = useCallback((t: ManageTab) => {
-    if (t === activeTab) return;
+  const navigateToTab = useCallback((tab: ManageTab, { seasonId, review, replace }: {
+    seasonId?: string;
+    review?: boolean;
+    replace?: boolean;
+  } = {}) => {
     const next = new URLSearchParams(searchParams);
-    next.set("tab", t);
-    setSearchParams(next);
-  }, [activeTab, searchParams, setSearchParams]);
+    next.set('tab', tab);
+    if (seasonId) next.set('season', seasonId);
+    if (review) next.set('review', 'true');
+    else next.delete('review');
+    navigate({ search: `?${next}`, hash: location.hash }, { state: location.state, replace });
+  }, [location.hash, location.state, navigate, searchParams]);
+  const setActiveTab = useCallback((t: ManageTab) => {
+    if (t !== activeTab) navigateToTab(t);
+  }, [activeTab, navigateToTab]);
 
   // Direction for the tab-content transition: forward (right) when moving
   // to a later tab in canonical order, backward (left) otherwise. Tracked
@@ -112,11 +127,9 @@ export default function AdminLeagueDetail() {
   // If the current tab isn't valid for this league type, fall back to Actions.
   useEffect(() => {
     if (league && !visibleTabs.some((t) => t.key === activeTab)) {
-      const next = new URLSearchParams(searchParams);
-      next.set("tab", "actions");
-      setSearchParams(next, { replace: true });
+      navigateToTab('actions', { replace: true });
     }
-  }, [league, visibleTabs, activeTab, searchParams, setSearchParams]);
+  }, [league, visibleTabs, activeTab, navigateToTab]);
 
   useEffect(() => {
     const init = async () => {
@@ -267,83 +280,83 @@ export default function AdminLeagueDetail() {
     );
   }
 
-  const activeTabDef = MANAGE_TABS.find((t) => t.key === activeTab);
-  // Teams are a team-format concept only. Individual formats (ladder,
-  // singles, flex) have no teams, so don't surface a "Teams" stat for them.
+  const activeTabDef = visibleTabs.find((t) => t.key === activeTab);
   const isTeamFormat =
     league.league_type === "doubles" || league.league_type === "team";
+  const selectedSeason = searchParams.get('season');
+  const returnContext = readReturnContext(location.state);
+  const playerPath = playerLeaguePath(league.id);
+  const origin = returnContext && new URL(returnContext.to, 'https://pulsepb.com');
+  const playerSection = playerSectionFor[activeTab];
+  let playerViewHref = playerLeaguePath(league.id, selectedSeason) + (playerSection ? `#${playerSection}` : '');
+  if (origin?.pathname === playerPath) {
+    if (selectedSeason && origin.searchParams.get('season') !== selectedSeason) {
+      origin.searchParams.set('season', selectedSeason);
+    }
+    playerViewHref = origin.pathname + origin.search + origin.hash;
+  }
+  const openPlayerView = () => {
+    if (returnContext?.to === playerViewHref) leagueReturn.goBack();
+    else navigate(playerViewHref, { state: returnContextState(location, 'League management') });
+  };
 
   return shell(
     <LeagueScope brand={league.branding}>
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-5 max-w-[1440px] space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Button variant="ghost" className="h-11 rounded-xl" onClick={leagueReturn.goBack}>
-            <ArrowLeft className="h-4 w-4" aria-hidden /> {leagueReturn.label}
+      <div className="mx-auto w-full max-w-[1440px] space-y-3 px-3 pb-6 pt-2 sm:px-6 lg:space-y-5 lg:px-8 lg:pt-4">
+        <div className="flex items-center justify-between gap-2">
+          <Button variant="ghost" className="h-11 min-w-0 justify-start gap-1.5 rounded-xl px-2.5" onClick={leagueReturn.goBack}>
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="truncate">{leagueReturn.label}</span>
           </Button>
-          <Button variant="outline" className="h-11 rounded-xl" onClick={() => navigate(`/player/leagues/${league.id}${searchParams.get('season') ? `?season=${encodeURIComponent(searchParams.get('season')!)}` : ''}`)}>
-            <ExternalLink className="h-4 w-4" /> Player view
+          <Button variant="outline" className="h-11 shrink-0 gap-1.5 rounded-xl bg-card px-2.5 sm:px-4" onClick={openPlayerView}>
+            Player view <ArrowUpRight className="h-4 w-4" aria-hidden />
           </Button>
         </div>
-        {activeTab === 'actions' ? <header className="lg-hero-gradient flex min-w-0 items-center gap-3.5 rounded-2xl p-4 sm:p-6">
-          <LeagueBrandMark name={league.name} branding={league.branding} className="h-12 w-12 shrink-0 text-[48px] sm:h-14 sm:w-14 sm:text-[56px]" />
-          <div className="min-w-0">
-            <p className="text-sm text-[color:var(--lg-hero-text-dim)]">League management</p>
-            <h1 className="mt-1 font-display text-xl font-semibold leading-tight text-[color:var(--lg-hero-text)] [overflow-wrap:anywhere] sm:text-3xl">{league.name}</h1>
+        <header className="lg-hero-gradient relative isolate overflow-hidden rounded-2xl border border-[color:var(--lg-border)] text-[color:var(--lg-hero-text)]">
+          <div className="absolute inset-0 hidden lg:block">
+            <LeagueCover branding={league.branding} />
           </div>
-        </header> : <LeagueHero
-          league={league}
-          managerName={managerName}
-          eyebrow={
-            <>
-              <span className="text-xs font-medium text-[color:var(--lg-hero-text-dim)]">
-                {league.visibility.replace("_", " ")}
-              </span>
-              {league.guests_allowed && (
-                <span className="text-xs font-medium text-[color:var(--lg-hero-text-dim)]">
-                  · Guests allowed
-                </span>
-              )}
-            </>
-          }
-          kpis={counts ? [
-            { icon: CalendarDays, label: "Seasons", value: counts.seasons },
-            { icon: Users, label: "Roster", value: counts.members },
-            ...(isTeamFormat
-              ? [{ icon: UsersRound, label: "Teams", value: counts.teams }]
-              : []),
-            { icon: CalendarClock, label: "Sessions", value: counts.sessions },
-          ] : undefined}
-        />}
+          <div className="lg-court-lines pointer-events-none absolute inset-0" aria-hidden />
+          <div className="relative flex min-w-0 flex-wrap items-center justify-between gap-x-10 gap-y-3 p-3.5 sm:p-4 lg:px-6 lg:py-5">
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-3">
+                <LeagueBrandMark name={league.name} branding={league.branding} className="h-10 w-10 shrink-0 text-[40px] ring-1 ring-white/15 lg:h-14 lg:w-14 lg:text-[56px]" />
+                <div className="min-w-0">
+                  <p className="text-xs text-[color:var(--lg-hero-text-dim)] lg:text-sm">League management</p>
+                  <h1 className="mt-0.5 font-display text-lg font-semibold leading-tight [overflow-wrap:anywhere] sm:text-xl lg:text-3xl">{league.name}</h1>
+                </div>
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2 lg:mt-3">
+                <LeagueTypeChip type={league.league_type} onHero />
+                <LeagueStatusPill status={league.status} onHero />
+                <span className="hidden text-xs capitalize text-[color:var(--lg-hero-text-dim)] lg:inline">{league.visibility.replace('_', ' ')}</span>
+                {league.guests_allowed && <span className="hidden text-xs text-[color:var(--lg-hero-text-dim)] lg:inline">Guests allowed</span>}
+                {league.rating_eligible && <span className="hidden text-xs text-[color:var(--lg-hero-gold)] lg:inline">Rating-eligible</span>}
+              </div>
+              {(league.location || managerName) && <div className="mt-3 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-[color:var(--lg-hero-text-dim)] lg:flex">
+                {league.location && <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />{league.location}</span>}
+                {managerName && <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><UserCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> Manager {managerName}</span>}
+              </div>}
+            </div>
+            {counts && <div className="hidden shrink-0 grid-flow-col gap-5 border-l border-white/15 pl-5 lg:grid xl:gap-8 xl:pl-8">
+              <HeroStat icon={<CalendarDays className="h-3.5 w-3.5" aria-hidden />} label="Seasons" value={counts.seasons} />
+              <HeroStat icon={<Users className="h-3.5 w-3.5" aria-hidden />} label="Roster" value={counts.members} />
+              {isTeamFormat && <HeroStat icon={<UsersRound className="h-3.5 w-3.5" aria-hidden />} label="Teams" value={counts.teams} />}
+              <HeroStat icon={<CalendarClock className="h-3.5 w-3.5" aria-hidden />} label="Sessions" value={counts.sessions} />
+            </div>}
+          </div>
+        </header>
 
-        {activeTab !== 'actions' && <button type="button" onClick={() => setActiveTab('actions')}
-          className={cn('flex min-h-14 w-full flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-left text-sm transition-colors hover:bg-muted/60', actions.data?.total ? 'border-primary/30 bg-primary/10' : 'border-border bg-card')}>
-          <span className="font-semibold">{actions.error ? 'Pending actions could not be checked' : actions.isPending ? 'Checking pending actions…' : actions.data?.total ? `${actions.data.total} ${actions.data.total === 1 ? 'item needs' : 'items need'} attention` : 'You’re all caught up'}</span>
-          <span>Open Actions →</span>
-        </button>}
+        <div className="grid gap-3 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[15rem_minmax(0,1fr)]">
+          <LeagueManageNav active={activeTab} onChange={setActiveTab} tabs={visibleTabs} actionCount={actions.error ? undefined : actions.data?.total} />
 
-        {/* First-run order-of-operations for ladder managers (dismissible). */}
-        {activeTab !== 'actions' && league.league_type === "ladder" && counts && (
-          <LeagueSetupChecklist
-            leagueId={league.id}
-            seasons={counts.seasons}
-            members={counts.members}
-            onGoToTab={setActiveTab}
-          />
-        )}
-
-        {/* Rail + workspace */}
-        <div className="flex flex-col lg:flex-row gap-4 lg:gap-6">
-          <LeagueManageNav league={league} active={activeTab} onChange={setActiveTab} tabs={visibleTabs} actionCount={actions.error ? undefined : actions.data?.total} />
-
-          <div className="flex-1 min-w-0 space-y-3">
+          <section className="min-w-0 space-y-3" aria-labelledby="league-management-section">
             {activeTabDef && (
-              <div className="hidden lg:flex flex-wrap items-baseline gap-2 pb-1">
-                <h2 className="text-base font-semibold text-[color:var(--lg-text)]">
+              <div className="sr-only lg:not-sr-only lg:border-b lg:border-border lg:pb-3">
+                <h2 id="league-management-section" className="text-xl font-semibold tracking-tight">
                   {activeTabDef.label}
                 </h2>
-                <span className="text-sm text-[color:var(--lg-text-dim)]">
-                  · {activeTabDef.hint}
-                </span>
+                <p className="mt-0.5 text-sm text-muted-foreground">{activeTabDef.hint}</p>
               </div>
             )}
 
@@ -361,13 +374,15 @@ export default function AdminLeagueDetail() {
                 transition={{ duration: DUR.hover, ease: EASE_OUT }}
               >
                 {activeTab === "branding" && <BrandingTab key={league.id} league={league} onRefresh={async () => { await refresh(); onDataMutated(); }} />}
-                {activeTab === "actions" && <ActionsTab query={actions} onMutated={onDataMutated} onNavigate={(tab, seasonId) => {
-                  const next = new URLSearchParams(searchParams);
-                  next.set('tab', tab);
-                  if (seasonId) next.set('season', seasonId);
-                  if (tab === 'matches') next.set('review', 'true'); else next.delete('review');
-                  setSearchParams(next);
-                }} />}
+                {activeTab === "actions" && <div className="space-y-3">
+                  <ActionsTab query={actions} onMutated={onDataMutated} onNavigate={(tab, seasonId) => navigateToTab(tab, { seasonId, review: tab === 'matches' })} />
+                  {league.league_type === 'ladder' && counts && <LeagueSetupChecklist
+                    leagueId={league.id}
+                    seasons={counts.seasons}
+                    members={counts.members}
+                    onGoToTab={setActiveTab}
+                  />}
+                </div>}
                 {activeTab === "overview" && (
                   <OverviewTab league={league} onRefresh={refresh} onMutated={onDataMutated} />
                 )}
@@ -400,7 +415,7 @@ export default function AdminLeagueDetail() {
                 )}
               </motion.div>
             </AnimatePresence>
-          </div>
+          </section>
         </div>
       </div>
     </LeagueScope>,

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { useLocation, useNavigationType, useOutlet } from "react-router-dom";
+import { isVenueLeagueManagementPath } from "@/lib/leagues/playerNavigation";
 import {
   classifyTransition,
   shellRouteKind,
@@ -48,6 +49,9 @@ export function ShellContentTransition({ immersive }: { immersive: boolean }) {
   }, [nextPath]);
 
   const toKind = shellRouteKind(nextPath);
+  // clip contains the route transition without creating a scroll container
+  // around sticky league controls.
+  const leagueWorkspace = toKind === "league" || isVenueLeagueManagementPath(nextPath);
   const delegated =
     toKind === "league" ||
     toKind === "community-inner" ||
@@ -61,7 +65,7 @@ export function ShellContentTransition({ immersive }: { immersive: boolean }) {
   const enterX = direction > 0 ? OFFSET : -OFFSET;
 
   return (
-    <div className="relative overflow-x-hidden">
+    <div className={leagueWorkspace ? "relative overflow-x-clip" : "relative overflow-x-hidden"}>
       <div
         key={transitionKey(nextPath)}
         className={fadeOnly ? "pulse-route-enter-fade" : "pulse-route-enter"}

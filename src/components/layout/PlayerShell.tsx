@@ -235,7 +235,7 @@ function PlayerShellContent() {
   }, [activeRootPath]);
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div className="flex min-h-screen flex-col bg-background [--player-shell-header-height:calc(69px+env(safe-area-inset-top))] sm:[--player-shell-header-height:calc(73px+env(safe-area-inset-top))]">
       {/* Top Header — single source of top chrome across all player tabs.
           Previously hidden on /player/dashboard which rendered its own ProfileHero
           nav strip; that's been removed so this header now owns the top on every
@@ -342,7 +342,7 @@ function PlayerShellContent() {
       <main
         ref={mainRef}
         tabIndex={-1}
-        className={cn("focus:outline-none", isImmersiveRoute ? "flex-1" : "flex-1 pb-24 lg:pb-0")}
+        className={cn("flex-1 focus:outline-none", !isImmersiveRoute && "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0")}
       >
         <Suspense fallback={<TabContentFallback />}>
           <ShellContentTransition immersive={isImmersiveRoute} />

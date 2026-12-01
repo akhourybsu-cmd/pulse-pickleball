@@ -86,7 +86,7 @@ function LeagueAdminRedirect({ suffix = "/manage" }: { suffix?: string }) {
   const base = leagueId
     ? `/player/leagues/${leagueId}${suffix}`
     : "/player/leagues";
-  return <Navigate to={`${base}${location.search}${location.hash}`} replace />;
+  return <Navigate to={`${base}${location.search}${location.hash}`} state={location.state} replace />;
 }
 
 // Loading fallback component
@@ -656,9 +656,8 @@ const AppContent = () => {
                 path="leagues/:leagueId"
                 element={<PlayerLeagueDetail />}
               />
-              {/* League owner surface — same component as /admin/leagues/:id
-                  but rendered inside PlayerShell chrome via URL detection.
-                  NOTE: the /poster variant is mounted OUTSIDE PlayerShell
+              {/* League management and its legacy redirect use this route.
+                  The /poster variant is mounted outside PlayerShell
                   (see top-level route below) so print stylesheets don't
                   capture the sticky header + bottom nav. */}
               <Route
