@@ -287,6 +287,14 @@ export default function PlayerLeagueDetail() {
     );
     window.scrollTo(0, 0);
   };
+  const openManagement = () => {
+    const sourceParams = new URLSearchParams(location.search);
+    if (season) sourceParams.set("season", season.id);
+    const source = { ...location, search: sourceParams.size ? `?${sourceParams}` : "" };
+    navigate(`${managePath}${season ? `?season=${encodeURIComponent(season.id)}` : ""}`, {
+      state: returnContextState(source, "League"),
+    });
+  };
   const renderMatches = (rows: typeof matches, allowPlay: boolean) => (
     <ul className="league-player-match-grid grid gap-3">
       {rows.map((m) => (
@@ -349,10 +357,7 @@ export default function PlayerLeagueDetail() {
             <ActionButton
               size="sm"
               variant="outline"
-              onClick={() => navigate(
-                `${managePath}${season ? `?season=${encodeURIComponent(season.id)}` : ""}`,
-                { state: returnContextState(location, "League") }
-              )}
+              onClick={openManagement}
               className="h-11 shrink-0 rounded-xl"
             >
               <Settings className="mr-1.5 h-4 w-4" />
