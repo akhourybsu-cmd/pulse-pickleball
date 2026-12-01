@@ -258,7 +258,7 @@ function SessionEditor({
             onChange={(e) => setScheduledDate(e.target.value)}
             className={FIELD_H} />
         </FormRow>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 min-[400px]:grid-cols-2">
           <FormRow label="Start time">
             <Input type="time" value={startTime}
               onChange={(e) => setStartTime(e.target.value)}

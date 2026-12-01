@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import {
@@ -17,6 +18,7 @@ import type { LeagueType } from "@/lib/leagues/types";
 import { LEAGUE_TYPE_META } from "@/lib/leagues/typeMeta";
 import { useLeagueCreationCapacity } from "@/hooks/useLeagueCreationCapacity";
 import { cn } from "@/lib/utils";
+import { returnContextState } from "@/lib/navigation/returnContext";
 
 /**
  * Curated create options, in display order. Ladder is the marquee setup;
@@ -80,6 +82,9 @@ export function CreateLeagueDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const navigate = useNavigate();
+  const source = useLocation();
+  const client = useQueryClient();
+  const reducedMotion = useReducedMotion();
   const { capacity } = useLeagueCreationCapacity();
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedKey, setSelectedKey] = useState<CreateKey>("ladder");
@@ -140,16 +145,21 @@ export function CreateLeagueDialog({
     }
 
     toast.success("League created — let's set it up");
+    void client.invalidateQueries({ queryKey: ["my-leagues"] });
+    void client.invalidateQueries({ queryKey: ["browseable-leagues"] });
     handleClose(false);
-    navigate(`/player/leagues/${data as unknown as string}/manage`);
+    const returnLabel = new URLSearchParams(source.search).get("view") === "discover" ? "Discover" : "My leagues";
+    navigate(`/player/leagues/${data as unknown as string}/manage`, {
+      state: returnContextState(source, returnLabel),
+    });
   };
 
   const selectedMeta = LEAGUE_TYPE_META[leagueType];
   const SelectedIcon = selectedMeta.icon;
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="league-menu sm:max-w-lg w-[calc(100%-2rem)] rounded-2xl p-0 overflow-hidden gap-0 flex flex-col max-h-[calc(100dvh-2rem)]">
+    <Dialog open={open} onOpenChange={(next) => { if (!saving) handleClose(next); }}>
+      <DialogContent className="league-menu sm:max-w-lg w-[calc(100%-1.5rem)] rounded-2xl p-0 overflow-hidden gap-0 flex flex-col max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]">
         {quotaExceeded ? (
           <PaywallView
             capacity={capacity}
@@ -162,14 +172,14 @@ export function CreateLeagueDialog({
             {/* Gold accent stripe — brand signature */}
             <div className="h-1.5 w-full bg-[color:var(--lg-gold)]" aria-hidden />
 
-            <DialogHeader className="shrink-0 p-5 pr-16 pb-4 text-left">
+            <DialogHeader className="shrink-0 px-4 pb-3 pt-4 pr-12 text-left sm:px-5 sm:pr-16">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <DialogTitle className="text-lg font-bold tracking-tight leading-tight flex items-center gap-2">
                     <Trophy className="w-4 h-4 text-primary" />
                     Create your league
                   </DialogTitle>
-                  <p className="text-xs text-muted-foreground mt-1">
+                  <p aria-live="polite" className="mt-1 text-xs text-muted-foreground">
                     {step === 1
                       ? "Step 1 of 2 · Choose a setup"
                       : "Step 2 of 2 · Basics"}
@@ -180,7 +190,7 @@ export function CreateLeagueDialog({
             </DialogHeader>
 
             {/* Body — animated crossfade between steps */}
-            <div className="min-h-0 px-5 pb-4 overflow-y-auto overscroll-contain">
+            <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-5">
               <AnimatePresence mode="wait" initial={false}>
                 {step === 1 ? (
                   <motion.div
@@ -188,7 +198,7 @@ export function CreateLeagueDialog({
                     initial={{ opacity: 0, x: 12 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -12 }}
-                    transition={{ duration: 0.22, ease: "easeOut" }}
+                    transition={{ duration: reducedMotion ? 0 : 0.22, ease: "easeOut" }}
                     className="space-y-2.5"
                   >
                     {CREATE_OPTIONS.map((opt, i) => (
@@ -196,7 +206,7 @@ export function CreateLeagueDialog({
                         key={opt.key}
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.2, delay: i * 0.05 }}
+                        transition={{ duration: reducedMotion ? 0 : 0.2, delay: reducedMotion ? 0 : i * 0.05 }}
                       >
                         <CreateOptionCard
                           option={opt}
@@ -212,7 +222,7 @@ export function CreateLeagueDialog({
                     initial={{ opacity: 0, x: 12 }}
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: -12 }}
-                    transition={{ duration: 0.22, ease: "easeOut" }}
+                    transition={{ duration: reducedMotion ? 0 : 0.22, ease: "easeOut" }}
                     className="space-y-4"
                   >
                     {/* Selected-type recap chip */}
@@ -254,7 +264,7 @@ export function CreateLeagueDialog({
                         id="new-league-name" value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder={selectedKey === "ladder" ? "e.g. Tuesday Night Ladder" : "e.g. Fall Doubles League"}
-                        className="h-11" autoFocus
+                        className="h-11"
                       />
                     </div>
                     <div className="space-y-1.5">
@@ -288,7 +298,7 @@ export function CreateLeagueDialog({
               </AnimatePresence>
             </div>
 
-            <DialogFooter className="shrink-0 p-4 pt-3 border-t border-border/60 bg-muted/20 gap-2 sm:gap-2 flex-col-reverse sm:flex-row">
+            <DialogFooter className="shrink-0 flex-row gap-2 border-t border-border/60 bg-muted/20 px-4 pb-4 pt-3 sm:gap-2">
               {step === 2 && (
                 <Button
                   variant="ghost"

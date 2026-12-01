@@ -111,54 +111,6 @@
   margin-top: 1.25rem;
   animation: league-panel-enter 0.22s ease-out both;
 }
-.league-ticket {
-  position: relative;
-  display: flex;
-  width: 100%;
-  flex-direction: column;
-  height: 100%;
-  overflow: hidden;
-  text-align: left;
-  border: 1px solid var(--lg-border);
-  border-radius: 1.5rem;
-  background: var(--lg-surface);
-  transition:
-    transform 0.2s,
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-.league-ticket:hover {
-  transform: translateY(-3px);
-  border-color: var(--lg-gold);
-  box-shadow: 0 12px 28px hsl(var(--foreground) / 0.07);
-}
-.league-ticket:focus-visible {
-  outline: 2px solid var(--lg-accent-gold);
-  outline-offset: 4px;
-}
-.league-ticket-banner {
-  position: relative;
-  padding: 1.1rem 1.4rem;
-  overflow: hidden;
-  background: linear-gradient(
-    120deg,
-    hsl(var(--primary) / 0.12),
-    hsl(var(--muted))
-  );
-  border-bottom: 1px solid var(--lg-border);
-}
-.league-ticket-footer {
-  margin-top: auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-  border-top: 1px dashed var(--lg-border);
-  padding: 1rem 1.4rem;
-  color: var(--lg-accent-gold);
-  font-size: 0.8rem;
-  font-weight: 700;
-}
 .league-date-tile {
   display: flex;
   flex: 0 0 58px;
@@ -195,12 +147,6 @@
     linear-gradient(135deg, hsl(var(--primary) / 0.06), transparent 65%),
     var(--lg-surface);
   border-radius: 1.5rem;
-}
-.league-menu .league-invite-mark {
-  background: var(--league-header, #1c2621);
-  color: #f6ecd4;
-  border-radius: 1rem;
-  padding: 1.1rem;
 }
 @keyframes league-stage-enter {
   from {
@@ -292,12 +238,8 @@
   .league-player .league-player-panel[data-state="active"] {
     animation: none;
   }
-  .league-ticket,
   .league-player .league-player-tab,
   .league-match-card {
     transition: none;
-  }
-  .league-ticket:hover {
-    transform: none;
   }
 }

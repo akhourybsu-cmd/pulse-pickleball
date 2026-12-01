@@ -23,7 +23,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { KeyRound, Info, CalendarClock, XCircle } from "lucide-react";
 import type { LeagueTeaser } from "@/lib/leagues/types";
-import { Logo } from "@/components/Logo";
 import "./playerLeague.css";
 
 /**
@@ -176,14 +175,11 @@ export function JoinByCodeDialog({
             event.preventDefault();
             titleRef.current?.focus({ preventScroll: true });
           }}
-          className="league-menu w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl sm:max-w-md"
+          className="league-menu w-[calc(100%-1.5rem)] max-h-[calc(100dvh-1.5rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] gap-3 overflow-y-auto overscroll-contain rounded-2xl p-4 sm:max-w-md sm:gap-4 sm:p-6"
         >
-          <div className="league-invite-mark">
-            <Logo compact className="w-20" />
-          </div>
-          <DialogHeader>
+          <DialogHeader className="pr-7 text-left">
             <DialogTitle ref={titleRef} tabIndex={-1} className="flex items-center gap-2 focus:outline-none">
-              <KeyRound className="w-4 h-4" />
+              <KeyRound className="h-4 w-4 shrink-0" aria-hidden />
               Join a league
             </DialogTitle>
             <DialogDescription>
@@ -238,39 +234,41 @@ export function JoinByCodeDialog({
             </div>
           ) : (
             <div className="space-y-3">
-              <LeagueBrandMark
-                name={teaser.name}
-                branding={teaser.branding}
-                className="h-16 w-16 text-[64px]"
-              />
               {/* Teaser preview — confirm before commit */}
               <div
-                className={`rounded-xl border p-4 ${
+                className={`flex items-start gap-3 rounded-xl border p-3 ${
                   teaser.registration_open
                     ? "border-primary/30 bg-primary/5"
                     : "border-muted bg-muted/40 opacity-90"
                 }`}
               >
-                <div
-                  className={`text-[10px] uppercase tracking-wider font-bold ${
-                    teaser.registration_open
-                      ? "text-primary"
-                      : "text-muted-foreground"
-                  }`}
-                >
-                  {LEAGUE_TYPE_META[teaser.league_type]?.label || "League"}
+                <LeagueBrandMark
+                  name={teaser.name}
+                  branding={teaser.branding}
+                  className="h-11 w-11 shrink-0 text-[44px] sm:h-12 sm:w-12 sm:text-[48px]"
+                />
+                <div className="min-w-0">
+                  <div
+                    className={`text-[10px] uppercase tracking-wider font-bold ${
+                      teaser.registration_open
+                        ? "text-[color:var(--lg-accent-gold)]"
+                        : "text-muted-foreground"
+                    }`}
+                  >
+                    {LEAGUE_TYPE_META[teaser.league_type]?.label || "League"}
+                  </div>
+                  <div className="mt-1 text-base font-bold [overflow-wrap:anywhere] sm:text-lg">{teaser.name}</div>
+                  {teaser.description && (
+                    <p className="text-sm text-muted-foreground mt-1 line-clamp-3">
+                      {teaser.description}
+                    </p>
+                  )}
+                  {teaser.location && (
+                    <p className="mt-1 break-words text-xs text-muted-foreground">
+                      {teaser.location}
+                    </p>
+                  )}
                 </div>
-                <div className="mt-1 text-lg font-bold">{teaser.name}</div>
-                {teaser.description && (
-                  <p className="text-sm text-muted-foreground mt-1 line-clamp-3">
-                    {teaser.description}
-                  </p>
-                )}
-                {teaser.location && (
-                  <p className="text-xs text-muted-foreground mt-2">
-                    {teaser.location}
-                  </p>
-                )}
               </div>
 
               {teaser.registration_open ? (
@@ -314,7 +312,7 @@ export function JoinByCodeDialog({
                 </div>
               )}
 
-              <DialogFooter className="gap-2 sm:gap-2">
+              <DialogFooter className="flex-row gap-2 sm:gap-2">
                 <Button
                   variant="ghost"
                   onClick={() => {
@@ -323,14 +321,14 @@ export function JoinByCodeDialog({
                     previewCode.current = "";
                   }}
                   disabled={joining}
-                  className="flex-1"
+                  className="min-h-11 flex-1 px-2"
                 >
                   {teaser.registration_open ? "Not this one" : "Back"}
                 </Button>
                 <Button
                   onClick={join}
                   disabled={joining}
-                  className="h-12 flex-1 font-semibold text-[#1b1d21] shadow-none motion-safe:transition-transform motion-safe:active:scale-[0.98]"
+                  className="h-auto min-h-11 flex-1 whitespace-normal px-2 py-2 font-semibold shadow-none motion-safe:transition-transform motion-safe:active:scale-[0.98]"
                 >
                   {joining ? "Checking…" : teaser.registration_open ? "Join league" : "Check my membership"}
                 </Button>

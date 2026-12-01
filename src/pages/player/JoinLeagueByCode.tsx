@@ -1,4 +1,4 @@
-import { leagueInvitePath } from "@/lib/leagues/playerNavigation";
+import { leagueInvitePath, playerLeaguePath } from "@/lib/leagues/playerNavigation";
 import {
   LeagueBrandMark,
   LeagueCover,
@@ -11,13 +11,12 @@ import {
   joinLeagueInvitation,
   leagueInvitationError,
 } from "@/lib/leagues/invitations";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Loader2,
   CheckCircle2,
   AlertTriangle,
-  Trophy,
   CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,6 +27,7 @@ import {
 } from "@/lib/authRedirect";
 import { LeagueScope } from "@/components/leagues/_leagueScope";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { readReturnContext } from "@/lib/navigation/returnContext";
 import { Logo } from "@/components/Logo";
 import "@/components/leagues/playerLeague.css";
 
@@ -39,6 +39,7 @@ export default function JoinLeagueByCode() {
 
 export function LeagueInvitation({ code }: { code: string }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const invitationReturn = useReturnNavigation("/player/leagues", "My leagues");
   const client = useQueryClient();
   const auth = useAuthState();
@@ -92,6 +93,13 @@ export function LeagueInvitation({ code }: { code: string }) {
     stashPostAuthRedirect(path);
     navigate(communityAuthUrl(path, mode));
   };
+  const openLeague = () => {
+    if (!league) return;
+    const returnContext = readReturnContext(location.state);
+    navigate(playerLeaguePath(league.id), {
+      state: returnContext ? { returnContext } : undefined,
+    });
+  };
   const phase =
     preview.isPending || auth.loading
       ? "loading"
@@ -119,49 +127,55 @@ export function LeagueInvitation({ code }: { code: string }) {
   return (
     <LeagueScope
       brand={league?.branding}
-      className="league-player flex items-center justify-center p-4 sm:p-6"
+      className="league-player flex items-start justify-center px-3 py-4 sm:items-center sm:p-6"
     >
-      <Card className="w-full max-w-md overflow-hidden rounded-3xl border-[color:var(--lg-border)] shadow-xl shadow-black/5">
-        <div className="relative overflow-hidden bg-[var(--league-header,#1c2621)] p-6 text-[#faf7ef]">
+      <Card className="w-full max-w-md overflow-hidden rounded-[1.25rem] border-[color:var(--lg-border)] shadow-lg shadow-black/5 sm:rounded-3xl">
+        <header className="relative overflow-hidden bg-[var(--league-header,#1c2621)] p-4 text-[#faf7ef] sm:p-6">
           <LeagueCover branding={league?.branding} />
-          <div className="relative">
-            <Logo compact className="mx-auto w-24" />
-            <p className="mt-4 text-center text-xs uppercase tracking-[.2em] text-[color:var(--league-brand-accent,#e3ca92)]">
-              Your league invitation
-            </p>
-            {league && (
+          <div className="relative flex items-center gap-3 sm:gap-4">
+            {league ? (
               <LeagueBrandMark
                 name={league.name}
                 branding={league.branding}
-                className="mx-auto mt-4 h-20 w-20 text-[80px]"
+                className="h-12 w-12 shrink-0 text-[48px] sm:h-16 sm:w-16 sm:text-[64px]"
               />
+            ) : (
+              <Logo compact className="w-16 shrink-0 sm:w-20" />
             )}
+            <div className="min-w-0">
+              {league && <p className="mb-0.5 text-xs font-medium text-[color:var(--league-brand-accent,#e3ca92)]">League invitation</p>}
+              <h1 className="break-words font-display text-xl font-bold leading-tight sm:text-2xl">
+                {league?.name ?? "League invitation"}
+              </h1>
+            </div>
           </div>
-        </div>
-        <CardContent className="p-5 sm:p-8 text-center space-y-5">
+        </header>
+        <CardContent className="space-y-4 p-4 sm:p-6">
           {phase === "loading" && (
-            <>
-              <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto" />
-              <p className="text-muted-foreground">Looking up invite…</p>
-            </>
+            <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />
+              Looking up invite…
+            </p>
           )}
 
           {phase === "error" && (
             <>
-              <AlertTriangle className="h-10 w-10 text-amber-500 mx-auto" />
               <div>
-                <p className="text-lg font-semibold">Invite not available</p>
+                <p className="flex items-center gap-2 text-lg font-semibold">
+                  <AlertTriangle className="h-5 w-5 text-destructive" aria-hidden />
+                  Invite not available
+                </p>
                 <p className="text-sm text-muted-foreground mt-1">
                   {leagueInvitationError(preview.error)}
                 </p>
               </div>
-              <Button onClick={() => void preview.refetch()} className="w-full">
+              <Button onClick={() => void preview.refetch()} className="min-h-11 w-full">
                 Try again
               </Button>
               <Button
                 variant="outline"
-                onClick={() => navigate("/player/leagues")}
-                className="w-full"
+                onClick={invitationReturn.goBack}
+                className="min-h-11 w-full"
               >
                 Browse leagues
               </Button>
@@ -173,33 +187,24 @@ export function LeagueInvitation({ code }: { code: string }) {
             phase === "joining") &&
             league && (
               <>
-                <div className="w-16 h-16 rounded-xl bg-primary/10 mx-auto flex items-center justify-center">
-                  <Trophy className="h-8 w-8 text-primary" />
-                </div>
-                <div>
-                  <p className="text-xs uppercase tracking-wider text-muted-foreground">
-                    You're invited to
-                  </p>
-                  <p className="text-2xl font-bold mt-1 break-words">
-                    {league.name}
-                  </p>
+                {(league.location || league.description || (closesLabel && league.registration_open)) && <div className="space-y-2">
                   {league.location && (
-                    <p className="text-sm text-muted-foreground mt-1">
+                    <p className="break-words text-sm font-medium">
                       {league.location}
                     </p>
                   )}
                   {league.description && (
-                    <p className="text-sm text-muted-foreground mt-2 line-clamp-3">
+                    <p className="break-words text-sm text-muted-foreground">
                       {league.description}
                     </p>
                   )}
                   {closesLabel && league.registration_open && (
-                    <p className="text-xs text-muted-foreground mt-2 flex items-center justify-center gap-1">
-                      <CalendarClock className="h-3 w-3" />
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <CalendarClock className="h-3.5 w-3.5 shrink-0" aria-hidden />
                       Registration open until {closesLabel}
                     </p>
                   )}
-                </div>
+                </div>}
 
                 {!league.registration_open && (
                   <p className="rounded-xl border p-3 text-sm text-muted-foreground">
@@ -209,8 +214,8 @@ export function LeagueInvitation({ code }: { code: string }) {
                 )}
 
                 {phase === "joining" && (
-                  <div className="flex items-center justify-center gap-2 text-muted-foreground">
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                  <div role="status" className="flex items-center gap-2 text-muted-foreground">
+                    <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden />
                     <span className="text-sm">Joining…</span>
                   </div>
                 )}
@@ -219,7 +224,7 @@ export function LeagueInvitation({ code }: { code: string }) {
                   <div className="space-y-2">
                     <Button
                       onClick={() => goToAuth("signin")}
-                      className="w-full"
+                      className="min-h-11 w-full"
                     >
                       {league.registration_open
                         ? "Sign in to join"
@@ -228,7 +233,7 @@ export function LeagueInvitation({ code }: { code: string }) {
                     <Button
                       variant="outline"
                       onClick={() => goToAuth("signup")}
-                      className="w-full"
+                      className="min-h-11 w-full"
                     >
                       Create an account
                     </Button>
@@ -236,7 +241,7 @@ export function LeagueInvitation({ code }: { code: string }) {
                 )}
 
                 {phase === "preview" && (
-                  <div className="space-y-3">
+                  <div className="space-y-2">
                     {errorMsg && (
                       <p
                         role="alert"
@@ -255,7 +260,7 @@ export function LeagueInvitation({ code }: { code: string }) {
                     </Button>
                     <Button
                       variant="ghost"
-                      className="w-full"
+                      className="min-h-11 w-full"
                       onClick={invitationReturn.goBack}
                     >
                       {invitationReturn.label}
@@ -267,10 +272,12 @@ export function LeagueInvitation({ code }: { code: string }) {
 
           {phase === "success" && league && (
             <>
-              <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto" />
               <div>
-                <p className="text-2xl font-bold break-words">
-                  {league.registration_open ? `You joined ${league.name}` : "Membership confirmed"}
+                <p className="flex items-start gap-2 text-lg font-bold">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
+                  <span className="min-w-0 break-words">
+                    {league.registration_open ? `You joined ${league.name}` : "Membership confirmed"}
+                  </span>
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
                   You're in. Check your schedule and standings any time.
@@ -278,15 +285,15 @@ export function LeagueInvitation({ code }: { code: string }) {
               </div>
               <div className="space-y-2">
                 <Button
-                  onClick={() => navigate(`/player/leagues/${league.id}`)}
-                  className="w-full min-h-11 h-auto whitespace-normal py-3"
+                  onClick={openLeague}
+                  className="h-auto min-h-11 w-full whitespace-normal py-3"
                 >
                   Open {league.name}
                 </Button>
                 <Button
                   variant="ghost"
                   onClick={() => navigate("/player/leagues")}
-                  className="w-full"
+                  className="min-h-11 w-full"
                 >
                   My leagues
                 </Button>
