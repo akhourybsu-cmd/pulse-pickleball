@@ -1,3 +1,5 @@
+import { PULSE_WORDMARK } from '../pulseWordmark';
+
 export const STANDINGS_IMAGE_FORMATS = {
   portrait: { width: 1080, height: 1350, maxRows: 20 },
   square: { width: 1080, height: 1080, maxRows: 15 },
@@ -31,24 +33,25 @@ export interface StandingsImageOptions {
 }
 
 const PALETTE = {
-  ink: '#1B1D21',
-  slate: '#282C31',
-  gold: '#E7B958',
-  goldInk: '#744F15',
+  ink: '#171A20',
+  slate: '#2A2E37',
+  gold: '#F4BC53',
+  goldLight: '#FFDE83',
+  goldInk: '#69420D',
   cream: '#F4F1E9',
   creamMuted: '#D6D0C5',
   alternate: '#EBE7DD',
-  leader: '#F7E9C7',
+  leader: '#F9E8BC',
   rule: '#D8D0C2',
 } as const;
 
-const TYPE = 'Arial, sans-serif';
+const TYPE = 'Manrope, Arial, sans-serif';
 const DISPLAY = 'Sora, Arial, sans-serif';
 const GUTTER = 56;
 
 const LAYOUT = {
-  portrait: { headlineY: 161, headlineSize: 82, contextY: 228, tableY: 279, footerY: 1300 },
-  square: { headlineY: 151, headlineSize: 76, contextY: 208, tableY: 253, footerY: 1034 },
+  portrait: { top: 43, headlineSize: 90, wrappedSize: 68, bandHeight: 80 },
+  square: { top: 35, headlineSize: 82, wrappedSize: 64, bandHeight: 73 },
 } as const;
 
 function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, height: number, radius: number) {
@@ -108,54 +111,130 @@ function drawRule(ctx: CanvasRenderingContext2D, x: number, y: number, endX: num
   ctx.stroke();
 }
 
-function drawPulseMark(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  // The app favicon geometry, drawn directly so PNGs never need a remote image.
+function drawCourt(ctx: CanvasRenderingContext2D, width: number) {
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(0.48, 0.48);
-  roundedRect(ctx, 0, 0, 100, 100, 22);
-  ctx.fillStyle = PALETTE.cream;
-  ctx.fill();
-
-  const pulse = ctx.createLinearGradient(12, 50, 88, 50);
-  pulse.addColorStop(0, PALETTE.ink);
-  pulse.addColorStop(0.28, PALETTE.ink);
-  pulse.addColorStop(0.39, '#CC9332');
-  pulse.addColorStop(0.63, '#CC9332');
-  pulse.addColorStop(0.75, PALETTE.ink);
-  pulse.addColorStop(1, PALETTE.ink);
-  ctx.beginPath();
-  ctx.moveTo(12, 50);
-  ctx.lineTo(36, 50);
-  ctx.lineTo(44, 28);
-  ctx.lineTo(58, 72);
-  ctx.lineTo(66, 50);
-  ctx.lineTo(88, 50);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = pulse;
-  ctx.lineWidth = 7;
-  ctx.stroke();
+  ctx.translate(width - 45, 117);
+  ctx.rotate(-0.26);
+  const line = '#F4F1E92A';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = line;
+  ctx.strokeRect(-360, -106, 418, 212);
+  drawRule(ctx, -360, 0, 58, 0, line, 2);
+  drawRule(ctx, -213, -106, -213, 106, line, 2);
+  drawRule(ctx, -151, -106, -151, 106, '#F4BC5355', 3);
+  drawRule(ctx, -89, -106, -89, 106, line, 2);
   ctx.restore();
 }
 
-function drawCourt(ctx: CanvasRenderingContext2D, width: number) {
+/** Pick a balanced two-line break when shrinking the entire name would make the headline small. */
+function drawLeagueName(ctx: CanvasRenderingContext2D, name: string, width: number, layout: typeof LAYOUT[StandingsImageFormat]) {
+  const value = name.replace(/\s+/gu, ' ').trim() || 'League';
+  const words = value.split(' ');
+  ctx.font = `700 ${layout.headlineSize}px ${DISPLAY}`;
+  const singleLineSize = Math.floor(layout.headlineSize * Math.min(1, width / ctx.measureText(value).width));
+
+  let size = singleLineSize;
+  let lines = [value];
+  if (singleLineSize < layout.headlineSize - 13 && words.length > 1) {
+    ctx.font = `700 ${layout.wrappedSize}px ${DISPLAY}`;
+    let longest = Infinity;
+    for (let index = 1; index < words.length; index++) {
+      const first = words.slice(0, index).join(' ');
+      const second = words.slice(index).join(' ');
+      const widest = Math.max(ctx.measureText(first).width, ctx.measureText(second).width);
+      if (widest < longest) {
+        lines = [first, second];
+        longest = widest;
+      }
+    }
+    size = Math.floor(layout.wrappedSize * Math.min(1, width / longest));
+  }
+
+  size = Math.max(44, size);
+  const lineHeight = Math.ceil(size * 1.04);
+  lines.forEach((line, index) => {
+    drawText(ctx, line, GUTTER, layout.top + lineHeight * (index + 0.5), width, {
+      color: PALETTE.cream, size, minSize: size, weight: 700, family: DISPLAY,
+    });
+  });
+  return layout.top + lines.length * lineHeight;
+}
+
+function drawWeekBand(ctx: CanvasRenderingContext2D, y: number, width: number, height: number, period: string, title: string, details: string) {
+  const split = GUTTER + 614;
+  const right = GUTTER + width;
   ctx.save();
-  ctx.translate(width - 54, 151);
-  ctx.rotate(-0.22);
-  const line = '#F4F1E91F';
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = line;
-  ctx.strokeRect(-283, -77, 335, 154);
-  drawRule(ctx, -283, 0, 52, 0, line, 2);
-  drawRule(ctx, -169, -77, -169, 77, line, 2);
-  drawRule(ctx, -76, -77, -76, 77, '#E7B9583D', 2);
-  drawRule(ctx, 17, -77, 17, 77, line, 2);
+  roundedRect(ctx, GUTTER, y, width, height, 14);
+  ctx.clip();
+  ctx.fillStyle = PALETTE.slate;
+  ctx.fillRect(GUTTER, y, width, height);
+
+  const gold = ctx.createLinearGradient(GUTTER, y, split, y + height);
+  gold.addColorStop(0, PALETTE.goldLight);
+  gold.addColorStop(0.7, PALETTE.gold);
+  gold.addColorStop(1, '#DF912B');
+  ctx.fillStyle = gold;
+  ctx.beginPath();
+  ctx.moveTo(GUTTER, y);
+  ctx.lineTo(split, y);
+  ctx.lineTo(split - 46, y + height);
+  ctx.lineTo(GUTTER, y + height);
+  ctx.closePath();
+  ctx.fill();
+
+  drawRule(ctx, split + 8, y, split - 38, y + height, '#F4BC5380', 3);
+  drawRule(ctx, split + 18, y, split - 28, y + height, '#F4BC5345', 2);
+  drawText(ctx, period, GUTTER + 26, y + height / 2, split - GUTTER - 80, {
+    color: PALETTE.ink, size: 63, minSize: 31, weight: 700, family: DISPLAY,
+  });
+  drawText(ctx, title, right - 21, y + (details ? height * 0.35 : height / 2), 294, {
+    color: PALETTE.cream, size: 25, minSize: 19, weight: 700, align: 'right', family: DISPLAY,
+  });
+  if (details) {
+    drawText(ctx, details, right - 21, y + height * 0.7, 303, {
+      color: PALETTE.creamMuted, size: 19, minSize: 16, align: 'right',
+    });
+  }
+  ctx.restore();
+}
+
+function drawPoweredBy(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  const [left, top, markWidth] = PULSE_WORDMARK.compactViewBox;
+  const { letters, waveform } = PULSE_WORDMARK;
+  const logoWidth = 180;
+  const scale = logoWidth / markWidth;
+  const logoTop = height - 82;
+  const label = 'Powered by';
+  ctx.font = `700 27px ${TYPE}`;
+  const labelWidth = ctx.measureText(label).width;
+  const x = (width - labelWidth - 14 - logoWidth) / 2;
+  drawText(ctx, label, x, logoTop + (181 - top) * scale, labelWidth + 2, {
+    color: PALETTE.creamMuted, size: 27, weight: 700,
+  });
+
+  ctx.save();
+  ctx.translate(x + labelWidth + 14, logoTop);
+  ctx.scale(scale, scale);
+  ctx.translate(-left, -top);
+  ctx.fillStyle = PALETTE.cream;
+  ctx.save();
+  ctx.translate(letters.x, letters.y);
+  ctx.fill(new Path2D(letters.path));
+  ctx.restore();
+
+  ctx.lineWidth = waveform.strokeWidth;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = PALETTE.cream;
+  ctx.stroke(new Path2D(waveform.leadIn));
+  ctx.stroke(new Path2D(waveform.leadOut));
+  ctx.strokeStyle = waveform.beatColor;
+  ctx.stroke(new Path2D(waveform.beat));
   ctx.restore();
 }
 
 function drawColumnLabel(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, maxWidth: number) {
-  const style = { color: PALETTE.ink, size: 22, minSize: 18, weight: 700, align: 'center' as const };
+  const style = { color: PALETTE.cream, size: 22, minSize: 18, weight: 700, align: 'center' as const };
   ctx.font = `700 22px ${TYPE}`;
   const words = label.trim().split(/\s+/u);
   if (words.length < 2 || ctx.measureText(label).width <= maxWidth) {
@@ -178,8 +257,10 @@ export function renderLeagueStandingsImage(canvas: HTMLCanvasElement, options: S
   const entrantLabel = options.entrantLabel ?? 'players';
   const entrantHeading = entrantLabel === 'teams' ? 'Team' : 'Player';
   const title = options.title?.trim() || 'Standings';
-  const weekLabel = options.weekLabel?.trim();
-  const context = [options.leagueName.trim(), options.seasonName?.trim()].filter(Boolean).join('  ·  ');
+  const weekLabel = options.weekLabel?.trim().toUpperCase() || 'WEEKLY RESULTS';
+  const unit = totalRows === 1 ? entrantHeading.toLowerCase() : entrantLabel;
+  const count = totalRows > rows.length ? `Top ${rows.length} of ${totalRows}` : `${totalRows} ${unit}`;
+  const details = [options.seasonName?.trim(), count].filter(Boolean).join(' · ');
   const right = width - GUTTER;
 
   canvas.width = width;
@@ -189,47 +270,35 @@ export function renderLeagueStandingsImage(canvas: HTMLCanvasElement, options: S
 
   const background = ctx.createLinearGradient(0, 0, width, height);
   background.addColorStop(0, PALETTE.ink);
-  background.addColorStop(0.55, PALETTE.slate);
+  background.addColorStop(0.46, '#232832');
   background.addColorStop(1, PALETTE.ink);
   ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = PALETTE.gold;
+
+  const spotlight = ctx.createRadialGradient(width - 45, 0, 0, width - 45, 0, 620);
+  spotlight.addColorStop(0, '#CE8B3B68');
+  spotlight.addColorStop(1, '#CE8B3B00');
+  ctx.fillStyle = spotlight;
+  ctx.fillRect(0, 0, width, 620);
+  const trim = ctx.createLinearGradient(0, 0, width, 0);
+  trim.addColorStop(0, PALETTE.goldLight);
+  trim.addColorStop(0.5, PALETTE.gold);
+  trim.addColorStop(1, '#AC6428');
+  ctx.fillStyle = trim;
   ctx.fillRect(0, 0, width, 7);
   drawCourt(ctx, width);
 
-  drawPulseMark(ctx, GUTTER, 53);
-  drawText(ctx, 'PULSE PICKLEBALL', GUTTER + 63, 78, 290, {
-    color: PALETTE.cream, size: 23, weight: 700, family: DISPLAY,
-  });
-
-  if (weekLabel && !title.toLowerCase().includes(weekLabel.toLowerCase())) {
-    const badge = weekLabel.toUpperCase();
-    ctx.font = `700 23px ${TYPE}`;
-    const badgeWidth = Math.min(268, Math.max(116, ctx.measureText(badge).width + 38));
-    roundedRect(ctx, right - badgeWidth, 54, badgeWidth, 47, 12);
-    ctx.fillStyle = PALETTE.ink;
-    ctx.fill();
-    ctx.strokeStyle = PALETTE.gold;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-    drawText(ctx, badge, right - badgeWidth / 2, 79, badgeWidth - 28, {
-      color: PALETTE.gold, size: 23, minSize: 18, weight: 700, align: 'center',
-    });
-  }
-
-  drawText(ctx, title, GUTTER, layout.headlineY, right - GUTTER, {
-    color: PALETTE.cream, size: layout.headlineSize, minSize: 54, weight: 700, family: DISPLAY,
-  });
-  drawText(ctx, context, GUTTER, layout.contextY, right - GUTTER, {
-    color: PALETTE.gold, size: 30, minSize: 22, weight: 700,
-  });
-
-  const headerHeight = 56;
-  const footerRuleY = layout.footerY - 32;
   const tableWidth = right - GUTTER;
-  const rowSpace = footerRuleY - 22 - layout.tableY - headerHeight;
-  const rowHeight = Math.min(rows.length <= 4 ? 196 : 113, Math.floor(rowSpace / Math.max(rows.length, 1)));
-  const tableY = layout.tableY + (rows.length && rows.length <= 4 ? Math.floor((rowSpace - rowHeight * rows.length) * 0.28) : 0);
+  const titleBottom = drawLeagueName(ctx, options.leagueName, tableWidth, layout);
+  const bandY = titleBottom + 15;
+  drawWeekBand(ctx, bandY, tableWidth, layout.bandHeight, weekLabel, title, details);
+
+  const headerHeight = 48;
+  const footerRuleY = height - 98;
+  const tableTop = bandY + layout.bandHeight + 18;
+  const rowSpace = footerRuleY - 19 - tableTop - headerHeight;
+  const rowHeight = Math.min(rows.length <= 4 ? 190 : 115, Math.floor(rowSpace / Math.max(rows.length, 1)));
+  const tableY = tableTop + (rows.length && rows.length <= 4 ? Math.floor((rowSpace - rowHeight * rows.length) * 0.22) : 0);
   const bodyY = tableY + headerHeight;
   const emptyHeight = 136;
   const tableHeight = headerHeight + (rows.length ? rowHeight * rows.length : emptyHeight);
@@ -245,12 +314,12 @@ export function renderLeagueStandingsImage(canvas: HTMLCanvasElement, options: S
   ctx.clip();
   ctx.fillStyle = PALETTE.cream;
   ctx.fillRect(GUTTER, tableY, tableWidth, tableHeight);
-  ctx.fillStyle = PALETTE.gold;
+  ctx.fillStyle = '#303540';
   ctx.fillRect(GUTTER, tableY, tableWidth, headerHeight);
 
   const headerY = tableY + headerHeight / 2 + 1;
-  drawText(ctx, 'Rank', rankX, headerY, 76, { color: PALETTE.ink, size: 22, weight: 700, align: 'center' });
-  drawText(ctx, entrantHeading, nameX, headerY, 150, { color: PALETTE.ink, size: 22, weight: 700 });
+  drawText(ctx, 'Rank', rankX, headerY, 76, { color: PALETTE.goldLight, size: 22, weight: 700, align: 'center' });
+  drawText(ctx, entrantHeading, nameX, headerY, 150, { color: PALETTE.cream, size: 22, weight: 700 });
   columns.forEach((column, index) => drawColumnLabel(ctx, column.label, columnX(index), headerY, columnWidth - 12));
 
   if (!rows.length) {
@@ -267,8 +336,11 @@ export function renderLeagueStandingsImage(canvas: HTMLCanvasElement, options: S
     ctx.fillStyle = leader ? PALETTE.leader : index % 2 === 0 ? PALETTE.cream : PALETTE.alternate;
     ctx.fillRect(GUTTER, rowY, tableWidth, rowHeight);
     if (leader) {
-      ctx.fillStyle = '#CC9332';
-      ctx.fillRect(GUTTER, rowY, 5, rowHeight);
+      ctx.fillStyle = PALETTE.gold;
+      ctx.fillRect(GUTTER, rowY, 6, rowHeight);
+      const badgeHeight = Math.min(40, rowHeight - 6);
+      roundedRect(ctx, rankX - 24, textY - badgeHeight / 2, 48, badgeHeight, 8);
+      ctx.fill();
     }
     if (index > 0) drawRule(ctx, GUTTER + 20, rowY + 0.5, right - 20, rowY + 0.5, PALETTE.rule);
 
@@ -288,10 +360,7 @@ export function renderLeagueStandingsImage(canvas: HTMLCanvasElement, options: S
   ctx.restore();
 
   drawRule(ctx, GUTTER, footerRuleY, right, footerRuleY, '#F4F1E937');
-  const unit = totalRows === 1 ? entrantHeading.toLowerCase() : entrantLabel;
-  const countLabel = totalRows > rows.length ? `Showing ${rows.length} of ${totalRows} ${unit}` : `${totalRows} ${unit}`;
-  drawText(ctx, countLabel, GUTTER, layout.footerY, 585, { color: PALETTE.creamMuted, size: 24, weight: 700 });
-  drawText(ctx, 'pulsepb.com', right, layout.footerY, 290, { color: PALETTE.gold, size: 24, weight: 700, align: 'right' });
+  drawPoweredBy(ctx, width, height);
 
   return { shownRows: rows.length, totalRows };
 }
