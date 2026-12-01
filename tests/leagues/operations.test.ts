@@ -39,6 +39,8 @@ beforeAll(async () => {
     CREATE TABLE public.groups(id uuid PRIMARY KEY);
     CREATE TABLE public.matches(id uuid PRIMARY KEY);
     CREATE FUNCTION public.has_role(uuid, public.app_role) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+    CREATE FUNCTION public.pulse_has_required_mfa() RETURNS boolean LANGUAGE sql STABLE AS
+      $$ SELECT current_setting('test.mfa', true) IS DISTINCT FROM 'false' $$;
     CREATE FUNCTION public.update_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at=now(); RETURN NEW; END $$;
   `);
   await db.exec(read('20260703150000_league_management_foundation.sql'));
@@ -59,6 +61,8 @@ beforeAll(async () => {
   await db.exec(readFunction('20260728004926_3b24b2a5-051e-44f2-bb75-35a3aab4b03a.sql','ladder_generate_batch'));
   const migration=read('20260914100000_league_operational_integrity.sql');
   await db.exec(migration); await db.exec(migration);
+  await db.exec("ALTER TABLE leagues ADD COLUMN branding jsonb;");
+  await db.exec(read('20261130235000_league_invitation_integrity.sql'));
   await db.exec('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;');
   for (const id of [owner,assistant,player,opponent,outsider,sub]) await db.query('INSERT INTO profiles VALUES ($1)',[id]);
 },30_000);
@@ -102,6 +106,36 @@ describe('organizer and member permissions', () => {
 });
 
 describe('season-safe registration',()=>{
+  it('does not enroll anyone if the invitation code moved after the preview', async () => {
+    await db.query("UPDATE leagues SET invite_code='ROTATED' WHERE id=$1", [league]);
+    await db.query("UPDATE leagues SET invite_code='TEST26' WHERE id=$1", [other]);
+    const submitPreview = (expected: string) =>
+      asUser(outsider, 'SELECT join_league_by_code($1,$2) AS id', [' test26 ', expected]);
+
+    await expect(submitPreview(league)).rejects.toThrow('not accepting invitations');
+    expect((await db.query('SELECT id FROM league_members WHERE user_id=$1', [outsider])).rows).toHaveLength(0);
+    expect((await submitPreview(other)).rows[0].id).toBe(other);
+    expect((await submitPreview(other)).rows[0].id).toBe(other);
+    expect((await db.query('SELECT league_id FROM league_members WHERE user_id=$1', [outsider])).rows).toEqual([{ league_id: other }]);
+  });
+
+  it('shows a public invitation to returning players only when the new season can be joined', async () => {
+    await db.query("UPDATE leagues SET visibility='public_future' WHERE id IN ($1,$2)", [league, other]);
+    await db.query("UPDATE league_seasons SET registration_deadline=CURRENT_DATE-1 WHERE id=$1", [foreignSeason]);
+    await db.query(
+      "INSERT INTO league_members(league_id,season_id,user_id) VALUES ($1,$2,$3)",
+      [league, previous, outsider]
+    );
+    const browse = (user: string) => asUser(user, 'SELECT id, registration_open FROM browse_league_invitations()');
+    expect((await browse(outsider)).rows).toEqual([{ id: league, registration_open: true }]);
+    expect((await browse(player)).rows).toHaveLength(0);
+    await db.exec("SELECT set_config('test.mfa', 'false', false)");
+    try {
+      expect((await browse(outsider)).rows).toHaveLength(0);
+    } finally {
+      await db.exec("RESET test.mfa");
+    }
+  });
   it('joins once and accepts whitespace/case in codes',async()=>{
     await join(outsider,' test26 '); await join();
     expect((await db.query('SELECT id FROM league_members WHERE user_id=$1',[outsider])).rows).toHaveLength(1);

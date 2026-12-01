@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ActionButton } from "@/components/leagues/ActionButton";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +14,8 @@ import {
 import type { LeagueMatch, LeagueTeam } from "@/lib/leagues/types";
 import { haptic } from "@/lib/haptics";
 import { parseWholeNumber, validateScorePair } from '@/lib/leagues/operations';
+import { leagueErrorMessage } from '@/lib/leagues/data';
+import { withAuthDeadline } from '@/lib/authDeadline';
 
 /**
  * Per-match action bar shown to a participant on the player league
@@ -123,14 +125,17 @@ export function LeagueMatchActions({
         ) : (
           <>
             <ActionButton
-              size="sm" variant="outline" className="h-8 text-xs"
+              size="sm" variant="outline" className="h-11 rounded-xl text-xs"
               onClickAsync={async () => {
-                const { error } = await supabase
-                  .rpc("confirm_league_match_score" as never, { p_match_id: match.id, p_team_a_score: match.team_a_score, p_team_b_score: match.team_b_score } as never);
-                if (error) {
-                  toast.error(error.message);
+                try {
+                  const { error } = await withAuthDeadline((signal) => supabase
+                    .rpc("confirm_league_match_score" as never, { p_match_id: match.id, p_team_a_score: match.team_a_score, p_team_b_score: match.team_b_score } as never)
+                    .abortSignal(signal));
+                  if (error) throw error;
+                } catch (error) {
+                  toast.error(leagueErrorMessage(error));
                   await onChanged();
-                  return;
+                  return false;
                 }
                 toast.success("Score confirmed");
                 haptic("success");
@@ -143,7 +148,7 @@ export function LeagueMatchActions({
             </ActionButton>
             <ActionButton
               size="sm" variant="ghost"
-              className="h-8 text-xs text-muted-foreground hover:text-destructive"
+              className="h-11 rounded-xl text-xs text-muted-foreground hover:text-destructive"
               onClick={() => setDisputeOpen(true)}
             >
               <X className="w-3.5 h-3.5 mr-1" />
@@ -158,7 +163,7 @@ export function LeagueMatchActions({
       <ActionButton
         size="sm"
         variant={match.status === "score_submitted" ? "ghost" : "outline"}
-        className="h-8 text-xs"
+        className="h-11 rounded-xl text-xs"
         onClick={() => setScoreOpen(true)}
       >
         <Pencil className="w-3.5 h-3.5 mr-1" />
@@ -208,6 +213,10 @@ function SubmitScoreDialog({
     match.team_b_score !== null ? String(match.team_b_score) : "",
   );
   const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const fieldId = useId();
 
   // Prefer explicit individual labels (ladder pairs); fall back to team names.
   const teamAName =
@@ -216,28 +225,30 @@ function SubmitScoreDialog({
     sideBLabel ?? (match.team_b_id && teamsById[match.team_b_id]?.name) ?? "Side B";
 
   const submit = async () => {
-    if (saving) return;
+    if (savingRef.current) return;
     const validation = validateScorePair(aScore, bScore, true);
-    if (validation) { toast.error(validation); return; }
+    if (validation) { setErrorMessage(validation); return; }
     const a = parseWholeNumber(aScore);
     const b = parseWholeNumber(bScore);
-    if (a === null || b === null) {
-      toast.error("Enter non-negative whole numbers for both teams");
-      return;
-    }
-    if (a === b) {
-      toast.error("Scores can't be tied");
-      return;
-    }
+    if (a === null || b === null) return;
+    savingRef.current = true;
     setSaving(true);
-    const { error } = await supabase
-      .rpc("submit_league_match_score" as never, {
-        p_match_id: match.id,
-        p_team_a_score: a,
-        p_team_b_score: b,
-      } as never);
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
+    setErrorMessage(null);
+    try {
+      const { error } = await withAuthDeadline((signal) => supabase
+        .rpc("submit_league_match_score", {
+          p_match_id: match.id,
+          p_team_a_score: a,
+          p_team_b_score: b,
+        }).abortSignal(signal));
+      if (error) throw error;
+    } catch (error) {
+      setErrorMessage(leagueErrorMessage(error));
+      return;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
     toast.success("Score saved — your match status will update now");
     haptic("success");
     onOpenChange(false);
@@ -246,47 +257,52 @@ function SubmitScoreDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="league-menu w-[calc(100%-2rem)] rounded-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-sm">
+    <Dialog open={open} onOpenChange={(next) => { if (!savingRef.current) onOpenChange(next); }}>
+      <DialogContent
+        className="league-menu w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          titleRef.current?.focus({ preventScroll: true });
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>Enter score</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="focus:outline-none">Enter score</DialogTitle>
+          <DialogDescription>Enter both scores as whole numbers.</DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs">{teamAName}</Label>
+        <form className="space-y-4" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border/70 bg-muted/30 p-2.5 sm:p-3">
+              <Label htmlFor={`${fieldId}-a`} className="text-sm font-semibold leading-snug [overflow-wrap:anywhere]">
+                {teamAName}<span className="sr-only"> score</span>
+              </Label>
               <Input
-                type="number" inputMode="numeric" min={0}
+                id={`${fieldId}-a`}
+                type="number" inputMode="numeric" min={0} step={1} disabled={saving}
                 value={aScore}
-                onChange={(e) => setAScore(e.target.value)}
-                className="h-12 text-center text-lg font-bold tabular-nums"
-                autoFocus
+                onChange={(e) => { setAScore(e.target.value); setErrorMessage(null); }}
+                className="h-12 rounded-lg border-border/70 bg-card text-center text-xl font-semibold tabular-nums shadow-none"
               />
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">{teamBName}</Label>
+            <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border/70 bg-muted/30 p-2.5 sm:p-3">
+              <Label htmlFor={`${fieldId}-b`} className="text-sm font-semibold leading-snug [overflow-wrap:anywhere]">
+                {teamBName}<span className="sr-only"> score</span>
+              </Label>
               <Input
-                type="number" inputMode="numeric" min={0}
+                id={`${fieldId}-b`}
+                type="number" inputMode="numeric" min={0} step={1} disabled={saving}
                 value={bScore}
-                onChange={(e) => setBScore(e.target.value)}
-                className="h-12 text-center text-lg font-bold tabular-nums"
+                onChange={(e) => { setBScore(e.target.value); setErrorMessage(null); }}
+                className="h-12 rounded-lg border-border/70 bg-card text-center text-xl font-semibold tabular-nums shadow-none"
               />
             </div>
           </div>
-          <p className="text-[11px] text-muted-foreground flex items-start gap-1.5">
-            <Info className="w-3 h-3 mt-0.5 shrink-0" />
-            One teammate or opponent needs to confirm before it locks in.
-            League matches don't affect PULSE ratings.
-          </p>
-        </div>
-        <DialogFooter>
-          <ActionButton
-            onClick={submit} loading={saving}
-            className="w-full h-11"
-          >
-            Submit
-          </ActionButton>
-        </DialogFooter>
+          {errorMessage && <p role="alert" className="rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm">{errorMessage}</p>}
+          <DialogFooter>
+            <ActionButton type="submit" loading={saving} className="h-11 w-full rounded-xl font-semibold text-[#1b1d21]">
+              Save score
+            </ActionButton>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
@@ -302,16 +318,30 @@ function DisputeDialog({
 }) {
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const reasonId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   const submit = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
-    const { error } = await supabase
-      .rpc("dispute_league_match" as never, {
-        p_match_id: matchId,
-        p_reason: reason.trim() || null,
-      } as never);
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
+    setErrorMessage(null);
+    try {
+      const { error } = await withAuthDeadline((signal) => supabase
+        .rpc("dispute_league_match", {
+          p_match_id: matchId,
+          p_reason: reason.trim() || null,
+        }).abortSignal(signal));
+      if (error) throw error;
+    } catch (error) {
+      setErrorMessage(leagueErrorMessage(error));
+      return;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
     toast.success("Dispute recorded — an admin will review");
     setReason("");
     onOpenChange(false);
@@ -319,36 +349,43 @@ function DisputeDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="league-menu w-[calc(100%-2rem)] rounded-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
+    <Dialog open={open} onOpenChange={(next) => { if (!savingRef.current) onOpenChange(next); }}>
+      <DialogContent
+        className="league-menu w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl sm:max-w-md"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          titleRef.current?.focus({ preventScroll: true });
+        }}
+      >
         <DialogHeader>
-          <DialogTitle>Dispute this score</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="focus:outline-none">Dispute this score</DialogTitle>
+          <DialogDescription>Your league organizer will review the result.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            The match will be flagged for admin review. They'll edit or
-            re-verify from the admin console.
-          </p>
           <div className="space-y-1.5">
-            <Label className="text-xs">What's wrong? (optional)</Label>
+            <Label htmlFor={reasonId} className="text-sm">What's wrong? (optional)</Label>
             <Textarea
+              id={reasonId}
               rows={3}
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. score should be 11-9, not 11-7"
+              disabled={saving}
+              onChange={(e) => { setReason(e.target.value); setErrorMessage(null); }}
+              placeholder="Example · Side B scored 9 points."
+              className="text-base"
             />
           </div>
+          {errorMessage && <p role="alert" className="rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm">{errorMessage}</p>}
         </div>
         <DialogFooter className="gap-2 sm:gap-2">
           <ActionButton
-            variant="ghost" className="flex-1"
+            variant="ghost" className="h-11 flex-1 rounded-xl"
             onClick={() => onOpenChange(false)}
             disabled={saving}
           >
             Cancel
           </ActionButton>
           <ActionButton
-            variant="destructive" className="flex-1"
+            variant="destructive" className="h-11 flex-1 rounded-xl"
             onClick={submit} loading={saving}
           >
             Submit dispute

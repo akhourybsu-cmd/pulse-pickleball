@@ -1,8 +1,8 @@
 import { useLeagueWorkspace } from '@/hooks/useLeagueWorkspace';
-import { parseWholeNumber, validateMatchInputs } from '@/lib/leagues/operations';
+import { parseWholeNumber, validateMatchInputs, validateScorePair } from '@/lib/leagues/operations';
 import { useLeagueSeasons } from '@/hooks/useLeagueSeasons';
 import { leagueErrorMessage } from '@/lib/leagues/data';
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -38,6 +38,7 @@ import { leaguePlayerName, matchPlayerLabel } from '@/lib/leagues/playerIdentity
 import type { LeagueMatchSubstitution } from '@/lib/leagues/types';
 import { sideName } from "@/lib/leagues/matchSides";
 import { cn } from "@/lib/utils";
+import { withAuthDeadline } from "@/lib/authDeadline";
 import {
   EmptyState, TabSkeleton, LeagueTabProps,
   FormShell, FormSection, FormRow, FIELD_H, SeasonSelect,
@@ -796,7 +797,8 @@ function MatchEditor({
             open={resolveOpen}
             onOpenChange={setResolveOpen}
             match={initial}
-            teams={teams}
+            sideAName={sideName(teams.find((team) => team.id === initial.team_a_id)?.name, [nameOf(initial.player_a_id ?? "none"), nameOf(initial.player_b_id ?? "none")], "Side A")}
+            sideBName={sideName(teams.find((team) => team.id === initial.team_b_id)?.name, [nameOf(initial.player_c_id ?? "none"), nameOf(initial.player_d_id ?? "none")], "Side B")}
             onDone={async () => { setResolveOpen(false); await onDone(); }}
           />
           <ForfeitMatchDialog
@@ -820,12 +822,13 @@ function MatchEditor({
  * RPC. Shows the player-submitted dispute reason as read-only context.
  */
 function ResolveDisputeDialog({
-  open, onOpenChange, match, teams, onDone,
+  open, onOpenChange, match, sideAName, sideBName, onDone,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   match: LeagueMatch;
-  teams: LeagueTeam[];
+  sideAName: string;
+  sideBName: string;
   onDone: () => void | Promise<void>;
 }) {
   const [aScore, setAScore] = useState(
@@ -836,35 +839,41 @@ function ResolveDisputeDialog({
   );
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-
-  const teamAName = teams.find((t) => t.id === match.team_a_id)?.name ?? "Team A";
-  const teamBName = teams.find((t) => t.id === match.team_b_id)?.name ?? "Team B";
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const savingRef = useRef(false);
+  const fieldId = useId();
 
   const submit = async () => {
-    const a = Number(aScore);
-    const b = Number(bScore);
-    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) {
-      toast.error("Enter non-negative whole numbers"); return;
-    }
-    if (a === b) { toast.error("Scores can't be tied"); return; }
+    if (savingRef.current) return;
+    const validation = validateScorePair(aScore, bScore, true);
+    if (validation) { setErrorMessage(validation); return; }
+    const a = parseWholeNumber(aScore);
+    const b = parseWholeNumber(bScore);
+    if (a === null || b === null) return;
+    savingRef.current = true;
     setSaving(true);
-    const { error } = await supabase.rpc(
-      "resolve_league_match_dispute" as never,
-      {
+    setErrorMessage(null);
+    try {
+      const { error } = await withAuthDeadline((signal) => supabase.rpc("resolve_league_match_dispute", {
         p_match_id: match.id,
         p_team_a_score: a,
         p_team_b_score: b,
         p_note: note.trim() || null,
-      } as never,
-    );
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
+      }).abortSignal(signal));
+      if (error) throw error;
+    } catch (error) {
+      setErrorMessage(leagueErrorMessage(error));
+      return;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
     toast.success("Dispute resolved — match is now verified");
     await onDone();
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => { if (!savingRef.current) onOpenChange(next); }}>
       <FormShell
         icon={<Gavel className="w-5 h-5" />}
         tone="amber"
@@ -895,20 +904,20 @@ function ResolveDisputeDialog({
           <div className="rounded-xl border border-border/60 bg-gradient-to-br from-muted/50 to-muted/10 p-3">
             <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
               <div className="text-center min-w-0">
-                <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground truncate mb-1">
-                  {teamAName}
-                </div>
-                <Input type="number" min={0} inputMode="numeric" value={aScore}
-                  onChange={(e) => setAScore(e.target.value)}
+                <Label htmlFor={`${fieldId}-a`} className="mb-1 block text-xs font-semibold leading-snug text-muted-foreground [overflow-wrap:anywhere]">
+                  {sideAName}<span className="sr-only"> score</span>
+                </Label>
+                <Input id={`${fieldId}-a`} type="number" min={0} step={1} inputMode="numeric" value={aScore} disabled={saving}
+                  onChange={(e) => { setAScore(e.target.value); setErrorMessage(null); }}
                   className="h-14 text-center text-3xl font-black tabular-nums" />
               </div>
               <div className="text-2xl font-black text-muted-foreground pb-4">–</div>
               <div className="text-center min-w-0">
-                <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground truncate mb-1">
-                  {teamBName}
-                </div>
-                <Input type="number" min={0} inputMode="numeric" value={bScore}
-                  onChange={(e) => setBScore(e.target.value)}
+                <Label htmlFor={`${fieldId}-b`} className="mb-1 block text-xs font-semibold leading-snug text-muted-foreground [overflow-wrap:anywhere]">
+                  {sideBName}<span className="sr-only"> score</span>
+                </Label>
+                <Input id={`${fieldId}-b`} type="number" min={0} step={1} inputMode="numeric" value={bScore} disabled={saving}
+                  onChange={(e) => { setBScore(e.target.value); setErrorMessage(null); }}
                   className="h-14 text-center text-3xl font-black tabular-nums" />
               </div>
             </div>
@@ -919,6 +928,7 @@ function ResolveDisputeDialog({
             onChange={(e) => setNote(e.target.value)}
             placeholder="e.g., 'confirmed via kiosk photo'" />
         </FormRow>
+        {errorMessage && <p role="alert" className="rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm">{errorMessage}</p>}
       </FormShell>
     </Dialog>
   );

@@ -20,7 +20,7 @@ import {
 import { useMemo, useEffect, useState } from "react";
 import { isSkillAssessmentEnabled } from "@/lib/skill/featureFlag";
 import { supabase } from "@/integrations/supabase/client";
-import type { LeagueMatchStatus } from "@/lib/leagues/types";
+import type { LeagueMatch, LeagueMatchStatus, LeagueMatchSubstitution, LeagueSession } from "@/lib/leagues/types";
 import { useLeagueDetailForPlayer } from "@/hooks/useLeagueDetailForPlayer";
 import { sideName } from "@/lib/leagues/matchSides";
 import { resolvePlayerName } from "@/lib/matchDisplay";
@@ -31,7 +31,6 @@ import {
   substitutePlayerIds,
   matchPlayerLabel,
 } from "@/lib/leagues/playerIdentity";
-import type { LeagueMatchSubstitution } from "@/lib/leagues/types";
 import {
   computePlayerStandings,
   computeTeamStandings,
@@ -63,6 +62,8 @@ import { LeagueHostLink } from '@/components/leagues/LeagueHostLink';
 import { useReturnNavigation } from '@/hooks/useReturnNavigation';
 import { LeagueFeed } from "@/components/leagues/LeagueFeed";
 import { needsMatchAction } from "@/lib/leagues/operations";
+import { upcomingLeagueDate, upcomingLeagueWhen } from "@/lib/leagues/upcoming";
+import { returnContextState } from "@/lib/navigation/returnContext";
 
 const MATCH_STATUS_TONE: Record<LeagueMatchStatus, string> = {
   scheduled: "bg-[color:var(--lg-surface-2)] text-[color:var(--lg-text-dim)]",
@@ -180,7 +181,7 @@ export default function PlayerLeagueDetail() {
     return <LeaguePageSkeleton />;
   }
 
-  if (error) {
+  if (error && !league) {
     return (
       <LeagueScope>
         <div
@@ -221,15 +222,13 @@ export default function PlayerLeagueDetail() {
     );
   }
 
-  // Split matches into upcoming (no result yet) and past.
+  const sessionsById = new Map(sessions.map((session) => [session.id, session]));
+  const matchDate = (match: LeagueMatch) =>
+    upcomingLeagueDate(matchTiming(match, sessionsById.get(match.session_id ?? "")))?.getTime() ?? 0;
   const upcoming = matches.filter(needsMatchAction);
   const past = matches
-    .filter((m) => !upcoming.includes(m))
-    .sort((a, b) => {
-      const ta = a.scheduled_time ? new Date(a.scheduled_time).getTime() : 0;
-      const tb = b.scheduled_time ? new Date(b.scheduled_time).getTime() : 0;
-      return tb - ta;
-    });
+    .filter((match) => !needsMatchAction(match))
+    .sort((a, b) => matchDate(b) - matchDate(a));
 
   const record = myRow ? `${myRow.wins}–${myRow.losses}` : "0–0";
   // Anyone who can manage the league — the creator OR an assistant manager
@@ -238,8 +237,8 @@ export default function PlayerLeagueDetail() {
 
   const activeTab =
     requestedTab === "team" && !isTeamMode ? "info" : requestedTab;
-  const publishedSessions = sessions
-    .filter((s) => s.status === "published")
+  const visibleSessions = sessions
+    .filter((s) => s.status !== "draft")
     .sort(
       (a, b) =>
         (a.scheduled_date ?? "9999").localeCompare(
@@ -254,8 +253,8 @@ export default function PlayerLeagueDetail() {
     season?.status === "archived";
   const nextSession =
     !seasonFinished &&
-    publishedSessions.find(
-      (s) => s.scheduled_date && s.scheduled_date >= today
+    visibleSessions.find(
+      (s) => s.status === "published" && s.scheduled_date && s.scheduled_date >= today
     );
   const tabLabels = {
     gameday: { label: "Game day", icon: Activity }, standings: { label: "Standings", icon: Trophy },
@@ -267,7 +266,7 @@ export default function PlayerLeagueDetail() {
   const changeTab = (tab: string) =>
     navigate(
       { pathname: location.pathname, search: location.search, hash: `#${tab}` },
-      { replace: true, preventScrollReset: true, state: location.state }
+      { replace: true, state: { ...location.state, preserveScroll: true } }
     );
   const renderMatches = (rows: typeof matches, allowPlay: boolean) => (
     <ul className="grid gap-4 xl:grid-cols-2">
@@ -275,6 +274,7 @@ export default function PlayerLeagueDetail() {
         <MatchRow
           key={m.id}
           match={m}
+          session={sessionsById.get(m.session_id ?? "")}
           substitutions={matchSubs}
           teamsById={teamsById}
           playersById={playersById}
@@ -284,10 +284,7 @@ export default function PlayerLeagueDetail() {
             isActiveParticipant &&
             league.status === "active" &&
             season?.status === "active" &&
-            (!m.session_id ||
-              sessions.some(
-                (s) => s.id === m.session_id && s.status === "published"
-              ))
+            (!m.session_id || sessionsById.get(m.session_id)?.status === "published")
           }
           isLadder={league.league_type === "ladder"}
           onChanged={refresh}
@@ -313,11 +310,10 @@ export default function PlayerLeagueDetail() {
             <ActionButton
               size="sm"
               variant="outline"
-              onClick={() =>
-                navigate(
-                  `/player/leagues/${league.id}/manage${season ? `?season=${encodeURIComponent(season.id)}` : ""}`
-                )
-              }
+              onClick={() => navigate(
+                `/player/leagues/${league.id}/manage${season ? `?season=${encodeURIComponent(season.id)}` : ""}`,
+                { state: returnContextState(location, "League") }
+              )}
               className="h-11 rounded-xl"
             >
               <Settings className="mr-1.5 h-4 w-4" />
@@ -330,13 +326,11 @@ export default function PlayerLeagueDetail() {
           title={league.name}
           branding={league.branding}
           showIdentity
-          description={
-            season?.name ?? "Your next chapter on court starts here."
-          }
+          description={season?.name}
           eyebrow={
             <>
               <LeagueTypeChip type={league.league_type} onHero />
-              <LeagueStatusPill status={league.status} onHero />
+              {(league.status !== "active" || !season) && <LeagueStatusPill status={league.status} onHero />}
               {season && (
                 <span className="rounded-full border border-white/20 px-3 py-1 capitalize">
                   {season.status} season
@@ -369,11 +363,16 @@ export default function PlayerLeagueDetail() {
           )}
         </PlayerLeagueStage>
 
+        {error && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm">
+            <p>Couldn't refresh the latest league data.</p>
+            <ActionButton variant="outline" className="h-11 rounded-xl" onClick={refresh}>Try again</ActionButton>
+          </div>
+        )}
+
         {seasons.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">
-              Your season, from first serve to final score.
-            </p>
+            <span className="text-sm font-semibold text-muted-foreground">Season</span>
             <SeasonSelect
               seasons={seasons}
               value={season?.id ?? ""}
@@ -408,7 +407,8 @@ export default function PlayerLeagueDetail() {
           >
             {nextSession && (
               <button
-                className="group flex w-full items-center gap-4 rounded-2xl border border-[color:var(--lg-border)] bg-[color:var(--lg-surface)] p-4 text-left transition-colors hover:border-[color:var(--lg-gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                type="button"
+                className="group flex w-full items-center gap-3 rounded-2xl border border-[color:var(--lg-border)] bg-[color:var(--lg-surface)] p-3.5 text-left transition-colors hover:border-[color:var(--lg-gold)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-4 sm:p-4"
                 onClick={() => changeTab("schedule")}
               >
                 <LeagueDateTile date={nextSession.scheduled_date} />
@@ -443,9 +443,11 @@ export default function PlayerLeagueDetail() {
                 currentUserId={currentUserId}
               />
             )}
-            {league.league_type === "ladder" && leagueId && (
+            {league.league_type === "ladder" && leagueId && season?.status === "active" && currentUserId && (
               <LadderTiebreakPrompt
                 leagueId={leagueId}
+                seasonId={season.id}
+                currentUserId={currentUserId}
                 playersById={playersById}
                 onResolved={refresh}
               />
@@ -500,13 +502,11 @@ export default function PlayerLeagueDetail() {
 
           <TabsContent value="standings" className="league-player-panel">
             <section id="standings" className="lg-card space-y-4 p-4 sm:p-6">
-              <LgSectionHeader icon={Trophy}>
-                The season standings
-              </LgSectionHeader>
+              <LgSectionHeader icon={Trophy}>Season standings</LgSectionHeader>
               <p className="text-sm text-muted-foreground">
                 {league.league_type === "ladder"
                   ? "Your win–loss record across the season. Your current ladder position is on Game day."
-                  : "See how the competition is shaping up."}{" "}
+                  : null}{" "}
                 Confirmed results only.
               </p>
               <StandingsTable
@@ -544,25 +544,24 @@ export default function PlayerLeagueDetail() {
               aria-label="Season schedule"
               className="lg-card p-4 sm:p-6"
             >
-              <LgSectionHeader icon={CalendarDays}>
-                Make room for game day
-              </LgSectionHeader>
-              <p className="mb-5 text-sm text-muted-foreground">
-                Your published season schedule. Check each session for its date,
-                start time, and location.
-              </p>
-              {publishedSessions.length ? (
-                <ol className="grid gap-3 sm:grid-cols-2">
-                  {publishedSessions.map((s) => (
+              <LgSectionHeader icon={CalendarDays}>Season schedule</LgSectionHeader>
+              {visibleSessions.length ? (
+                <ol className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {visibleSessions.map((s) => (
                     <li
                       key={s.id}
                       className="flex min-w-0 items-start gap-4 rounded-2xl border border-[color:var(--lg-border)] p-4"
                     >
                       <LeagueDateTile date={s.scheduled_date} />
                       <div className="min-w-0">
-                        <h3 className="break-words text-sm font-semibold">
-                          {s.name}
-                        </h3>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{s.name}</h3>
+                          {s.status !== "published" && (
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                              {s.status === "completed" ? "Completed" : "Canceled"}
+                            </span>
+                          )}
+                        </div>
                         <p className="mt-1 text-sm">
                           {s.scheduled_date
                             ? new Date(
@@ -591,11 +590,7 @@ export default function PlayerLeagueDetail() {
               ) : (
                 <LeaguePlayerEmpty
                   icon={CalendarClock}
-                  title={
-                    seasonFinished
-                      ? "No published schedule"
-                      : "Your calendar is taking shape"
-                  }
+                  title="No sessions on the schedule"
                   description={
                     seasonFinished
                       ? "No published sessions are recorded for this season."
@@ -803,6 +798,7 @@ function LeaguePlayerEmpty({
 
 function MatchRow({
   match,
+  session,
   teamsById,
   playersById,
   currentUserId,
@@ -811,7 +807,8 @@ function MatchRow({
   onChanged,
   substitutions,
 }: {
-  match: import("@/lib/leagues/types").LeagueMatch;
+  match: LeagueMatch;
+  session?: LeagueSession;
   substitutions: LeagueMatchSubstitution[];
   teamsById: Record<string, import("@/lib/leagues/types").LeagueTeam>;
   playersById: Record<
@@ -860,15 +857,10 @@ function MatchRow({
           >
             {MATCH_STATUS_LABEL[match.status] ?? match.status.replace("_", " ")}
           </span>
-          {match.scheduled_time && (
+          {(match.scheduled_time || session?.scheduled_date) && (
             <span className="inline-flex items-center gap-1">
-              <CalendarClock className="w-3 h-3" />
-              {new Date(match.scheduled_time).toLocaleString(undefined, {
-                month: "short",
-                day: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              })}
+              <CalendarClock className="h-3 w-3 shrink-0" aria-hidden />
+              {upcomingLeagueWhen(matchTiming(match, session))}
             </span>
           )}
           {match.court_number && <span>· Court {match.court_number}</span>}
@@ -899,4 +891,13 @@ function MatchRow({
       )}
     </li>
   );
+}
+
+function matchTiming(match: LeagueMatch, session?: LeagueSession) {
+  return {
+    scheduled_time: match.scheduled_time,
+    has_match_time: !!match.scheduled_time,
+    session_date: session?.scheduled_date,
+    session_start_time: session?.start_time,
+  };
 }

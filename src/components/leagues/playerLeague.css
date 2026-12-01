@@ -32,20 +32,15 @@
   max-width: 76%;
 }
 .league-stage-title {
-  margin-top: 1rem;
   font-size: clamp(1.8rem, 4.5vw, 3.5rem);
   line-height: 1.08;
   overflow-wrap: anywhere;
-  max-width: 20ch;
 }
 .league-stage-compact .league-stage-title {
   font-size: clamp(1.7rem, 3.5vw, 2.75rem);
 }
 .league-stage-compact .league-stage-content {
   padding: 1.5rem;
-}
-.league-stage-compact .league-stage-content > .mt-6 {
-  margin-top: 1rem;
 }
 .league-stage-stats {
   position: relative;
@@ -121,7 +116,7 @@
   display: flex;
   width: 100%;
   flex-direction: column;
-  min-height: 240px;
+  height: 100%;
   overflow: hidden;
   text-align: left;
   border: 1px solid var(--lg-border);
@@ -271,8 +266,11 @@
     display: none;
   }
   .league-stage-content {
-    padding: 1.4rem;
+    padding: 1.1rem;
     max-width: 100%;
+  }
+  .league-stage-compact .league-stage-content {
+    padding: 1.1rem;
   }
   .league-court-art {
     width: 70%;
@@ -285,9 +283,6 @@
   }
   .league-stage {
     border-radius: 1.4rem;
-  }
-  .league-ticket {
-    min-height: 210px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

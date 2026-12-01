@@ -8,7 +8,7 @@ const ident = (name: string) => {
     throw new Error(`Unsupported identifier: ${name}`);
   return `"${name}"`;
 };
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 const jsonValue = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 /** Minimal PostgREST transport backed by PostgreSQL, not fabricated results.
@@ -23,7 +23,8 @@ export function leagueSimulationClient(
     try {
       return { data: jsonValue(await work()), error: null };
     } catch (error) {
-      return { data: null, error: { message: (error as Error).message } };
+      const problem = error as Error & { code?: string };
+      return { data: null, error: { message: problem.message, code: problem.code } };
     }
   };
   return {
@@ -160,7 +161,7 @@ export function leagueSimulationClient(
         upsert(value: Row | Row[], options: Row = {}) {
           op = "upsert";
           payload = value;
-          conflict = options.onConflict ?? "";
+          conflict = typeof options.onConflict === "string" ? options.onConflict : "";
           ignoreDuplicates = !!options.ignoreDuplicates;
           return builder;
         },

@@ -9410,6 +9410,19 @@ export type Database = {
         Args: { p_session_id: string }
         Returns: undefined
       }
+      browse_league_invitations: {
+        Args: never
+        Returns: {
+          id: string
+          name: string
+          description: string | null
+          location: string | null
+          league_type: string
+          branding: Json | null
+          invite_code: string | null
+          registration_open: boolean
+        }[]
+      }
       bulk_add_league_members: {
         Args: {
           p_division_id?: string
@@ -9899,7 +9912,10 @@ export type Database = {
         Returns: boolean
       }
       join_group_by_code: { Args: { p_code: string }; Returns: Json }
-      join_league_by_code: { Args: { p_code: string }; Returns: string }
+      join_league_by_code: {
+        Args: { p_code: string; p_expected_league_id?: string }
+        Returns: string
+      }
       join_round_robin_by_code: {
         Args: { p_code: string }
         Returns: {

@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 let currentUser = "";
 const Context = createContext("");
 export function QaAuth({
@@ -12,15 +12,15 @@ export function QaAuth({
   currentUser = user;
   return <Context.Provider value={user}>{children}</Context.Provider>;
 }
-export const useAuthState = () => ({
-  user: { id: useContext(Context) },
-  profile: null,
-  loading: false,
-});
+export const useAuthState = () => {
+  const id = useContext(Context);
+  return { user: id ? { id } : null, profile: null, loading: false, isAuthenticated: !!id };
+};
 export const isSkillAssessmentEnabled = () => false;
-const send = async (action: Row) => {
+const send = async (action: Row, signal?: AbortSignal) => {
   const response = await fetch("/__league-sim", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     // Local HTTP asset transport stands in for the HTTPS storage CDN. Database
     // validation and storage policies still run with canonical persisted URLs.
@@ -47,7 +47,24 @@ export const supabase = {
     }),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
   },
-  rpc: (name: string, args: Row) => send({ kind: "rpc", name, args }),
+  rpc: (name: string, args: Row = {}) => {
+    let signal: AbortSignal | undefined;
+    let bounds: [number, number] | undefined;
+    const query = {
+      abortSignal(value: AbortSignal) { signal = value; return query; },
+      order() { return query; },
+      range(from: number, to: number) { bounds = [from, to]; return query; },
+      then(resolve: (result: Row) => unknown, reject: (error: unknown) => unknown) {
+        return send({ kind: "rpc", name, args }, signal).then((result) => {
+          if (bounds && Array.isArray(result.data)) {
+            result.data = result.data.slice(bounds[0], bounds[1] + 1);
+          }
+          return result;
+        }).then(resolve, reject);
+      },
+    };
+    return query;
+  },
   functions: {
     invoke: (name: string, { body }: Row) =>
       send({ kind: "function", name, args: body }),

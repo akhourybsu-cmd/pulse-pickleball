@@ -65,6 +65,7 @@ export function JoinByCodeDialog({
   const generation = useRef(0);
   const busy = useRef(false);
   const autoLookupRef = useRef<string | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   const reset = useCallback(() => {
     generation.current++;
@@ -150,8 +151,9 @@ export function JoinByCodeDialog({
       );
       void client.invalidateQueries({ queryKey: ["my-leagues"] });
       void client.invalidateQueries({ queryKey: ["player-league-detail"] });
+      void client.invalidateQueries({ queryKey: ["browseable-leagues"] });
       if (request !== generation.current) return;
-      toast.success(`Joined ${teaser.name}`);
+      toast.success(teaser.registration_open ? `Joined ${teaser.name}` : "Membership confirmed");
       handleOpenChange(false);
       if (onJoined) onJoined(leagueId);
       else navigate(`/player/leagues/${leagueId}`);
@@ -168,16 +170,19 @@ export function JoinByCodeDialog({
 
   return (
     <LeagueScope brand={teaser?.branding} className="!min-h-0">
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogContent className="league-menu sm:max-w-md w-[calc(100%-2rem)] rounded-2xl overflow-y-auto">
+      <Dialog open={open} onOpenChange={(next) => { if (!joining) handleOpenChange(next); }}>
+        <DialogContent
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            titleRef.current?.focus({ preventScroll: true });
+          }}
+          className="league-menu w-[calc(100%-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl sm:max-w-md"
+        >
           <div className="league-invite-mark">
             <Logo compact className="w-20" />
-            <p className="mt-3 text-xs text-[color:var(--league-brand-accent,#e3ca92)]">
-              Your next season starts here.
-            </p>
           </div>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle ref={titleRef} tabIndex={-1} className="flex items-center gap-2 focus:outline-none">
               <KeyRound className="w-4 h-4" />
               Join a league
             </DialogTitle>
@@ -208,10 +213,9 @@ export function JoinByCodeDialog({
                   maxLength={100}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="e.g. SPRING26"
-                  className="font-mono uppercase tracking-wider h-11"
-                  autoFocus
+                  className="h-11 font-mono text-base uppercase tracking-wider"
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" && !looking) {
+                    if (e.key === "Enter" && !e.nativeEvent.isComposing && !looking) {
                       e.preventDefault();
                       void lookup(code);
                     }
@@ -304,8 +308,7 @@ export function JoinByCodeDialog({
                   <div>
                     <div className="font-semibold">Registration isn't open</div>
                     <div className="text-xs mt-0.5 opacity-90">
-                      There isn't an active season accepting new players. Ask
-                      the organizer about joining the next season.
+                      Existing members can still open the league.
                     </div>
                   </div>
                 </div>
@@ -324,15 +327,13 @@ export function JoinByCodeDialog({
                 >
                   {teaser.registration_open ? "Not this one" : "Back"}
                 </Button>
-                {teaser.registration_open && (
-                  <Button
-                    onClick={join}
-                    disabled={joining}
-                    className="flex-1 h-12 font-semibold shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.4)] active:scale-[0.98] transition-transform"
-                  >
-                    {joining ? "Joining…" : "Join league"}
-                  </Button>
-                )}
+                <Button
+                  onClick={join}
+                  disabled={joining}
+                  className="h-12 flex-1 font-semibold text-[#1b1d21] shadow-none motion-safe:transition-transform motion-safe:active:scale-[0.98]"
+                >
+                  {joining ? "Checking…" : teaser.registration_open ? "Join league" : "Check my membership"}
+                </Button>
               </DialogFooter>
             </div>
           )}
