@@ -1,5 +1,8 @@
 import { SUBSKILL_LABELS } from './model';
 import type { ScoringSnapshot } from './scoring';
+import { shareFile } from '@/lib/share';
+
+export { downloadFile as downloadAssessmentCard } from '@/lib/share';
 
 export type AssessmentCardFormat = 'square' | 'portrait';
 export const ASSESSMENT_CARD_SIZE = { square: { width: 1080, height: 1080 }, portrait: { width: 1080, height: 1350 } };
@@ -45,28 +48,7 @@ export async function renderAssessmentCard(svg: SVGSVGElement, format: Assessmen
   } finally { URL.revokeObjectURL(url); }
 }
 
-export function downloadAssessmentCard(file: File) {
-  const url = URL.createObjectURL(file);
-  const link = document.createElement('a');
-  link.href = url; link.download = file.name;
-  document.body.appendChild(link);
-  try { link.click(); } finally {
-    link.remove();
-    // Give Safari/embedded browsers time to consume the download URL.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
-}
-
 /** Called with a prepared file directly from the click, retaining native user activation. */
 export async function shareAssessmentCard(file: File, caption: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  try {
-    if (navigator.share && navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: 'My PULSE self-assessment', text: caption });
-      return 'shared';
-    }
-  } catch (error) {
-    if ((error as { name?: string })?.name === 'AbortError') return 'cancelled';
-  }
-  downloadAssessmentCard(file);
-  return 'downloaded';
+  return shareFile(file, { title: 'My PULSE self-assessment', text: caption });
 }

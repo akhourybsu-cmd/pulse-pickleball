@@ -1,13 +1,9 @@
 import { useLeagueWorkspace } from '@/hooks/useLeagueWorkspace';
+import { useLeagueGraphicData } from '@/hooks/useLeagueGraphicData';
 import { useLeagueSeasons } from '@/hooks/useLeagueSeasons';
 import { leagueErrorMessage } from '@/lib/leagues/data';
-import { useEffect, useState, useMemo } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
+import { useState, useMemo } from "react";
 import { Trophy } from "lucide-react";
-import type {
-  LeagueSeason, LeagueMatch, LeagueTeam,
-} from "@/lib/leagues/types";
 import {
   computePlayerStandings, computeTeamStandings,
 } from "@/lib/leagues/standings";
@@ -15,30 +11,17 @@ import { resolvePlayerName } from "@/lib/matchDisplay";
 import { substitutePlayerIds } from '@/lib/leagues/playerIdentity';
 import { StandingsTable } from "@/components/leagues/StandingsTable";
 import { EmptyState, TabSkeleton, LeagueTabProps, SeasonSelect } from "./_shared";
-
-interface ProfileRow {
-  id: string;
-  display_name: string | null;
-  full_name: string | null;
-  first_name: string | null;
-  last_name: string | null;
-}
-
+import { WeeklyGraphicDialog } from "./WeeklyGraphicDialog";
 
 export function StandingsTab({ league, dataVersion, onNavigate }: LeagueTabProps) {
   const isTeamMode =
     league.league_type === "doubles" || league.league_type === "team";
-  const { seasons, seasonId, setSeasonId, loading: seasonsLoading, error: seasonsError, retry } = useLeagueSeasons(league.id, dataVersion);
+  const { seasons, seasonId, season, setSeasonId, loading: seasonsLoading, error: seasonsError, retry } = useLeagueSeasons(league.id, dataVersion);
   const { matches, teams, profilesById, substitutions, loading: rowsLoading, error: rowsError, reload } = useLeagueWorkspace(league.id, seasonId, dataVersion, ['matches', 'teams']);
   const loading = seasonsLoading || rowsLoading;
   const error = seasonsError ?? rowsError;
-
-
-  // Season list — subscribes to dataVersion so new seasons appear.
-
-
-  // Reload matches whenever season changes, then resolve the names of every
-  // player who appears in a match slot.
+  const [graphicOpen, setGraphicOpen] = useState(false);
+  const graphic = useLeagueGraphicData({ league, seasonId, dataVersion, matches, teams, profilesById, enabled: graphicOpen });
   const rows = useMemo(() => {
     if (isTeamMode) {
       return computeTeamStandings(matches, teams, { seasonId: seasonId || undefined });
@@ -72,8 +55,19 @@ export function StandingsTab({ league, dataVersion, onNavigate }: LeagueTabProps
           ← Back to ladder
         </button>
       )}
-      <div className="flex gap-2 items-center flex-wrap">
-        <SeasonSelect seasons={seasons} value={seasonId} onChange={setSeasonId} className="flex-1 min-w-[140px]" />
+      <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+        <SeasonSelect seasons={seasons} value={seasonId} onChange={setSeasonId} />
+        <WeeklyGraphicDialog
+          open={graphicOpen}
+          onOpenChange={setGraphicOpen}
+          leagueName={league.name}
+          seasonName={season?.name ?? ""}
+          entrantLabel={isTeamMode ? "teams" : "players"}
+          periods={graphic.periods}
+          loading={graphic.loading}
+          error={graphic.error ? typeof graphic.error === "string" ? graphic.error : leagueErrorMessage(graphic.error) : null}
+          retry={graphic.retry}
+        />
       </div>
 
       <p className="text-xs text-muted-foreground">

@@ -59,3 +59,32 @@ export async function shareLink(
   );
   return "copied";
 }
+
+export function downloadFile(file: File) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = file.name;
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    // Safari and embedded browsers can consume the download after the click returns.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+
+/** Call with an already prepared file to retain the share button's user activation. */
+export async function shareFile(file: File, { title, text }: ShareData): Promise<"shared" | "downloaded" | "cancelled"> {
+  try {
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ title, text, files: [file] });
+      return "shared";
+    }
+  } catch (error) {
+    if ((error as { name?: string })?.name === "AbortError") return "cancelled";
+  }
+  downloadFile(file);
+  return "downloaded";
+}
