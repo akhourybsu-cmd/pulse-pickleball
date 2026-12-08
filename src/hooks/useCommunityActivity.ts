@@ -91,6 +91,7 @@ export function useCommunityActivity() {
             groups!inner(name)
           `)
           .in('group_id', groupIds)
+          .eq('approval_status', 'published')
           .gte('created_at', sevenDaysAgo.toISOString())
           .order('created_at', { ascending: false })
           .limit(20),

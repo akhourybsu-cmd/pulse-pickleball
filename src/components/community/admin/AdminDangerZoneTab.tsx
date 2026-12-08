@@ -18,8 +18,8 @@ import {
 interface AdminDangerZoneTabProps {
   groupName: string;
   isOwner: boolean;
-  onLeave: () => Promise<void>;
-  onDelete: () => Promise<void>;
+  onLeave: () => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
 }
 
 export function AdminDangerZoneTab({
@@ -35,16 +35,23 @@ export function AdminDangerZoneTab({
 
   const handleLeave = async () => {
     setIsProcessing(true);
-    await onLeave();
-    setIsProcessing(false);
-    setLeaveDialogOpen(false);
+    try {
+      if (await onLeave()) setLeaveDialogOpen(false);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleDelete = async () => {
     setIsProcessing(true);
-    await onDelete();
-    setIsProcessing(false);
-    setDeleteDialogOpen(false);
+    try {
+      if (await onDelete()) {
+        setDeleteDialogOpen(false);
+        setDeleteConfirmation('');
+      }
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const canDelete = deleteConfirmation === groupName;
@@ -64,16 +71,16 @@ export function AdminDangerZoneTab({
         <CardContent className="space-y-4">
           {/* Leave Group */}
           {!isOwner && (
-            <div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg">
-              <div>
-                <h4 className="font-medium">Leave Group</h4>
+            <div className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <div className="min-w-0">
+                <h4 className="font-medium">Leave community</h4>
                 <p className="text-sm text-muted-foreground">
                   Remove yourself from this group. You'll lose access to all group content.
                 </p>
               </div>
               <Button
                 variant="outline"
-                className="border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
+                className="min-h-11 shrink-0 border-destructive text-destructive hover:bg-destructive hover:text-destructive-foreground"
                 onClick={() => setLeaveDialogOpen(true)}
               >
                 <LogOut className="h-4 w-4 mr-2" />
@@ -84,15 +91,16 @@ export function AdminDangerZoneTab({
 
           {/* Delete Group (Owner Only) */}
           {isOwner && (
-            <div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg">
-              <div>
-                <h4 className="font-medium">Delete Group</h4>
+            <div className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+              <div className="min-w-0">
+                <h4 className="font-medium">Delete community</h4>
                 <p className="text-sm text-muted-foreground">
                   Permanently delete this group and all its content. This cannot be undone.
                 </p>
               </div>
               <Button
                 variant="destructive"
+                className="min-h-11 shrink-0"
                 onClick={() => setDeleteDialogOpen(true)}
               >
                 <Trash2 className="h-4 w-4 mr-2" />
@@ -110,35 +118,39 @@ export function AdminDangerZoneTab({
       </Card>
 
       {/* Leave Confirmation Dialog */}
-      <AlertDialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Leave Group?</AlertDialogTitle>
-            <AlertDialogDescription>
+      <AlertDialog open={leaveDialogOpen} onOpenChange={open => { if (!isProcessing) setLeaveDialogOpen(open); }}>
+        <AlertDialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-4 sm:p-6">
+          <AlertDialogHeader className="text-left">
+            <AlertDialogTitle>Leave community?</AlertDialogTitle>
+            <AlertDialogDescription className="[overflow-wrap:anywhere]">
               Are you sure you want to leave <strong>{groupName}</strong>? You'll lose access to all group content
               and will need to rejoin (if the group allows it).
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isProcessing}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="min-h-11" disabled={isProcessing}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleLeave}
+              onClick={event => { event.preventDefault(); void handleLeave(); }}
               disabled={isProcessing}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isProcessing ? 'Leaving...' : 'Leave Group'}
+              {isProcessing ? 'Leaving…' : 'Leave community'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       {/* Delete Confirmation Dialog */}
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete Group Permanently?</AlertDialogTitle>
+      <AlertDialog open={deleteDialogOpen} onOpenChange={open => {
+        if (isProcessing) return;
+        setDeleteDialogOpen(open);
+        if (!open) setDeleteConfirmation('');
+      }}>
+        <AlertDialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-4 sm:p-6">
+          <AlertDialogHeader className="text-left">
+            <AlertDialogTitle>Delete community permanently?</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="space-y-4">
+              <div className="space-y-3 [overflow-wrap:anywhere]">
                 <p>
                   This will permanently delete <strong>{groupName}</strong> and all associated data including:
                 </p>
@@ -158,22 +170,22 @@ export function AdminDangerZoneTab({
                     value={deleteConfirmation}
                     onChange={(e) => setDeleteConfirmation(e.target.value)}
                     placeholder="Enter group name"
-                    className="mt-2"
+                    className="mt-2 h-11 text-base sm:text-sm"
                   />
                 </div>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isProcessing} onClick={() => setDeleteConfirmation('')}>
+            <AlertDialogCancel className="min-h-11" disabled={isProcessing}>
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={event => { event.preventDefault(); void handleDelete(); }}
               disabled={!canDelete || isProcessing}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isProcessing ? 'Deleting...' : 'Delete Permanently'}
+              {isProcessing ? 'Deleting…' : 'Delete permanently'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

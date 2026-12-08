@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuthState } from "@/hooks/useAuthState";
 import type { Group, GroupMember } from "@/hooks/useGroups";
-import { supabase } from "@/integrations/supabase/client";
-import { withAuthDeadline } from "@/lib/authDeadline";
+import { communityJoinMessage, communityJoinSucceeded, invalidateCommunityMembership, joinVisibleCommunity } from "@/lib/community/membership";
 
 /** The same join action works after signup from a public community or venue link. */
 export function CommunityJoinAction({
@@ -18,12 +17,12 @@ export function CommunityJoinAction({
   const { user } = useAuthState();
   const cache = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const joining = useRef(false);
   const [error, setError] = useState("");
-  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<{ scope: string; status: string } | null>(null);
+  const scope = `${user?.id}:${group.id}`;
   const status =
-    membership?.status === "banned"
-      ? "banned"
-      : confirmed || membership?.status;
+    membership?.status ?? (confirmed?.scope === scope ? confirmed.status : null);
   if (status === "active") return null;
   if (status === "pending")
     return (
@@ -45,47 +44,24 @@ export function CommunityJoinAction({
     );
 
   const join = async () => {
-    if (!user || busy) return;
+    if (!user || joining.current) return;
+    joining.current = true;
     setBusy(true);
     setError("");
     try {
-      const expected =
-        group.join_method === "request_to_join" ? "pending" : "active";
-      const result = await withAuthDeadline((signal) =>
-        supabase
-          .from("group_members")
-          .insert({
-            group_id: group.id,
-            user_id: user.id,
-            role: "member",
-            status: expected,
-          })
-          .abortSignal(signal)
-      );
-      if (result.error && result.error.code !== "23505") throw result.error;
-      if (result.error?.code === "23505") {
-        // A duplicate row can also be pending or banned; it is not proof of membership.
-        const existing = await withAuthDeadline((signal) =>
-          supabase
-            .from("group_members")
-            .select("status")
-            .eq("group_id", group.id)
-            .eq("user_id", user.id)
-            .abortSignal(signal)
-            .maybeSingle()
-        );
-        if (
-          existing.error ||
-          !existing.data ||
-          !["active", "pending", "banned"].includes(existing.data.status)
-        )
-          throw new Error("Membership not confirmed");
-        setConfirmed(existing.data.status);
-      } else setConfirmed(expected);
-      void cache.invalidateQueries({ queryKey: ["group-detail", group.id] });
+      const result = await joinVisibleCommunity(group, user.id);
+      if (communityJoinSucceeded(result)) {
+        setConfirmed({ scope, status: result.status === "pending" ? "pending" : "active" });
+        invalidateCommunityMembership(cache, user.id, group.id);
+      } else if (result.status === "banned") {
+        setConfirmed({ scope, status: "banned" });
+      } else {
+        setError(communityJoinMessage(result) || "We couldn’t confirm your membership. Please try again.");
+      }
     } catch {
       setError("We couldn’t confirm your membership. Please try again.");
     } finally {
+      joining.current = false;
       setBusy(false);
     }
   };

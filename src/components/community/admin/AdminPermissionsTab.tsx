@@ -66,7 +66,7 @@ export function AdminPermissionsTab({ settings, saving, venueMode = false, onSet
               <PermissionRow
                 id="require_post_approval"
                 label="Require post approval"
-                description="Posts from members need admin approval before appearing"
+                description="Review new member posts in the community feed before they appear to everyone"
                 checked={settings.require_post_approval}
                 disabled={saving || !settings.allow_member_posts}
                 onChange={(checked) => onSettingChange('require_post_approval', checked)}
@@ -158,7 +158,7 @@ export function AdminPermissionsTab({ settings, saving, venueMode = false, onSet
           <PermissionRow
             id="moderators_can_approve_posts"
             label="Can approve posts"
-            description="Moderators can approve pending member posts"
+            description="Moderators can review pending posts in the community feed"
             checked={settings.moderators_can_approve_posts}
             disabled={saving}
             onChange={(checked) => onSettingChange('moderators_can_approve_posts', checked)}
@@ -174,7 +174,7 @@ export function AdminPermissionsTab({ settings, saving, venueMode = false, onSet
           <PermissionRow
             id="moderators_can_remove_members"
             label="Can remove members"
-            description="Moderators can kick members from the group"
+            description="Moderators can remove or ban regular members"
             checked={settings.moderators_can_remove_members}
             disabled={saving}
             onChange={(checked) => onSettingChange('moderators_can_remove_members', checked)}

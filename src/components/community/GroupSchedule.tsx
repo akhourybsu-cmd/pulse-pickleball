@@ -36,12 +36,23 @@ import { EventSettingsDialog } from './EventSettingsDialog';
 import { EVENT_TYPE_OPTIONS } from './event-wizard/types';
 import { cn } from '@/lib/utils';
 import { CommunityLoadError } from './CommunityLoadError';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 interface GroupScheduleProps {
   groupId: string;
   isAdmin: boolean;
   currentUserId: string | null;
   canCreateEvent?: boolean;
+  communityLayout?: boolean;
 }
 
 /** Bucket label for a start date — drives the sticky section headers. */
@@ -63,11 +74,25 @@ const BUCKET_LABEL: Record<string, string> = {
 
 const BUCKET_ORDER = ['today', 'tomorrow', 'week', 'later', 'past'] as const;
 
-export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent }: GroupScheduleProps) {
+export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent, communityLayout = false }: GroupScheduleProps) {
   const { events, loading, isError, refetch, deleteEvent, updateRsvp, updateEvent } = useGroupEvents(groupId);
   const { settings } = useGroupSettings(groupId);
   const [wizardRequested, setWizardOpen] = useState(false);
   const [settingsEvent, setSettingsEvent] = useState<GroupEvent | null>(null);
+  const [eventToDelete, setEventToDelete] = useState<GroupEvent | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const confirmDeletion = async () => {
+    if (!eventToDelete || deleting) return;
+    setDeleting(true);
+    try {
+      await deleteEvent(eventToDelete.id);
+      setEventToDelete(null);
+    } catch {
+      // useGroupEvents reports the failure and the user can retry.
+    } finally {
+      setDeleting(false);
+    }
+  };
   // Non-admin members can only schedule when the group allows it.
   const canCreate = canCreateEvent ?? (isAdmin || settings.allow_member_events !== false);
   const wizardOpen = wizardRequested && canCreate;
@@ -75,6 +100,10 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
   // calendar with day dots; tapping a day filters the list to that day).
   const [view, setView] = useState<'list' | 'month'>('list');
   const [selectedDay, setSelectedDay] = useState<Date | null>(null);
+  const rsvpButtonClass = cn(
+    'h-9 gap-1.5 rounded-lg px-2 text-xs font-semibold',
+    communityLayout && 'h-auto min-h-11 whitespace-normal px-1 leading-tight [&>svg]:hidden sm:[&>svg]:block',
+  );
 
   // When filtering by day-of-selection, the list below only shows events
   // on that day. Otherwise show everything in chronological order.
@@ -117,7 +146,7 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
     <div className="space-y-4">
       {canCreate && <GroupEventDialog groupId={groupId} open={wizardOpen} onOpenChange={setWizardOpen}>
         <Button
-          className="h-12 w-full gap-2 rounded-2xl font-bold tracking-wide shadow-[0_10px_30px_-16px_hsl(var(--primary)/0.9)]"
+          className={cn('h-12 w-full gap-2 rounded-2xl font-bold tracking-wide shadow-[0_10px_30px_-16px_hsl(var(--primary)/0.9)]', communityLayout && 'sm:w-auto')}
         >
           <Plus className="h-4 w-4" />
           Create Event
@@ -141,11 +170,12 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                   <button
                     key={id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => {
                       setView(id);
                       if (id === 'list') setSelectedDay(null);
                     }}
-                    className="relative flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold transition-colors"
+                    className={cn('relative flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold transition-colors', communityLayout && 'min-h-11')}
                   >
                     {active && (
                       <motion.span
@@ -194,9 +224,9 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
         <GroupEmptyState
           icon={Calendar}
           title="No upcoming events"
-          description="Schedule a session, round robin, or open play for your group."
+          description={canCreate || !communityLayout ? 'Schedule a session, round robin, or open play for your group.' : 'New events will appear here when an organizer schedules them.'}
           actions={
-            canCreate
+            canCreate && !communityLayout
               ? [{ label: 'Create Event', onClick: () => setWizardOpen(true), icon: Plus }]
               : []
           }
@@ -240,7 +270,7 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                 const goingLabel =
                   event.user_rsvp === 'waitlist'
                     ? 'Waitlisted'
-                    : canJoinWaitlist
+                    : canJoinWaitlist && event.user_rsvp !== 'going'
                       ? 'Join waitlist'
                       : 'Going';
                 const live = isToday(startDate);
@@ -271,11 +301,12 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                       )}
                     />
 
-                    <div className="flex gap-3 p-3.5 pl-4 sm:gap-4 sm:p-4 sm:pl-5">
+                    <div className={cn('flex gap-3 p-3.5 pl-4 sm:gap-4 sm:p-4 sm:pl-5', communityLayout && 'gap-2.5 px-3 py-3 sm:px-4')}>
                       {/* Date rail */}
                       <div
                         className={cn(
                           'flex h-14 w-14 flex-shrink-0 flex-col items-center justify-center rounded-xl border',
+                          communityLayout && 'w-10 sm:w-14',
                           live
                             ? 'border-primary/40 bg-primary/10 text-primary'
                             : 'border-border/60 bg-muted/50 text-foreground',
@@ -295,7 +326,7 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                       {/* Body */}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                          <h3 className="min-w-0 flex-1 truncate text-base font-bold leading-snug tracking-tight">
+                          <h3 className={cn('min-w-0 flex-1 truncate text-base font-bold leading-snug tracking-tight', communityLayout && 'whitespace-normal [overflow-wrap:anywhere]')}>
                             {event.title}
                           </h3>
                           {(isCreator || isAdmin) && (
@@ -303,7 +334,7 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                                className={cn('h-8 w-8 text-muted-foreground hover:text-foreground', communityLayout && 'h-11 w-11')}
                                 aria-label="Event settings"
                                 onClick={() => setSettingsEvent(event)}
                               >
@@ -312,9 +343,9 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                className={cn('h-8 w-8 text-muted-foreground hover:text-destructive', communityLayout && 'h-11 w-11')}
                                 aria-label="Delete event"
-                                onClick={() => deleteEvent(event.id)}
+                                onClick={() => communityLayout ? setEventToDelete(event) : void deleteEvent(event.id).catch(() => {})}
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>
@@ -412,7 +443,8 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                                 : 'ghost'
                             }
                             size="sm"
-                            className="h-9 gap-1.5 rounded-lg px-2 text-xs font-semibold"
+                            className={rsvpButtonClass}
+                            aria-pressed={event.user_rsvp === 'going' || event.user_rsvp === 'waitlist'}
                             onClick={() => updateRsvp(event.id, 'going')}
                             disabled={
                               isFull &&
@@ -426,12 +458,13 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                             ) : (
                               <Check className="h-4 w-4 flex-shrink-0" />
                             )}
-                            <span className="truncate">{goingLabel}</span>
+                            <span className={communityLayout ? undefined : 'truncate'}>{goingLabel}</span>
                           </Button>
                           <Button
                             variant={event.user_rsvp === 'maybe' ? 'default' : 'ghost'}
                             size="sm"
-                            className="h-9 gap-1.5 rounded-lg px-2 text-xs font-semibold"
+                            className={rsvpButtonClass}
+                            aria-pressed={event.user_rsvp === 'maybe'}
                             onClick={() => updateRsvp(event.id, 'maybe')}
                           >
                             <HelpCircle className="h-4 w-4 flex-shrink-0" />
@@ -440,7 +473,8 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
                           <Button
                             variant={event.user_rsvp === 'not_going' ? 'default' : 'ghost'}
                             size="sm"
-                            className="h-9 gap-1.5 rounded-lg px-2 text-xs font-semibold"
+                            className={rsvpButtonClass}
+                            aria-pressed={event.user_rsvp === 'not_going'}
                             onClick={() => updateRsvp(event.id, 'not_going')}
                           >
                             <X className="h-4 w-4 flex-shrink-0" />
@@ -463,6 +497,20 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent 
         onOpenChange={(open) => !open && setSettingsEvent(null)}
         onSave={(updates) => updateEvent({ eventId: settingsEvent!.id, updates })}
       />
+      <AlertDialog open={!!eventToDelete} onOpenChange={(open) => { if (!open && !deleting) setEventToDelete(null); }}>
+        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this event?</AlertDialogTitle>
+            <AlertDialogDescription className="[overflow-wrap:anywhere]">{eventToDelete?.title} and its RSVPs will be removed from the community calendar.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting} className="min-h-11">Keep event</AlertDialogCancel>
+            <AlertDialogAction disabled={deleting} className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(event) => { event.preventDefault(); void confirmDeletion(); }}>
+              {deleting ? 'Deleting…' : 'Delete event'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

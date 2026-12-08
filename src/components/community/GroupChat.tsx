@@ -54,6 +54,7 @@ interface GroupChatProps {
   immersive?: boolean;
   /** False when venue/community settings make the thread read-only for this viewer. */
   canSendMessages?: boolean;
+  communityLayout?: boolean;
 }
 
 export const GroupChat = memo(function GroupChat({
@@ -71,6 +72,7 @@ export const GroupChat = memo(function GroupChat({
   onBack,
   immersive = false,
   canSendMessages = true,
+  communityLayout = false,
 }: GroupChatProps) {
   const {
     messages, loading, isError, refetch, sending, hasOlder, loadingOlder, loadOlder,
@@ -400,6 +402,7 @@ export const GroupChat = memo(function GroupChat({
           immersive
             ? 'min-h-14 pb-2.5 [padding-top:calc(0.625rem+env(safe-area-inset-top))]'
             : 'h-11 px-4',
+          communityLayout && 'club-chat-header',
         )}
       >
         {onBack && (
@@ -441,7 +444,7 @@ export const GroupChat = memo(function GroupChat({
           <div className="ml-auto flex items-center gap-1.5">
             <OnlineIndicator isOnline={isConnected} size="sm" showPulse={false} />
             <span className="text-xs text-muted-foreground">
-              {onlineCount > 0 ? `${onlineCount} online` : 'Connecting...'}
+              {onlineCount > 0 || (communityLayout && isConnected) ? `${onlineCount} online` : 'Connecting...'}
             </span>
           </div>
         )}
@@ -635,7 +638,7 @@ export const GroupChat = memo(function GroupChat({
             onClick={handlePickImage}
             disabled={sending || uploading}
             aria-label="Attach an image"
-            className="h-10 w-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+            className={cn('h-10 w-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground', communityLayout && 'h-11 w-11')}
           >
             <ImageIcon className="h-4 w-4" />
           </Button>
@@ -649,12 +652,13 @@ export const GroupChat = memo(function GroupChat({
               onFocus={handleComposerFocus}
               onBlur={() => void stopTyping()}
               placeholder={pendingImage ? 'Add a caption (optional)…' : 'Message...'}
+              aria-label={communityLayout ? 'Message' : undefined}
               disabled={uploading}
               rows={1}
               enterKeyHint="send"
               autoCapitalize="sentences"
               spellCheck
-              className="min-h-10 max-h-[120px] resize-none overflow-hidden rounded-[20px] border-border/70 bg-muted/35 px-3 py-2.5 text-sm leading-5 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30"
+              className={cn('min-h-10 max-h-[120px] resize-none overflow-hidden rounded-[20px] border-border/70 bg-muted/35 px-3 py-2.5 text-sm leading-5 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30', communityLayout && 'min-h-11 text-base sm:text-sm')}
             />
           </div>
 
@@ -667,6 +671,7 @@ export const GroupChat = memo(function GroupChat({
               aria-label="Send message"
               className={cn(
                 "h-10 w-10 shrink-0 rounded-full transition-all",
+                communityLayout && 'h-11 w-11',
                 (newMessage.trim() || pendingImage)
                   ? "bg-primary shadow-sm hover:bg-primary/90"
                   : "bg-muted text-muted-foreground"

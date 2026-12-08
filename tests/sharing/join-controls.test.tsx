@@ -241,7 +241,7 @@ it("resets failed group submissions and guards repeated Enter presses", async ()
   const onJoin = vi
     .fn()
     .mockRejectedValueOnce(new Error("Network failed"))
-    .mockResolvedValue({ id: "group" });
+    .mockResolvedValue({ status: "joined", group_id: "group" });
   const onOpenChange = vi.fn();
   await mount(
     <JoinGroupDialog open onOpenChange={onOpenChange} onJoin={onJoin} />
@@ -251,14 +251,24 @@ it("resets failed group submissions and guards repeated Enter presses", async ()
       .findByType("input")
       .props.onChange({ target: { value: " CODE " } })
   );
-  const click = button("Join group").props.onClick;
+  const click = button("Join community").props.onClick;
   await act(async () => {
     click();
     click();
   });
   expect(onJoin).toHaveBeenCalledTimes(1);
   expect(visible()).toContain("could not connect");
-  await act(async () => button("Join group").props.onClick());
+  await act(async () => button("Join community").props.onClick());
   expect(onJoin).toHaveBeenLastCalledWith("CODE");
   expect(onOpenChange).toHaveBeenCalledWith(false);
+});
+it("keeps an expired community invite open and explains how to get a new code", async () => {
+  const onOpenChange = vi.fn();
+  await mount(
+    <JoinGroupDialog open onOpenChange={onOpenChange} onJoin={async () => ({ status: "expired" })} />
+  );
+  act(() => root.root.findByType("input").props.onChange({ target: { value: "OLD" } }));
+  await act(async () => button("Join community").props.onClick());
+  expect(visible()).toContain("This invite code has expired");
+  expect(onOpenChange).not.toHaveBeenCalled();
 });

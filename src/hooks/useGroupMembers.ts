@@ -2,6 +2,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { useToast } from '@/hooks/use-toast';
+import { useAuthState } from '@/hooks/useAuthState';
+import type { Tables } from '@/integrations/supabase/types';
 
 export interface GroupMemberWithProfile {
   id: string;
@@ -23,28 +25,29 @@ export interface GroupMemberWithProfile {
 }
 
 export async function fetchGroupMembers(groupId: string): Promise<{ members: GroupMemberWithProfile[]; pendingMembers: GroupMemberWithProfile[] }> {
-  // Fetch all members
-  const { data: membersData, error } = await supabase
-    .from('group_members')
-    .select('*')
-    .eq('group_id', groupId)
-    .order('joined_at', { ascending: true });
+  const membersData: Tables<'group_members'>[] = [];
+  const pageSize = 500;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from('group_members').select('*').eq('group_id', groupId)
+      .order('joined_at', { ascending: true }).order('id').range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = data ?? [];
+    membersData.push(...page);
+    if (page.length < pageSize) break;
+  }
 
-  if (error) throw error;
-
-  // Fetch profiles
-  const userIds = (membersData || []).map(m => m.user_id);
+  const userIds = [...new Set(membersData.map(m => m.user_id))];
   if (!userIds.length) return { members: [], pendingMembers: [] };
-  const { data: profilesData, error: profileError } = await supabase
-    .from('profiles_public')
-    .select('id, display_name, full_name, avatar_url, current_rating, gender')
-    .in('id', userIds);
+  const profilesMap = new Map<string, GroupMemberWithProfile['profile']>();
+  for (let offset = 0; offset < userIds.length; offset += 200) {
+    const { data, error } = await supabase.from('profiles_public')
+      .select('id, display_name, full_name, avatar_url, current_rating, gender')
+      .in('id', userIds.slice(offset, offset + 200));
+    if (error) throw error;
+    data?.forEach(profile => profilesMap.set(profile.id, profile));
+  }
 
-  if (profileError) throw profileError;
-
-  const profilesMap = new Map((profilesData || []).map(p => [p.id, p]));
-
-  const membersWithProfiles: GroupMemberWithProfile[] = (membersData || [])
+  const membersWithProfiles: GroupMemberWithProfile[] = membersData
     .map(m => {
       const profile = profilesMap.get(m.user_id);
       return {
@@ -69,188 +72,128 @@ export async function fetchGroupMembers(groupId: string): Promise<{ members: Gro
   };
 }
 
+async function requireMemberWrite(result: PromiseLike<{ data: { id: string } | null; error: unknown }>) {
+  const { data, error } = await result;
+  if (error) throw error;
+  if (!data) throw new Error('This membership changed or your access no longer allows this action. Refresh the list and try again.');
+}
+
 export function useGroupMembers(groupId: string | undefined) {
+  const { user } = useAuthState();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const cacheKey = ['group-members', groupId, user?.id];
 
   const { data, isLoading: loading, isError, refetch } = useQuery({
-    queryKey: ['group-members', groupId],
+    queryKey: cacheKey,
     queryFn: () => fetchGroupMembers(groupId!),
     staleTime: 60 * 1000, // 1 minute
     gcTime: 5 * 60 * 1000, // 5 minutes
-    enabled: !!groupId,
+    enabled: !!groupId && !!user,
   });
 
   const members = data?.members || [];
   const pendingMembers = data?.pendingMembers || [];
 
-  // Shared cache key + helper. Member mutations used to invalidate the
-  // entire ['group-members', groupId] on every action — for a 100+
-  // member roster that's a full re-fetch on every approve/role-change.
-  // Now we patch in place and rely on the realtime subscription
-  // (useGroupRealtime) + 1-min staleTime to converge on server truth.
-  const cacheKey = ['group-members', groupId];
   type CacheShape = { members: GroupMemberWithProfile[]; pendingMembers: GroupMemberWithProfile[] };
   const patchCache = (mutator: (prev: CacheShape) => CacheShape) => {
-    const prev = queryClient.getQueryData<CacheShape>(cacheKey);
-    if (!prev) return undefined;
-    queryClient.setQueryData<CacheShape>(cacheKey, mutator(prev));
-    return prev;
+    queryClient.setQueryData<CacheShape>(cacheKey, previous => previous ? mutator(previous) : undefined);
+    void queryClient.invalidateQueries({ queryKey: ['group-detail', groupId] });
+    void queryClient.invalidateQueries({ queryKey: ['groups'] });
+  };
+  const onWriteError = (error: unknown, fallback: string) => {
+    void queryClient.invalidateQueries({ queryKey: cacheKey });
+    toast({ title: 'Membership not updated', description: getErrorMessage(error, fallback), variant: 'destructive' });
   };
 
   const approveMemberMutation = useMutation({
     mutationFn: async (memberId: string) => {
-      const { error } = await supabase
+      if (!groupId) throw new Error('Choose a community first.');
+      await requireMemberWrite(supabase
         .from('group_members')
         .update({ status: 'active' })
-        .eq('id', memberId);
-
-      if (error) throw error;
+        .eq('group_id', groupId)
+        .eq('id', memberId)
+        .eq('role', 'member')
+        .eq('status', 'pending')
+        .select('id')
+        .maybeSingle());
     },
-    onMutate: (memberId) =>
-      ({
-        prev: patchCache((p) => {
-          const target = p.pendingMembers.find((m) => m.id === memberId);
-          if (!target) return p;
-          return {
-            members: [...p.members, { ...target, status: 'active' }],
-            pendingMembers: p.pendingMembers.filter((m) => m.id !== memberId),
-          };
-        }),
-      }),
-    onSuccess: () => {
+    onSuccess: (_data, memberId) => {
+      patchCache(previous => {
+        const target = previous.pendingMembers.find(m => m.id === memberId);
+        if (!target) return previous;
+        return {
+          members: [...previous.members, { ...target, status: 'active' }],
+          pendingMembers: previous.pendingMembers.filter(m => m.id !== memberId),
+        };
+      });
       toast({ title: 'Approved', description: 'Member has been approved' });
     },
-    onError: (error: unknown, _v, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(cacheKey, ctx.prev);
-      toast({
-        title: 'Error',
-        description: getErrorMessage(error, 'Failed to approve member'),
-        variant: 'destructive',
-      });
-    },
+    onError: error => onWriteError(error, 'Failed to approve member'),
   });
 
   const rejectMemberMutation = useMutation({
     mutationFn: async (memberId: string) => {
-      const { error } = await supabase
+      if (!groupId) throw new Error('Choose a community first.');
+      await requireMemberWrite(supabase
         .from('group_members')
         .delete()
-        .eq('id', memberId);
-
-      if (error) throw error;
+        .eq('group_id', groupId)
+        .eq('id', memberId)
+        .eq('status', 'pending')
+        .eq('role', 'member')
+        .select('id')
+        .maybeSingle());
     },
-    onMutate: (memberId) =>
-      ({
-        prev: patchCache((p) => ({
-          ...p,
-          pendingMembers: p.pendingMembers.filter((m) => m.id !== memberId),
-        })),
-      }),
-    onSuccess: () => {
+    onSuccess: (_data, memberId) => {
+      patchCache(previous => ({ ...previous, pendingMembers: previous.pendingMembers.filter(m => m.id !== memberId) }));
       toast({ title: 'Rejected', description: 'Join request has been rejected' });
     },
-    onError: (error: unknown, _v, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(cacheKey, ctx.prev);
-      toast({
-        title: 'Error',
-        description: getErrorMessage(error, 'Failed to reject member'),
-        variant: 'destructive',
-      });
-    },
+    onError: error => onWriteError(error, 'Failed to reject member'),
   });
 
   const updateRoleMutation = useMutation({
     mutationFn: async ({ memberId, role }: { memberId: string; role: 'moderator' | 'member' }) => {
-      const { error } = await supabase
+      if (!groupId) throw new Error('Choose a community first.');
+      await requireMemberWrite(supabase
         .from('group_members')
         .update({ role })
-        .eq('id', memberId);
-
-      if (error) throw error;
+        .eq('group_id', groupId)
+        .eq('id', memberId)
+        .eq('status', 'active')
+        .eq('role', role === 'member' ? 'moderator' : 'member')
+        .select('id')
+        .maybeSingle());
       return role;
     },
-    onMutate: ({ memberId, role }) =>
-      ({
-        prev: patchCache((p) => ({
-          ...p,
-          members: p.members.map((m) => (m.id === memberId ? { ...m, role } : m)),
-        })),
-      }),
-    onSuccess: (role) => {
+    onSuccess: (role, { memberId }) => {
+      patchCache(previous => ({ ...previous, members: previous.members.map(m => m.id === memberId ? { ...m, role } : m) }));
       toast({
         title: 'Role Updated',
         description: `Member is now a ${role}`,
       });
     },
-    onError: (error: unknown, _v, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(cacheKey, ctx.prev);
-      toast({
-        title: 'Error',
-        description: getErrorMessage(error, 'Failed to update role'),
-        variant: 'destructive',
-      });
-    },
+    onError: error => onWriteError(error, 'Failed to update role'),
   });
 
-  const removeMemberMutation = useMutation({
-    mutationFn: async (memberId: string) => {
-      const { error } = await supabase
-        .from('group_members')
-        .delete()
-        .eq('id', memberId);
-
-      if (error) throw error;
+  const moderationMutation = useMutation({
+    mutationFn: async ({ memberId, ban }: { memberId: string; ban: boolean }) => {
+      if (!groupId) throw new Error('Choose a community first.');
+      const row = supabase.from('group_members');
+      await requireMemberWrite((ban ? row.update({ status: 'banned' }) : row.delete())
+        .eq('group_id', groupId)
+        .eq('id', memberId)
+        .eq('status', 'active')
+        .neq('role', 'owner')
+        .select('id')
+        .maybeSingle());
     },
-    onMutate: (memberId) =>
-      ({
-        prev: patchCache((p) => ({
-          ...p,
-          members: p.members.filter((m) => m.id !== memberId),
-        })),
-      }),
-    onSuccess: () => {
-      toast({ title: 'Removed', description: 'Member has been removed from the group' });
+    onSuccess: (_data, { memberId, ban }) => {
+      patchCache(previous => ({ ...previous, members: previous.members.filter(m => m.id !== memberId) }));
+      toast({ title: ban ? 'Member banned' : 'Member removed' });
     },
-    onError: (error: unknown, _v, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(cacheKey, ctx.prev);
-      toast({
-        title: 'Error',
-        description: getErrorMessage(error, 'Failed to remove member'),
-        variant: 'destructive',
-      });
-    },
-  });
-
-  const banMemberMutation = useMutation({
-    mutationFn: async (memberId: string) => {
-      const { error } = await supabase
-        .from('group_members')
-        .update({ status: 'banned' })
-        .eq('id', memberId);
-
-      if (error) throw error;
-    },
-    onMutate: (memberId) =>
-      ({
-        // Banned members drop out of both visible lists (members filter
-        // is status='active', pendingMembers is status='pending').
-        prev: patchCache((p) => ({
-          members: p.members.filter((m) => m.id !== memberId),
-          pendingMembers: p.pendingMembers.filter((m) => m.id !== memberId),
-        })),
-      }),
-    onSuccess: () => {
-      toast({ title: 'Banned', description: 'Member has been banned from the group' });
-    },
-    onError: (error: unknown, _v, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(cacheKey, ctx.prev);
-      toast({
-        title: 'Error',
-        description: getErrorMessage(error, 'Failed to ban member'),
-        variant: 'destructive',
-      });
-    },
+    onError: (error, { ban }) => onWriteError(error, ban ? 'Failed to ban member' : 'Failed to remove member'),
   });
 
   return {
@@ -262,8 +205,8 @@ export function useGroupMembers(groupId: string | undefined) {
     rejectMember: rejectMemberMutation.mutateAsync,
     updateRole: (memberId: string, role: 'moderator' | 'member') => 
       updateRoleMutation.mutateAsync({ memberId, role }),
-    removeMember: removeMemberMutation.mutateAsync,
-    banMember: banMemberMutation.mutateAsync,
+    removeMember: (memberId: string) => moderationMutation.mutateAsync({ memberId, ban: false }),
+    banMember: (memberId: string) => moderationMutation.mutateAsync({ memberId, ban: true }),
     refetch,
   };
 }

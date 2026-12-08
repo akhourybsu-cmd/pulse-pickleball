@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, memo } from 'react';
+import { useState, useCallback, useMemo, memo, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -55,6 +55,7 @@ interface GroupFeedProps {
   groupId: string;
   groupName?: string;
   isAdmin: boolean;
+  canReviewPosts?: boolean;
   currentUserId: string | null;
   venueMode?: boolean;
   embeddedVenue?: boolean;
@@ -123,10 +124,46 @@ function getDateLabel(date: Date): string {
   return format(date, 'MMMM d');
 }
 
+function PostReviewCard({ post, onOpenImage, children }: {
+  post: GroupPost;
+  onOpenImage: (value: string) => void;
+  children: ReactNode;
+}) {
+  const author = post.profile?.display_name || post.profile?.full_name || 'Community member';
+  const status = post.approval_status === 'rejected' ? 'Declined' : 'Awaiting review';
+  return (
+    <article className="min-w-0 space-y-3 rounded-2xl border border-border/70 bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 break-words text-sm font-semibold">{author}</p>
+        <Badge variant="outline">{status}</Badge>
+      </div>
+      {post.title && <h3 className="break-words text-base font-semibold">{post.title}</h3>}
+      {post.content && <p className="whitespace-pre-wrap break-words text-sm">{post.content}</p>}
+      {post.image_url && (
+        <button type="button" className="block overflow-hidden rounded-xl" onClick={() => onOpenImage(post.image_url)} aria-label="View submitted image">
+          <img className="max-h-48 max-w-full object-contain" src={post.image_url} alt="" loading="lazy" />
+        </button>
+      )}
+      {post.poll_options?.length > 0 && (
+        <ul className="list-disc space-y-1 break-words pl-4 text-sm text-muted-foreground">
+          {post.poll_options.map((option) => <li key={option.idx}>{option.text}</li>)}
+        </ul>
+      )}
+      {(post.session_date || post.session_time || post.max_players) && (
+        <p className="text-sm text-muted-foreground">
+          {[post.session_date, post.session_time?.slice(0, 5), post.max_players && `${post.max_players} players`].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">{children}</div>
+    </article>
+  );
+}
+
 export function GroupFeed({ 
   groupId, 
   groupName = 'this group',
   isAdmin, 
+  canReviewPosts = false,
   currentUserId,
   venueMode = false,
   embeddedVenue = false,
@@ -140,6 +177,8 @@ export function GroupFeed({
     isError,
     refetch,
     deletePost,
+    reviewPost,
+    reviewingPost,
     toggleReaction,
     togglePin,
     joinLfgPost,
@@ -147,15 +186,25 @@ export function GroupFeed({
     castPollVote,
   } = useGroupPosts(groupId);
   const posts = previewPosts ?? queriedPosts;
+  const publishedPosts = useMemo(() => posts.filter((post) =>
+    !post.approval_status || post.approval_status === 'published'), [posts]);
+  const pendingPosts = useMemo(() => canReviewPosts
+    ? posts.filter((post) => post.approval_status === 'pending')
+    : [], [canReviewPosts, posts]);
+  const ownSubmissions = useMemo(() => posts.filter((post) =>
+    post.user_id === currentUserId &&
+    (post.approval_status === 'rejected' || (!canReviewPosts && post.approval_status === 'pending'))),
+  [canReviewPosts, currentUserId, posts]);
   const { events, isError: eventsError } = useGroupEvents(groupId);
   const [deleteDialogPost, setDeleteDialogPost] = useState<GroupPost | null>(null);
+  const [declinePost, setDeclinePost] = useState<GroupPost | null>(null);
   const [commentsPostId, setCommentsPostId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const [venueFilter, setVenueFilter] = useState<VenueFeedFilter>('all');
   const staffUserIds = useVenueStaffUserIds();
 
   // Calculate activity stats
-  const activeTodayCount = posts.filter(p => {
+  const activeTodayCount = publishedPosts.filter(p => {
     const createdAt = new Date(p.created_at);
     const now = new Date();
     const age = now.getTime() - createdAt.getTime();
@@ -170,8 +219,22 @@ export function GroupFeed({
 
   const handleDeletePost = async () => {
     if (!deleteDialogPost) return;
-    await deletePost(deleteDialogPost.id);
-    setDeleteDialogPost(null);
+    try {
+      await deletePost(deleteDialogPost.id);
+      setDeleteDialogPost(null);
+    } catch {
+      // The mutation restores the row and shows the error.
+    }
+  };
+
+  const handleReview = async (postId: string, decision: 'published' | 'rejected') => {
+    if (reviewingPost) return;
+    try {
+      await reviewPost({ postId, decision });
+      setDeclinePost(null);
+    } catch {
+      // Keep the decision controls available after a failed review.
+    }
   };
 
   const focusComposer = useCallback(() => {
@@ -197,9 +260,9 @@ export function GroupFeed({
 
   const filteredPosts = useMemo(
     () => venueMode
-      ? posts.filter((post) => isInVenueFilter(post, venueFilter, staffUserIds))
-      : posts,
-    [posts, staffUserIds, venueFilter, venueMode],
+      ? publishedPosts.filter((post) => isInVenueFilter(post, venueFilter, staffUserIds))
+      : publishedPosts,
+    [publishedPosts, staffUserIds, venueFilter, venueMode],
   );
 
   // Group posts by date after filtering so the section labels never describe
@@ -321,6 +384,30 @@ export function GroupFeed({
         <div className="club-feed-stats"><span>{activeTodayCount} {activeTodayCount === 1 ? 'update' : 'updates'} in the last 24 hours</span>{!eventsError && <span>{sessionsThisWeek} {sessionsThisWeek === 1 ? 'event' : 'events'} in the next 7 days</span>}</div>
       )}
 
+      {!venueMode && pendingPosts.length > 0 && (
+        <section className="space-y-2" aria-label="Posts to review">
+          <h2 className="text-base font-semibold">Posts to review <span className="text-muted-foreground">({pendingPosts.length})</span></h2>
+          {pendingPosts.map((post) => (
+            <PostReviewCard key={post.id} post={post} onOpenImage={setLightboxImage}>
+              <Button variant="outline" className="min-h-11" disabled={reviewingPost} onClick={() => setDeclinePost(post)}>Decline</Button>
+              <Button className="min-h-11" disabled={reviewingPost} onClick={() => void handleReview(post.id, 'published')}>Approve and publish</Button>
+            </PostReviewCard>
+          ))}
+        </section>
+      )}
+      {!venueMode && ownSubmissions.length > 0 && (
+        <section className="space-y-2" aria-label="Your submitted posts">
+          <h2 className="text-base font-semibold">Your submitted posts</h2>
+          {ownSubmissions.map((post) => (
+            <PostReviewCard key={post.id} post={post} onOpenImage={setLightboxImage}>
+              <Button variant="outline" className="min-h-11" onClick={() => setDeleteDialogPost(post)}>
+                {post.approval_status === 'pending' ? 'Withdraw post' : 'Remove post'}
+              </Button>
+            </PostReviewCard>
+          ))}
+        </section>
+      )}
+
       {/* Pinned Posts Section */}
       {pinnedPosts.length > 0 && (
         <div className="space-y-2">
@@ -352,7 +439,7 @@ export function GroupFeed({
       )}
 
       {/* Regular Posts or Empty State */}
-      {posts.length === 0 ? (
+      {publishedPosts.length === 0 ? (
         <div className="space-y-4">
           {venueMode ? (
             <GroupEmptyState
@@ -362,6 +449,8 @@ export function GroupFeed({
               actions={onOpenQuickPost ? [{ label: 'Create first post', onClick: focusComposer, icon: Plus }] : []}
               size="sm"
             />
+          ) : pendingPosts.length || ownSubmissions.length ? (
+            <p className="px-1 text-sm text-muted-foreground">No published posts yet.</p>
           ) : (
             <GroupEmptyState icon={MessageSquare} title="Every community starts with a hello." description={`This is the board for ${groupName}. Updates, photos and conversations will appear here.`} actions={[
               ...(onOpenQuickPost ? [{ label: 'Share the first update', onClick: focusComposer, icon: Plus }] : []),
@@ -451,6 +540,24 @@ export function GroupFeed({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {!venueMode && (
+        <AlertDialog open={!!declinePost} onOpenChange={(open) => { if (!open && !reviewingPost) setDeclinePost(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Decline this post?</AlertDialogTitle>
+              <AlertDialogDescription>The author will see that their post was declined.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={reviewingPost}>Keep reviewing</AlertDialogCancel>
+              <AlertDialogAction disabled={reviewingPost} onClick={(event) => {
+                event.preventDefault();
+                if (declinePost) void handleReview(declinePost.id, 'rejected');
+              }}>Decline post</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
 
       {/* Comments Sheet */}
       <PostCommentsSheet

@@ -192,6 +192,13 @@ export function useGroupRealtime(groupId: string | undefined) {
         filter: `group_id=eq.${groupId}`,
       }, (payload) => {
         const row = payload.new as GroupPost;
+        // A newly approved post may not have been visible when this feed
+        // loaded. Reconcile its author and engagement before displaying it.
+        const cached = queryClient.getQueryData<GroupPost[]>(postsKey);
+        if (row.approval_status === 'published' && cached && !cached.some((post) => post.id === row.id)) {
+          void queryClient.invalidateQueries({ queryKey: postsKey });
+          return;
+        }
         queryClient.setQueryData<GroupPost[]>(postsKey, (prev = []) =>
           prev.map((p) => (p.id === row.id ? { ...p, ...row } : p)),
         );

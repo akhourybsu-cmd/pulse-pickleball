@@ -1,315 +1,230 @@
-import { useState } from 'react';
-import { Users, Trophy, Calendar, Lock, Globe, Eye, UserPlus, ShieldCheck, Mail, Building2, Store } from 'lucide-react';
+import { useId, useRef, useState } from "react";
+import { Building2, Calendar, Eye, Globe, Lock, Mail, ShieldCheck, Store, Trophy, UserPlus, Users } from "lucide-react";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { cn } from '@/lib/utils';
-import type { Group } from '@/hooks/useGroups';
-import { isVenueCommunitiesEnabled } from '@/lib/venues/featureFlag';
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Textarea } from "@/components/ui/textarea";
+import type { Group } from "@/hooks/useGroups";
+import { isVenueCommunitiesEnabled } from "@/lib/venues/featureFlag";
+import { cn } from "@/lib/utils";
+
+interface CommunityDraft {
+  name: string;
+  description: string;
+  type: Group["type"];
+  visibility: Group["visibility"];
+  join_method: Group["join_method"];
+  city: string;
+  state: string;
+}
 
 interface CreateGroupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (data: {
-    name: string;
-    description?: string;
-    type: Group['type'];
-    visibility: Group['visibility'];
-    join_method: Group['join_method'];
-    venue_id?: string;
-    city?: string;
-    state?: string;
-  }) => Promise<Group | null>;
+  onSubmit: (data: CommunityDraft) => Promise<Group | null>;
+  onCreated?: (group: Group) => void;
   onRequestVenue?: () => void;
 }
 
-const baseGroupTypes = [
-  { value: 'crew', label: 'Crew', description: 'Friends & recurring group', icon: Users },
-  { value: 'league', label: 'League', description: 'Competitive play', icon: Trophy },
-  { value: 'open_play', label: 'Open Play', description: 'Casual sessions', icon: Calendar },
-  { value: 'club', label: 'Pickleball Club', description: 'Club or group community', icon: Building2 },
+const INITIAL_DRAFT: CommunityDraft = {
+  name: "", description: "", type: "crew", visibility: "unlisted", join_method: "open", city: "", state: "",
+};
+const TYPES = [
+  { value: "crew", label: "Player crew", description: "Friends and regular games", icon: Users },
+  { value: "league", label: "League community", description: "A home for your league’s players", icon: Trophy },
+  { value: "open_play", label: "Open play", description: "Drop-ins and casual sessions", icon: Calendar },
+  { value: "club", label: "Pickleball club", description: "A local club or player network", icon: Building2 },
 ] as const;
-
-/**
- * The venue option starts a separate ownership request. It must never submit
- * an ordinary group insert or bypass the PULSE review step.
- */
-const venueGroupType = {
-  value: 'venue_official',
-  label: "I'm a venue",
-  description: 'Request a free venue community. Ownership review required; facility tools are optional.',
-  icon: Store,
+const VENUE_OPTION = {
+  value: "venue_official", label: "I’m a venue", description: "Request a venue community for your facility", icon: Store,
 } as const;
-
-const visibilityOptions = [
-  { value: 'public', label: 'Public', description: 'Anyone can find and view', icon: Globe },
-  { value: 'unlisted', label: 'Unlisted', description: 'Only join via code/link', icon: Eye },
-  { value: 'private', label: 'Private', description: 'Hidden, invite only', icon: Lock },
+const VISIBILITY = [
+  { value: "public", label: "Public", description: "Findable in Discover", icon: Globe },
+  { value: "unlisted", label: "Unlisted", description: "People need the link or code", icon: Eye },
+  { value: "private", label: "Private", description: "The clubhouse is visible to members", icon: Lock },
 ] as const;
-
-const joinOptions = [
-  { value: 'open', label: 'Open', description: 'Anyone can join instantly', icon: UserPlus },
-  { value: 'request_to_join', label: 'Request to Join', description: 'Requires admin approval', icon: ShieldCheck },
-  { value: 'invite_only', label: 'Invite Only', description: 'Manual invitations only', icon: Mail },
+const JOINING = [
+  { value: "open", label: "Join instantly", description: "No approval required", icon: UserPlus },
+  { value: "request_to_join", label: "Request approval", description: "An organizer reviews each request", icon: ShieldCheck },
+  { value: "invite_only", label: "By invitation", description: "An invite code is required", icon: Mail },
 ] as const;
+const STEPS = ["Community type", "Name and details", "Visibility and joining"];
 
-export function CreateGroupDialog({ open, onOpenChange, onSubmit, onRequestVenue }: CreateGroupDialogProps) {
-  const venuesEnabled = isVenueCommunitiesEnabled() && !!onRequestVenue;
-  const groupTypes = venuesEnabled ? [...baseGroupTypes, venueGroupType] : baseGroupTypes;
-  const [step, setStep] = useState(1);
+export function CreateGroupDialog({ open, onOpenChange, onSubmit, onCreated, onRequestVenue }: CreateGroupDialogProps) {
+  const types = isVenueCommunitiesEnabled() && onRequestVenue ? [...TYPES, VENUE_OPTION] : TYPES;
+  const [step, setStep] = useState(0);
+  const [draft, setDraft] = useState(INITIAL_DRAFT);
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    type: 'crew' as Group['type'],
-    visibility: 'unlisted' as Group['visibility'],
-    join_method: 'open' as Group['join_method'],
-    city: '',
-    state: '',
-  });
+  const [failed, setFailed] = useState(false);
+  const pending = useRef(false);
+  const title = useRef<HTMLHeadingElement>(null);
+  const fields = useId();
+  const validName = !!draft.name.trim();
 
-  const isVenue = formData.type === 'venue_official';
-
-  const handleSubmit = async () => {
-    if (!formData.name.trim()) return;
-
+  const close = () => {
+    if (pending.current) return;
+    onOpenChange(false);
+    setStep(0);
+    setFailed(false);
+  };
+  const submit = async () => {
+    if (!validName || pending.current || draft.type === "venue_official") return;
+    pending.current = true;
     setLoading(true);
-    const result = await onSubmit(formData);
-    setLoading(false);
-
-    if (result) {
+    setFailed(false);
+    try {
+      const result = await onSubmit({ ...draft, name: draft.name.trim() });
+      if (!result) {
+        setFailed(true);
+        return;
+      }
       onOpenChange(false);
-      // Reset form
-      setStep(1);
-      setFormData({
-        name: '',
-        description: '',
-        type: 'crew',
-        visibility: 'unlisted',
-        join_method: 'open',
-        city: '',
-        state: '',
-      });
+      setStep(0);
+      setDraft(INITIAL_DRAFT);
+      onCreated?.(result);
+    } catch {
+      setFailed(true);
+    } finally {
+      pending.current = false;
+      setLoading(false);
     }
   };
-
-  const handleClose = () => {
-    onOpenChange(false);
-    setStep(1);
-  };
-
-  const handleTypeSelect = (type: Group['type']) => {
-    setFormData({ ...formData, type });
-  };
-
-  const getStepDescription = () => {
-    if (step === 1) return 'Choose what type of group you want to create';
-    if (step === 2) return isVenue ? 'Tell us about your venue' : 'Set up your group details';
-    if (step === 3) return 'Configure privacy and access';
-    return '';
+  const advance = () => {
+    if (step === 0 && draft.type === "venue_official" && onRequestVenue) {
+      close();
+      setDraft(INITIAL_DRAFT);
+      onRequestVenue();
+      return;
+    }
+    setStep(step + 1);
   };
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Create Group</DialogTitle>
-          <DialogDescription>
-            {getStepDescription()}
-          </DialogDescription>
+    <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
+      <DialogContent
+        onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus(); }}
+        className="flex max-h-[calc(100dvh-1.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[calc(100%-1.25rem)] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-xl"
+      >
+        <DialogHeader className="shrink-0 border-b border-border/60 px-4 py-4 pr-12 text-left sm:px-5">
+          <DialogTitle ref={title} tabIndex={-1} className="text-xl focus:outline-none">Create a community</DialogTitle>
+          <DialogDescription aria-live="polite">Step {step + 1} of {STEPS.length} · {STEPS[step]}</DialogDescription>
         </DialogHeader>
 
-        {/* Step 1: Group Type */}
-        {step === 1 && (
-          <div className="space-y-4">
-            <RadioGroup
-              value={formData.type}
-              onValueChange={(value) => handleTypeSelect(value as Group['type'])}
-              className="grid gap-3"
-            >
-              {groupTypes.map((type) => (
-                <Label
-                  key={type.value}
-                  htmlFor={type.value}
-                  className={cn(
-                    'flex items-center gap-4 p-4 rounded-lg border cursor-pointer transition-colors',
-                    formData.type === type.value
-                      ? 'border-primary bg-primary/5'
-                      : 'border-border hover:bg-muted/50'
-                  )}
-                >
-                  <RadioGroupItem value={type.value} id={type.value} className="sr-only" />
-                  <type.icon className={cn(
-                    'h-6 w-6',
-                    formData.type === type.value ? 'text-primary' : 'text-muted-foreground'
-                  )} />
-                  <div className="flex-1">
-                    <div className="font-medium">{type.label}</div>
-                    <div className="text-sm text-muted-foreground">{type.description}</div>
-                  </div>
-                </Label>
-              ))}
-            </RadioGroup>
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+          {step === 0 && (
+            <DraftChoices
+              id={`${fields}-type`}
+              legend="What kind of community are you starting?"
+              options={types}
+              value={draft.type}
+              onChange={(type) => setDraft({ ...draft, type })}
+            />
+          )}
 
-            <div className="flex justify-end pt-4">
-              <Button onClick={() => { if (isVenue && onRequestVenue) { handleClose(); onRequestVenue(); } else setStep(2); }}>Continue</Button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 2: Group Details */}
-        {step === 2 && (
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">{isVenue ? 'Venue Name *' : 'Group Name *'}</Label>
-              <Input
-                id="name"
-                placeholder={isVenue ? 'Riverside Pickleball Club' : 'Friday Night Crew'}
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                maxLength={50}
-              />
-            </div>
-
-            <div className="space-y-2"><p className="text-xs text-muted-foreground">Where do you play? Add an optional town and state to help local players find your community.</p>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2 space-y-2">
-                  <Label htmlFor="city">City</Label>
-                  <Input
-                    id="city"
-                    placeholder="Bridgewater"
-                    value={formData.city}
-                    onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                    maxLength={80}
-                  />
+          {step === 1 && (
+            <div className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor={`${fields}-name`}>Community name</Label>
+                <Input id={`${fields}-name`} placeholder="Friday Night Crew" value={draft.name} maxLength={50} required
+                  onChange={(event) => setDraft({ ...draft, name: event.target.value })} className="h-11 text-base" />
+              </div>
+              <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2.5">
+                <div className="space-y-1.5">
+                  <Label htmlFor={`${fields}-city`}>Town or city</Label>
+                  <Input id={`${fields}-city`} placeholder="Optional" value={draft.city} maxLength={80}
+                    onChange={(event) => setDraft({ ...draft, city: event.target.value })} className="h-11 text-base" />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="state">State</Label>
-                  <Input
-                    id="state"
-                    placeholder="MA"
-                    value={formData.state}
-                    onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                    maxLength={80}
-                  />
+                <div className="space-y-1.5">
+                  <Label htmlFor={`${fields}-state`}>State</Label>
+                  <Input id={`${fields}-state`} placeholder="Optional" value={draft.state} maxLength={80}
+                    onChange={(event) => setDraft({ ...draft, state: event.target.value })} className="h-11 text-base" />
                 </div>
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor={`${fields}-description`}>Description</Label>
+                <Textarea id={`${fields}-description`} rows={3} placeholder="What do you play, and who is this community for?"
+                  value={draft.description} maxLength={500} onChange={(event) => setDraft({ ...draft, description: event.target.value })} className="text-base" />
+              </div>
             </div>
+          )}
 
-            <div className="space-y-2">
-              <Label htmlFor="description">Description (optional)</Label>
-              <Textarea
-                id="description"
-                placeholder="Tell people what this group is about..."
-                value={formData.description}
-                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                rows={3}
-                maxLength={500}
+          {step === 2 && (
+            <>
+              <DraftChoices
+                id={`${fields}-visibility`}
+                legend="Who can find it?"
+                options={VISIBILITY}
+                value={draft.visibility}
+                onChange={(visibility) => setDraft({
+                  ...draft, visibility,
+                  join_method: visibility === "private" && draft.join_method === "open" ? "invite_only" : draft.join_method,
+                })}
               />
-            </div>
+              <DraftChoices
+                id={`${fields}-joining`}
+                legend="How do people join?"
+                options={draft.visibility === "private" ? JOINING.filter((option) => option.value !== "open") : JOINING}
+                value={draft.join_method}
+                onChange={(join_method) => setDraft({ ...draft, join_method })}
+              />
+              {failed && <p role="alert" className="rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm">Your draft is still here. Try creating the community again.</p>}
+            </>
+          )}
+        </div>
 
-            <div className="flex justify-between pt-4">
-              <Button variant="outline" onClick={() => setStep(1)}>Back</Button>
-              <Button onClick={() => setStep(3)} disabled={!formData.name.trim()}>
-                Continue
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 3: Privacy & Access */}
-        {step === 3 && (
-          <div className="space-y-6">
-            <div className="space-y-3">
-              <Label>Visibility</Label>
-              <RadioGroup
-                value={formData.visibility}
-                onValueChange={(value) => {
-                  const visibility = value as Group['visibility'];
-                  // Auto-adjust join method based on visibility
-                  let join_method = formData.join_method;
-                  if (visibility === 'private' && join_method === 'open') {
-                    join_method = 'request_to_join';
-                  }
-                  setFormData({ ...formData, visibility, join_method });
-                }}
-                className="grid gap-2"
-              >
-                {visibilityOptions.map((option) => (
-                  <Label
-                    key={option.value}
-                    htmlFor={`visibility-${option.value}`}
-                    className={cn(
-                      'flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors',
-                      formData.visibility === option.value
-                        ? 'border-primary bg-primary/5'
-                        : 'border-border hover:bg-muted/50'
-                    )}
-                  >
-                    <RadioGroupItem value={option.value} id={`visibility-${option.value}`} className="sr-only" />
-                    <option.icon className={cn(
-                      'h-5 w-5',
-                      formData.visibility === option.value ? 'text-primary' : 'text-muted-foreground'
-                    )} />
-                    <div className="flex-1">
-                      <div className="font-medium text-sm">{option.label}</div>
-                      <div className="text-xs text-muted-foreground">{option.description}</div>
-                    </div>
-                  </Label>
-                ))}
-              </RadioGroup>
-            </div>
-
-            <div className="space-y-3">
-              <Label>Join Method</Label>
-              <RadioGroup
-                value={formData.join_method}
-                onValueChange={(value) => setFormData({ ...formData, join_method: value as Group['join_method']})}
-                className="grid gap-2"
-              >
-                {joinOptions.map((option) => (
-                  <Label
-                    key={option.value}
-                    htmlFor={`join-${option.value}`}
-                    className={cn(
-                      'flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors',
-                      formData.join_method === option.value
-                        ? 'border-primary bg-primary/5'
-                        : 'border-border hover:bg-muted/50'
-                    )}
-                  >
-                    <RadioGroupItem value={option.value} id={`join-${option.value}`} className="sr-only" />
-                    <option.icon className={cn(
-                      'h-5 w-5',
-                      formData.join_method === option.value ? 'text-primary' : 'text-muted-foreground'
-                    )} />
-                    <div className="flex-1">
-                      <div className="font-medium text-sm">{option.label}</div>
-                      <div className="text-xs text-muted-foreground">{option.description}</div>
-                    </div>
-                  </Label>
-                ))}
-              </RadioGroup>
-            </div>
-
-            <div className="flex justify-between pt-4">
-              <Button variant="outline" onClick={() => setStep(2)}>Back</Button>
-              <Button onClick={handleSubmit} disabled={loading || !formData.name.trim()}>
-                {loading ? 'Creating...' : isVenue ? 'Create Venue' : 'Create Group'}
-              </Button>
-            </div>
-          </div>
-        )}
+        <DialogFooter className="shrink-0 flex-row justify-end gap-2 border-t border-border/60 bg-card px-4 py-3 sm:gap-2 sm:px-5">
+          {step > 0 && (
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => setStep(step - 1)} disabled={loading}>Back</Button>
+          )}
+          {step < STEPS.length - 1 ? (
+            <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" onClick={advance} disabled={step === 1 && !validName}>Continue</Button>
+          ) : (
+            <Button className="min-h-11 flex-1 rounded-xl sm:flex-none" onClick={() => void submit()} disabled={loading || !validName}>
+              {loading ? "Creating…" : "Create community"}
+            </Button>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+type Choice<Value extends string> = {
+  value: Value;
+  label: string;
+  description: string;
+  icon: typeof Users;
+};
+
+function DraftChoices<Value extends string>({ id, legend, options, value, onChange }: {
+  id: string;
+  legend: string;
+  options: readonly Choice<Value>[];
+  value: Value;
+  onChange: (value: Value) => void;
+}) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-sm font-semibold">{legend}</legend>
+      <RadioGroup value={value} onValueChange={(next) => onChange(next as Value)} className="gap-2" aria-label={legend}>
+        {options.map(({ value: choice, label, description, icon: Icon }) => (
+          <Label key={choice} htmlFor={`${id}-${choice}`} className={cn(
+            "flex min-h-[3.25rem] cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 leading-snug",
+            value === choice ? "border-primary/65 bg-primary/10" : "border-border/70 bg-card hover:bg-muted/50",
+          )}>
+            <RadioGroupItem value={choice} id={`${id}-${choice}`} className="shrink-0" />
+            <Icon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">{label}</span>
+              <span className="block text-xs font-normal text-muted-foreground">{description}</span>
+            </span>
+          </Label>
+        ))}
+      </RadioGroup>
+    </fieldset>
   );
 }

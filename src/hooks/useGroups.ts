@@ -5,6 +5,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import type { Json } from "@/integrations/supabase/types";
 import { useAuthState } from "@/hooks/useAuthState";
+import { getErrorMessage } from "@/lib/getErrorMessage";
+import {
+  communityJoinMessage, communityJoinSucceeded, invalidateCommunityMembership,
+  joinCommunityByCode, joinVisibleCommunity, playerCommunityRequestsKey,
+  type CommunityJoinRequest, type CommunityJoinResult,
+} from "@/lib/community/membership";
 
 export interface Group {
   id: string;
@@ -96,10 +102,11 @@ export interface GroupWithMembership extends Group {
 interface UseGroupsOptions {
   includePublic?: boolean;
   includeUnreadCounts?: boolean;
+  includeRequests?: boolean;
 }
 
 export function useGroups(options: UseGroupsOptions = {}) {
-  const { includePublic = false, includeUnreadCounts = true } = options;
+  const { includePublic = false, includeUnreadCounts = true, includeRequests = false } = options;
   const { user } = useAuthState();
   const [publicGroups, setPublicGroups] = useState<Group[]>([]);
   const currentUserId = user?.id ?? null;
@@ -117,6 +124,15 @@ export function useGroups(options: UseGroupsOptions = {}) {
     enabled: !!currentUserId,
     staleTime: 0,
     queryFn: loadMyGroups,
+  });
+  const requests = useQuery({
+    queryKey: playerCommunityRequestsKey(currentUserId),
+    enabled: !!currentUserId && includeRequests,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await supabase.rpc("list_my_player_community_join_requests" as never).abortSignal(signal);
+      if (error) throw error;
+      return (data ?? []) as unknown as CommunityJoinRequest[];
+    },
   });
   const myGroups = joined.data ?? [];
   const loading = !!currentUserId && joined.isPending;
@@ -184,6 +200,7 @@ export function useGroups(options: UseGroupsOptions = {}) {
             .from("group_posts")
             .select("*", { count: "exact", head: true })
             .eq("group_id", group.id)
+            .eq("approval_status", "published")
             .neq("user_id", currentUserId)
             .gt(
               "created_at",
@@ -231,287 +248,105 @@ export function useGroups(options: UseGroupsOptions = {}) {
     type: Group["type"];
     visibility: Group["visibility"];
     join_method: Group["join_method"];
-    venue_id?: string;
     city?: string;
     state?: string;
-  }) => {
-    if (!currentUserId) {
-      toast({
-        title: "Error",
-        description: "You must be logged in",
-        variant: "destructive",
-      });
-      return null;
-    }
-
+  }): Promise<Group | null> => {
+    if (!currentUserId) return null;
     try {
-      const { data, error } = await supabase
-        .from("groups")
-        .insert({
-          name: groupData.name,
-          description: groupData.description,
-          city: groupData.city?.trim() || null,
-          state: groupData.state?.trim() || null,
-          type: groupData.type,
-          visibility: groupData.visibility,
-          join_method: groupData.join_method,
-          venue_id: groupData.venue_id || null,
-          created_by: currentUserId,
-        })
-        .select()
-        .single();
-
+      const { data, error } = await supabase.rpc("create_player_community" as never, {
+        p_name: groupData.name,
+        p_type: groupData.type,
+        p_visibility: groupData.visibility,
+        p_join_method: groupData.join_method,
+        p_description: groupData.description || null,
+        p_city: groupData.city || null,
+        p_state: groupData.state || null,
+      } as never);
       if (error) throw error;
-
-      toast({
-        title: "Success",
-        description: `${groupData.name} has been created!`,
-      });
-      await fetchMyGroups();
-      return data;
-    } catch (error: any) {
-      console.error("Error creating group:", error);
-      toast({
-        title: "Error",
-        description: error.message || "Failed to create group",
-        variant: "destructive",
-      });
+      const group = data as unknown as Group | null;
+      if (!group?.id) throw new Error("The community could not be confirmed.");
+      void fetchMyGroups();
+      void queryClient.invalidateQueries({ queryKey: ["community-discovery"] });
+      toast({ title: "Community created", description: group.name });
+      return group;
+    } catch (error) {
+      toast({ title: "Couldn’t create community", description: getErrorMessage(error), variant: "destructive" });
       return null;
     }
   };
 
-  const joinGroupByCode = async (code: string) => {
-    if (!currentUserId) {
-      toast({
-        title: "Error",
-        description: "You must be logged in",
-        variant: "destructive",
-      });
-      return null;
+  const joinedCommunity = (result: CommunityJoinResult) => {
+    if (!currentUserId || !communityJoinSucceeded(result)) return;
+    invalidateCommunityMembership(queryClient, currentUserId, result.group_id);
+    if (result.status === "pending") {
+      toast({ title: "Request sent", description: "You can track it under Join requests." });
     }
+  };
 
-    const trimmed = (code || "").trim();
-    if (!trimmed) {
-      toast({
-        title: "Code Required",
-        description: "Enter an invite code",
-        variant: "destructive",
-      });
-      return null;
-    }
-
-    try {
-      const { data, error } = await withAuthDeadline(signal => supabase.rpc("join_group_by_code" as any, {
-        p_code: trimmed,
-      }).abortSignal(signal));
-      if (error) throw error;
-
-      const result = (data ?? {}) as {
-        status?: string;
-        group_id?: string;
-        group_name?: string;
-        message?: string;
-      };
-
-      if (['joined', 'pending', 'already_member'].includes(result.status || '') && !result.group_id) {
-        throw new Error('We could not confirm your membership. Check My groups before trying again.');
-      }
-      switch (result.status) {
-        case "joined":
-          toast({
-            title: "Joined!",
-            description: `Welcome to ${result.group_name}!`,
-          });
-          void fetchMyGroups();
-          return { id: result.group_id, name: result.group_name } as any;
-        case "pending":
-          toast({
-            title: "Request Sent",
-            description: "Your join request has been sent to the group admins",
-          });
-          return { id: result.group_id, name: result.group_name } as any;
-        case "already_member":
-          toast({
-            title: "Already a Member",
-            description: "You are already in this group",
-          });
-          return { id: result.group_id, name: result.group_name } as any;
-        case "banned":
-          toast({
-            title: "Access Denied",
-            description:
-              result.message || "You have been banned from this group",
-            variant: "destructive",
-          });
-          return null;
-        case "expired":
-          toast({
-            title: "Code Expired",
-            description: result.message || "This invite code has expired",
-            variant: "destructive",
-          });
-          return null;
-        case "not_found":
-        default:
-          toast({
-            title: "Not Found",
-            description: result.message || "Invalid invite code",
-            variant: "destructive",
-          });
-          return null;
-      }
-    } catch (error: any) {
-      console.error("Error joining group:", error);
-      toast({
-        title: "Error",
-        description: error.message || "Failed to join group",
-        variant: "destructive",
-      });
-      return null;
-    }
+  const joinGroupByCode = async (code: string): Promise<CommunityJoinResult> => {
+    const result = await joinCommunityByCode(code);
+    joinedCommunity(result);
+    return result;
   };
 
   const leaveGroup = async (groupId: string) => {
     if (!currentUserId) return false;
-
-    // Optimistic: drop the group from the list immediately so the tap feels
-    // instant, then delete + reconcile. Restore on failure.
-    const prevGroups = myGroups;
-    setMyGroups((gs) => gs.filter((g) => g.id !== groupId));
-
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from("group_members")
         .delete()
         .eq("group_id", groupId)
-        .eq("user_id", currentUserId);
-
+        .eq("user_id", currentUserId)
+        .eq("status", "active")
+        .select("id")
+        .maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error("Your membership could not be changed. Check your access and try again.");
 
-      // Cross-cache invalidation — other React Query slices keyed by
-      // this groupId would otherwise show stale members/posts/events
-      // if the user still has those tabs mounted (multi-tab is the
-      // main offender, but a back-nav after leaving from GroupDetail
-      // hits the same staleness).
-      queryClient.invalidateQueries({ queryKey: ["group-members", groupId] });
-      queryClient.invalidateQueries({ queryKey: ["group-posts", groupId] });
-      queryClient.invalidateQueries({ queryKey: ["group-events", groupId] });
-      queryClient.invalidateQueries({ queryKey: ["group-chat", groupId] });
-
-      toast({ title: "Left Group", description: "You have left the group" });
-      void fetchMyGroups();
+      setMyGroups((groups) => groups.filter((group) => group.id !== groupId));
+      invalidateCommunityMembership(queryClient, currentUserId, groupId);
+      for (const key of ["group-posts", "group-events", "group-chat", "group-files"]) {
+        queryClient.removeQueries({ queryKey: [key, groupId] });
+      }
+      toast({ title: "You left the community" });
       return true;
-    } catch (error: any) {
-      setMyGroups(prevGroups);
-      console.error("Error leaving group:", error);
-      toast({
-        title: "Error",
-        description: error.message || "Failed to leave group",
-        variant: "destructive",
-      });
+    } catch (error) {
+      toast({ title: "Couldn’t leave community", description: getErrorMessage(error), variant: "destructive" });
       return false;
     }
   };
 
-  const joinPublicGroup = async (groupId: string) => {
-    if (!currentUserId) {
-      toast({
-        title: "Error",
-        description: "You must be logged in",
-        variant: "destructive",
-      });
-      return null;
-    }
-
+  const withdrawJoinRequest = async (request: CommunityJoinRequest) => {
+    if (!currentUserId) return false;
     try {
-      // Find the group
-      const { data: group, error: findError } = await supabase
-        .from("groups")
-        .select("*")
-        .eq("id", groupId)
-        .single();
+      const { data, error } = await supabase.from("group_members").delete()
+        .eq("id", request.id).eq("user_id", currentUserId).eq("status", "pending").select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("Your request has already changed.");
+      toast({ title: "Request withdrawn" });
+      return true;
+    } catch (error) {
+      toast({ title: "Couldn’t withdraw request", description: getErrorMessage(error), variant: "destructive" });
+      return false;
+    } finally {
+      invalidateCommunityMembership(queryClient, currentUserId, request.group_id);
+    }
+  };
 
-      if (findError || !group) {
-        toast({
-          title: "Error",
-          description: "Group not found",
-          variant: "destructive",
-        });
-        return null;
-      }
-
-      // maybeSingle() — `single()` errors on zero rows and crashes the
-      // try block; non-members aren't an error.
-      const { data: existingMember } = await supabase
-        .from("group_members")
-        .select("*")
-        .eq("group_id", groupId)
-        .eq("user_id", currentUserId)
-        .maybeSingle();
-
-      if (existingMember) {
-        if (existingMember.status === "active") {
-          toast({
-            title: "Already a Member",
-            description: "You are already in this group",
-          });
-          return group;
-        }
-        if (existingMember.status === "pending") {
-          toast({
-            title: "Pending",
-            description: "Your join request is still pending",
-          });
-          return group;
-        }
-      }
-
-      const status =
-        group.join_method === "request_to_join" ? "pending" : "active";
-
-      // Race-safe insert: two rapid join clicks (or two browser tabs)
-      // can both pass the "not a member" check above and race to insert.
-      // The DB has a unique (group_id, user_id) constraint, so the
-      // second insert fails with 23505 — translate that into the same
-      // "already a member" UX as the pre-check, rather than a generic
-      // error toast.
-      const { error: joinError } = await supabase.from("group_members").insert({
-        group_id: groupId,
-        user_id: currentUserId,
-        role: "member",
-        status,
-      });
-
-      if (joinError) {
-        if (joinError.code === "23505") {
-          toast({
-            title: "Already a Member",
-            description: "You are already in this group",
-          });
-          return group;
-        }
-        throw joinError;
-      }
-
-      if (status === "pending") {
-        toast({
-          title: "Request Sent",
-          description: "Your join request has been sent to the group admins",
-        });
-      } else {
-        toast({ title: "Joined!", description: `Welcome to ${group.name}!` });
-        void fetchMyGroups();
-        void fetchPublicGroups();
-      }
-
-      return group;
-    } catch (error: any) {
-      console.error("Error joining group:", error);
-      toast({
-        title: "Error",
-        description: error.message || "Failed to join group",
-        variant: "destructive",
-      });
+  const joinPublicGroup = async (groupId: string) => {
+    if (!currentUserId) return null;
+    try {
+      const { data: group, error } = await withAuthDeadline((signal) =>
+        supabase.from("groups").select("id,name,type,venue_id,visibility,join_method").eq("id", groupId).abortSignal(signal).single()
+      );
+      if (error) throw error;
+      const result = await joinVisibleCommunity(group, currentUserId);
+      if (!communityJoinSucceeded(result)) throw new Error(communityJoinMessage(result) || "Your membership could not be confirmed.");
+      joinedCommunity(result);
+      void fetchPublicGroups();
+      return result;
+    } catch (error) {
+      toast({ title: "Couldn’t join community", description: getErrorMessage(error), variant: "destructive" });
       return null;
     }
   };
@@ -557,6 +392,11 @@ export function useGroups(options: UseGroupsOptions = {}) {
     createGroup,
     joinGroupByCode,
     joinPublicGroup,
+    joinRequests: requests.data ?? [],
+    joinRequestsLoading: includeRequests && requests.isLoading,
+    joinRequestsError: requests.error,
+    refetchJoinRequests: requests.refetch,
+    withdrawJoinRequest,
     leaveGroup,
     updateGroupOrder,
     refetch: fetchMyGroups,
