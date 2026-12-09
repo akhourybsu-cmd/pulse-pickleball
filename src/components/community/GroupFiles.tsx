@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { FolderOpen, Upload, File, FileText, Image, Trash2, ExternalLink, Grid3X3, List } from 'lucide-react';
+import { FolderOpen, Upload, File, FileText, Image, Trash2, ExternalLink, Grid3X3, List, type LucideIcon } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,15 +11,20 @@ import { ImageLightbox } from './ImageLightbox';
 import { useGroupFiles, type GroupFile } from '@/hooks/useGroupFiles';
 import { cn } from '@/lib/utils';
 import { CommunityLoadError } from './CommunityLoadError';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 interface GroupFilesProps {
   groupId: string;
   isAdmin: boolean;
   currentUserId: string | null;
   canUpload?: boolean;
+  confirmRemoval?: boolean;
 }
 
-const FILE_ICONS: Record<string, any> = {
+const FILE_ICONS: Record<string, LucideIcon> = {
   'application/pdf': FileText,
   'image/jpeg': Image,
   'image/png': Image,
@@ -37,11 +42,28 @@ function formatFileSize(bytes: number | null): string {
 
 type ViewMode = 'list' | 'grid';
 
-export function GroupFiles({ groupId, isAdmin, currentUserId, canUpload = true }: GroupFilesProps) {
+export function GroupFiles({ groupId, isAdmin, currentUserId, canUpload = true, confirmRemoval = false }: GroupFilesProps) {
   const { files, loading, isError, refetch, uploading, uploadFile, deleteFile } = useGroupFiles(groupId);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [removal, setRemoval] = useState<GroupFile | null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  const requestRemoval = (file: GroupFile) => {
+    if (confirmRemoval) setRemoval(file);
+    else void deleteFile(file.id);
+  };
+
+  const confirmFileRemoval = async () => {
+    if (!removal || removing) return;
+    setRemoving(true);
+    try {
+      if (await deleteFile(removal.id)) setRemoval(null);
+    } finally {
+      setRemoving(false);
+    }
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -131,7 +153,8 @@ export function GroupFiles({ groupId, isAdmin, currentUserId, canUpload = true }
                     key={file.id}
                     file={file}
                     canDelete={currentUserId === file.uploader_id || isAdmin}
-                    onDelete={() => deleteFile(file.id)}
+                    touchActions={confirmRemoval}
+                    onDelete={() => requestRemoval(file)}
                     onClick={() => setLightboxImage(file.file_url)}
                   />
                 ))}
@@ -151,7 +174,8 @@ export function GroupFiles({ groupId, isAdmin, currentUserId, canUpload = true }
                     key={file.id}
                     file={file}
                     canDelete={currentUserId === file.uploader_id || isAdmin}
-                    onDelete={() => deleteFile(file.id)}
+                    touchActions={confirmRemoval}
+                    onDelete={() => requestRemoval(file)}
                   />
                 ))}
               </div>
@@ -221,8 +245,9 @@ export function GroupFiles({ groupId, isAdmin, currentUserId, canUpload = true }
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-8 w-8"
-                      onClick={() => window.open(file.file_url, '_blank')}
+                      aria-label={`Open ${file.file_name}`}
+                      className={confirmRemoval ? 'h-11 w-11' : 'h-8 w-8'}
+                      onClick={() => openFile(file.file_url)}
                     >
                       <ExternalLink className="h-4 w-4" />
                     </Button>
@@ -230,8 +255,9 @@ export function GroupFiles({ groupId, isAdmin, currentUserId, canUpload = true }
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => deleteFile(file.id)}
+                        aria-label={`Remove ${file.file_name}`}
+                        className={cn(confirmRemoval ? 'h-11 w-11' : 'h-8 w-8', 'text-muted-foreground hover:text-destructive')}
+                        onClick={() => requestRemoval(file)}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -249,34 +275,67 @@ export function GroupFiles({ groupId, isAdmin, currentUserId, canUpload = true }
         src={lightboxImage}
         onClose={() => setLightboxImage(null)}
       />
+      {confirmRemoval && (
+        <AlertDialog open={removal !== null} onOpenChange={(open) => { if (!open && !removing) setRemoval(null); }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Remove this shared file?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {removal?.file_name} will be removed from this community’s file list.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={removing}>Keep file</AlertDialogCancel>
+              <AlertDialogAction disabled={removing} onClick={(event) => {
+                event.preventDefault();
+                void confirmFileRemoval();
+              }}>{removing ? 'Removing…' : 'Remove file'}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   );
+}
+
+function openFile(url: string) {
+  try {
+    const target = new URL(url);
+    if (target.protocol === 'https:' || target.protocol === 'http:') {
+      window.open(target.href, '_blank', 'noopener,noreferrer');
+    }
+  } catch {
+    // Invalid file URLs cannot be opened.
+  }
 }
 
 // Grid item for images
 interface GridImageItemProps {
   file: GroupFile;
   canDelete: boolean;
+  touchActions: boolean;
   onDelete: () => void;
   onClick: () => void;
 }
 
-function GridImageItem({ file, canDelete, onDelete, onClick }: GridImageItemProps) {
+function GridImageItem({ file, canDelete, touchActions, onDelete, onClick }: GridImageItemProps) {
   return (
     <div className="relative group aspect-square rounded-lg overflow-hidden bg-muted">
-      <img
-        src={file.file_url}
-        alt={file.file_name}
-        loading="lazy"
-        decoding="async"
-        className="w-full h-full object-cover cursor-pointer transition-transform group-hover:scale-105"
-        onClick={onClick}
-      />
+      <button type="button" className="block h-full w-full" onClick={onClick} aria-label={`View ${file.file_name}`}>
+        <img
+          src={file.file_url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover transition-transform group-hover:scale-105"
+        />
+      </button>
       {canDelete && (
         <Button
           variant="destructive"
           size="icon"
-          className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+          aria-label={`Remove ${file.file_name}`}
+          className={cn('absolute right-1 top-1 transition-opacity', touchActions ? 'h-11 w-11' : 'h-6 w-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}
           onClick={(e) => {
             e.stopPropagation();
             onDelete();
@@ -293,26 +352,27 @@ function GridImageItem({ file, canDelete, onDelete, onClick }: GridImageItemProp
 interface GridFileItemProps {
   file: GroupFile;
   canDelete: boolean;
+  touchActions: boolean;
   onDelete: () => void;
 }
 
-function GridFileItem({ file, canDelete, onDelete }: GridFileItemProps) {
+function GridFileItem({ file, canDelete, touchActions, onDelete }: GridFileItemProps) {
   const FileIcon = FILE_ICONS[file.file_type || ''] || FILE_ICONS.default;
   
   return (
     <div 
-      className="relative group aspect-square rounded-lg overflow-hidden bg-muted/50 border border-border/30 p-2 flex flex-col items-center justify-center cursor-pointer hover:bg-muted/80 transition-colors"
-      onClick={() => window.open(file.file_url, '_blank')}
+      className="relative group aspect-square rounded-lg overflow-hidden bg-muted/50 border border-border/30 hover:bg-muted/80 transition-colors"
     >
-      <FileIcon className="h-8 w-8 text-muted-foreground mb-1" />
-      <p className="text-[10px] text-center text-muted-foreground truncate w-full px-1">
-        {file.file_name}
-      </p>
+      <button type="button" className="flex h-full w-full flex-col items-center justify-center p-2" aria-label={`Open ${file.file_name}`} onClick={() => openFile(file.file_url)}>
+        <FileIcon className="mb-1 h-8 w-8 text-muted-foreground" />
+        <span className="w-full truncate px-1 text-center text-[10px] text-muted-foreground">{file.file_name}</span>
+      </button>
       {canDelete && (
         <Button
           variant="destructive"
           size="icon"
-          className="absolute top-1 right-1 h-6 w-6 opacity-0 group-hover:opacity-100 transition-opacity"
+          aria-label={`Remove ${file.file_name}`}
+          className={cn('absolute right-1 top-1 transition-opacity', touchActions ? 'h-11 w-11' : 'h-6 w-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}
           onClick={(e) => {
             e.stopPropagation();
             onDelete();

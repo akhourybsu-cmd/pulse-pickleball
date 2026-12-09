@@ -8,6 +8,7 @@ export interface GroupPost {
   group_id: string;
   user_id: string;
   type: 'feed' | 'lfg' | 'announcement' | 'highlight' | 'poll' | 'round_robin';
+  approval_status?: 'published' | 'pending' | 'rejected';
   title: string | null;
   content: string | null;
   pinned: boolean;
@@ -218,6 +219,7 @@ async function fetchGroupPosts(groupId: string): Promise<GroupPost[]> {
     return {
       ...p,
       type: p.type as GroupPost['type'],
+      approval_status: p.approval_status as GroupPost['approval_status'],
       poll_options: (p.poll_options as GroupPost['poll_options']) ?? null,
       profile: profilesMap.get(p.user_id),
       reactions: reactionsMap.get(p.id) || [],
@@ -314,11 +316,19 @@ export function useGroupPosts(groupId: string | undefined, options: { enabled?: 
       queryClient.setQueryData<GroupPost[]>(queryKey, (prev = []) =>
         prev.map((p) =>
           p.id === `temp-${clientId}`
-            ? { ...p, ...(row as any), id: row.id }
+            ? {
+                ...p,
+                ...row,
+                type: row.type as GroupPost['type'],
+                approval_status: row.approval_status as GroupPost['approval_status'],
+                poll_options: row.poll_options as GroupPost['poll_options'],
+              }
             : p,
         ),
       );
-      toast({ title: 'Posted!', description: 'Your post has been shared with the group' });
+      toast(row.approval_status === 'pending'
+        ? { title: 'Submitted for review', description: 'Your post will appear after an organizer approves it.' }
+        : { title: 'Posted!', description: 'Your post has been shared with the group' });
     },
     onError: (error: unknown, postData) => {
       queryClient.setQueryData<GroupPost[]>(queryKey, (prev = []) =>
@@ -331,8 +341,10 @@ export function useGroupPosts(groupId: string | undefined, options: { enabled?: 
 
   const deletePostMutation = useMutation({
     mutationFn: async (postId: string) => {
-      const { error } = await supabase.from('group_posts').delete().eq('id', postId);
+      const { data, error } = await supabase.from('group_posts').delete()
+        .eq('id', postId).eq('group_id', groupId).select('id').maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error('The post was not removed. Refresh and check your access.');
     },
     onMutate: async (postId) => {
       const prev = queryClient.getQueryData<GroupPost[]>(queryKey);
@@ -346,6 +358,27 @@ export function useGroupPosts(groupId: string | undefined, options: { enabled?: 
       if (ctx?.prev) queryClient.setQueryData(queryKey, ctx.prev);
       toast({ title: 'Error', description: getErrorMessage(error, 'Failed to delete post'), variant: 'destructive' });
     },
+  });
+
+  const reviewPostMutation = useMutation({
+    mutationFn: async ({ postId, decision }: { postId: string; decision: 'published' | 'rejected' }) => {
+      const { data, error } = await supabase.from('group_posts')
+        .update({ approval_status: decision })
+        .eq('id', postId).eq('group_id', groupId).eq('approval_status', 'pending')
+        .select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('This post has already been reviewed or your access has changed.');
+      return { postId, decision };
+    },
+    onSuccess: ({ postId, decision }) => {
+      queryClient.setQueryData<GroupPost[]>(queryKey, (current) =>
+        current?.map((post) => post.id === postId ? { ...post, approval_status: decision } : post));
+      toast({ title: decision === 'published' ? 'Post published' : 'Post declined' });
+    },
+    onError: (error: unknown) => {
+      toast({ title: 'Review could not be saved', description: getErrorMessage(error, 'Try again.'), variant: 'destructive' });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   });
 
   // Converted from the prior manual snapshot-then-await pattern to a
@@ -419,8 +452,10 @@ export function useGroupPosts(groupId: string | undefined, options: { enabled?: 
       return [...next.filter((x) => x.pinned), ...next.filter((x) => !x.pinned)];
     });
     try {
-      const { error } = await supabase.from('group_posts').update({ pinned }).eq('id', postId);
+      const { data, error } = await supabase.from('group_posts').update({ pinned })
+        .eq('id', postId).eq('group_id', groupId).select('id').maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error('The post was not updated. Refresh and check your access.');
       toast({ title: pinned ? 'Pinned' : 'Unpinned', description: `Post has been ${pinned ? 'pinned' : 'unpinned'}` });
     } catch (error: unknown) {
       if (prev) queryClient.setQueryData(queryKey, prev);
@@ -539,6 +574,8 @@ export function useGroupPosts(groupId: string | undefined, options: { enabled?: 
         _clientId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       }),
     deletePost: deletePostMutation.mutateAsync,
+    reviewPost: reviewPostMutation.mutateAsync,
+    reviewingPost: reviewPostMutation.isPending,
     toggleReaction,
     togglePin,
     joinLfgPost,

@@ -3,12 +3,13 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Group, GroupMember } from "@/hooks/useGroups";
-const mocks = vi.hoisted(() => ({ insert: vi.fn(), read: vi.fn() }));
+const mocks = vi.hoisted(() => ({ insert: vi.fn(), read: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/hooks/useAuthState", () => ({
   useAuthState: () => ({ user: { id: "player" } }),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
+    rpc: (name: string, args: unknown) => ({ abortSignal: () => mocks.rpc(name, args) }),
     from: () => ({
       insert: (row: unknown) => ({ abortSignal: () => mocks.insert(row) }),
       select: () => {
@@ -28,6 +29,7 @@ let cache: QueryClient;
 const group = {
   id: "rally",
   name: "Rally Haus Sports",
+  type: "venue_official",
   visibility: "public",
   join_method: "open",
 } as Group;
@@ -51,6 +53,7 @@ const text = () => JSON.stringify(renderer.toJSON());
 beforeEach(() => {
   mocks.insert.mockReset().mockResolvedValue({ error: null });
   mocks.read.mockReset();
+  mocks.rpc.mockReset();
 });
 afterEach(() => {
   act(() => renderer.unmount());
@@ -73,6 +76,14 @@ describe("joining after signup from a public community page", () => {
     mount({ join_method: "request_to_join" });
     await join();
     expect(mocks.insert.mock.calls[0][0].status).toBe("pending");
+    expect(text()).toContain("pending approval");
+  });
+  it("uses the server-confirmed result when requesting a player community", async () => {
+    mocks.rpc.mockResolvedValue({ data: { status: "pending", group_id: "rally" }, error: null });
+    mount({ type: "crew", join_method: "request_to_join" });
+    await join();
+    expect(mocks.rpc).toHaveBeenCalledWith("join_player_community", { p_group_id: "rally" });
+    expect(mocks.insert).not.toHaveBeenCalled();
     expect(text()).toContain("pending approval");
   });
   it.each(["active", "pending", "banned"])(

@@ -1,7 +1,7 @@
-import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { isVenueCommunitiesEnabled } from "@/lib/venues/featureFlag";
-import { Plus, QrCode, Users, Compass } from "lucide-react";
+import { Clock3, Plus, QrCode, Users, Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GroupCard } from "@/components/community/GroupCard";
@@ -10,12 +10,15 @@ import { CreateGroupDialog } from "@/components/community/CreateGroupDialog";
 import { JoinGroupDialog } from "@/components/community/JoinGroupDialog";
 import { VenueCommunityPrompt } from "@/components/community/VenueCommunityPrompt";
 import { CommunitySearchControls } from "@/components/community/CommunitySearchControls";
-import { SocialHero, SocialEmptyState } from "@/components/social/_shared";
+import { SocialEmptyState } from "@/components/social/_shared";
 import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
 import { useGroups } from "@/hooks/useGroups";
 import { useAuthState } from "@/hooks/useAuthState";
 import { useCommunityDiscovery } from "@/hooks/useCommunityDiscovery";
 import { useDebounce } from "@/hooks/useDebounce";
+import { communityPath } from "@/lib/communityShare";
+import { returnContextState } from "@/lib/navigation/returnContext";
+import type { CommunityJoinRequest } from "@/lib/community/membership";
 import {
   matchesCommunity,
   nearbyCommunities,
@@ -30,11 +33,17 @@ export default function Community() {
     createGroup,
     joinGroupByCode,
     joinPublicGroup,
-  } = useGroups({ includePublic: false });
+    joinRequests = [],
+    joinRequestsError,
+    refetchJoinRequests,
+    withdrawJoinRequest,
+  } = useGroups({ includePublic: false, includeRequests: true });
   const { user, profile } = useAuthState();
   const navigate = useNavigate();
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "explore" ? "explore" : "mine";
+  const returnState = returnContextState(location, view === "explore" ? "Discover" : "My communities");
   const search = params.get("q") || "";
   const debounced = useDebounce(search, 250);
   const page = Math.max(
@@ -53,12 +62,14 @@ export default function Community() {
   );
   const [createOpen, setCreateOpen] = useState(false),
     [joinOpen, setJoinOpen] = useState(false),
-    [joining, setJoining] = useState<string | null>(null);
+    [joining, setJoining] = useState<string | null>(null),
+    [withdrawing, setWithdrawing] = useState<string | null>(null);
+  const joinLock = useRef(false);
   const change = (values: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
     for (const [key, value] of Object.entries(values))
       value ? next.set(key, value) : next.delete(key);
-    setParams(next, { replace: true });
+    setParams(next, { replace: true, state: { preserveScroll: true } });
   };
   const changeArea = (value: CommunityArea | null) =>
     change({
@@ -73,17 +84,59 @@ export default function Community() {
   );
   const busy = search !== debounced || discovery.isFetching;
   const join = async (id: string) => {
+    if (joinLock.current) return;
+    joinLock.current = true;
     setJoining(id);
     try {
       await joinPublicGroup(id);
     } finally {
+      joinLock.current = false;
       setJoining(null);
     }
   };
+  const open = (id: string) => navigate(communityPath(id), {
+    state: returnContextState(location, view === "explore" ? "Discover" : "My communities"),
+  });
+  const withdraw = async (request: CommunityJoinRequest) => {
+    setWithdrawing(request.id);
+    try {
+      await withdrawJoinRequest(request);
+    } finally {
+      setWithdrawing(null);
+    }
+  };
   return (
-    <div className="flex min-h-[calc(100vh-120px)] flex-col">
-      <SocialHero eyebrow="Find your people" title="Communities">
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="mx-auto flex min-h-[calc(100dvh-120px)] w-full max-w-[1280px] flex-col px-3 pb-9 pt-3 sm:px-6 sm:pt-5 lg:px-8">
+      <header className="relative isolate overflow-hidden rounded-[1.4rem] border border-[#38675a] bg-[#153c33] px-3.5 py-3.5 text-[#f7f5e9] shadow-sm sm:rounded-[1.65rem] sm:px-5 sm:py-5 lg:px-6">
+        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_95%_0%,#436b39_0%,transparent_63%)]" aria-hidden />
+        <div className="pointer-events-none absolute -right-8 -top-28 -z-10 h-60 w-60 -rotate-[18deg] rounded-[3rem] border border-[#dff39e]/25 sm:w-96" aria-hidden />
+        <div className="pointer-events-none absolute -right-0.5 -top-20 -z-10 h-44 w-44 -rotate-[18deg] rounded-[2rem] border border-[#dff39e]/20 sm:w-80" aria-hidden />
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#dff39e]/35 bg-[#dff39e]/10 text-[#e4f7ae] sm:h-12 sm:w-12">
+              <Users className="h-[19px] w-[19px] sm:h-[22px] sm:w-[22px]" aria-hidden />
+            </span>
+            <h1 className="font-display text-2xl font-bold leading-tight tracking-[-0.04em] sm:text-[32px]">Communities</h1>
+          </div>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+            <Button type="button" variant="outline"
+              className="h-11 min-w-0 gap-1.5 whitespace-normal rounded-xl border-white/30 bg-white/5 px-2 leading-tight text-[#f7f5e9] shadow-none hover:bg-white/15 hover:text-white sm:px-4"
+              onClick={() => setJoinOpen(true)}
+            >
+              <QrCode className="h-4 w-4 shrink-0" aria-hidden />
+              Join with code
+            </Button>
+            <Button type="button"
+              className="h-11 min-w-0 gap-1.5 whitespace-normal rounded-xl bg-[#e1f397] px-2 leading-tight text-[#19372b] shadow-none hover:bg-[#e9f7b6] hover:shadow-none sm:px-4"
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus className="h-4 w-4 shrink-0" aria-hidden />
+              Create community
+            </Button>
+          </div>
+        </div>
+      </header>
+      <div className="mb-3 mt-3 sm:mb-4 sm:mt-4">
           <PlayerSegmentedControl
             value={view}
             onValueChange={(value) =>
@@ -100,28 +153,39 @@ export default function Community() {
             ]}
             ariaLabel="Community views"
             layoutId="community-seg-active"
-            className="min-w-[190px] flex-1 lg:max-w-sm lg:flex-none"
+            className="w-full sm:max-w-sm"
           />
-          <div className="flex w-full gap-2 sm:ml-auto sm:w-auto">
-            <Button
-              variant="outline"
-              className="h-11 rounded-xl"
-              onClick={() => setJoinOpen(true)}
-            >
-              <QrCode className="mr-1.5 h-4 w-4" />
-              Join with code
-            </Button>
-            <Button
-              className="h-11 flex-1 rounded-xl sm:flex-none"
-              onClick={() => setCreateOpen(true)}
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              Create
-            </Button>
-          </div>
-        </div>
-      </SocialHero>
-      <div className="container mx-auto min-h-0 max-w-[1400px] flex-1 px-4 pb-10 pt-5 sm:px-6 lg:px-8">
+      </div>
+      <div className="min-w-0 flex-1">
+        {view === "mine" && (joinRequests.length > 0 || joinRequestsError) && (
+          <section aria-labelledby="community-requests-title" className="mb-4 overflow-hidden rounded-2xl border border-border/75 bg-card">
+            <h2 id="community-requests-title" className="flex items-center gap-2 bg-[#477c53]/10 px-3.5 py-2.5 text-sm font-semibold sm:px-4">
+              <Clock3 className="h-4 w-4 text-emerald-800 dark:text-emerald-300" aria-hidden />
+              Join requests
+            </h2>
+            {joinRequestsError ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-3.5 text-sm">
+                <p>Couldn’t load your join requests.</p>
+                <Button variant="outline" onClick={() => void refetchJoinRequests()}>Try again</Button>
+              </div>
+            ) : (
+              <ul className="divide-y divide-border/70">
+                {joinRequests.map((request) => (
+                  <li key={request.id} className="flex items-center justify-between gap-2.5 px-3.5 py-2 sm:px-4">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold [overflow-wrap:anywhere]">{request.name}</p>
+                      <p className="text-xs text-muted-foreground">Waiting for organizer approval</p>
+                    </div>
+                    <Button type="button" variant="ghost" aria-label={`Withdraw request for ${request.name}`}
+                      className="min-h-11 shrink-0 px-2.5" onClick={() => void withdraw(request)} disabled={!!withdrawing}>
+                      {withdrawing === request.id ? "Withdrawing…" : "Withdraw"}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
         <CommunitySearchControls
           search={search}
           onSearch={(value) => change({ q: value, page: null })}
@@ -131,8 +195,8 @@ export default function Community() {
         />
         {view === "mine" ? (
           <>
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">Your communities</h2>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-semibold tracking-tight">Your communities</h2>
               {search && (
                 <Button
                   variant="link"
@@ -147,7 +211,7 @@ export default function Community() {
             ) : error ? (
               <LoadError onRetry={() => void refetch()} />
             ) : mine.length ? (
-              <ReorderableGroupList groups={mine} />
+              <ReorderableGroupList groups={mine} returnState={returnState} />
             ) : (
               <SocialEmptyState
                 icon={Users}
@@ -157,7 +221,7 @@ export default function Community() {
                 description={
                   search
                     ? "Try another name or search all public communities."
-                    : "Discover local venues and player groups, or join with an invite code."
+                    : "Discover a player community or join one with an invite code."
                 }
                 action={
                   <Button
@@ -172,7 +236,7 @@ export default function Community() {
         ) : (
           <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">
+              <h2 className="font-display text-lg font-semibold tracking-tight">
                 {search ? "Search results" : "Discover communities"}
               </h2>
               <p className="text-xs text-muted-foreground" role="status">
@@ -191,6 +255,7 @@ export default function Community() {
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {discovery.data.items.map((group) => {
                   const member = myGroups.find((item) => item.id === group.id);
+                  const requestPending = joinRequests.some((request) => request.group_id === group.id);
                   return (
                     <GroupCard
                       key={group.id}
@@ -200,8 +265,11 @@ export default function Community() {
                         unread_count: member?.unread_count ?? 0,
                       }}
                       showJoinButton={!member}
+                      requestPending={requestPending}
                       onJoin={join}
                       isJoining={joining === group.id}
+                      joinDisabled={!!joining}
+                      returnState={returnState}
                     />
                   );
                 })}
@@ -259,12 +327,17 @@ export default function Community() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         onSubmit={createGroup}
+        onCreated={(group) => open(group.id)}
         onRequestVenue={() => navigate("/player/venue-requests?new=1")}
       />
       <JoinGroupDialog
         open={joinOpen}
         onOpenChange={setJoinOpen}
         onJoin={joinGroupByCode}
+        onJoined={(result) => {
+          if (result.status === "pending") change({ view: null, page: null });
+          else open(result.group_id);
+        }}
       />
     </div>
   );

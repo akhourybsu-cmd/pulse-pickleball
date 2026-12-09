@@ -10,22 +10,26 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { communityJoinMessage, communityJoinSucceeded, type CommunityJoinResult } from "@/lib/community/membership";
 
 interface JoinGroupDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onJoin: (code: string) => Promise<unknown>;
+  onJoin: (code: string) => Promise<CommunityJoinResult | null>;
+  onJoined?: (result: CommunityJoinResult & { group_id: string }) => void;
 }
 
 export function JoinGroupDialog({
   open,
   onOpenChange,
   onJoin,
+  onJoined,
 }: JoinGroupDialogProps) {
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const busy = useRef(false);
+  const title = useRef<HTMLHeadingElement>(null);
   const generation = useRef(0);
   useEffect(() => {
     const currentGeneration = generation;
@@ -48,11 +52,13 @@ export function JoinGroupDialog({
     try {
       const result = await onJoin(code.trim());
       if (request !== generation.current) return;
-      if (result) {
+      if (result && communityJoinSucceeded(result)) {
         onOpenChange(false);
         setCode("");
-      } else
-        setError("We could not join this group. Check the code and try again.");
+        onJoined?.(result);
+      } else {
+        setError(communityJoinMessage(result ?? undefined) || "We could not join this community. Check the code and try again.");
+      }
     } catch {
       if (request === generation.current)
         setError("We could not connect. Please try again.");
@@ -75,24 +81,27 @@ export function JoinGroupDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md rounded-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Key className="h-5 w-5 text-primary" />
-            Join a group
+    <Dialog open={open} onOpenChange={(next) => { if (!busy.current) onOpenChange(next); }}>
+      <DialogContent
+        onOpenAutoFocus={(event) => { event.preventDefault(); title.current?.focus(); }}
+        className="max-h-[calc(100dvh-2rem)] w-[calc(100%-1.5rem)] gap-3 overflow-y-auto rounded-2xl p-4 sm:max-w-md sm:p-6"
+      >
+        <DialogHeader className="pr-7 text-left">
+          <DialogTitle ref={title} tabIndex={-1} className="flex items-center gap-2 focus:outline-none">
+            <Key className="h-5 w-5 text-primary" aria-hidden />
+            Join a community
           </DialogTitle>
           <DialogDescription>
-            Enter the group code to join. Codes are case-insensitive.
+            Enter the code shared by a community member.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4 pt-4">
+        <div className="space-y-3">
           <div className="space-y-2">
-            <Label htmlFor="code">Group code</Label>
+            <Label htmlFor="code">Invite code</Label>
             <Input
               id="code"
-              placeholder="e.g. YMCA-7K2P"
+              placeholder="e.g. A4K9-7P2M"
               value={code}
               disabled={loading}
               autoCapitalize="characters"
@@ -100,9 +109,8 @@ export function JoinGroupDialog({
               spellCheck={false}
               onChange={(e) => setCode(e.target.value.toUpperCase())}
               onKeyDown={handleKeyDown}
-              className="text-center text-lg tracking-wider font-mono"
+              className="h-11 font-mono text-base tracking-wider"
               maxLength={20}
-              autoFocus
             />
           </div>
 
@@ -117,13 +125,14 @@ export function JoinGroupDialog({
           <div className="flex gap-3">
             <Button
               variant="outline"
-              className="flex-1"
+              className="min-h-11 flex-1"
+              disabled={loading}
               onClick={() => onOpenChange(false)}
             >
               Cancel
             </Button>
             <Button
-              className="flex-1"
+              className="min-h-11 flex-1"
               onClick={handleJoin}
               disabled={!code.trim() || loading}
             >
@@ -133,7 +142,7 @@ export function JoinGroupDialog({
                   Joining...
                 </>
               ) : (
-                "Join group"
+                "Join community"
               )}
             </Button>
           </div>

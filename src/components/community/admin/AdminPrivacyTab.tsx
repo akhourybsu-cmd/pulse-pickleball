@@ -12,16 +12,22 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import type { Group } from '@/hooks/useGroups';
 import { communityInviteUrl, copyCommunityText } from '@/lib/communityShare';
 
 interface AdminPrivacyTabProps {
-  visibility: string;
-  joinMethod: string;
+  visibility: Group['visibility'];
+  joinMethod: Group['join_method'];
   inviteCode: string | null;
   /** When set, the current invite code stops working after this timestamp. */
   inviteCodeExpiresAt: string | null;
-  onVisibilityChange: (visibility: string) => void;
-  onJoinMethodChange: (method: string) => void;
+  inviteLoading?: boolean;
+  inviteError?: boolean;
+  onRetryInvite?: () => void;
+  canRegenerate?: boolean;
+  editable?: boolean;
+  onVisibilityChange: (visibility: Group['visibility']) => void;
+  onJoinMethodChange: (method: Group['join_method']) => void;
   /** Pass the rotation duration in seconds, or null for "never expires". */
   onRegenerateCode: (expiresInSeconds: number | null) => Promise<void>;
 }
@@ -34,22 +40,27 @@ const EXPIRY_OPTIONS = [
 ] as const;
 
 const VISIBILITY_OPTIONS = [
-  { value: 'public', label: 'Public', description: 'Anyone can find and view this group', icon: Globe },
-  { value: 'unlisted', label: 'Unlisted', description: 'Hidden from search, accessible via link', icon: EyeOff },
-  { value: 'private', label: 'Private', description: 'Only members can see group content', icon: Lock },
-];
+  { value: 'public', label: 'Public', description: 'Discoverable in community search', icon: Globe },
+  { value: 'unlisted', label: 'Unlisted', description: 'Hidden from search. Share a link or invite.', icon: EyeOff },
+  { value: 'private', label: 'Private', description: 'Available to members and players with an invitation', icon: Lock },
+] satisfies { value: Group['visibility']; label: string; description: string; icon: typeof Globe }[];
 
 const JOIN_OPTIONS = [
   { value: 'open', label: 'Open', description: 'Anyone can join instantly', icon: Globe },
-  { value: 'request', label: 'Request to Join', description: 'Admins must approve new members', icon: UserPlus },
-  { value: 'invite', label: 'Invite Only', description: 'Members can only join via invite code', icon: Link2 },
-];
+  { value: 'request_to_join', label: 'Request to Join', description: 'New members wait for approval', icon: UserPlus },
+  { value: 'invite_only', label: 'Invite Only', description: 'Players need a valid invite code to join', icon: Link2 },
+] satisfies { value: Group['join_method']; label: string; description: string; icon: typeof Globe }[];
 
 export function AdminPrivacyTab({
   visibility,
   joinMethod,
   inviteCode,
   inviteCodeExpiresAt,
+  inviteLoading = false,
+  inviteError = false,
+  onRetryInvite,
+  canRegenerate = true,
+  editable = true,
   onVisibilityChange,
   onJoinMethodChange,
   onRegenerateCode,
@@ -85,6 +96,7 @@ export function AdminPrivacyTab({
   };
   const copyInviteCode = () => inviteCode && copy(inviteCode, 'Invite code');
   const copyInviteLink = () => inviteCode && copy(communityInviteUrl(inviteCode), 'Invite link');
+  const inviteUnavailable = !inviteCode || expiryState?.tone === 'danger' || inviteError || regenerating;
 
   return (
     <div className="space-y-6">
@@ -100,9 +112,12 @@ export function AdminPrivacyTab({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <RadioGroup value={visibility} onValueChange={onVisibilityChange} className="space-y-3">
+          <RadioGroup value={visibility} disabled={!editable} onValueChange={value => {
+            const next = VISIBILITY_OPTIONS.find(option => option.value === value);
+            if (next) onVisibilityChange(next.value);
+          }} className="gap-2" aria-label="Visibility">
             {VISIBILITY_OPTIONS.map((option) => (
-              <div key={option.value} className="flex items-start space-x-3">
+              <div key={option.value} className="flex min-h-11 items-start gap-2.5">
                 <RadioGroupItem value={option.value} id={`visibility-${option.value}`} className="mt-1" />
                 <Label htmlFor={`visibility-${option.value}`} className="flex flex-col cursor-pointer">
                   <span className="flex items-center gap-2 font-medium">
@@ -129,9 +144,12 @@ export function AdminPrivacyTab({
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <RadioGroup value={joinMethod} onValueChange={onJoinMethodChange} className="space-y-3">
+          <RadioGroup value={joinMethod} disabled={!editable} onValueChange={value => {
+            const next = JOIN_OPTIONS.find(option => option.value === value);
+            if (next) onJoinMethodChange(next.value);
+          }} className="gap-2" aria-label="Join method">
             {JOIN_OPTIONS.map((option) => (
-              <div key={option.value} className="flex items-start space-x-3">
+              <div key={option.value} className="flex min-h-11 items-start gap-2.5">
                 <RadioGroupItem value={option.value} id={`join-${option.value}`} className="mt-1" />
                 <Label htmlFor={`join-${option.value}`} className="flex flex-col cursor-pointer">
                   <span className="flex items-center gap-2 font-medium">
@@ -158,9 +176,10 @@ export function AdminPrivacyTab({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center gap-2 p-3 bg-muted rounded-lg font-mono text-lg">
-            <span className="flex-1">{inviteCode || 'No code generated'}</span>
-            <Button variant="ghost" size="icon" onClick={copyInviteCode} disabled={!inviteCode}>
+          {inviteError && <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">Could not load the invite code. <Button type="button" variant="outline" className="min-h-11" onClick={onRetryInvite}>Try again</Button></div>}
+          <div className="flex min-w-0 items-center gap-2 rounded-lg bg-muted p-2.5 font-mono text-base sm:text-lg">
+            <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{inviteLoading ? 'Loading invite…' : inviteCode || 'No active code'}</span>
+            <Button type="button" variant="ghost" size="icon" className="h-11 w-11 shrink-0" onClick={copyInviteCode} aria-label="Copy invite code" disabled={inviteUnavailable}>
               <Copy className="h-4 w-4" />
             </Button>
           </div>
@@ -183,7 +202,7 @@ export function AdminPrivacyTab({
           )}
 
           <div className="flex gap-2">
-            <Button variant="outline" className="flex-1" onClick={copyInviteLink} disabled={!inviteCode}>
+            <Button variant="outline" className="min-h-11 flex-1" onClick={copyInviteLink} disabled={inviteUnavailable}>
               <Link2 className="h-4 w-4 mr-2" />
               Copy Invite Link
             </Button>
@@ -193,12 +212,13 @@ export function AdminPrivacyTab({
               owner doesn't accidentally regenerate without a chance to
               set expiry. Defaults to "Never" so prior behavior is
               preserved unless the user opts in. */}
-          <div className="flex flex-col sm:flex-row gap-2">
+          {canRegenerate && <div className="flex flex-col sm:flex-row gap-2">
             <Select
               value={pendingExpiry}
+              disabled={regenerating}
               onValueChange={(v) => setPendingExpiry(v as typeof pendingExpiry)}
             >
-              <SelectTrigger className="sm:max-w-[200px]">
+              <SelectTrigger className="h-11 sm:max-w-[200px]" aria-label="New invite expiry">
                 <Clock className="h-4 w-4 mr-2 text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
@@ -208,15 +228,15 @@ export function AdminPrivacyTab({
                 ))}
               </SelectContent>
             </Select>
-            <Button variant="outline" onClick={handleRegenerate} disabled={regenerating}>
+            <Button variant="outline" className="min-h-11" onClick={handleRegenerate} disabled={regenerating || inviteLoading}>
               <RefreshCw className={`h-4 w-4 mr-2 ${regenerating ? 'animate-spin' : ''}`} />
               {regenerating ? 'Regenerating…' : 'Regenerate'}
             </Button>
-          </div>
+          </div>}
 
-          <p className="text-xs text-muted-foreground">
+          {canRegenerate && <p className="text-xs text-muted-foreground">
             Regenerating immediately invalidates the old code. Anyone with the old code won't be able to join.
-          </p>
+          </p>}
         </CardContent>
       </Card>
     </div>

@@ -1,9 +1,9 @@
 import { useState, useMemo, useCallback } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   ArrowLeft, Settings, Users, MessageSquare, MessageCircle, Calendar,
   FolderOpen, Plus, Share2, MoreVertical, MoreHorizontal, Bell,
-  Lock, Globe, Eye, BadgeCheck
+  Lock, Globe, Eye, BadgeCheck, LogOut, ChevronRight
 } from 'lucide-react';
 import { useAuthState } from '@/hooks/useAuthState';
 import { Button } from '@/components/ui/button';
@@ -46,19 +46,35 @@ import { CommunityLoadError } from '@/components/community/CommunityLoadError';
 import { communityAbilities } from '@/lib/community/navigation';
 import { useCommunityTabs } from '@/hooks/useCommunityTabs';
 import { useReturnNavigation } from '@/hooks/useReturnNavigation';
-
-
+import { returnContextState } from '@/lib/navigation/returnContext';
+import { useGroups } from '@/hooks/useGroups';
+import { usePlayerCommunityInvite } from '@/hooks/usePlayerCommunityInvite';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 export default function GroupDetail() {
   const viewport = useVisualViewportPane();
   const { groupId } = useParams<{ groupId: string }>();
   const navigate = useNavigate();
-  const mobile = useIsMobile();
+  const location = useLocation();
+  const mobile = useIsMobile(1024);
   const { user, profile: currentUserProfile } = useAuthState();
   const currentUserId = user?.id ?? null;
   const { group, membership, loading, isError, refetch } = useGroupDetail(groupId);
   const groupSettings = useMemo(() => parseGroupSettings(group?.settings), [group?.settings]);
   const abilities = communityAbilities(group?.settings, membership);
+  const rosterPermissions = useMemo(() => ({ approve: abilities.approveMembers, remove: abilities.removeMembers }), [abilities.approveMembers, abilities.removeMembers]);
+  const activeMember = membership?.status === 'active';
+  const isPlayerCommunity = !!group && !group.venue_id && group.type !== 'venue_official';
+  const playerInvite = usePlayerCommunityInvite(isPlayerCommunity && activeMember ? group.id : undefined);
 
   const [searchParams] = useSearchParams();
   const returnToVenue = isVenueCommunitiesEnabled() && !!group?.venue && searchParams.get('view') === 'community';
@@ -68,8 +84,7 @@ export default function GroupDetail() {
   );
   const { activeTab, visitedTabs, handleTabChange } = useCommunityTabs(groupSettings.chat_enabled);
   const [notifSettingsOpen, setNotifSettingsOpen] = useState(false);
-  
-  
+  const [leaveOpen, setLeaveOpen] = useState(false);
 
   // Modal states
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
@@ -80,7 +95,7 @@ export default function GroupDetail() {
   const { createPost } = useGroupPosts(groupId, { enabled: false });
   
   // Single presence subscription at parent level
-  const memberGroupId = membership?.status === 'active' ? groupId : undefined;
+  const memberGroupId = activeMember ? groupId : undefined;
   const presence = useGroupPresence(memberGroupId);
   const { onlineCount, isConnected, isOnline } = presence;
   
@@ -171,14 +186,14 @@ export default function GroupDetail() {
   // server-side, but without this gate a non-member deep-linking to a
   // public group saw the full tab UI with empty, broken-looking content
   // and no way to join. Pending members see their request status.
-  if (!membership || membership.status !== 'active') {
+  if (!membership || !activeMember) {
 
     return (
       <div className="w-full px-3 py-6 max-w-2xl mx-auto font-sans">
         <Button
           variant="ghost"
           size="sm"
-          className="-ml-2 mb-6 text-muted-foreground"
+          className="-ml-2 mb-4 min-h-11 text-muted-foreground"
           onClick={communityReturn.goBack}
         >
           <ArrowLeft className="h-4 w-4 mr-1.5" />
@@ -201,30 +216,49 @@ export default function GroupDetail() {
     );
   }
 
+  const inviteCode = isPlayerCommunity ? playerInvite.inviteCode : group.invite_code;
+  const canShare = !!inviteCode || group.visibility === 'public';
+  const canInvite = canShare && (!isPlayerCommunity || group.join_method !== 'invite_only' || !!inviteCode);
+  const shareUrl = group.visibility === 'public' && !(isPlayerCommunity && group.join_method === 'invite_only' && inviteCode)
+    ? communityUrl(group.id)
+    : undefined;
+  const shareCommunity = () => setInviteModalOpen(true);
+  const manageCommunity = () => navigate(`/player/community/group/${group.id}/manage`, {
+    state: returnContextState(location, 'Community'),
+  });
+  const tightChat = activeTab === 'chat' && viewport.position === 'fixed' && Number.parseFloat(String(viewport.height)) < 500;
+
   return (
     <div 
       className={cn('flex flex-col h-[100dvh]', isVenueGroup ? 'venue-community-frame font-sans [&_h1]:font-sans [&_h2]:font-sans' : 'community-clubhouse')}
+      data-tight-chat={!isVenueGroup && tightChat ? '' : undefined}
       style={isVenueGroup ? {
         '--venue-primary': venueColor,
         '--venue-pane-height': viewport.height,
         '--venue-pane-top': viewport.top ?? 0,
       } as React.CSSProperties : viewport}
     >
-      {!isVenueGroup && <>
-        <div className="club-toolbar">
-          <Button variant="ghost" className="gap-2 px-2 text-xs" onClick={communityReturn.goBack}><ArrowLeft className="h-4 w-4" />{communityReturn.label}</Button>
-          <div className="flex items-center gap-1">
-            {(group.invite_code || group.visibility === 'public') && <Button variant="ghost" size="icon" aria-label={`Share ${group.name}`} onClick={() => setInviteModalOpen(true)}><Share2 className="h-4 w-4" /></Button>}
-            <DropdownMenu><DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label="Community options"><MoreHorizontal className="h-5 w-5" /></Button></DropdownMenuTrigger><DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => setNotifSettingsOpen(true)}><Bell className="mr-2 h-4 w-4" />Notifications</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => handleTabChange('more')}><FolderOpen className="mr-2 h-4 w-4" />About & resources</DropdownMenuItem>
-              {isAdmin && <DropdownMenuItem onClick={() => navigate(`/player/community/group/${groupId}/manage`)}><Settings className="mr-2 h-4 w-4" />Manage community</DropdownMenuItem>}
-            </DropdownMenuContent></DropdownMenu>
-            {abilities.post && <Button className="club-create ml-2 gap-1.5 text-xs" onClick={() => openQuickPost('post')}><Plus className="h-4 w-4" />Post</Button>}
+      {!isVenueGroup && <div className="club-header">
+        <header className="club-toolbar">
+          <Button variant="ghost" className="min-w-0 gap-2 px-2 text-sm" onClick={communityReturn.goBack}>
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
+            <span className="truncate">{communityReturn.label}</span>
+          </Button>
+          <div className="flex shrink-0 items-center gap-1">
+            {canShare && <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Share ${group.name}`} onClick={shareCommunity}><Share2 className="h-4 w-4" aria-hidden /></Button>}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Community options"><MoreHorizontal className="h-5 w-5" aria-hidden /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem className="min-h-11" onClick={() => setNotifSettingsOpen(true)}><Bell className="mr-2 h-4 w-4" aria-hidden />Notification preferences</DropdownMenuItem>
+                {abilities.manage && <DropdownMenuItem className="min-h-11" onClick={manageCommunity}><Settings className="mr-2 h-4 w-4" aria-hidden />Manage community</DropdownMenuItem>}
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-        </div>
+        </header>
         <CommunityIdentity group={group} label={typeLabel} compact={activeTab === 'chat'} />
-      </>}
+      </div>}
       {isVenueGroup && group.venue?.cover_image_url && activeTab !== 'chat' && <div className="hidden relative h-[clamp(7rem,20vw,12rem)] w-full shrink-0 overflow-hidden bg-[#171a1f] lg:block lg:h-24 xl:h-28">
         <VenueCoverImage src={group.venue.cover_image_url} fit={group.venue.cover_image_fit} crop={group.venue.cover_crop} focalPoint={group.venue.cover_focal_point} alt={`${group.name} banner`} />
       </div>}
@@ -391,8 +425,8 @@ export default function GroupDetail() {
           preserved — clicks still flow through the underlying Tabs
           value to drive TabsContent visibility. Venue-branded groups
           override the underline color to the venue accent inline. */}
-      <Tabs value={activeTab} onValueChange={handleTabChange} orientation={!isVenueGroup && !mobile ? 'vertical' : 'horizontal'} className={isVenueGroup ? 'flex-1 flex flex-col overflow-hidden' : 'club-body'}>
-        {!isVenueGroup && <ClubhouseNavigation chatEnabled={groupSettings.chat_enabled} description={group.description} subtitle={subtitle} onlineCount={onlineCount} connected={isConnected} onTabChange={handleTabChange} />}
+      <Tabs value={activeTab} onValueChange={handleTabChange} activationMode={isVenueGroup ? 'automatic' : 'manual'} orientation={!isVenueGroup && !mobile ? 'vertical' : 'horizontal'} className={isVenueGroup ? 'flex-1 flex flex-col overflow-hidden' : 'club-body'}>
+        {!isVenueGroup && <ClubhouseNavigation chatEnabled={groupSettings.chat_enabled} subtitle={subtitle} onlineCount={onlineCount} connected={isConnected} />}
         {isVenueGroup && <div
           className="venue-community-nav border-b border-border/30 bg-background shrink-0 relative"
           style={
@@ -461,10 +495,10 @@ export default function GroupDetail() {
           >
             {visitedTabs.has('feed') && (
               <div className="space-y-4">
-                {!isVenueGroup && <>
-                  <div className="club-panel-heading"><div><h2>The community board</h2><p>Good games start with a conversation.</p></div></div>
-                  {abilities.post && <button className="club-composer" onClick={() => openQuickPost('post')}><span><Plus className="h-5 w-5" /></span><span className="min-w-0"><span className="text-sm font-semibold">What’s happening, {currentUserProfile?.display_name || currentUserProfile?.first_name || 'player'}?</span><small>Share an update, a photo or a poll.</small></span></button>}
-                </>}
+                {!isVenueGroup && <div className="club-panel-heading">
+                  <h2>Updates</h2>
+                  {abilities.post && <Button className="club-post-button min-h-11 gap-1.5 rounded-xl" onClick={() => openQuickPost('post')}><Plus className="h-4 w-4" aria-hidden />New post</Button>}
+                </div>}
                 {isVenueGroup && group.venue?.cover_image_url && <div className="relative h-[6.25rem] overflow-hidden rounded-xl bg-[#171a1f] lg:hidden"><VenueCoverImage src={group.venue.cover_image_url} fit={group.venue.cover_image_fit} crop={group.venue.cover_crop} focalPoint={group.venue.cover_focal_point} alt={`${group.name} banner`} /></div>}
                 {membership && (
                   <EnablePushBanner
@@ -484,6 +518,7 @@ export default function GroupDetail() {
                   groupName={group.name}
                   isAdmin={isAdmin} 
                   currentUserId={currentUserId}
+                  canReviewPosts={isPlayerCommunity && abilities.approvePosts}
                   onOpenQuickPost={abilities.post ? (type) => openQuickPost(type as PostType) : undefined}
                   onSwitchToEvents={() => handleTabChange('schedule')}
                 />
@@ -503,8 +538,8 @@ export default function GroupDetail() {
           >
             {visitedTabs.has('schedule') && (
               <div>
-                {!isVenueGroup && <div className="club-panel-heading"><div><h2>See you on court</h2><p>Your community’s calendar. Find a game and save your spot.</p></div></div>}
-                <GroupSchedule groupId={groupId!} isAdmin={isAdmin} currentUserId={currentUserId} canCreateEvent={abilities.event} />
+                {!isVenueGroup && <div className="club-panel-heading"><h2>Events</h2></div>}
+                <GroupSchedule groupId={groupId!} isAdmin={isAdmin} currentUserId={currentUserId} canCreateEvent={abilities.event} communityLayout={isPlayerCommunity} />
               </div>
             )}
           </TabsContent>
@@ -528,6 +563,7 @@ export default function GroupDetail() {
                 lastReadAt={membership?.last_chat_read_at ?? membership?.last_read_at ?? null}
                 isActive={activeTab === 'chat'}
                 canSendMessages={canSendChat}
+                communityLayout={isPlayerCommunity}
               />
             )}
           </TabsContent>
@@ -544,14 +580,15 @@ export default function GroupDetail() {
           >
             {visitedTabs.has('members') && (
               <div>
-              {!isVenueGroup && <div className="club-panel-heading"><div><h2>Your people</h2><p>Find familiar faces and your next playing partner.</p></div></div>}
+              {!isVenueGroup && <div className="club-panel-heading"><h2>Members</h2></div>}
               <GroupMembers
                 groupId={groupId!} 
                 isAdmin={isAdmin} 
                 isOwner={membership?.role === 'owner'} 
                 currentUserId={currentUserId}
-                onInviteClick={group.invite_code || group.visibility === 'public' ? () => setInviteModalOpen(true) : undefined}
+                onInviteClick={canInvite ? shareCommunity : undefined}
                 isOnline={isOnline}
+                communityPermissions={isPlayerCommunity ? rosterPermissions : undefined}
               />
               </div>
             )}
@@ -569,13 +606,9 @@ export default function GroupDetail() {
           >
             {visitedTabs.has('more') && (
               <>
-                {/* About — the group's visibility/type/size and live presence,
-                    relocated here from the header to reclaim headspace. */}
                 <div className="space-y-2">
-                  <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground px-1">
-                    About
-                  </div>
-                  <div className="rounded-xl border border-border/40 bg-card p-4 space-y-3">
+                  {isVenueGroup ? <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground px-1">About</div> : <div className="club-panel-heading"><h2>About</h2></div>}
+                  <div className={cn('rounded-xl border border-border/40 bg-card p-4 space-y-3', !isVenueGroup && 'club-about-card')}>
                     {isVenueGroup && <div className="space-y-1 lg:hidden"><p className="flex items-center gap-1 text-sm font-medium">{group.is_venue_verified && <BadgeCheck className="h-4 w-4" />}{group.is_venue_verified ? 'Verified venue community' : 'Venue community'}</p>{group.venue?.tagline && <p className="text-sm text-muted-foreground">{group.venue.tagline}</p>}</div>}
                     <div className="flex items-center gap-2 text-sm text-foreground">
                       <VisibilityIcon className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -592,11 +625,11 @@ export default function GroupDetail() {
                         )} />
                       </span>
                       <span className="text-muted-foreground">
-                        {onlineCount > 0 ? `${onlineCount} active now` : 'No one active right now'}
+                        {!isVenueGroup && !isConnected ? 'Presence unavailable' : onlineCount > 0 ? `${onlineCount} active now` : 'No one active right now'}
                       </span>
                     </div>
                     {group.description && (
-                      <p className="text-sm text-muted-foreground leading-relaxed pt-1 border-t border-border/30">
+                      <p className="text-sm text-muted-foreground leading-relaxed pt-2 border-t border-border/30 whitespace-pre-wrap [overflow-wrap:anywhere]">
                         {group.description}
                       </p>
                     )}
@@ -608,31 +641,42 @@ export default function GroupDetail() {
                     <FolderOpen className="h-3.5 w-3.5" />
                     <span className="font-medium uppercase tracking-wide">Files</span>
                   </div>
-                  <GroupFiles groupId={groupId!} isAdmin={isAdmin} currentUserId={currentUserId} canUpload={abilities.upload} />
+                  <GroupFiles groupId={groupId!} isAdmin={isPlayerCommunity ? abilities.manageFiles : isAdmin} currentUserId={currentUserId} canUpload={abilities.upload} confirmRemoval={isPlayerCommunity} />
                 </div>}
 
                 <div className="space-y-2">
                   <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground px-1">
                     Community
                   </div>
-                  <div className="rounded-xl border border-border/40 bg-card divide-y divide-border/30 overflow-hidden">
-                    <button onClick={() => setNotifSettingsOpen(true)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/40"><Bell className="h-4 w-4 text-muted-foreground" /><span className="text-sm">Notification preferences</span></button>
-                    {(group.invite_code || group.visibility === 'public') && (
+                  <div className={cn('rounded-xl border border-border/40 bg-card divide-y divide-border/30 overflow-hidden', !isVenueGroup && 'club-about-card club-about-actions')}>
+                    <button type="button" onClick={() => setNotifSettingsOpen(true)} className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40"><Bell className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden /><span className="flex-1 text-sm">Notification preferences</span>{!isVenueGroup && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}</button>
+                    {canShare && (
                       <button
-                        onClick={() => setInviteModalOpen(true)}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/40 transition-colors"
+                        type="button"
+                        onClick={shareCommunity}
+                        className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40 transition-colors"
                       >
-                        <Share2 className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm">Share invite link</span>
+                        <Share2 className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <span className="flex-1 text-sm">{inviteCode || isVenueGroup ? 'Share invite link' : 'Share community'}</span>
+                        {!isVenueGroup && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
                       </button>
                     )}
-                    {isAdmin && (
+                    {isPlayerCommunity && playerInvite.isError && !canInvite && <button type="button" onClick={() => void playerInvite.refetch()} className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left text-sm hover:bg-muted/40">Retry loading invite</button>}
+                    {isPlayerCommunity && playerInvite.isExpired && !canInvite && <p className="px-4 py-3 text-sm text-muted-foreground">This invite has expired. Ask an organizer for a fresh invite.</p>}
+                    {(isVenueGroup ? isAdmin : abilities.manage) && (
                       <button
-                        onClick={() => navigate(`/player/community/group/${groupId}/manage`)}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/40 transition-colors"
+                        type="button"
+                        onClick={isVenueGroup ? () => navigate(`/player/community/group/${groupId}/manage`) : manageCommunity}
+                        className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left hover:bg-muted/40 transition-colors"
                       >
-                        <Settings className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm">Group settings</span>
+                        <Settings className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <span className="flex-1 text-sm">{isVenueGroup ? 'Group settings' : 'Manage community'}</span>
+                        {!isVenueGroup && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+                      </button>
+                    )}
+                    {isPlayerCommunity && membership.role !== 'owner' && (
+                      <button type="button" onClick={() => setLeaveOpen(true)} className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-left text-sm text-destructive hover:bg-destructive/5">
+                        <LogOut className="h-4 w-4 shrink-0" aria-hidden />Leave community
                       </button>
                     )}
                   </div>
@@ -647,10 +691,14 @@ export default function GroupDetail() {
       <InviteModal
         open={inviteModalOpen}
         onOpenChange={setInviteModalOpen}
-        inviteCode={group.invite_code}
-        shareUrl={group.visibility === 'public' ? communityUrl(group.id) : undefined}
+        inviteCode={inviteCode}
+        shareUrl={shareUrl}
         groupName={group.name}
       />
+
+      {leaveOpen && isPlayerCommunity && membership.role !== 'owner' && (
+        <LeaveCommunityDialog groupId={group.id} groupName={group.name} onClose={() => setLeaveOpen(false)} onLeave={communityReturn.goBack} />
+      )}
 
       <GroupNotificationSettingsSheet
         open={notifSettingsOpen}
@@ -681,5 +729,43 @@ export default function GroupDetail() {
         onSubmit={handleQuickPost}
       />
     </div>
+  );
+}
+
+function LeaveCommunityDialog({ groupId, groupName, onClose, onLeave }: {
+  groupId: string;
+  groupName: string;
+  onClose: () => void;
+  onLeave: () => void;
+}) {
+  const { leaveGroup } = useGroups();
+  const [leaving, setLeaving] = useState(false);
+
+  const confirm = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    if (await leaveGroup(groupId)) {
+      onClose();
+      onLeave();
+      return;
+    }
+    setLeaving(false);
+  };
+
+  return (
+    <AlertDialog open onOpenChange={(open) => { if (!open && !leaving) onClose(); }}>
+      <AlertDialogContent className="w-[calc(100%-2rem)] rounded-2xl">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Leave this community?</AlertDialogTitle>
+          <AlertDialogDescription>You’ll need to join {groupName} again to access its member areas.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="min-h-11" disabled={leaving}>Stay in community</AlertDialogCancel>
+          <AlertDialogAction className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={leaving} onClick={(event) => { event.preventDefault(); void confirm(); }}>
+            {leaving ? 'Leaving…' : 'Leave community'}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

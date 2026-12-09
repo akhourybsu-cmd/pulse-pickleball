@@ -2,13 +2,13 @@ import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-const state = vi.hoisted(() => ({ error: false, retry: vi.fn() }));
+const state = vi.hoisted(() => ({ error: false, withRoles: false, retry: vi.fn() }));
 vi.mock("@/hooks/useGroupMembers", () => ({
   useGroupMembers: () => ({
     members: Array.from({ length: 48 }, (_, i) => ({
       id: String(i),
       user_id: String(i),
-      role: "member",
+      role: state.withRoles && i < 2 ? ["owner", "moderator"][i] : "member",
       status: "active",
       joined_at: "2026-01-01T12:00:00Z",
       profile: {
@@ -17,7 +17,14 @@ vi.mock("@/hooks/useGroupMembers", () => ({
         avatar_url: null,
       },
     })),
-    pendingMembers: [],
+    pendingMembers: state.withRoles ? [{
+      id: "pending",
+      user_id: "pending-user",
+      role: "member",
+      status: "pending",
+      joined_at: "2026-01-01T12:00:00Z",
+      profile: { full_name: "New Player", display_name: null, avatar_url: null },
+    }] : [],
     loading: false,
     isError: state.error,
     refetch: state.retry,
@@ -41,22 +48,31 @@ vi.mock("@/components/ui/avatar", () => ({
   ),
   AvatarImage: () => null,
 }));
+vi.mock("@/components/ui/dropdown-menu", () => ({
+  DropdownMenu: ({ children }: { children: React.ReactNode }) => children,
+  DropdownMenuTrigger: ({ children }: { children: React.ReactNode }) => children,
+  DropdownMenuContent: () => null,
+  DropdownMenuItem: () => null,
+  DropdownMenuSeparator: () => null,
+}));
 import { GroupMembers } from "@/components/community/GroupMembers";
 let view: ReactTestRenderer;
 beforeEach(() => {
   state.error = false;
+  state.withRoles = false;
   state.retry.mockReset();
 });
 afterEach(() => act(() => view.unmount()));
-function mount() {
+function mount(communityPermissions?: { approve: boolean; remove: boolean }) {
   act(() => {
     view = create(
       <MemoryRouter>
         <GroupMembers
           groupId="group"
-          isAdmin={false}
+          isAdmin={!!communityPermissions}
           isOwner={false}
           currentUserId="me"
+          communityPermissions={communityPermissions}
         />
       </MemoryRouter>
     );
@@ -95,3 +111,17 @@ it("shows a working retry without a misleading empty roster", () => {
   );
   expect(state.retry).toHaveBeenCalledOnce();
 });
+
+it.each([{ approve: true, remove: false }, { approve: false, remove: true }])(
+  "honors the moderator's independent request and removal permissions (%o)",
+  (permissions) => {
+    state.withRoles = true;
+    mount(permissions);
+    const labels = view.root.findAllByType("button").map(button => button.props["aria-label"]);
+    expect(labels.includes("Approve New Player")).toBe(permissions.approve);
+    expect(labels.includes("Reject New Player")).toBe(permissions.approve);
+    expect(labels.includes("Manage Player 2")).toBe(permissions.remove);
+    expect(labels).not.toContain("Manage Player 0");
+    expect(labels).not.toContain("Manage Player 1");
+  }
+);

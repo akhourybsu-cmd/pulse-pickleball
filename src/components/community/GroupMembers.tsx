@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, memo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Users, Crown, Shield, MoreVertical, UserMinus, ShieldPlus, ShieldMinus, Ban, Check, X, UserPlus, Share2, MessageCircle, Clock } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { Card, CardContent } from '@/components/ui/card';
@@ -33,6 +33,9 @@ import { MemberActionSheet, type MemberActionTarget } from './MemberActionSheet'
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { CommunityLoadError } from './CommunityLoadError';
+import { returnContextState } from '@/lib/navigation/returnContext';
+
+type CommunityRosterPermissions = { approve: boolean; remove: boolean };
 
 interface GroupMembersProps {
   groupId: string;
@@ -41,6 +44,7 @@ interface GroupMembersProps {
   currentUserId: string | null;
   onInviteClick?: () => void;
   isOnline?: (userId: string) => boolean;
+  communityPermissions?: CommunityRosterPermissions;
 }
 
 // Memoized member card for better performance
@@ -50,8 +54,8 @@ const MemberCard = memo(function MemberCard({
   isSelf,
   isAdmin,
   isOwner,
-  currentUserId,
   isOnline,
+  communityPermissions,
   onApprove,
   onReject,
   onUpdateRole,
@@ -67,8 +71,8 @@ const MemberCard = memo(function MemberCard({
   isSelf: boolean;
   isAdmin: boolean;
   isOwner: boolean;
-  currentUserId: string | null;
   isOnline: boolean;
+  communityPermissions?: CommunityRosterPermissions;
   onApprove: (id: string) => void;
   onReject: (id: string) => void;
   onUpdateRole: (id: string, role: 'moderator' | 'member') => void;
@@ -80,9 +84,15 @@ const MemberCard = memo(function MemberCard({
   /** Opens the call/text/message/profile bottom sheet for this member. */
   onOpenSheet?: (member: GroupMemberWithProfile) => void;
 }) {
-  const canManage = isAdmin && !isSelf && member.role !== 'owner';
+  const canManage = !isSelf && member.role !== 'owner' && (communityPermissions
+    ? communityPermissions.remove && (isOwner || member.role === 'member')
+    : isAdmin);
   const canChangeRole = isOwner && !isSelf && member.role !== 'owner';
-  const initials = (member.profile?.display_name || member.profile?.full_name || 'U')
+  const name = member.profile.display_name || member.profile.full_name || 'Community member';
+  const rating = member.profile.current_rating != null && (
+    <Badge variant="outline" className="h-5 shrink-0 text-xs">{member.profile.current_rating.toFixed(2)}</Badge>
+  );
+  const initials = name
     .split(' ')
     .map(n => n[0])
     .join('')
@@ -93,7 +103,7 @@ const MemberCard = memo(function MemberCard({
 
   return (
     <Card className="hover:bg-muted/30 transition-colors">
-      <CardContent className="flex items-center gap-3 py-3">
+      <CardContent className={cn('flex items-center gap-3 py-3', communityPermissions && 'gap-2 px-3 py-2 sm:gap-3 sm:px-4')}>
         <div className="relative">
           <Avatar className="h-10 w-10 flex-shrink-0">
             <AvatarImage src={member.profile?.avatar_url || undefined} />
@@ -107,36 +117,25 @@ const MemberCard = memo(function MemberCard({
           />
         </div>
 
-        {/* Tap-target — opens MemberActionSheet for self/others alike. The
-            sheet hides call/text rows automatically when the row is the
-            current user (handled inside the sheet via target.userId check
-            upstream — here we pass through every non-pending row). For
-            pending requests this is non-tappable so admins focus on
-            approve/reject. */}
         <button
           type="button"
           disabled={isPending}
           onClick={() => !isPending && onOpenSheet?.(member)}
           className={cn(
             'flex-1 min-w-0 text-left rounded-md -mx-1 px-1 py-0.5',
+            communityPermissions && 'min-h-11',
             !isPending && 'hover:bg-muted/30 active:bg-muted/50 transition-colors',
           )}
         >
           <div className="flex items-center gap-2">
-            <span className="font-medium truncate">
-              {member.profile?.display_name || member.profile?.full_name || 'Community member'}
+            <span className={cn('font-medium', communityPermissions ? 'line-clamp-2 leading-tight [overflow-wrap:anywhere]' : 'truncate')}>
+              {name}
             </span>
-            {member.profile?.current_rating && (
-              <Badge variant="outline" className="text-xs h-5">
-                {member.profile.current_rating.toFixed(2)}
-              </Badge>
-            )}
+            {!communityPermissions && rating}
           </div>
-          <div className="text-xs text-muted-foreground">
-            {isPending
-              ? `Requested ${formatDistanceToNow(new Date(member.joined_at), { addSuffix: true })}`
-              : `Joined ${formatDistanceToNow(new Date(member.joined_at), { addSuffix: true })}`
-            }
+          <div className={cn('text-xs text-muted-foreground', communityPermissions && 'mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1')}>
+            <span>{communityPermissions && isSelf ? 'You' : `${isPending ? 'Requested' : 'Joined'} ${formatDistanceToNow(new Date(member.joined_at), { addSuffix: true })}`}</span>
+            {communityPermissions && rating}
           </div>
         </button>
 
@@ -146,8 +145,8 @@ const MemberCard = memo(function MemberCard({
             variant="secondary" 
             className={cn(
               'gap-1',
-              member.role === 'owner' && 'bg-amber-500/10 text-amber-600 border-amber-200',
-              member.role === 'moderator' && 'bg-blue-500/10 text-blue-600 border-blue-200'
+              member.role === 'owner' && 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/35',
+              member.role === 'moderator' && 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/35'
             )}
           >
             {member.role === 'owner' && <Crown className="h-3 w-3" />}
@@ -162,18 +161,18 @@ const MemberCard = memo(function MemberCard({
             <Button
               variant="ghost"
               size="icon"
-              className="h-10 w-10 text-green-600 hover:bg-green-500/10"
+              className={cn('h-10 w-10 text-green-700 hover:bg-green-500/10 dark:text-green-300', communityPermissions && 'h-11 w-11')}
               onClick={() => onApprove(member.id)}
-              aria-label={`Approve ${member.profile.full_name}`}
+              aria-label={`Approve ${name}`}
             >
               <Check className="h-4 w-4" />
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              className="h-10 w-10 text-red-600 hover:bg-red-500/10"
+              className={cn('h-10 w-10 text-destructive hover:bg-destructive/10', communityPermissions && 'h-11 w-11')}
               onClick={() => onReject(member.id)}
-              aria-label={`Reject ${member.profile.full_name}`}
+              aria-label={`Reject ${name}`}
             >
               <X className="h-4 w-4" />
             </Button>
@@ -182,14 +181,14 @@ const MemberCard = memo(function MemberCard({
 
         {/* Quick Actions for non-self members */}
         {!isPending && !isSelf && (
-          <div className="flex items-center gap-1">
+          <div className={cn('flex items-center gap-1', communityPermissions && 'gap-0 sm:gap-1')}>
             {/* Message Button */}
             <Button
               variant="ghost"
               size="icon"
-              className="h-10 w-10"
+              className={cn('h-10 w-10', communityPermissions && 'h-11 w-11', communityPermissions && canManage && 'hidden sm:inline-flex')}
               onClick={() => onStartDM(member.user_id)}
-              aria-label={`Message ${member.profile.full_name}`}
+              aria-label={`Message ${name}`}
             >
               <MessageCircle className="h-4 w-4" />
             </Button>
@@ -199,9 +198,9 @@ const MemberCard = memo(function MemberCard({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-10 w-10"
+                className={cn('h-10 w-10', communityPermissions && 'h-11 w-11')}
                 onClick={() => onSendFriendRequest(member.user_id)}
-                aria-label={`Add ${member.profile.full_name} as a friend`}
+                aria-label={`Add ${name} as a friend`}
               >
                 <UserPlus className="h-4 w-4" />
               </Button>
@@ -235,7 +234,7 @@ const MemberCard = memo(function MemberCard({
         {!isPending && canManage && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-10 w-10" aria-label={`Manage ${member.profile.full_name}`}>
+              <Button variant="ghost" size="icon" className={cn('h-10 w-10', communityPermissions && 'h-11 w-11')} aria-label={`Manage ${name}`}>
                 <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -282,8 +281,10 @@ export function GroupMembers({
   currentUserId, 
   onInviteClick,
   isOnline: isOnlineProp,
+  communityPermissions,
 }: GroupMembersProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { 
     members, 
     pendingMembers, 
@@ -306,14 +307,17 @@ export function GroupMembers({
   const [membersShown, setMembersShown] = useState(MEMBERS_PAGE);
   const [search, setSearch] = useState('');
   const needle = search.trim().toLocaleLowerCase();
-  const filteredMembers = members.filter(member =>
+  const filteredMembers = needle ? members.filter(member =>
     [member.profile.display_name, member.profile.full_name].some(name => name?.toLocaleLowerCase().includes(needle))
-  );
+  ) : members;
+  const pendingRequests = communityPermissions ? pendingMembers.filter(member => member.role === 'member') : pendingMembers;
+  const showPendingRequests = (communityPermissions?.approve ?? isAdmin) && pendingRequests.length > 0;
 
   const [actionDialog, setActionDialog] = useState<{
     type: 'remove' | 'ban' | null;
     member: GroupMemberWithProfile | null;
   }>({ type: null, member: null });
+  const [acting, setActing] = useState(false);
 
   // Bottom-sheet target for the per-member contact actions. Opens on
   // row tap (avatar+name area) — replaces the prior pattern where DM
@@ -330,23 +334,29 @@ export function GroupMembers({
   }, []);
 
   const handleAction = useCallback(async () => {
-    if (!actionDialog.member) return;
-    
-    if (actionDialog.type === 'remove') {
-      await removeMember(actionDialog.member.id);
-    } else if (actionDialog.type === 'ban') {
-      await banMember(actionDialog.member.id);
+    if (!actionDialog.member || acting) return;
+    setActing(true);
+    try {
+      if (actionDialog.type === 'remove') await removeMember(actionDialog.member.id);
+      if (actionDialog.type === 'ban') await banMember(actionDialog.member.id);
+      setActionDialog({ type: null, member: null });
+    } catch {
+      // The mutation reports its error and leaves the confirmation available.
+    } finally {
+      setActing(false);
     }
-    
-    setActionDialog({ type: null, member: null });
-  }, [actionDialog, removeMember, banMember]);
+  }, [actionDialog, acting, removeMember, banMember]);
+
+  const handleApprove = useCallback((id: string) => { void approveMember(id).catch(() => {}); }, [approveMember]);
+  const handleReject = useCallback((id: string) => { void rejectMember(id).catch(() => {}); }, [rejectMember]);
+  const handleUpdateRole = useCallback((id: string, role: 'moderator' | 'member') => { void updateRole(id, role).catch(() => {}); }, [updateRole]);
 
   const handleStartDM = useCallback(async (userId: string) => {
     const conversationId = await startConversation(userId);
     if (conversationId) {
-      navigate(`/player/messages/${conversationId}`);
+      navigate(`/player/messages/${conversationId}`, communityPermissions ? { state: returnContextState(location, 'Community members') } : undefined);
     }
-  }, [startConversation, navigate]);
+  }, [startConversation, navigate, communityPermissions, location]);
 
   const handleRemove = useCallback((member: GroupMemberWithProfile) => {
     setActionDialog({ type: 'remove', member });
@@ -376,17 +386,17 @@ export function GroupMembers({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap gap-3">
-        <Input aria-label="Search community members" placeholder="Find a member by name…" value={search} onChange={event => { setSearch(event.target.value); setMembersShown(MEMBERS_PAGE); }} className="h-11 min-w-0 flex-1 rounded-xl bg-card" />
+        <Input type="search" aria-label="Search community members" placeholder="Find a member by name…" value={search} onChange={event => { setSearch(event.target.value); setMembersShown(MEMBERS_PAGE); }} className="h-11 min-w-0 flex-1 rounded-xl bg-card" />
         {onInviteClick && <Button variant="outline" className="h-11 gap-2 rounded-xl" onClick={onInviteClick}><UserPlus className="h-4 w-4" />Invite</Button>}
       </div>
       {/* Pending Requests */}
-      {pendingMembers.length > 0 && isAdmin && (
+      {showPendingRequests && (
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-            <Badge variant="secondary" className="h-5">{pendingMembers.length}</Badge>
+            <Badge variant="secondary" className="h-5">{pendingRequests.length}</Badge>
             Pending Requests
           </h3>
-          {pendingMembers.map(m => (
+          {pendingRequests.map(m => (
             <MemberCard
               key={m.id}
               member={m}
@@ -394,11 +404,11 @@ export function GroupMembers({
               isSelf={currentUserId === m.user_id}
               isAdmin={isAdmin}
               isOwner={isOwner}
-              currentUserId={currentUserId}
               isOnline={checkIsOnline(m.user_id)}
-              onApprove={approveMember}
-              onReject={rejectMember}
-              onUpdateRole={updateRole}
+              communityPermissions={communityPermissions}
+              onApprove={handleApprove}
+              onReject={handleReject}
+              onUpdateRole={handleUpdateRole}
               onRemove={handleRemove}
               onBan={handleBan}
               onStartDM={handleStartDM}
@@ -436,11 +446,11 @@ export function GroupMembers({
                 isSelf={currentUserId === m.user_id}
                 isAdmin={isAdmin}
                 isOwner={isOwner}
-                currentUserId={currentUserId}
                 isOnline={checkIsOnline(m.user_id)}
-                onApprove={approveMember}
-                onReject={rejectMember}
-                onUpdateRole={updateRole}
+                communityPermissions={communityPermissions}
+                onApprove={handleApprove}
+                onReject={handleReject}
+                onUpdateRole={handleUpdateRole}
                 onRemove={handleRemove}
                 onBan={handleBan}
                 onStartDM={handleStartDM}
@@ -454,7 +464,7 @@ export function GroupMembers({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 rounded-full text-xs text-muted-foreground"
+                  className={cn('h-8 rounded-full text-xs text-muted-foreground', communityPermissions && 'min-h-11')}
                   onClick={() => setMembersShown((c) => c + MEMBERS_PAGE)}
                 >
                   Show more members
@@ -465,17 +475,17 @@ export function GroupMembers({
         )}
       </div>
 
-      {/* Member action sheet — call / text / DM / profile */}
       <MemberActionSheet
         target={sheetTarget}
         onClose={() => setSheetTarget(null)}
         onMessage={handleStartDM}
+        canMessage={!communityPermissions || sheetTarget?.userId !== currentUserId}
       />
 
       {/* Confirmation Dialog */}
       <AlertDialog
         open={actionDialog.type !== null} 
-        onOpenChange={() => setActionDialog({ type: null, member: null })}
+        onOpenChange={(open) => { if (!open && !acting) setActionDialog({ type: null, member: null }); }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -490,9 +500,10 @@ export function GroupMembers({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={acting}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleAction}
+              onClick={(event) => { event.preventDefault(); void handleAction(); }}
+              disabled={acting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {actionDialog.type === 'remove' ? 'Remove' : 'Ban'}

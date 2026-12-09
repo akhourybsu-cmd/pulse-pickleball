@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { assertPublicVenueMediaUploadAllowed } from '@/lib/venues/privateMedia';
 import { supabase } from '@/integrations/supabase/client';
+import { getErrorMessage } from '@/lib/getErrorMessage';
 import { useToast } from '@/hooks/use-toast';
 
 export interface GroupFile {
@@ -85,7 +86,7 @@ export function useGroupFiles(groupId: string | undefined) {
       const fileExt = file.name.split('.').pop();
       const fileName = `${groupId}/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
       
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from('group-files')
         .upload(fileName, file);
 
@@ -110,16 +111,23 @@ export function useGroupFiles(groupId: string | undefined) {
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        // A rejected write cannot leave a usable file entry. An ambiguous
+        // network reply might be a successful write, so keep the object.
+        if (['42501', '23502', '23503', '23505', '23514'].includes(error.code)) {
+          await supabase.storage.from('group-files').remove([fileName]).catch(() => undefined);
+        }
+        throw error;
+      }
 
       toast({ title: 'Uploaded!', description: `${file.name} has been uploaded` });
       await fetchFiles();
       return data;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error uploading file:', error);
       toast({
         title: 'Error',
-        description: error.message || 'Failed to upload file',
+        description: getErrorMessage(error, 'Failed to upload file'),
         variant: 'destructive',
       });
       return null;
@@ -129,22 +137,27 @@ export function useGroupFiles(groupId: string | undefined) {
   };
 
   const deleteFile = async (fileId: string) => {
+    if (!groupId) return false;
     try {
-      const { error } = await supabase
+      const { data, error } = await supabase
         .from('group_files')
         .delete()
-        .eq('id', fileId);
+        .eq('id', fileId)
+        .eq('group_id', groupId)
+        .select('id')
+        .maybeSingle();
 
       if (error) throw error;
+      if (!data) throw new Error('The file was not removed. Refresh and check your access.');
 
-      toast({ title: 'Deleted', description: 'File has been removed' });
+      toast({ title: 'File removed', description: 'The file is no longer listed in this community.' });
       await fetchFiles();
       return true;
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error deleting file:', error);
       toast({
         title: 'Error',
-        description: error.message || 'Failed to delete file',
+        description: getErrorMessage(error, 'Failed to delete file'),
         variant: 'destructive',
       });
       return false;

@@ -2182,6 +2182,7 @@ export type Database = {
       }
       group_posts: {
         Row: {
+          approval_status: string
           content: string | null
           created_at: string | null
           group_id: string
@@ -2200,6 +2201,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          approval_status?: string
           content?: string | null
           created_at?: string | null
           group_id: string
@@ -2218,6 +2220,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          approval_status?: string
           content?: string | null
           created_at?: string | null
           group_id?: string

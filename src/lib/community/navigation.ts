@@ -24,6 +24,11 @@ export function communityAbilities(
   const moderator = active && membership.role === "moderator";
   const admin = owner || moderator;
   return {
+    manage: admin,
+    approveMembers: owner || (moderator && config.moderators_can_approve_members === true),
+    removeMembers: owner || (moderator && config.moderators_can_remove_members === true),
+    approvePosts: owner || (moderator && config.moderators_can_approve_posts === true),
+    manageFiles: owner || (moderator && config.moderators_can_manage_files === true),
     post: active && (admin || config.allow_member_posts),
     lfg:
       active &&

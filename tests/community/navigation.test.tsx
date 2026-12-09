@@ -105,6 +105,11 @@ describe("community actions follow settings and membership", () => {
         { status: "active", role: "member" }
       )
     ).toEqual({
+      manage: false,
+      approveMembers: false,
+      removeMembers: false,
+      approvePosts: false,
+      manageFiles: false,
       post: false,
       lfg: false,
       event: false,
@@ -142,5 +147,14 @@ describe("community actions follow settings and membership", () => {
         membership
       ).event
     ).toBe(true);
+  });
+  it("keeps the workspace available while honoring independent moderator delegation", () => {
+    const settings = { moderators_can_approve_members: false, moderators_can_remove_members: true };
+    expect(communityAbilities(settings, { status: 'active', role: 'moderator' })).toMatchObject({
+      manage: true, approveMembers: false, removeMembers: true,
+    });
+    expect(communityAbilities(settings, { status: 'active', role: 'owner' })).toMatchObject({
+      manage: true, approveMembers: true, removeMembers: true,
+    });
   });
 });

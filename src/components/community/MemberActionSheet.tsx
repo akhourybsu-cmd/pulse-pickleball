@@ -21,6 +21,7 @@ interface MemberActionSheetProps {
   target: MemberActionTarget | null;
   onClose: () => void;
   onMessage: (userId: string) => void;
+  canMessage?: boolean;
 }
 
 /**
@@ -34,7 +35,7 @@ interface MemberActionSheetProps {
  * profile view (privacy), so those actions could never work — we don't show
  * dead affordances. In-app messaging is the contact path.
  */
-export function MemberActionSheet({ target, onClose, onMessage }: MemberActionSheetProps) {
+export function MemberActionSheet({ target, onClose, onMessage, canMessage = true }: MemberActionSheetProps) {
   const navigate = useNavigate();
   const open = target != null;
 
@@ -100,7 +101,7 @@ export function MemberActionSheet({ target, onClose, onMessage }: MemberActionSh
         </SheetHeader>
 
         <div className="px-3 pb-5 space-y-1">
-          {actions.map((a) => {
+          {actions.filter((action) => action.key !== 'message' || canMessage).map((a) => {
             const Icon = a.icon;
             const inner = (
               <>

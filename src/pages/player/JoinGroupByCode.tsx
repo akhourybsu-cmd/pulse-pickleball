@@ -14,6 +14,12 @@ import {
   stashPostAuthRedirect,
 } from "@/lib/authRedirect";
 import { communityInvitePath, communityPath } from "@/lib/communityShare";
+import {
+  communityJoinSucceeded,
+  invalidateCommunityMembership,
+  joinCommunityByCode,
+  type CommunityJoinResult,
+} from "@/lib/community/membership";
 import { withAuthDeadline } from "@/lib/authDeadline";
 import PublicCommunity from '@/pages/public/PublicCommunity';
 
@@ -21,16 +27,13 @@ interface InvitePreview {
   id: string;
   name: string;
   description: string | null;
+  type: string;
   visibility: string;
   join_method: string;
   member_count: number;
   icon_url: string | null;
   cover_url: string | null;
   is_expired: boolean;
-}
-interface JoinResult {
-  status: string;
-  group_id?: string;
 }
 
 export default function JoinGroupByCode() {
@@ -61,47 +64,38 @@ export function CommunityInvitation({ code }: { code: string }) {
     },
   });
   const group = preview.data;
+  const userId = user?.id;
   // Enrich only from the existing public projection, never from private group tables.
   const publicPage = usePublicCommunity(
     group && !group.is_expired ? group.id : undefined
   );
-  const [result, setResult] = useState<JoinResult | null>(null);
+  const [result, setResult] = useState<CommunityJoinResult | null>(null);
   const [joinError, setJoinError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const joining = useRef<{ key: string; promise: Promise<JoinResult> } | null>(
+  const joining = useRef<{ key: string; promise: Promise<CommunityJoinResult> } | null>(
     null
   );
   useEffect(() => {
-    if (!isAuthenticated || !user?.id || !group || group.is_expired) return;
+    if (!isAuthenticated || !userId || !group || group.is_expired) return;
     let active = true;
-    const key = `${user.id}:${code}:${attempt}`;
+    const key = `${userId}:${code}:${attempt}`;
     setJoinError("");
     setResult(null);
     // Reuse an in-flight join under StrictMode; only an explicit retry issues another write.
     if (joining.current?.key !== key)
       joining.current = {
         key,
-        promise: (async () => {
-          const { data, error } = await withAuthDeadline((signal) =>
-            supabase
-              .rpc("join_group_by_code", { p_code: code })
-              .abortSignal(signal)
-          );
-          if (error) throw error;
-          return data as unknown as JoinResult;
-        })(),
+        promise: joinCommunityByCode(code),
       };
     joining.current.promise
       .then((response) => {
         if (!active) return;
         if (
-          ["joined", "already_member", "pending"].includes(response?.status) &&
+          communityJoinSucceeded(response) &&
           response.group_id === group.id
         ) {
           setResult(response);
-          void cache.invalidateQueries({
-            queryKey: ["group-detail", group.id],
-          });
+          invalidateCommunityMembership(cache, userId, group.id);
           if (response.status !== "pending") {
             // Keep the handoff until the actual group route acknowledges arrival.
             const destination = communityPath(group.id);
@@ -132,7 +126,7 @@ export function CommunityInvitation({ code }: { code: string }) {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, user?.id, group, code, path, attempt, cache, navigate]);
+  }, [isAuthenticated, userId, group, code, path, attempt, cache, navigate]);
 
   if (preview.isLoading)
     return (
@@ -168,7 +162,10 @@ export function CommunityInvitation({ code }: { code: string }) {
       </section>
     );
   const detail = publicPage.data;
-  if (!isAuthenticated && detail) return <PublicCommunity publicGroupId={group.id} />;
+  const playerInviteRequired = group.join_method === "invite_only"
+    && group.type !== "venue_official" && !detail?.venue;
+  if (!isAuthenticated && detail && !playerInviteRequired)
+    return <PublicCommunity publicGroupId={group.id} />;
   const name = detail?.venue?.name || group.name;
   const pending = result?.status === "pending";
   return (

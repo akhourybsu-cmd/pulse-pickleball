@@ -170,6 +170,27 @@ describe("guest community invite flow", () => {
     expect(text()).toContain('Welcome to');
     expect(joins()).toHaveLength(0);
   });
+  it("carries an invite-only player community's valid code through sign-in", async () => {
+    const group = { ...preview("RALLY"), type: "crew", visibility: "public", join_method: "invite_only" };
+    state.rpc.mockImplementation((name) => ({
+      abortSignal: () => Promise.resolve({
+        data: name === "find_group_by_invite_code" ? [group]
+          : name === "get_public_community" ? { ...group, courts: [], venue: null }
+          : null,
+        error: null,
+      }),
+    }));
+    await mount();
+    expect(joins()).toHaveLength(0);
+    const accountLinks = renderer.root.findAllByType("a")
+      .filter((node) => node.props.href?.startsWith("/auth?"));
+    expect(accountLinks).toHaveLength(2);
+    for (const link of accountLinks) {
+      expect(new URL(link.props.href, "https://pulsepb.com").searchParams.get("redirect"))
+        .toBe("/player/community/join/RALLY");
+    }
+    expect(text()).toContain("accept your invitation");
+  });
   it('removes the signed-out Explore directory while preserving the signed-in destination', async () => {
     await mount('/player/community');
     expect(path).toBe('/auth?mode=signin&redirect=%2Fplayer%2Fcommunity');

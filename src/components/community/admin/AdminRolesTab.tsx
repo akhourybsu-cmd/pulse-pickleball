@@ -45,10 +45,21 @@ export function AdminRolesTab({
   const [transferDialogOpen, setTransferDialogOpen] = useState(false);
   const [selectedNewOwner, setSelectedNewOwner] = useState<string>('');
   const [isTransferring, setIsTransferring] = useState(false);
+  const [updatingMember, setUpdatingMember] = useState<string | null>(null);
 
   const owner = members.find((m) => m.role === 'owner');
   const moderators = members.filter((m) => m.role === 'moderator');
   const regularMembers = members.filter((m) => m.role === 'member');
+  const transferCandidates = [...moderators, ...regularMembers].filter(m => m.user_id !== currentUserId);
+  const changeRole = async (memberId: string, makeModerator: boolean) => {
+    if (updatingMember) return;
+    setUpdatingMember(memberId);
+    try {
+      await (makeModerator ? onPromoteToModerator(memberId) : onDemoteToMember(memberId));
+    } finally {
+      setUpdatingMember(null);
+    }
+  };
 
   const handleTransferOwnership = async () => {
     if (!selectedNewOwner) return;
@@ -90,22 +101,22 @@ export function AdminRolesTab({
         </CardHeader>
         <CardContent>
           {owner && (
-            <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-              <div className="flex items-center gap-3">
-                <Avatar className="h-10 w-10">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg bg-muted/50 p-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <Avatar className="h-10 w-10 shrink-0">
                   <AvatarImage src={owner.profile.avatar_url || undefined} />
                   <AvatarFallback>{getInitials(owner.profile.display_name || owner.profile.full_name)}</AvatarFallback>
                 </Avatar>
-                <div>
-                  <p className="font-medium">{owner.profile.display_name || owner.profile.full_name}</p>
+                <div className="min-w-0">
+                  <p className="font-medium [overflow-wrap:anywhere]">{owner.profile.display_name || owner.profile.full_name}</p>
                   <Badge variant="outline" className="text-xs mt-1">
                     <Crown className="h-3 w-3 mr-1" />
                     Owner
                   </Badge>
                 </div>
               </div>
-              {isOwner && members.length > 1 && (
-                <Button variant="outline" size="sm" onClick={() => setTransferDialogOpen(true)}>
+              {isOwner && transferCandidates.length > 0 && (
+                <Button variant="outline" className="min-h-11 shrink-0 px-2.5" onClick={() => setTransferDialogOpen(true)} disabled={!!updatingMember}>
                   <ArrowRightLeft className="h-4 w-4 mr-2" />
                   Transfer
                 </Button>
@@ -130,18 +141,18 @@ export function AdminRolesTab({
         <CardContent className="space-y-2">
           {moderators.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-4">
-              No moderators yet. Promote members from the list below.
+              {isOwner ? 'No moderators yet. Promote a member below.' : 'No moderators to show.'}
             </p>
           ) : (
             moderators.map((mod) => (
-              <div key={mod.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <Avatar className="h-10 w-10">
+              <div key={mod.id} className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg bg-muted/30 p-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <Avatar className="h-10 w-10 shrink-0">
                     <AvatarImage src={mod.profile.avatar_url || undefined} />
                     <AvatarFallback>{getInitials(mod.profile.display_name || mod.profile.full_name)}</AvatarFallback>
                   </Avatar>
-                  <div>
-                    <p className="font-medium">{mod.profile.display_name || mod.profile.full_name}</p>
+                  <div className="min-w-0">
+                    <p className="font-medium [overflow-wrap:anywhere]">{mod.profile.display_name || mod.profile.full_name}</p>
                     <Badge variant="secondary" className="text-xs mt-1">
                       <Shield className="h-3 w-3 mr-1" />
                       Moderator
@@ -151,9 +162,9 @@ export function AdminRolesTab({
                 {isOwner && (
                   <Button
                     variant="ghost"
-                    size="sm"
-                    onClick={() => onDemoteToMember(mod.id)}
-                    className="text-muted-foreground hover:text-foreground"
+                    disabled={!!updatingMember}
+                    onClick={() => void changeRole(mod.id, false)}
+                    className="min-h-11 shrink-0 px-2.5 text-muted-foreground hover:text-foreground"
                   >
                     <ChevronDown className="h-4 w-4 mr-1" />
                     Demote
@@ -176,18 +187,19 @@ export function AdminRolesTab({
           </CardHeader>
           <CardContent className="space-y-2">
             {regularMembers.map((member) => (
-              <div key={member.id} className="flex items-center justify-between p-3 border rounded-lg">
-                <div className="flex items-center gap-3">
-                  <Avatar className="h-10 w-10">
+              <div key={member.id} className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border p-3">
+                <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <Avatar className="h-10 w-10 shrink-0">
                     <AvatarImage src={member.profile.avatar_url || undefined} />
                     <AvatarFallback>{getInitials(member.profile.display_name || member.profile.full_name)}</AvatarFallback>
                   </Avatar>
-                  <p className="font-medium">{member.profile.display_name || member.profile.full_name}</p>
+                  <p className="min-w-0 font-medium [overflow-wrap:anywhere]">{member.profile.display_name || member.profile.full_name}</p>
                 </div>
                 <Button
                   variant="outline"
-                  size="sm"
-                  onClick={() => onPromoteToModerator(member.id)}
+                  className="min-h-11 shrink-0 px-2.5"
+                  disabled={!!updatingMember}
+                  onClick={() => void changeRole(member.id, true)}
                 >
                   <ChevronUp className="h-4 w-4 mr-1" />
                   Promote
@@ -199,39 +211,36 @@ export function AdminRolesTab({
       )}
 
       {/* Transfer Ownership Dialog */}
-      <AlertDialog open={transferDialogOpen} onOpenChange={setTransferDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
+      <AlertDialog open={transferDialogOpen} onOpenChange={open => {
+        if (isTransferring) return;
+        setTransferDialogOpen(open);
+        if (!open) setSelectedNewOwner('');
+      }}>
+        <AlertDialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-4 sm:p-6">
+          <AlertDialogHeader className="text-left">
             <AlertDialogTitle>Transfer Ownership</AlertDialogTitle>
-            <AlertDialogDescription className="space-y-4">
-              <p>
+            <AlertDialogDescription>
                 {isVenue
                   ? 'This transfers the community and the venue itself, including branding, courts, hours, operations, feed, chat, and member administration. You will remain a moderator and venue manager.'
                   : 'This transfers full control of the community. You will remain a moderator after the transfer.'}
-              </p>
-              <div className="pt-2">
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div>
                 <Select value={selectedNewOwner} onValueChange={setSelectedNewOwner}>
-                  <SelectTrigger>
+                  <SelectTrigger className="h-11 text-base sm:text-sm" aria-label="New owner">
                     <SelectValue placeholder="Select new owner" />
                   </SelectTrigger>
                   <SelectContent>
-                    {moderators.map((mod) => (
-                      <SelectItem key={mod.user_id} value={mod.user_id}>
-                        {mod.profile.display_name || mod.profile.full_name}
-                      </SelectItem>
-                    ))}
-                    {regularMembers.map((member) => (
+                    {transferCandidates.map((member) => (
                       <SelectItem key={member.user_id} value={member.user_id}>
                         {member.profile.display_name || member.profile.full_name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
+          </div>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={isTransferring}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel className="min-h-11" disabled={isTransferring}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={(event) => {
                 // Keep the confirmation open while the transaction runs, and
@@ -240,7 +249,7 @@ export function AdminRolesTab({
                 void handleTransferOwnership();
               }}
               disabled={!selectedNewOwner || isTransferring}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {isTransferring ? 'Transferring...' : 'Transfer Ownership'}
             </AlertDialogAction>

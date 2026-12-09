@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   from: vi.fn(),
+  ranges: vi.fn(),
   members: { data: [] as unknown[], error: null as unknown },
   profiles: { data: [] as unknown[], error: null as unknown },
 }));
@@ -11,11 +12,16 @@ import { fetchGroupMembers } from "@/hooks/useGroupMembers";
 beforeEach(() => {
   mock.members = { data: [], error: null };
   mock.profiles = { data: [], error: null };
+  mock.ranges.mockClear();
   mock.from.mockReset().mockImplementation((table: string) => {
     const query = {
       select: () => query,
       eq: () => query,
-      order: () => Promise.resolve(mock.members),
+      order: () => query,
+      range: (from: number, to: number) => {
+        mock.ranges(from, to);
+        return Promise.resolve({ data: mock.members.data.slice(from, to + 1), error: mock.members.error });
+      },
       in: () => Promise.resolve(mock.profiles),
     };
     return query;
@@ -58,5 +64,11 @@ describe("complete and recoverable community rosters", () => {
     expect(result.pendingMembers.map((member) => member.id)).toEqual([
       "pending",
     ]);
+  });
+  it("includes members beyond the first response page", async () => {
+    mock.members.data = Array.from({ length: 501 }, (_, id) => ({ id: String(id), user_id: String(id), status: 'active' }));
+    const result = await fetchGroupMembers('group');
+    expect(result.members).toHaveLength(501);
+    expect(mock.ranges.mock.calls).toEqual([[0, 499], [500, 999]]);
   });
 });

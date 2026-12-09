@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { MapPin, Search, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, MapPin, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import type { CommunityArea } from "@/lib/community/discovery";
@@ -18,12 +18,17 @@ export function CommunitySearchControls({
 }) {
   const [city, setCity] = useState(area.city),
     [state, setState] = useState(area.state);
+  const areaPanel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     setCity(area.city);
     setState(area.state);
   }, [area.city, area.state]);
+  const chooseArea = (value: CommunityArea | null) => {
+    onArea(value);
+    if (areaPanel.current) areaPanel.current.open = false;
+  };
   return (
-    <section aria-label="Find communities" className="mb-5 space-y-3">
+    <section aria-label="Find communities" className="mb-4 space-y-2.5">
       <label className="block text-sm font-semibold" htmlFor="community-search">
         Search communities
       </label>
@@ -54,24 +59,22 @@ export function CommunitySearchControls({
           </Button>
         )}
       </div>
-      <details className="rounded-xl border bg-card px-3 py-2">
-        <summary className="cursor-pointer text-sm font-medium">
+      <details ref={areaPanel} className="group rounded-xl border border-border/75 bg-card">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2.5 rounded-xl px-3 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
           <MapPin
-            className="mr-1 inline h-4 w-4 text-muted-foreground"
+            className="h-4 w-4 shrink-0 text-muted-foreground"
             aria-hidden
           />
-          {area.state
-            ? [area.city, area.state].filter(Boolean).join(", ") + " first"
-            : "Choose an area"}
-          <span className="ml-2 text-xs font-normal text-muted-foreground">
-            Change area
+          <span className="min-w-0 flex-1 truncate">
+            {area.state ? [area.city, area.state].filter(Boolean).join(", ") + " first" : "Choose an area"}
           </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground motion-safe:transition-transform group-open:rotate-180" aria-hidden />
         </summary>
         <form
-          className="mt-3 space-y-3"
+          className="space-y-3 border-t border-border/70 p-3"
           onSubmit={(e) => {
             e.preventDefault();
-            onArea({ city: city.trim(), state: state.trim() });
+            chooseArea({ city: city.trim(), state: state.trim() });
           }}
         >
           <p className="text-xs leading-5 text-muted-foreground">
@@ -107,7 +110,7 @@ export function CommunitySearchControls({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => onArea(null)}
+                onClick={() => chooseArea(null)}
               >
                 Use profile area
               </Button>
@@ -116,7 +119,7 @@ export function CommunitySearchControls({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => onArea({ city: "", state: "" })}
+              onClick={() => chooseArea({ city: "", state: "" })}
             >
               Browse everywhere
             </Button>
