@@ -15,7 +15,7 @@ import { WizardEventPreview, EventPreviewButton } from "./WizardEventPreview";
 import "./wizard.css";
 import { WizardCard } from "./WizardCard";
 import { WizardNavigation } from "./WizardNavigation";
-import { useWizardSteps, WizardFormData, hasNamedRoster, wizardPlayerCount, wizardSchedule, wizardEventDetails } from "./hooks/useWizardSteps";
+import { useWizardSteps, WizardFormData, hasNamedRoster, wizardPlayerCount, wizardSchedule, wizardEventDetails, DEFAULT_DEADLINE, type DeadlinePreset } from "./hooks/useWizardSteps";
 import { EventModeStep } from "./steps/EventModeStep";
 import { FormatStep } from "./steps/FormatStep";
 import { DetailsStep } from "./steps/DetailsStep";
@@ -37,6 +37,7 @@ export function WizardContainer() {
   const creatingRef = useRef(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
+  const [deadlinePreset, setDeadlinePreset] = useState<DeadlinePreset | null>(DEFAULT_DEADLINE);
   const [furthestStep, setFurthestStep] = useState(0);
   const [editingFromReview, setEditingFromReview] = useState(false);
 
@@ -412,6 +413,8 @@ export function WizardContainer() {
             startTime={formData.startTime}
             onStartTimeChange={(v) => updateFormData("startTime", v)}
             registrationDeadline={formData.registrationDeadline}
+            deadlinePreset={deadlinePreset}
+            onDeadlinePresetChange={setDeadlinePreset}
             onRegistrationDeadlineChange={(v) => updateFormData("registrationDeadline", v)}
           />
         );

@@ -28,21 +28,6 @@ interface ReviewGroup {
   items: ReviewItem[];
 }
 
-/**
- * Review step — visual overhaul.
- *
- * Pre-overhaul: a flat list of ~10 rows, each with a tiny pencil icon, no
- * grouping, no hierarchy. Long values truncated mid-string. Felt like a
- * debug dump.
- *
- * Now: items are grouped into 3-4 logical cards (Basics / Schedule /
- * Ratings & access / Notes), each card has a single Edit button that
- * jumps to the matching wizard step. The fairness warning gets a
- * prominent banner above the cards instead of hiding at the bottom.
- *
- * No logic changes — same items, same step routing, same
- * calculateScheduleMetrics call.
- */
 export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
   const { playerCount, creationPlan, projectedRounds } = wizardSchedule(formData);
   const { location } = wizardEventDetails(formData);

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Calendar, Clock, CalendarClock } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
+import { DEADLINE_PRESETS, type DeadlinePreset } from "../hooks/useWizardSteps";
 import { StepHeader } from "../StepHeader";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,9 +12,9 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
+import { cn, formatTime12Hour } from "@/lib/utils";
 import { DUR, EASE_OUT, PRESSABLE } from "@/lib/motion";
-import { format, isBefore, startOfToday, parse } from "date-fns";
+import { format, isBefore, startOfToday, parse, sub } from "date-fns";
 
 interface DateTimeStepProps {
   eventMode: "immediate" | "open_registration";
@@ -22,6 +23,8 @@ interface DateTimeStepProps {
   startTime: string;
   onStartTimeChange: (value: string) => void;
   registrationDeadline: string;
+  deadlinePreset: DeadlinePreset | null;
+  onDeadlinePresetChange: (value: DeadlinePreset | null) => void;
   onRegistrationDeadlineChange: (value: string) => void;
 }
 
@@ -34,23 +37,10 @@ const TIME_PRESETS = [
   { label: "4 PM", value: "16:00" },
   { label: "6 PM", value: "18:00" },
   { label: "7 PM", value: "19:00" },
+  { label: "8 PM", value: "20:00" },
 ];
 
-// Deadline presets relative to event date
-const DEADLINE_PRESETS = [
-  { label: "1 hour before", hoursBeforeEvent: 1 },
-  { label: "2 hours before", hoursBeforeEvent: 2 },
-  { label: "Day before", daysBefore: 1 },
-  { label: "2 days before", daysBefore: 2 },
-];
-
-function formatTime12Hour(time24: string): string {
-  if (!time24) return "";
-  const [hours, minutes] = time24.split(":").map(Number);
-  const period = hours >= 12 ? "PM" : "AM";
-  const hour12 = hours % 12 || 12;
-  return `${hour12}:${minutes.toString().padStart(2, "0")} ${period}`;
-}
+const localDateTime = "yyyy-MM-dd'T'HH:mm";
 
 export function DateTimeStep({
   eventMode,
@@ -59,6 +49,8 @@ export function DateTimeStep({
   startTime,
   onStartTimeChange,
   registrationDeadline,
+  deadlinePreset,
+  onDeadlinePresetChange,
   onRegistrationDeadlineChange,
 }: DateTimeStepProps) {
   const [datePickerOpen, setDatePickerOpen] = useState(false);
@@ -73,63 +65,57 @@ export function DateTimeStep({
         transition: { duration: DUR.content, ease: EASE_OUT },
       };
 
-  // Parse current event date
-  const selectedDate = eventDate ? parse(eventDate, "yyyy-MM-dd'T'HH:mm", new Date()) : undefined;
-  const selectedDateOnly = selectedDate || (eventDate ? new Date(eventDate) : undefined);
+  const selectedDateOnly = eventDate ? parse(eventDate, localDateTime, new Date()) : undefined;
 
-  // Handle date selection from calendar
+  // Relative deadlines move with the event. A manually entered cutoff stays fixed.
+  const updateEventDate = (date: Date, time: string) => {
+    const [hours, minutes] = (time || "00:00").split(":").map(Number);
+    const start = new Date(date);
+    start.setHours(hours, minutes, 0, 0);
+    onEventDateChange(format(start, localDateTime));
+    if (deadlinePreset) {
+      onRegistrationDeadlineChange(time ? format(sub(start, deadlinePreset.offset), localDateTime) : "");
+    }
+  };
+
   const handleDateSelect = (date: Date | undefined) => {
     if (!date) return;
-    
-    // Preserve existing time or default to current time selection
-    const timeToUse = startTime || "10:00";
-    const [hours, minutes] = timeToUse.split(":").map(Number);
-    date.setHours(hours, minutes, 0, 0);
-    
-    const dateTimeString = format(date, "yyyy-MM-dd'T'HH:mm");
-    onEventDateChange(dateTimeString);
+    updateEventDate(date, startTime);
     setDatePickerOpen(false);
-    
-    // Auto-set a sensible registration deadline if not set
-    if (!registrationDeadline) {
-      const deadline = new Date(date);
-      deadline.setHours(deadline.getHours() - 2); // 2 hours before by default
-      onRegistrationDeadlineChange(format(deadline, "yyyy-MM-dd'T'HH:mm"));
-    }
   };
 
-  // Handle time preset selection
   const handleTimePreset = (timeValue: string) => {
     onStartTimeChange(timeValue);
-    
-    // If we have a date, update the full datetime
-    if (eventDate && timeValue) {
-      const [hours, minutes] = timeValue.split(":").map(Number);
-      const dateObj = new Date(eventDate);
-      dateObj.setHours(hours, minutes, 0, 0);
-      onEventDateChange(format(dateObj, "yyyy-MM-dd'T'HH:mm"));
-    }
+    if (selectedDateOnly) updateEventDate(selectedDateOnly, timeValue);
   };
 
-  // Handle deadline preset selection
-  const handleDeadlinePreset = (preset: typeof DEADLINE_PRESETS[0]) => {
-    if (!eventDate) return;
-    
-    const eventDateTime = new Date(eventDate);
-    const deadline = new Date(eventDateTime);
-    
-    if (preset.hoursBeforeEvent) {
-      deadline.setHours(deadline.getHours() - preset.hoursBeforeEvent);
-    } else if (preset.daysBefore) {
-      deadline.setDate(deadline.getDate() - preset.daysBefore);
-    }
-    
-    onRegistrationDeadlineChange(format(deadline, "yyyy-MM-dd'T'HH:mm"));
+  const handleDeadlinePreset = (preset: DeadlinePreset) => {
+    if (!selectedDateOnly || !startTime) return;
+    onDeadlinePresetChange(preset);
+    onRegistrationDeadlineChange(format(sub(selectedDateOnly, preset.offset), localDateTime));
   };
+
+  const timeChoices = (
+    <div className="grid grid-cols-4 gap-2">
+      {TIME_PRESETS.map((preset) => (
+        <Button
+          key={preset.value}
+          type="button"
+          aria-pressed={startTime === preset.value}
+          variant={startTime === preset.value ? "default" : "outline"}
+          size="sm"
+          onClick={() => handleTimePreset(preset.value)}
+          className={cn("min-h-11 whitespace-normal px-1.5 text-xs", PRESSABLE)}
+        >
+          {preset.label}
+        </Button>
+      ))}
+    </div>
+  );
 
   // Validate deadline is before event
   const isDeadlineValid = () => {
-    if (!eventDate || !registrationDeadline) return true;
+    if (!eventDate || !startTime || !registrationDeadline) return true;
     return isBefore(new Date(registrationDeadline), new Date(eventDate));
   };
 
@@ -144,21 +130,7 @@ export function DateTimeStep({
         />
 
         <div className="flex-1 space-y-4">
-          {/* Quick time presets */}
-          <div className="grid grid-cols-4 gap-2">
-            {TIME_PRESETS.map((preset) => (
-              <Button
-                key={preset.value}
-                type="button"
-                variant={startTime === preset.value ? "default" : "outline"}
-                size="sm"
-                onClick={() => handleTimePreset(preset.value)}
-                className={cn("min-h-11 whitespace-normal px-1.5 text-xs", PRESSABLE)}
-              >
-                {preset.label}
-              </Button>
-            ))}
-          </div>
+          {timeChoices}
 
           {/* Custom time input */}
           <div className="flex items-center gap-3">
@@ -239,21 +211,7 @@ export function DateTimeStep({
             Start Time
           </Label>
           
-          {/* Time presets */}
-          <div className="grid grid-cols-4 gap-2">
-            {TIME_PRESETS.slice(0, 4).map((preset) => (
-              <Button
-                key={preset.value}
-                type="button"
-                variant={startTime === preset.value ? "default" : "outline"}
-                size="sm"
-                onClick={() => handleTimePreset(preset.value)}
-                className={cn("min-h-11 whitespace-normal px-1.5 text-xs", PRESSABLE)}
-              >
-                {preset.label}
-              </Button>
-            ))}
-          </div>
+          {timeChoices}
           
           <Input
             id="rr-start-time"
@@ -269,13 +227,14 @@ export function DateTimeStep({
           <Label htmlFor="rr-deadline" className="text-sm font-medium">Registration Deadline</Label>
           
           {/* Deadline presets - only show if event date is set */}
-          {eventDate && (
+          {eventDate && startTime && (
             <div className="grid grid-cols-2 gap-2">
               {DEADLINE_PRESETS.map((preset) => (
                 <Button
                   key={preset.label}
                   type="button"
-                  variant="outline"
+                  aria-pressed={deadlinePreset === preset}
+                  variant={deadlinePreset === preset ? "default" : "outline"}
                   size="sm"
                   onClick={() => handleDeadlinePreset(preset)}
                   className={cn("min-h-11 whitespace-normal px-1.5 text-xs", PRESSABLE)}
@@ -290,8 +249,11 @@ export function DateTimeStep({
             id="rr-deadline"
             type="datetime-local"
             value={registrationDeadline}
-            onChange={(e) => onRegistrationDeadlineChange(e.target.value)}
-            max={eventDate}
+            onChange={(e) => {
+              onDeadlinePresetChange(null);
+              onRegistrationDeadlineChange(e.target.value);
+            }}
+            max={startTime ? eventDate : undefined}
             className={cn("h-11", !isDeadlineValid() && "border-destructive")}
           />
           

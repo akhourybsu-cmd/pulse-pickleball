@@ -212,9 +212,10 @@
   .mkt-nav-inner { min-height: 72px; }
   .mkt-hero h1 { font-size: clamp(46px, 6.9vw, 72px); } .mkt-hero-grid { min-height: 640px; }
   .mkt-hero-photo { left: 20%; }
+  .mkt-hero-photo img { object-position: 33% 50%; }
   .mkt-hero-grid { padding-block: 64px 40px; }
   .mkt-score-demo { flex-basis: 272px; }
-  .mkt-hero-description { max-width: 360px; }
+  .mkt-hero-description { max-width: min(38vw, 360px); }
   .mkt-chapter-grid { gap: 36px; } .mkt-chapter-copy h2 { font-size: 40px; }
   .mkt-chapter-copy > p:not(.mkt-eyebrow) { font-size: 15px; }
   .mkt-tour { padding-inline: 14px; } .mkt-tour-pills { gap: 0; } .mkt-tour-pills button { padding-inline: 10px; font-size: 11px; }

@@ -4,6 +4,16 @@ import { formatDateLocal } from "@/lib/utils";
 import { rosterGenderIssue } from "@/lib/roundRobin/participantGender";
 import { calculateMetrics } from "@/lib/roundRobin/scheduleCore";
 
+export const DEFAULT_DEADLINE = { label: "2 hours before", offset: { hours: 2 } };
+export const DEADLINE_PRESETS = [
+  { label: "1 hour before", offset: { hours: 1 } },
+  DEFAULT_DEADLINE,
+  { label: "Day before", offset: { days: 1 } },
+  { label: "2 days before", offset: { days: 2 } },
+];
+
+export type DeadlinePreset = typeof DEADLINE_PRESETS[number];
+
 export interface WizardFormData {
   eventMode: "immediate" | "open_registration";
   eventName: string;
