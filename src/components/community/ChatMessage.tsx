@@ -238,7 +238,7 @@ export const ChatMessage = memo(function ChatMessage({
                 onClick={() => onImageClick?.(message.image_url!)}
                 aria-label={`Open image shared by ${senderLabel}`}
                 className={cn(
-                  'block rounded-2xl overflow-hidden mb-1 max-w-[280px]',
+                  'pulse-press mb-1 block max-w-[min(100%,280px)] overflow-hidden rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   isOwn ? 'ml-auto' : '',
                 )}
               >
@@ -247,7 +247,7 @@ export const ChatMessage = memo(function ChatMessage({
                   alt={`${senderLabel} shared an image`}
                   loading="lazy"
                   decoding="async"
-                  className="w-full max-h-72 object-cover hover:opacity-95 transition-opacity"
+                  className="w-full max-h-72 object-cover hover:opacity-95 motion-safe:transition-opacity"
                 />
               </button>
             )}

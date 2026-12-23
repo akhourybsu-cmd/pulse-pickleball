@@ -1,7 +1,7 @@
-import { useEffect, useCallback } from 'react';
-import { X, Download, ExternalLink } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Download, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 
 interface ImageLightboxProps {
   src: string | null;
@@ -9,103 +9,42 @@ interface ImageLightboxProps {
   onClose: () => void;
 }
 
+const control = 'h-11 w-11 rounded-full bg-white/10 text-white hover:bg-white/20 hover:text-white';
+
 export function ImageLightbox({ src, alt = '', onClose }: ImageLightboxProps) {
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.key === 'Escape') {
-      onClose();
-    }
-  }, [onClose]);
-
+  // Keep the image in place between clearing the selection and portal unmount.
+  const [lastImage, setLastImage] = useState(src);
   useEffect(() => {
-    if (src) {
-      document.addEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = 'hidden';
-    }
-
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
-    };
-  }, [src, handleKeyDown]);
-
-  const handleBackdropClick = useCallback((e: React.MouseEvent) => {
-    if (e.target === e.currentTarget) {
-      onClose();
-    }
-  }, [onClose]);
-
-  const handleDownload = useCallback(() => {
-    if (!src) return;
-    
-    const link = document.createElement('a');
-    link.href = src;
-    link.download = `image-${Date.now()}.jpg`;
-    link.target = '_blank';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (src) setLastImage(src);
   }, [src]);
-
-  const handleOpenOriginal = useCallback(() => {
-    if (src) {
-      window.open(src, '_blank');
-    }
-  }, [src]);
-
-  if (!src) return null;
+  const image = src || lastImage;
+  const canOpen = image && /^(https?:\/\/|blob:|\/)/i.test(image);
 
   return (
-    <div
-      className={cn(
-        'fixed inset-0 z-50 bg-black/90 backdrop-blur-sm',
-        'flex items-center justify-center p-4',
-        'animate-in fade-in duration-200'
-      )}
-      onClick={handleBackdropClick}
-    >
-      {/* Controls */}
-      <div className="absolute top-4 right-4 flex items-center gap-2 z-10">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-10 w-10 rounded-full bg-black/50 text-white hover:bg-black/70 hover:text-white"
-          onClick={handleOpenOriginal}
-        >
-          <ExternalLink className="h-5 w-5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-10 w-10 rounded-full bg-black/50 text-white hover:bg-black/70 hover:text-white"
-          onClick={handleDownload}
-        >
-          <Download className="h-5 w-5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-10 w-10 rounded-full bg-black/50 text-white hover:bg-black/70 hover:text-white"
-          onClick={onClose}
-        >
-          <X className="h-5 w-5" />
-        </Button>
-      </div>
-
-      {/* Image */}
-      <img
-        src={src}
-        alt={alt}
-        className={cn(
-          'max-w-full max-h-[90vh] object-contain rounded-lg',
-          'animate-in zoom-in-95 duration-200'
+    <Dialog open={!!src} onOpenChange={open => { if (!open) onClose(); }}>
+      <DialogContent
+        aria-describedby={undefined}
+        onCloseAutoFocus={() => setLastImage(null)}
+        onClick={event => { if (event.target === event.currentTarget) onClose(); }}
+        className="h-dvh max-h-none w-full max-w-none grid-rows-[minmax(0,1fr)] place-items-center rounded-none border-0 bg-black/85 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[calc(4rem+env(safe-area-inset-top))] text-white [&>button]:right-3 [&>button]:top-[calc(0.5rem+env(safe-area-inset-top))] [&>button]:bg-white/10 [&>button]:text-white [&>button]:hover:bg-white/20"
+      >
+        <DialogTitle className="sr-only">{alt || 'Shared image'}</DialogTitle>
+        {image && <img src={image} alt={alt} className="max-h-full min-h-0 max-w-full rounded-lg object-contain" />}
+        {canOpen && (
+          <div className="absolute right-16 top-[calc(0.5rem+env(safe-area-inset-top))] flex gap-2">
+            <Button variant="ghost" size="icon" className={control} asChild>
+              <a href={image} target="_blank" rel="noopener noreferrer" aria-label="Open original image">
+                <ExternalLink aria-hidden />
+              </a>
+            </Button>
+            <Button variant="ghost" size="icon" className={control} asChild>
+              <a href={image} download="pulse-image" target="_blank" rel="noopener noreferrer" aria-label="Download image">
+                <Download aria-hidden />
+              </a>
+            </Button>
+          </div>
         )}
-        onClick={(e) => e.stopPropagation()}
-      />
-
-      {/* Hint text */}
-      <p className="absolute bottom-4 left-1/2 -translate-x-1/2 text-white/50 text-sm">
-        Press Esc or click outside to close
-      </p>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
