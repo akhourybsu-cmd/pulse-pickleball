@@ -1,0 +1,147 @@
+/* Portals mount outside the player shell, including inside themed venues. */
+:root {
+  --pulse-ease-in: cubic-bezier(.4, 0, .75, .35);
+  --pulse-settle: cubic-bezier(.2, .8, .22, 1);
+}
+
+/* Keep text legible on gold in light mode. Venue palettes still take precedence. */
+:where(.pulse-dialog, .pulse-sheet, .pulse-drawer, .pulse-flyout):not(.venue-theme) {
+  --primary-foreground: 220 10% 10%;
+}
+
+.pulse-sheet[data-edge="bottom"] { --sheet-travel: 0 100%; }
+.pulse-sheet[data-edge="top"] { --sheet-travel: 0 -100%; }
+.pulse-sheet[data-edge="left"] { --sheet-travel: -100% 0; }
+.pulse-sheet[data-edge="right"] { --sheet-travel: 100% 0; }
+@media (min-width: 640px) {
+  /* These mobile sheets become inset panels on the right on larger screens. */
+  .pulse-sheet.pulse-social-sheet { --sheet-travel: calc(100% + 1rem) 0; }
+}
+
+.pulse-flyout {
+  transform-origin: var(--radix-popper-transform-origin, center);
+  --flyout-travel: 0 0;
+}
+.pulse-flyout.origin-top { transform-origin: top center; }
+.pulse-flyout[data-side="bottom"] { --flyout-travel: 0 -5px; }
+.pulse-flyout[data-side="top"] { --flyout-travel: 0 5px; }
+.pulse-flyout[data-side="left"] { --flyout-travel: 5px 0; }
+.pulse-flyout[data-side="right"] { --flyout-travel: -5px 0; }
+
+.pulse-flyout :is([role^="menuitem"], [role="option"]) {
+  border-radius: .5rem;
+  min-height: 36px;
+}
+.pulse-flyout :is([role^="menuitem"], [role="option"])[data-highlighted] {
+  background-color: hsl(var(--primary) / .14);
+  color: hsl(var(--popover-foreground));
+}
+.pulse-flyout [role^="menuitem"].text-destructive[data-highlighted] {
+  background-color: hsl(var(--destructive) / .1);
+  color: hsl(var(--destructive));
+}
+@media (pointer: coarse) {
+  .pulse-flyout :is([role^="menuitem"], [role="option"]) { min-height: 44px; }
+}
+
+/* Use separate entrance and exit names so Radix can finish dismissal
+   before unmounting. Individual translate/scale leave positioning intact. */
+@keyframes pulse-scrim-in { from { opacity: 0; } }
+@keyframes pulse-scrim-out { to { opacity: 0; } }
+@keyframes pulse-dialog-in { from { opacity: 0; translate: 0 10px; scale: .978; } }
+@keyframes pulse-dialog-out { to { opacity: 0; translate: 0 5px; scale: .988; } }
+@keyframes pulse-sheet-in { from { translate: var(--sheet-travel); } }
+@keyframes pulse-sheet-out { to { translate: var(--sheet-travel); } }
+@keyframes pulse-menu-in { from { opacity: .25; translate: var(--flyout-travel); scale: .965; } }
+@keyframes pulse-menu-out { to { opacity: 0; scale: .98; } }
+@keyframes pulse-expand { from { height: 0; opacity: .45; } to { height: var(--radix-accordion-content-height); } }
+@keyframes pulse-collapse { from { height: var(--radix-accordion-content-height); } to { height: 0; opacity: 0; } }
+@keyframes pulse-panel-in { from { opacity: .55; translate: 0 7px; } }
+@keyframes pulse-thread-in { from { opacity: .65; translate: 10px 0; } }
+@keyframes pulse-choice-in {
+  from { opacity: .55; scale: .9; }
+  62% { scale: 1.055; }
+}
+@keyframes pulse-bell-ring {
+  20% { rotate: 12deg; }
+  45% { rotate: -9deg; }
+  70% { rotate: 5deg; }
+}
+@keyframes pulse-lineup-confirm {
+  25% { box-shadow: 0 0 0 3px hsl(var(--primary) / .25); border-color: hsl(var(--primary)); }
+  to { box-shadow: 0 0 0 0 hsl(var(--primary) / 0); }
+}
+
+/* Keep the negative z-index bubble tails visible after the entrance ends. */
+.pulse-thread { isolation: isolate; }
+
+.pulse-press, .pulse-dismiss, details > summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pulse-press:not(:disabled, [aria-disabled="true"]):hover { border-color: hsl(var(--primary) / .55); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pulse-scrim[data-state="open"] { animation: pulse-scrim-in 185ms ease-out backwards; }
+  .pulse-scrim[data-state="closed"] { animation: pulse-scrim-out 150ms ease-in both; }
+  /* The centered dialog is already translated by half its own size. */
+  .pulse-dialog { transform-origin: 0 0; }
+  .pulse-dialog[data-state="open"] { animation: pulse-dialog-in 215ms var(--pulse-settle) backwards; }
+  .pulse-dialog[data-state="closed"] { animation: pulse-dialog-out 135ms ease-in both; }
+  .pulse-sheet[data-state="open"] { animation: pulse-sheet-in 270ms cubic-bezier(.18,.84,.2,1) backwards; }
+  .pulse-sheet[data-state="closed"] { animation: pulse-sheet-out 175ms var(--pulse-ease-in) both; }
+  .pulse-flyout:is([data-state="open"], [data-state="delayed-open"], [data-state="instant-open"]) {
+    animation: pulse-menu-in 165ms var(--pulse-settle) backwards;
+  }
+  .pulse-flyout[data-state="closed"] { animation: pulse-menu-out 110ms ease-in both; }
+  /* Vaul owns its drag transform and Sonner owns its swipe/stack offsets. */
+  :is(.pulse-drawer, .pulse-drawer-scrim)[data-state="open"] { animation-duration: 270ms; }
+  :is(.pulse-drawer, .pulse-drawer-scrim)[data-state="closed"] { animation-duration: 175ms; }
+  .pulse-toast[data-state="open"] { animation-duration: 210ms; animation-timing-function: var(--pulse-settle); }
+  .pulse-toast[data-state="closed"] { animation-duration: 145ms; }
+  [data-sonner-toaster] [data-sonner-toast]:not([data-swiping="true"]) { transition-duration: 210ms; }
+  .pulse-accordion[data-state="open"] { animation: pulse-expand 220ms var(--pulse-settle); }
+  .pulse-accordion[data-state="closed"] { animation: pulse-collapse 155ms ease-in; }
+  .pulse-panel-in { animation: pulse-panel-in 205ms var(--pulse-settle) backwards; }
+  .pulse-thread { animation: pulse-thread-in 220ms var(--pulse-settle) backwards; }
+  .pulse-bell-ring { transform-origin: 50% 16%; animation: pulse-bell-ring 425ms ease-out; }
+  .pulse-choice-in { animation: pulse-choice-in 235ms ease-out backwards; }
+  .pulse-lineup-confirm { animation: pulse-lineup-confirm 480ms 95ms ease-out; }
+
+  .pulse-press:not(.play-controls *), .pulse-dismiss, details > summary,
+  .pulse-flyout :is([role^="menuitem"], [role="option"]) {
+    transition: scale 170ms var(--pulse-settle), translate 170ms var(--pulse-settle),
+      box-shadow 160ms, border-color 150ms, color 120ms, background-color 120ms;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .pulse-press:not(:disabled, [aria-disabled="true"]):hover { translate: 0 -1px; }
+  }
+  .pulse-press:not(:disabled, [aria-disabled="true"], .play-controls *):active,
+  .pulse-dismiss:active, details > summary:active,
+  .pulse-flyout :is([role^="menuitem"], [role="option"]):not([data-disabled]):active {
+    scale: .982;
+    transition-duration: 65ms;
+  }
+
+  /* Native disclosure semantics remain available on older browsers. */
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    details::details-content {
+      interpolate-size: allow-keywords;
+      height: 0;
+      overflow: clip;
+      opacity: 0;
+      transition: height 220ms var(--pulse-settle), opacity 155ms, content-visibility 220ms allow-discrete;
+    }
+    details[open]::details-content { height: auto; opacity: 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse-drawer, .pulse-drawer-scrim, .pulse-toast, .pulse-button,
+  [data-sonner-toaster] [data-sonner-toast], .pulse-flyout [role], .pulse-dismiss,
+  .pulse-press, .pulse-card, details > summary {
+    animation: none !important;
+    transition: none !important;
+  }
+}

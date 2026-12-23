@@ -402,7 +402,7 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
               <button
                 key={update.id}
                 onClick={() => update.link && navigate(update.link)}
-                className="group flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left transition-[transform,background-color] hover:bg-muted/50 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transform-none"
+                className="group flex min-h-12 w-full items-center gap-3 rounded-xl p-2.5 text-left pulse-press hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transform-none"
               >
                 <div className="w-7 h-7 rounded-full bg-muted flex items-center justify-center flex-shrink-0">
                   {update.type === "match_recorded" && <CheckCircle2 className="w-3.5 h-3.5 text-primary" />}

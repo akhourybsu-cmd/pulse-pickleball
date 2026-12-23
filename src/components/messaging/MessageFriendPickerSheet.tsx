@@ -46,7 +46,6 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
   const requestVersion = useRef(0);
   useEffect(() => {
     if (!open) {
-      setQuery("");
       requestVersion.current++;
     }
   }, [open]);
@@ -89,7 +88,10 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          returnFocusRef.current?.focus({ preventScroll: true });
+          if (!active.current) {
+            setQuery("");
+            returnFocusRef.current?.focus({ preventScroll: true });
+          }
         }}
         className={cn(socialSheetClassName, "h-[85dvh]")}
       >
@@ -148,7 +150,8 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
                       onClick={() => handleSelect(f.profile.id)}
                       disabled={!!opening}
                       aria-label={`Message ${name}`}
-                      className="flex min-h-16 w-full items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-left transition-colors hover:border-border/60 hover:bg-background/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
+                      data-chat="direct"
+                      className="pulse-press flex min-h-16 w-full items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-left hover:border-border/60 hover:bg-background/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
                     >
                       <Avatar className="h-10 w-10 ring-1 ring-border/60">
                         <AvatarImage src={f.profile.avatar_url || undefined} />

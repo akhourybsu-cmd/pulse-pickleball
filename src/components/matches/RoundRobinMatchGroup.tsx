@@ -9,6 +9,7 @@ export type { RoundRobinGroup } from "@/lib/matchHistory";
 
 interface Props {
   group: RoundRobinGroup;
+  linkForMatch?: (id: string) => string;
   filtered?: boolean;
   playerName: string;
   playerId?: string | null;
@@ -26,6 +27,7 @@ interface Props {
 }
 export function RoundRobinMatchGroup({
   group,
+  linkForMatch,
   filtered = false,
   playerName,
   playerId,
@@ -98,11 +100,11 @@ export function RoundRobinMatchGroup({
           type="button"
           onClick={() => {
             setExpanded(!expanded);
-            setShown(3);
+            if (!expanded) setShown(3);
           }}
           aria-expanded={expanded}
           aria-controls={panelId}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="pulse-press inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           {expanded ? "Hide matches" : `Show ${group.matches.length} matches`}
           <ChevronDown
@@ -115,7 +117,7 @@ export function RoundRobinMatchGroup({
         </button>
         <Link
           to={`/round-robin/${encodeURIComponent(group.eventId)}`}
-          className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="pulse-press inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           View event
           <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -125,10 +127,10 @@ export function RoundRobinMatchGroup({
         <AnimatePresence initial={false}>
           {expanded && (
             <motion.div
-              initial={{ height: 0, opacity: 0 }}
+              initial={reduced ? false : { height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: reduced ? 0 : 0.2 }}
+              exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.16 } }}
+              transition={{ duration: reduced ? 0 : 0.22, ease: [0.2, 0.8, 0.22, 1] }}
               className="overflow-hidden"
             >
               <div className="space-y-3 border-t border-border/50 bg-muted/25 p-2 sm:p-3">
@@ -140,6 +142,7 @@ export function RoundRobinMatchGroup({
                   <PremiumMatchCard
                     key={match.match_id}
                     matchId={match.match_id}
+                    detailPath={linkForMatch?.(match.match_id)}
                     matchDate={match.match_date}
                     team1Score={match.team1_score}
                     team2Score={match.team2_score}
@@ -175,7 +178,7 @@ export function RoundRobinMatchGroup({
                   <button
                     type="button"
                     onClick={() => setShown((value) => value + 6)}
-                    className="min-h-11 w-full rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="pulse-press min-h-11 w-full rounded-xl border border-border bg-card px-3 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   >
                     Show {Math.min(6, group.matches.length - shown)} more
                     matches

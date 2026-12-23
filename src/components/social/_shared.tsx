@@ -126,7 +126,7 @@ export const socialPrimaryAction =
 
 export const socialSheetClassName =
   "flex min-h-0 flex-col gap-0 overflow-hidden rounded-t-[1.75rem] border border-border bg-card p-0 " +
-  "duration-200 data-[state=open]:duration-300 motion-reduce:animate-none " +
+  "pulse-social-sheet " +
   "sm:inset-y-4 sm:left-auto sm:right-4 sm:h-[calc(100dvh-2rem)] sm:w-[480px] sm:max-w-[calc(100vw-2rem)] sm:rounded-[1.75rem] " +
   "[&>button]:right-3 [&>button]:top-3 [&>button]:grid [&>button]:h-11 [&>button]:w-11 [&>button]:place-items-center " +
   "[&>button]:rounded-full [&>button[data-state=open]]:bg-background/80";

@@ -2,7 +2,7 @@ import { memo, useState, useRef, useEffect } from 'react';
 import { StaffBadge } from '@/components/venue/StaffBadge';
 import { useNavigate } from 'react-router-dom';
 import { format, isToday, isYesterday, isSameDay } from 'date-fns';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { MoreVertical, Pin, Pencil, Trash2, Check, X, RefreshCw, SmilePlus } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -84,6 +84,7 @@ export const ChatMessage = memo(function ChatMessage({
   onImageClick,
   onRetry,
 }: ChatMessageProps) {
+  const reduceMotion = useReducedMotion();
   const [showReactions, setShowReactions] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -165,9 +166,9 @@ export const ChatMessage = memo(function ChatMessage({
       )}
 
       <motion.div
-        initial={{ opacity: 0, y: 10, scale: 0.98 }}
+        initial={reduceMotion ? false : { opacity: 0, y: 7 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.2, ease: 'easeOut' }}
+        transition={{ duration: reduceMotion ? 0 : 0.18, ease: 'easeOut' }}
         className={cn(
           'flex items-end gap-2 group',
           isOwn ? 'flex-row-reverse' : 'flex-row',
@@ -237,7 +238,7 @@ export const ChatMessage = memo(function ChatMessage({
                 onClick={() => onImageClick?.(message.image_url!)}
                 aria-label={`Open image shared by ${senderLabel}`}
                 className={cn(
-                  'block rounded-2xl overflow-hidden mb-1 max-w-[280px]',
+                  'pulse-press mb-1 block max-w-[min(100%,280px)] overflow-hidden rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   isOwn ? 'ml-auto' : '',
                 )}
               >
@@ -246,7 +247,7 @@ export const ChatMessage = memo(function ChatMessage({
                   alt={`${senderLabel} shared an image`}
                   loading="lazy"
                   decoding="async"
-                  className="w-full max-h-72 object-cover hover:opacity-95 transition-opacity"
+                  className="w-full max-h-72 object-cover hover:opacity-95 motion-safe:transition-opacity"
                 />
               </button>
             )}

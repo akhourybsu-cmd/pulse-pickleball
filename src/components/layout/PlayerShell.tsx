@@ -48,6 +48,11 @@ const prefetchMap: Record<string, () => Promise<unknown>> = {
   '/round-robin/create': () => import('@/pages/CreateRoundRobin'),
   '/player/leagues': () => import('@/pages/player/PlayerLeagues'),
   '/player/social': () => import('@/pages/player/Social'),
+  '/player/messages/:conversationId': () => import('@/pages/player/DirectMessageChat'),
+  '/player/community/group/:groupId': () => Promise.all([
+    import('@/pages/public/PublicCommunityLayout'),
+    import('@/pages/player/GroupRoute'),
+  ]),
   '/player/community': () => Promise.all([
     import('@/pages/public/PublicCommunityLayout'),
     import('@/pages/player/Community'),
@@ -75,6 +80,11 @@ async function prefetchPage(path: string) {
 // A tap gets a head start on the click, as do keyboard focus and mouse hover.
 function prefetchLink(event: SyntheticEvent) {
   if (!(event.target instanceof Element)) return;
+  const chat = event.target.closest<HTMLElement>('[data-chat]')?.dataset.chat;
+  if (chat && canPrefetch()) {
+    void prefetchPage(chat === 'group' ? '/player/community/group/:groupId' : '/player/messages/:conversationId');
+    return;
+  }
   const link = event.target.closest<HTMLAnchorElement>('a[href]');
   if (!link || link.origin !== window.location.origin || !canPrefetch()) return;
   const path = link.pathname;
@@ -209,7 +219,8 @@ function PlayerShellContent() {
         displayName: profile?.display_name || profile?.full_name || 'Player',
       }
     : null;
-  const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false);
+  // Keep the current rows until the closing sheet has left the screen.
+  const [notificationPanel, setNotificationPanel] = useState<'closed' | 'open' | 'closing'>('closed');
   
   // Real-time notifications
   const {
@@ -222,7 +233,7 @@ function PlayerShellContent() {
     clearAll,
     restoreNotification,
     groupedByTime,
-  } = useNotifications(user?.id, { loadDetails: isNotificationCenterOpen });
+  } = useNotifications(user?.id, { loadDetails: notificationPanel !== 'closed' });
 
   // Chats is a unified inbox: both direct and group unread messages surface
   // in the header and on the Social tab, backed by one shared provider each.
@@ -355,7 +366,7 @@ function PlayerShellContent() {
             <div className="flex shrink-0 items-center justify-self-end sm:gap-1 lg:col-start-3 lg:row-start-1 xl:gap-2">
               <ThemeToggle />
               <HeaderMessagesButton unreadCount={socialUnread} onOpen={() => navigate('/player/messages')} />
-              <NotificationBell unreadCount={unreadCount} onOpen={() => setIsNotificationCenterOpen(true)} />
+              <NotificationBell unreadCount={unreadCount} onOpen={() => setNotificationPanel('open')} />
               {/* Avatar → Profile tab (was the public /profile/:id view,
                   which surprised users expecting to land in their own hub). */}
               <button
@@ -377,11 +388,12 @@ function PlayerShellContent() {
       )}
 
       {/* Notification Center */}
-      {isNotificationCenterOpen && (
+      {notificationPanel !== 'closed' && (
         <Suspense fallback={null}>
           <NotificationCenter
-            isOpen
-            onClose={() => setIsNotificationCenterOpen(false)}
+            isOpen={notificationPanel === 'open'}
+            onClose={() => setNotificationPanel('closing')}
+            onAfterClose={() => setNotificationPanel(state => state === 'closing' ? 'closed' : state)}
             notifications={notifications}
             loading={notificationsLoading}
             unreadCount={unreadCount}

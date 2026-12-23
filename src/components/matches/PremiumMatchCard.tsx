@@ -4,6 +4,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Flag,
   MapPin,
@@ -19,6 +20,7 @@ import {
 
 export interface PremiumMatchCardProps {
   matchId: string;
+  detailPath?: string;
   matchDate: string;
   team1Score: number;
   team2Score: number;
@@ -131,7 +133,7 @@ function PlayerIdentity({
       aria-label={`View ${self ? "your" : name + "’s"} profile`}
       className={cn(
         style,
-        "-ml-1 px-1 hover:bg-muted/70 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        "pulse-press -ml-1 px-1 hover:bg-muted/70 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       )}
     >
       {content}
@@ -143,6 +145,7 @@ function PlayerIdentity({
 
 export function PremiumMatchCard({
   matchId,
+  detailPath,
   matchDate,
   team1Score,
   team2Score,
@@ -190,8 +193,35 @@ export function PremiumMatchCard({
   const hasPartner = !!partnerName;
   const hasOpponent2 = !!opponent2Name;
   const confirmed = Math.min(verifiedCount, totalPlayers);
+  const summary = (
+    <>
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold",
+          pending
+            ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+            : won
+            ? "bg-amber-300/25 text-amber-900 dark:text-amber-300"
+            : "bg-muted text-muted-foreground"
+        )}
+      >
+        {pending ? (
+          <Clock className="h-3 w-3" aria-hidden="true" />
+        ) : won ? (
+          <Trophy className="h-3 w-3" aria-hidden="true" />
+        ) : null}
+        {pending ? "Pending" : tied ? "Tied" : won ? "Won" : "Lost"}
+      </span>
+      <time
+        dateTime={matchDate.slice(0, 10)}
+        className="text-xs text-muted-foreground"
+      >
+        {date}
+      </time>
+    </>
+  );
   const buttonStyle =
-    "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
+    "pulse-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
   return (
     <article
       data-match-id={matchId}
@@ -212,31 +242,18 @@ export function PremiumMatchCard({
       <div className="p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold",
-                  pending
-                    ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                    : won
-                    ? "bg-amber-300/25 text-amber-900 dark:text-amber-300"
-                    : "bg-muted text-muted-foreground"
-                )}
+            {detailPath ? (
+              <Link
+                to={detailPath}
+                aria-label={`Open match on ${date}, ${mine} to ${theirs}`}
+                className="pulse-press group/match -mx-1.5 -my-2 inline-flex min-h-11 flex-wrap items-center gap-x-2 gap-y-1 rounded-lg px-1.5 py-1 hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                {pending ? (
-                  <Clock className="h-3 w-3" aria-hidden="true" />
-                ) : won ? (
-                  <Trophy className="h-3 w-3" aria-hidden="true" />
-                ) : null}
-                {pending ? "Pending" : tied ? "Tied" : won ? "Won" : "Lost"}
-              </span>
-              <time
-                dateTime={matchDate.slice(0, 10)}
-                className="text-xs text-muted-foreground"
-              >
-                {date}
-              </time>
-            </div>
+                {summary}
+                <ChevronRight aria-hidden className="h-4 w-4 text-muted-foreground motion-safe:transition-transform motion-safe:group-hover/match:translate-x-0.5" />
+              </Link>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">{summary}</div>
+            )}
             {source === "round_robin" && (
               <p className="mt-2 text-xs text-muted-foreground">
                 Round robin{roundNo != null && ` · Round ${roundNo}`}

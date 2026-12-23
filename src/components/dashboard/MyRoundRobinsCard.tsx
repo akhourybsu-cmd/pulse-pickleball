@@ -146,7 +146,7 @@ export function MyRoundRobinsCard({ userId }: MyRoundRobinsCardProps) {
               entry.status === "live"
                 ? "border-primary/40 bg-primary/[0.03]"
                 : "border-border/60",
-              "min-h-[68px] hover:bg-accent/40 hover:border-primary/25 active:scale-[0.985] transition-all text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transform-none",
+              "min-h-[68px] hover:bg-accent/40 hover:border-primary/25 pulse-press text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transform-none",
               "group",
             )}
           >
@@ -195,7 +195,7 @@ export function MyRoundRobinsCard({ userId }: MyRoundRobinsCardProps) {
               </div>
             </div>
 
-            <ChevronRight className="h-4 w-4 text-muted-foreground/60 group-hover:text-muted-foreground group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+            <ChevronRight className="h-4 w-4 text-muted-foreground/60 group-hover:text-muted-foreground motion-safe:group-hover:translate-x-0.5 motion-safe:transition-transform flex-shrink-0" />
           </button>
         );
       })}

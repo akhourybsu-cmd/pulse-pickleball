@@ -1,3 +1,4 @@
+import { useOverlayFocus } from "./use-overlay-focus";
 import { useScopedTheme } from './scoped-theme';
 import * as React from "react";
 import { Drawer as DrawerPrimitive } from "vaul";
@@ -19,7 +20,7 @@ const DrawerOverlay = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Overlay>,
   React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
-  <DrawerPrimitive.Overlay ref={ref} className={cn("fixed inset-0 z-50 bg-black/80", className)} {...props} />
+  <DrawerPrimitive.Overlay ref={ref} className={cn("pulse-drawer-scrim fixed inset-0 z-50 bg-slate-950/50 dark:bg-black/60", className)} {...props} />
 ));
 DrawerOverlay.displayName = DrawerPrimitive.Overlay.displayName;
 
@@ -28,6 +29,7 @@ const DrawerContent = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content>
 >(({ className, children, ...props }, ref) => {
   const scopedTheme = useScopedTheme();
+  const focus = useOverlayFocus(props);
   return (
     <DrawerPortal>
       <DrawerOverlay />
@@ -35,10 +37,11 @@ const DrawerContent = React.forwardRef<
         ref={ref}
         className={cn(
           scopedTheme?.className,
-          "fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-[10px] border bg-background",
+          "pulse-drawer fixed inset-x-0 bottom-0 z-50 mt-24 flex h-auto flex-col rounded-t-3xl border bg-background shadow-2xl",
           className,
         )}
         {...props}
+        {...focus}
         style={{ ...scopedTheme?.style, ...props.style }}
       >
         <div className="mx-auto mt-4 h-2 w-[100px] rounded-full bg-muted" />

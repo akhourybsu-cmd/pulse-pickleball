@@ -19,7 +19,7 @@ export function FriendsEntryCard() {
     return (
       <button
         onClick={go}
-        className="w-full flex items-center gap-3 p-4 rounded-xl bg-card border border-border/40 hover:bg-muted/30 transition-colors active:scale-[0.99] text-left"
+        className="w-full flex items-center gap-3 p-4 rounded-xl bg-card border border-border/40 hover:bg-muted/30 pulse-press text-left"
       >
         <div className="h-10 w-10 rounded-full bg-muted/40 flex items-center justify-center">
           <Users className="h-5 w-5 text-muted-foreground/60" />
@@ -41,7 +41,7 @@ export function FriendsEntryCard() {
     return (
       <button
         onClick={() => navigate('/player/friends?connect=1')}
-        className="w-full flex items-center gap-3 p-4 rounded-xl bg-card border border-border/40 hover:bg-muted/30 transition-colors active:scale-[0.99] text-left"
+        className="w-full flex items-center gap-3 p-4 rounded-xl bg-card border border-border/40 hover:bg-muted/30 pulse-press text-left"
       >
         <div className="h-10 w-10 rounded-full bg-muted/40 flex items-center justify-center shrink-0">
           <UserPlus className="h-5 w-5 text-primary" />
@@ -58,7 +58,7 @@ export function FriendsEntryCard() {
   return (
     <button
       onClick={go}
-      className="w-full flex items-center gap-3 p-4 rounded-xl bg-card border border-border/40 hover:bg-muted/30 transition-colors active:scale-[0.99] text-left"
+      className="w-full flex items-center gap-3 p-4 rounded-xl bg-card border border-border/40 hover:bg-muted/30 pulse-press text-left"
     >
       {preview.length > 0 ? (
         <div className="flex -space-x-2 shrink-0">

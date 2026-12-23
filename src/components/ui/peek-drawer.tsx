@@ -1,3 +1,4 @@
+import { useOverlayFocus } from "./use-overlay-focus";
 import { useScopedTheme } from './scoped-theme';
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
@@ -19,7 +20,7 @@ const PeekDrawerOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/20 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "pulse-scrim fixed inset-0 z-50 bg-black/30",
       className
     )}
     {...props}
@@ -37,11 +38,13 @@ const PeekDrawerContent = React.forwardRef<
   PeekDrawerContentProps
 >(({ className, children, hideCloseButton = false, ...props }, ref) => {
   const scopedTheme = useScopedTheme();
+  const focus = useOverlayFocus(props);
   return (
     <PeekDrawerPortal>
       <PeekDrawerOverlay />
       <DialogPrimitive.Content
         ref={ref}
+        data-edge="right"
         className={cn(
           scopedTheme?.className,
           // Peek drawer - partial width with rounded left corners
@@ -52,16 +55,16 @@ const PeekDrawerContent = React.forwardRef<
           "bg-background shadow-2xl",
           // Border for definition
           "border-l border-border/50",
-          // Smooth animations
-          "data-[state=open]:animate-peek-slide-in data-[state=closed]:animate-peek-slide-out",
+          "pulse-sheet",
           className
         )}
         {...props}
+        {...focus}
         style={{ ...scopedTheme?.style, ...props.style }}
       >
         {children}
         {!hideCloseButton && (
-          <DialogPrimitive.Close className="absolute right-4 top-4 rounded-full p-2 bg-background/80 backdrop-blur-sm ring-offset-background transition-all hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none z-10">
+          <DialogPrimitive.Close className="pulse-dismiss absolute right-3 top-3 grid h-11 w-11 place-items-center rounded-full bg-background/80 backdrop-blur-sm ring-offset-background transition-all hover:bg-muted focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none z-10">
             <X className="h-5 w-5" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>

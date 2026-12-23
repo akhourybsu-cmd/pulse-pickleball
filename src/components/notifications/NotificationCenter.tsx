@@ -1,6 +1,7 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   X,
   Bell,
@@ -26,7 +27,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { NotificationItem } from "./NotificationItem";
 import type { Notification } from "@/hooks/useNotifications";
@@ -46,6 +46,7 @@ interface NotificationCenterProps {
     earlier: Notification[];
   };
   onClose: () => void;
+  onAfterClose?: () => void;
   onMarkAsRead: (id: string) => Promise<boolean> | void;
   onMarkAllAsRead: () => Promise<boolean> | void;
   onDelete: (id: string) => Promise<boolean> | void;
@@ -80,6 +81,7 @@ export function NotificationCenter({
   loading = false,
   groupedByTime,
   onClose,
+  onAfterClose,
   onMarkAsRead,
   onMarkAllAsRead,
   onDelete,
@@ -87,6 +89,8 @@ export function NotificationCenter({
   onUndo,
 }: NotificationCenterProps) {
   const navigate = useNavigate();
+  const reduceMotion = useReducedMotion();
+  const heading = useRef<HTMLHeadingElement>(null);
   const [activeCategory, setActiveCategory] = useState("all");
   const [showClearDialog, setShowClearDialog] = useState(false);
 
@@ -165,14 +169,14 @@ export function NotificationCenter({
         <h3 className="text-xs font-medium text-muted-foreground px-3 py-2 sticky top-0 bg-background/95 backdrop-blur-sm z-10">
           {title}
         </h3>
-        <AnimatePresence mode="popLayout">
+        <AnimatePresence mode="popLayout" initial={false}>
           {items.map(notification => (
             <motion.div
               key={notification.id}
-              initial={{ opacity: 0, height: 0 }}
+              initial={reduceMotion ? false : { opacity: 0, height: 0 }}
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
               className="group"
             >
               <NotificationItem
@@ -192,154 +196,148 @@ export function NotificationCenter({
 
   return (
     <>
-      {/* Backdrop */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: isOpen ? 1 : 0 }}
-        transition={{ duration: 0.2 }}
-        className={cn(
-          "fixed inset-0 bg-background/80 backdrop-blur-sm z-50",
-          !isOpen && "pointer-events-none"
-        )}
-        onClick={onClose}
-      />
-
-      {/* Drawer */}
-      <motion.div
-        initial={{ x: "100%" }}
-        animate={{ x: isOpen ? 0 : "100%" }}
-        transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="fixed top-0 right-0 h-full w-full sm:w-[420px] bg-background border-l shadow-xl z-50"
-      >
-        {/* Header — pad the top by the device safe-area inset so the title
-            clears the status bar / notch on native. */}
-        <div
-          className="flex items-center justify-between p-4 border-b"
-          style={{ paddingTop: "calc(1rem + env(safe-area-inset-top))" }}
+      <Sheet open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+        <SheetContent
+          side="right"
+          hideCloseButton
+          aria-describedby={undefined}
+          className="flex h-dvh w-full flex-col gap-0 p-0 sm:max-w-[420px]"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            heading.current?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={onAfterClose}
         >
-          <div className="flex items-center gap-2">
-            <Bell className="h-5 w-5 text-primary" />
-            <h2 className="text-lg font-semibold">Notifications</h2>
-            {unreadCount > 0 && (
-              <span className="px-2 py-0.5 text-xs font-medium bg-primary text-primary-foreground rounded-full">
-                {unreadCount}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => {
-                onClose();
-                navigate("/settings/notifications");
-              }}
-              className="h-8 w-8"
-            >
-              <Settings className="h-4 w-4" />
-              <span className="sr-only">Settings</span>
-            </Button>
-            <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8">
-              <X className="h-4 w-4" />
-              <span className="sr-only">Close</span>
-            </Button>
-          </div>
-        </div>
-
-        {/* Category Tabs */}
-        <Tabs value={activeCategory} onValueChange={setActiveCategory} className="w-full">
-          <div className="border-b overflow-x-auto">
-            <TabsList className="h-11 w-max min-w-full justify-start bg-transparent gap-0.5 px-2">
-              {categories.map(cat => {
-                const count = getCategoryCount(cat.value);
-                const CatIcon = cat.icon;
-                
-                return (
-                  <TabsTrigger
-                    key={cat.value}
-                    value={cat.value}
-                    className="text-xs px-3 py-1.5 gap-1.5 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground rounded-full whitespace-nowrap"
-                  >
-                    <CatIcon className="h-3.5 w-3.5" />
-                    {cat.label}
-                    {count > 0 && (
-                      <span className="ml-1 text-[10px] opacity-80">({count})</span>
-                    )}
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </div>
-
-          {/* Actions bar */}
-          <div className="flex items-center justify-between px-4 py-2 border-b bg-muted/30">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={onMarkAllAsRead}
-              disabled={unreadCount === 0}
-              className="text-xs h-7 gap-1.5"
-            >
-              <CheckCheck className="h-3.5 w-3.5" />
-              Mark all read
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setShowClearDialog(true)}
-              disabled={notifications.length === 0}
-              className="text-xs h-7 gap-1.5 text-destructive hover:text-destructive"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear all
-            </Button>
-          </div>
-
-          {/* Notification List */}
-          <TabsContent value={activeCategory} className="m-0 h-[calc(100vh-180px)]">
-            <ScrollArea className="h-full">
-              {loading && notifications.length === 0 ? (
-                /* Initial fetch still in flight — show a skeleton so the
-                   tab body doesn't briefly render the "all caught up"
-                   empty state before notifications arrive. */
-                <div className="p-3 space-y-3">
-                  {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="flex items-start gap-3 p-3">
-                      <Skeleton className="h-10 w-10 rounded-full flex-shrink-0" />
-                      <div className="flex-1 space-y-2">
-                        <Skeleton className="h-3.5 w-2/3" />
-                        <Skeleton className="h-3 w-full" />
-                        <Skeleton className="h-2.5 w-16" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : filteredNotifications.length === 0 ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="flex flex-col items-center justify-center py-16 px-4 text-center"
-                >
-                  <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
-                    <EmptyIcon className="h-8 w-8 text-muted-foreground" />
-                  </div>
-                  <h3 className="font-medium text-muted-foreground">{currentEmptyState.title}</h3>
-                  <p className="text-sm text-muted-foreground/70 mt-1 max-w-[250px]">
-                    {currentEmptyState.message}
-                  </p>
-                </motion.div>
-              ) : (
-                <div className="p-2 space-y-4">
-                  {renderGroup("Today", getFilteredGroup(grouped.today))}
-                  {renderGroup("Yesterday", getFilteredGroup(grouped.yesterday))}
-                  {renderGroup("This Week", getFilteredGroup(grouped.thisWeek))}
-                  {renderGroup("Earlier", getFilteredGroup(grouped.earlier))}
-                </div>
+          {/* Header — pad the top by the device safe-area inset so the title
+              clears the status bar / notch on native. */}
+          <div
+            className="flex items-center justify-between p-4 border-b"
+            style={{ paddingTop: "calc(1rem + env(safe-area-inset-top))" }}
+          >
+            <div className="flex items-center gap-2">
+              <Bell className="h-5 w-5 text-primary" />
+              <SheetTitle ref={heading} tabIndex={-1} className="outline-none">Notifications</SheetTitle>
+              {unreadCount > 0 && (
+                <span className="px-2 py-0.5 text-xs font-medium bg-primary text-primary-foreground rounded-full">
+                  {unreadCount}
+                </span>
               )}
-            </ScrollArea>
-          </TabsContent>
-        </Tabs>
-      </motion.div>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => {
+                  onClose();
+                  navigate("/settings/notifications");
+                }}
+                className="pulse-dismiss h-11 w-11"
+              >
+                <Settings className="h-4 w-4" />
+                <span className="sr-only">Settings</span>
+              </Button>
+              <Button variant="ghost" size="icon" onClick={onClose} className="pulse-dismiss h-11 w-11">
+                <X className="h-4 w-4" />
+                <span className="sr-only">Close</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* Category Tabs */}
+          <Tabs value={activeCategory} onValueChange={setActiveCategory} className="flex min-h-0 flex-1 flex-col">
+            <div className="shrink-0 border-b">
+              <TabsList aria-label="Notification categories" className="grid h-auto w-full grid-cols-5 gap-1 bg-transparent px-2 py-2">
+                {categories.map(cat => {
+                  const count = getCategoryCount(cat.value);
+                  const CatIcon = cat.icon;
+
+                  return (
+                    <TabsTrigger
+                      key={cat.value}
+                      value={cat.value}
+                      className="relative min-h-12 min-w-0 flex-col gap-1 rounded-xl px-0 text-[11px] data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                    >
+                      <CatIcon aria-hidden className="h-4 w-4" />
+                      {cat.label}
+                      {count > 0 && (
+                        <span className="absolute -top-0.5 right-0 min-w-4 rounded-full bg-foreground px-1 text-[10px] leading-4 text-background">
+                          {count > 99 ? "99+" : count}
+                        </span>
+                      )}
+                    </TabsTrigger>
+                  );
+                })}
+              </TabsList>
+            </div>
+
+            {/* Actions bar */}
+            <div className="flex shrink-0 items-center justify-between px-2 py-1 border-b bg-muted/30">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onMarkAllAsRead}
+                disabled={unreadCount === 0}
+                className="text-xs h-10 gap-1.5"
+              >
+                <CheckCheck className="h-3.5 w-3.5" />
+                Mark all read
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowClearDialog(true)}
+                disabled={notifications.length === 0}
+                className="text-xs h-10 gap-1.5 text-destructive hover:text-destructive"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Clear all
+              </Button>
+            </div>
+
+            {/* Notification List */}
+            <TabsContent key={activeCategory} value={activeCategory} className="pulse-panel-in m-0 min-h-0 flex-1">
+              <ScrollArea className="h-full">
+                {loading && notifications.length === 0 ? (
+                  /* Initial fetch still in flight — show a skeleton so the
+                     tab body doesn't briefly render the "all caught up"
+                     empty state before notifications arrive. */
+                  <div className="p-3 space-y-3">
+                    {[1, 2, 3, 4].map((i) => (
+                      <div key={i} className="flex items-start gap-3 p-3">
+                        <Skeleton className="h-10 w-10 rounded-full flex-shrink-0" />
+                        <div className="flex-1 space-y-2">
+                          <Skeleton className="h-3.5 w-2/3" />
+                          <Skeleton className="h-3 w-full" />
+                          <Skeleton className="h-2.5 w-16" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : filteredNotifications.length === 0 ? (
+                  <div
+                    className="flex flex-col items-center justify-center py-16 px-4 text-center"
+                  >
+                    <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center mb-4">
+                      <EmptyIcon className="h-8 w-8 text-muted-foreground" />
+                    </div>
+                    <h3 className="font-medium text-muted-foreground">{currentEmptyState.title}</h3>
+                    <p className="text-sm text-muted-foreground/70 mt-1 max-w-[250px]">
+                      {currentEmptyState.message}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="p-2 space-y-4">
+                    {renderGroup("Today", getFilteredGroup(grouped.today))}
+                    {renderGroup("Yesterday", getFilteredGroup(grouped.yesterday))}
+                    {renderGroup("This Week", getFilteredGroup(grouped.thisWeek))}
+                    {renderGroup("Earlier", getFilteredGroup(grouped.earlier))}
+                  </div>
+                )}
+              </ScrollArea>
+            </TabsContent>
+          </Tabs>
+        </SheetContent>
+      </Sheet>
 
       {/* Clear All Confirmation Dialog */}
       <AlertDialog open={showClearDialog} onOpenChange={setShowClearDialog}>

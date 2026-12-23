@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { matchHistoryPath } from "@/lib/navigation/matchLink";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDateEST } from "@/lib/utils";
 import { RecentResults } from "@/components/matches/RecentResults";
@@ -265,6 +266,7 @@ export const PerformanceModule = ({ userId }: PerformanceModuleProps) => {
                     key={match.id}
                     perspective="self"
                     matchId={match.id}
+                    detailPath={matchHistoryPath(match.id)}
                     matchDate={match.match_date}
                     team1Score={match.team1_score}
                     team2Score={match.team2_score}

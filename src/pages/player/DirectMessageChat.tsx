@@ -603,9 +603,9 @@ export default function DirectMessageChat() {
           aria-live="polite"
           aria-relevant="additions text"
           aria-label={`Conversation with ${name}`}
-          className="h-full touch-pan-y overflow-y-auto overscroll-contain px-3 pb-5 pt-4 [overflow-anchor:none] sm:px-6"
+          className="h-full touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-5 pt-4 [overflow-anchor:none] sm:px-6"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col space-y-1">
+          <div className="pulse-thread mx-auto flex min-h-full w-full max-w-[820px] flex-col space-y-1">
             {hasMore && (
               <div className="flex justify-center pb-2">
                 <Button

@@ -7,13 +7,13 @@ const cardVariants = cva(
   // (shadow, border, background, transform, color) instead of `transition-all`,
   // which would also transition layout properties (width/height/margin) and
   // force layout on any incidental change. Same visuals, cheaper in a WebView.
-  "rounded-lg border bg-card text-card-foreground shadow-sm transition-[box-shadow,border-color,background-color,transform,color] duration-200",
+  "pulse-card rounded-lg border bg-card text-card-foreground shadow-sm transition-[box-shadow,border-color,background-color,transform,color] duration-200",
   {
     variants: {
       variant: {
         default: "hover:shadow-md",
         "pulse-accent": "border-l-4 border-l-[hsl(var(--accent-lime))] hover:shadow-lg",
-        interactive: "border-l-4 border-l-[hsl(var(--accent-lime))] hover:shadow-lg hover:scale-[1.01]",
+        interactive: "border-l-4 border-l-[hsl(var(--accent-lime))] hover:shadow-lg",
       },
     },
     defaultVariants: {
@@ -28,7 +28,11 @@ export interface CardProps
 
 const Card = React.forwardRef<HTMLDivElement, CardProps>(
   ({ className, variant, ...props }, ref) => (
-    <div ref={ref} className={cn(cardVariants({ variant, className }))} {...props} />
+    <div
+      ref={ref}
+      className={cn(cardVariants({ variant, className }), (variant === "interactive" || props.onClick || props.role === "button") && "pulse-press")}
+      {...props}
+    />
   )
 );
 Card.displayName = "Card";

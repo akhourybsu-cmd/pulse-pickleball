@@ -1,4 +1,4 @@
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -21,6 +21,7 @@ export function MessageReactions({
   onReactionAdd,
   reactions = [],
 }: MessageReactionsProps) {
+  const reduceMotion = useReducedMotion();
   const firstReactionRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -44,13 +45,13 @@ export function MessageReactions({
       <AnimatePresence>
         {showPicker && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.8, y: 5 }}
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 5 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 5 }}
-            transition={{ duration: 0.15 }}
+            exit={{ opacity: 0, scale: 0.98, y: 3 }}
+            transition={{ duration: reduceMotion ? 0 : 0.16, ease: [0.2, 0.8, 0.22, 1] }}
             className={cn(
               'absolute z-10 flex items-center gap-0.5 rounded-full border border-border/50 bg-background/95 p-1 shadow-lg backdrop-blur-sm',
-              isOwn ? 'right-0' : 'left-0',
+              isOwn ? 'right-0 origin-bottom-right' : 'left-0 origin-bottom-left',
               '-top-14 sm:-top-10'
             )}
             role="menu"
@@ -61,8 +62,8 @@ export function MessageReactions({
                 key={emoji}
                 ref={index === 0 ? firstReactionRef : undefined}
                 type="button"
-                whileHover={{ scale: 1.2 }}
-                whileTap={{ scale: 0.9 }}
+                whileHover={reduceMotion ? undefined : { scale: 1.2 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.9 }}
                 onClick={() => handleReaction(emoji)}
                 className="flex h-11 w-11 items-center justify-center rounded-full text-lg hover:bg-muted/50 sm:h-8 sm:w-8 sm:text-base"
                 aria-label={`React with ${emoji}`}
@@ -82,10 +83,10 @@ export function MessageReactions({
             <motion.button
               key={reaction.emoji}
               type="button"
-              initial={{ scale: 0 }}
+              initial={reduceMotion ? false : { scale: 0.9 }}
               animate={{ scale: 1 }}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
+              whileHover={reduceMotion ? undefined : { scale: 1.05 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.95 }}
               onClick={() => handleReaction(reaction.emoji)}
               aria-label={`${reaction.hasReacted ? 'Remove' : 'Add'} ${reaction.emoji} reaction, ${reaction.count} total`}
               className={cn(
