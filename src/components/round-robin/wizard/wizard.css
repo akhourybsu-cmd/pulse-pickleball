@@ -7,7 +7,6 @@
 .rr-masthead { display: flex; align-items: center; justify-content: space-between; gap: 32px; padding: 38px clamp(16px, 3vw, 56px) 30px; }
 .rr-masthead h1 { font-size: clamp(28px, 3vw, 44px); line-height: 1.15; margin: 10px 0; }
 .rr-masthead p:not(.rr-eyebrow) { color: hsl(var(--muted-foreground)); font-size: 14px; }
-.rr-masthead-note { display: flex; align-items: center; gap: 10px; color: hsl(var(--muted-foreground)); font-size: 12px; }
 .rr-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr) 276px; align-items: start; gap: clamp(20px, 2vw, 36px); padding: 0 clamp(16px, 3vw, 56px) 32px; }
 .rr-step-sidebar, .rr-preview { position: sticky; top: 24px; }
 .rr-step-link { display: flex; align-items: center; gap: 12px; width: 100%; border: 1px solid transparent; padding: 10px; border-radius: 12px; min-height: 60px; transition: background .18s, border-color .18s; }
@@ -33,7 +32,6 @@
 .rr-choice-grid { display: grid; gap: 16px; }
 .rr-mode-choice { display: flex; flex-direction: column; align-items: flex-start; min-height: 220px; padding: 24px; }
 .rr-mode-choice .rr-choice-icon { margin-bottom: 24px; }
-.rr-mode-choice .rr-choice-detail { margin-top: 20px; font-size: 11px; color: hsl(var(--muted-foreground)); }
 .rr-field-grid, .rr-schedule-grid, .rr-review-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; }
 .rr-field-grid > *, .rr-schedule-grid > *, .rr-review-grid > * { min-width: 0; }
 .rr-field-wide { grid-column: 1 / -1; }
@@ -43,9 +41,6 @@
 .rr-player-methods button[aria-pressed=true] { background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); }
 .rr-player-methods button:focus-visible { outline: 2px solid hsl(var(--primary)); }
 .rr-event-ticket { border: 1px solid hsl(var(--border) / .7); border-radius: 20px; overflow: hidden; background: hsl(var(--card)); }
-.rr-ticket-art { overflow: hidden; background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground) / .75); padding: 22px 0 6px; text-align: center; }
-.rr-ticket-art .rr-eyebrow { font-size: 9px; }
-.rr-pulse-court { width: 100%; margin-top: 8px; color: hsl(var(--secondary-foreground) / .2); }
 .rr-ticket-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-block: 1px solid hsl(var(--border)); border-top-style: dashed; border-bottom-style: dashed; padding-block: 18px; gap: 8px; }
 .rr-ticket-metrics strong { display: block; font-family: Sora, sans-serif; font-size: 24px; font-weight: 600; line-height: 1.2; }
 .rr-ticket-metrics span { display: block; font-size: 10px; color: hsl(var(--muted-foreground)); margin-top: 6px; }
@@ -67,13 +62,11 @@
 @media (prefers-reduced-motion: no-preference) {
   .rr-step-card::after { animation: rr-step-pulse .56s ease-out both; }
   .rr-heartbeat { stroke-dasharray: 1; animation: rr-trace 1.4s ease-out both; }
-  .rr-court-ball { animation: rr-ball 1.2s ease-out both; transform-origin: 244px 45px; }
   .rr-mode-choice, .rr-choice-grid button { transition: transform .18s, border-color .18s, background .18s, box-shadow .18s; }
   .rr-mode-choice:hover, .rr-choice-grid button:hover { transform: translateY(-3px); }
 }
 @keyframes rr-step-pulse { 0%, 100% { opacity: 0; } 28% { opacity: .8; } 50% { opacity: .2; } 68% { opacity: .45; } }
 @keyframes rr-trace { from { stroke-dashoffset: 1; opacity: .3; } to { stroke-dashoffset: 0; opacity: 1; } }
-@keyframes rr-ball { from { transform: scale(0); opacity: 0; } 65% { transform: scale(1.3); } to { transform: scale(1); opacity: 1; } }
 @media (min-width: 1024px) {
   .rr-picker[data-state] { width: min(960px, calc(100vw - 96px)); left: 0; right: 0; margin-inline: auto; height: 86dvh; }
 }
@@ -83,7 +76,7 @@
 }
 @media (max-width: 767px) {
   .rr-header-inner { min-height: 64px; }
-  .rr-header-label, .rr-masthead-note, .rr-step-sidebar, .rr-main-topline, .rr-footer-caption { display: none; }
+  .rr-header-label, .rr-step-sidebar, .rr-main-topline, .rr-footer-caption { display: none; }
   .rr-masthead { padding: 24px 16px 20px; }
   .rr-masthead p:not(.rr-eyebrow) { font-size: 12px; line-height: 1.6; }
   .rr-masthead h1 { margin-block: 8px; }
@@ -93,7 +86,6 @@
   .rr-step-card { border-radius: 20px; min-height: 400px; padding: 20px 16px; }
   .rr-mode-choice { flex-direction: row; gap: 14px; min-height: 140px; padding: 20px 16px; }
   .rr-mode-choice .rr-choice-icon { margin-bottom: 0; flex-shrink: 0; }
-  .rr-mode-choice .rr-choice-detail { display: none; }
   .rr-navigation { padding-inline: 12px; }
   .rr-footer-controls { width: 100%; flex-direction: column; gap: 8px; }
   .rr-validation-hint { max-width: none; width: 100%; text-align: center; }
@@ -124,8 +116,6 @@
 .rr-journey-progress [role=progressbar] { height: 3px; background: hsl(var(--border)); border-radius: 4px; overflow: hidden; }
 .rr-journey-progress [role=progressbar] > span { display: block; height: 100%; background: hsl(var(--primary)); transform-origin: left; transition: transform .35s ease-out; }
 .rr-studio-shell .rr-step-header { margin-bottom: 22px; }
-.rr-studio-shell .rr-ticket-art { padding-top: 16px; }
-.rr-studio-shell .rr-ticket-art svg { max-height: 110px; }
 @media (max-width: 767px) {
   .rr-studio-shell .rr-header-inner { min-height: 52px; }
   .rr-studio-shell .rr-header-inner img { max-height: 42px; }
@@ -156,4 +146,32 @@
 @keyframes rr-choice-confirm { from { box-shadow: 0 0 0 3px hsl(var(--primary) / .18); } to { box-shadow: 0 0 0 0 hsl(var(--primary) / 0); } }
 @media (prefers-reduced-motion: reduce) {
   .rr-wizard *, .rr-picker *, .rr-steps-sheet, .rr-steps-sheet * { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}
+
+.rr-lineup {
+  padding: 20px 14px 14px;
+  background: radial-gradient(ellipse at top left, #235856, transparent 90%), #15262e;
+}
+.rr-studio-shell .rr-masthead { gap: 8px; }
+.rr-studio-shell .rr-mode-choice[aria-pressed=true] {
+  background: radial-gradient(ellipse at top left, #234646, transparent 90%), #19232d;
+  color: white;
+  border-color: #e4b44e;
+}
+.rr-mode-choice[aria-pressed=true] .text-muted-foreground { color: #d2e4e2; }
+.rr-mode-choice[aria-pressed=true] .rr-choice-icon { background: #efbd55; color: #17232b; }
+.rr-mode-choice .rr-choice-icon { flex: none; }
+.rr-studio-shell .rr-mode-choice { padding-right: 32px; }
+@media (min-width: 768px) {
+  .rr-studio-shell .rr-mode-choice { justify-content: center; min-height: 228px; }
+}
+/* Fill the space below the choices on tall screens. On short screens give
+   all of the available room to the controls. */
+.rr-mode-art {
+  flex: 1 1 0;
+  min-height: 0;
+  margin-top: 10px;
+  border-radius: 16px;
+  background: url('/images/marketing/pickleball-court.jpg') center 54% / cover;
+  mask-image: linear-gradient(transparent, #000 48%);
 }

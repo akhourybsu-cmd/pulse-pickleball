@@ -40,6 +40,7 @@ export function ScoreEntryStep({ formData, updateFormData }: {
       <div role="group" aria-label="Winning team" className="grid grid-cols-2 gap-3">
         {([1, 2] as const).map((team) => {
           const active = winner === team;
+          const points = active ? winnerScore : loserScore;
           return (
             <button
               key={team}
@@ -47,13 +48,16 @@ export function ScoreEntryStep({ formData, updateFormData }: {
               onClick={() => updateFormData("winner", team)}
               aria-pressed={active}
               className={cn(
-                "min-h-24 min-w-0 rounded-2xl border bg-card p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                "flex min-h-24 min-w-0 flex-col justify-between rounded-2xl border bg-card p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                 "motion-safe:transition-colors sm:p-4",
-                active ? "border-primary bg-primary/10" : "border-border hover:bg-muted",
+                active ? "border-amber-400 bg-amber-400/10 ring-1 ring-amber-400" : "border-border hover:bg-muted",
               )}
             >
-              <span className="mb-1 flex min-h-5 items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
-                Team {team}
+              <span className="mb-1 flex min-h-6 w-full items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
+                <span className="flex items-center gap-1.5">
+                  <span className={cn("h-2 w-2 rounded-full", team === 1 ? "bg-amber-400" : "bg-teal-500 dark:bg-teal-200")} aria-hidden />
+                  Team {team}
+                </span>
                 {active && (
                   <motion.span
                     aria-hidden="true"
@@ -66,9 +70,15 @@ export function ScoreEntryStep({ formData, updateFormData }: {
                   </motion.span>
                 )}
               </span>
-              <span className="block break-words text-sm font-semibold sm:text-base">
+              <span className="block max-w-full flex-1 text-sm font-semibold [overflow-wrap:anywhere] sm:text-base">
                 {names[team - 1].map((player) => player.name).join(" & ")}
               </span>
+              {winner && (
+                <MatchScore value={points} className={cn(
+                  "mt-2 font-display text-4xl leading-tight sm:text-5xl",
+                  active ? "text-amber-800 dark:text-amber-300" : "text-muted-foreground",
+                )} />
+              )}
             </button>
           );
         })}
@@ -81,8 +91,11 @@ export function ScoreEntryStep({ formData, updateFormData }: {
           transition={{ duration: 0.17 }}
           className="space-y-3 rounded-3xl border border-white/10 bg-secondary p-4 text-secondary-foreground shadow-sm sm:p-5"
         >
+          <p role="status" className="sr-only">
+            {isFinalScoreValid(winnerScore, loserScore) ? `Team ${winner} wins ${winnerScore} to ${loserScore}` : `Team ${winner} wins`}
+          </p>
           <div className="flex items-baseline justify-between gap-2">
-            <h3 className="font-semibold">Final score</h3>
+            <h3 className="font-semibold">Winning score</h3>
             <p className="text-xs text-secondary-foreground/80">Win by 2</p>
           </div>
           <div role="group" aria-label="Winning score presets" className="grid grid-cols-[1fr_1fr_1fr_1.35fr] gap-1.5 sm:gap-2">
@@ -93,8 +106,8 @@ export function ScoreEntryStep({ formData, updateFormData }: {
                 aria-pressed={scorePreset === preset}
                 onClick={() => selectPreset(preset)}
                 className={cn(
-                  "min-h-10 min-w-0 rounded-lg border px-1 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition-colors",
-                  scorePreset === preset ? "border-primary bg-primary text-slate-950" :
+                  "min-h-12 min-w-0 rounded-xl border px-1 text-base font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition-colors",
+                  scorePreset === preset ? "border-amber-300 bg-amber-300 text-slate-950 shadow-sm" :
                     "border-white/25 bg-white/5 hover:bg-white/15",
                 )}
               >
@@ -102,65 +115,40 @@ export function ScoreEntryStep({ formData, updateFormData }: {
               </button>
             ))}
           </div>
-          {scorePreset !== null && (
+          {isCustom && (
             <div className="mx-auto grid max-w-sm grid-cols-[1fr_auto_1fr] items-end gap-2 text-center sm:gap-4">
               <div className="min-w-0 space-y-1.5">
-                {isCustom ? (
-                  <>
-                    <Label className="text-secondary-foreground/85" htmlFor="match-winning-score">Winner</Label>
-                    <Input
-                      id="match-winning-score"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={99}
-                      aria-invalid={invalidScore || undefined}
-                      aria-describedby={invalidScore ? "match-score-error" : undefined}
-                      placeholder="–"
-                      value={winnerScore ?? ""}
-                      onChange={(event) => updateFormData("winnerScore", Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : null)}
-                      className={numberFieldClass}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <p className="text-sm font-medium text-secondary-foreground/85">Winner</p>
-                    <div className="flex h-16 items-center justify-center rounded-md border border-primary/40 bg-primary/10 sm:h-[4.5rem]">
-                      <MatchScore value={winnerScore} className="text-4xl text-primary sm:text-5xl" />
-                    </div>
-                  </>
-                )}
+                <Label className="text-secondary-foreground/85" htmlFor="match-winning-score">Winner</Label>
+                <Input
+                  id="match-winning-score"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={99}
+                  aria-invalid={invalidScore || undefined}
+                  aria-describedby={invalidScore ? "match-score-error" : undefined}
+                  placeholder="–"
+                  value={winnerScore ?? ""}
+                  onChange={(event) => updateFormData("winnerScore", Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : null)}
+                  className={numberFieldClass}
+                />
               </div>
               <span aria-hidden="true" className="grid h-16 place-items-center text-lg text-secondary-foreground/60 sm:h-[4.5rem]">–</span>
               <div className="min-w-0 space-y-1.5">
-                {isCustom ? (
-                  <>
-                    <Label className="text-secondary-foreground/85" htmlFor="match-losing-score">Loser</Label>
-                    <Input
-                      id="match-losing-score"
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={99}
-                      aria-invalid={invalidScore || undefined}
-                      aria-describedby={invalidScore ? "match-score-error" : undefined}
-                      placeholder="–"
-                      value={loserScore ?? ""}
-                      onChange={(event) => updateFormData("loserScore", Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : null)}
-                      className={numberFieldClass}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <p className="text-sm font-medium text-secondary-foreground/85">Loser</p>
-                    <div className="flex h-16 items-center justify-center rounded-md border border-white/25 bg-white/10 sm:h-[4.5rem]">
-                      <MatchScore
-                        value={loserScore}
-                        className={cn("text-4xl sm:text-5xl", loserScore === null && "text-secondary-foreground/60")}
-                      />
-                    </div>
-                  </>
-                )}
+                <Label className="text-secondary-foreground/85" htmlFor="match-losing-score">Loser</Label>
+                <Input
+                  id="match-losing-score"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={99}
+                  aria-invalid={invalidScore || undefined}
+                  aria-describedby={invalidScore ? "match-score-error" : undefined}
+                  placeholder="–"
+                  value={loserScore ?? ""}
+                  onChange={(event) => updateFormData("loserScore", Number.isFinite(event.currentTarget.valueAsNumber) ? event.currentTarget.valueAsNumber : null)}
+                  className={numberFieldClass}
+                />
               </div>
             </div>
           )}
@@ -174,7 +162,7 @@ export function ScoreEntryStep({ formData, updateFormData }: {
               transition={{ duration: 0.15 }}
               className="space-y-2 border-t border-white/15 pt-3"
             >
-              <p id="match-losing-score-label" className="text-sm font-semibold">Losing score</p>
+              <p id="match-losing-score-label" className="text-sm font-semibold">Losing score · Team {winner === 1 ? 2 : 1}</p>
               <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                 {losingScores.map((points) => (
                   <button
@@ -184,7 +172,7 @@ export function ScoreEntryStep({ formData, updateFormData }: {
                     onClick={() => updateFormData("loserScore", points)}
                     className={cn(
                       "min-h-11 rounded-lg border px-1 text-base font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition motion-safe:active:scale-95",
-                      loserScore === points ? "border-primary bg-primary text-slate-950" : "border-white/20 bg-white/5 hover:bg-white/15",
+                      loserScore === points ? "border-amber-300 bg-amber-300 text-slate-950 shadow-sm" : "border-white/20 bg-white/5 hover:bg-white/15",
                     )}
                   >
                     {points}

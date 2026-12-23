@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion, useReducedMotion } from "framer-motion";
 import {
-  Search,
   UserPlus,
   X,
   ChevronRight,
@@ -12,6 +11,7 @@ import {
   UserCheck,
   Swords,
 } from "lucide-react";
+import { SearchField } from "@/components/ui/search-field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -266,7 +266,7 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
         <Button
           variant="outline"
           size="sm"
-          className="h-10 rounded-full px-3"
+          className="h-11 rounded-full px-3"
           disabled={!emptySlot}
           aria-describedby={emptySlot ? undefined : "guest-replace-hint"}
           onClick={() => emptySlot && openGuestEditor(emptySlot)}
@@ -281,7 +281,13 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
       <div className="grid gap-3 sm:grid-cols-2">
         {teamKeys.map((team) => (
           <div key={team} className="min-w-0 space-y-2.5 rounded-2xl border border-border bg-card p-3.5">
-            <h3 className="text-sm font-semibold">{TEAM_LABEL[team]}</h3>
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", team === "team1" ? "bg-amber-400" : "bg-teal-500 dark:bg-teal-200")} />
+              {TEAM_LABEL[team]}
+              <span className="ml-auto text-xs font-normal tabular-nums text-muted-foreground">
+                {formData[team].filter((slot) => slot.playerId || slot.isGuest).length} / 2
+              </span>
+            </h3>
             {formData[team].map((slot, index) => {
               const id = team + ":" + index;
               return (
@@ -472,20 +478,18 @@ function SlotButton({ slot, label, isSelf, player, setButton, onOpen, onRemove }
           {slot.isGuest ? (
             <span className="block text-xs text-muted-foreground">Guest</span>
           ) : player?.current_rating != null && (
-            <span className="block text-xs tabular-nums text-muted-foreground">PULSE {player.current_rating.toFixed(1)}</span>
+            <span className="block text-xs tabular-nums text-muted-foreground">PULSE {player.current_rating.toFixed(2)}</span>
           )}
         </span>
       </button>
-      {!isSelf && (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={"Remove " + name}
-          className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          <X aria-hidden="true" className="h-4 w-4" />
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={isSelf ? "Remove yourself from the match" : "Remove " + name}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <X aria-hidden="true" className="h-4 w-4" />
+      </button>
     </motion.div>
   );
 }
@@ -527,37 +531,26 @@ function AddPlayerSheet({
   const { suggestions, loading: suggestionsLoading } = useFriendSuggestions();
   const { data: recent = [] } = useRecentCoPlayers();
 
-  // Search across profiles_public
-  const [searchResults, setSearchResults] = useState<Player[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
-
-  const runSearch = useCallback(async (q: string) => {
-    if (!q.trim() || q.trim().length < 2) {
-      setSearchResults([]);
-      return;
-    }
-    setSearchLoading(true);
-    try {
-      const { data } = await supabase
+  // Cancel the previous lookup and never offer a result from an earlier name.
+  const query = debounced.trim();
+  const isSearching = search.trim().length >= 2;
+  const lookup = useQuery({
+    queryKey: ["match-player-search", currentUserProfile?.id, query],
+    enabled: open && isSearching && query === search.trim(),
+    gcTime: 0,
+    retry: 1,
+    queryFn: async ({ signal }) => {
+      const pattern = `"%${query.replace(/["\\]/g, "\\$&")}%"`;
+      const { data, error } = await supabase
         .from("profiles_public")
         .select("id, display_name, full_name, avatar_url, current_rating")
-        .or(`display_name.ilike.%${q}%,full_name.ilike.%${q}%`)
-        .limit(15);
-      setSearchResults(
-        (data || []).map((p) => ({
-          ...p,
-          id: p.id as string,
-        })) as Player[],
-      );
-    } finally {
-      setSearchLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (debounced) runSearch(debounced);
-    else setSearchResults([]);
-  }, [debounced, runSearch]);
+        .or(`display_name.ilike.${pattern},full_name.ilike.${pattern}`)
+        .limit(15)
+        .abortSignal(signal);
+      if (error) throw error;
+      return (data ?? []) as Player[];
+    },
+  });
 
   // Allow the signed-in user to pick themselves — only exclude already-selected slots.
   const filterOut = useCallback(
@@ -586,8 +579,6 @@ function AddPlayerSheet({
     };
 
     if (currentUserProfile) push(currentUserProfile, "self");
-
-
 
     for (const f of friends) {
       push(
@@ -652,7 +643,7 @@ function AddPlayerSheet({
 
   const searchList: RowPlayer[] = useMemo(
     () =>
-      searchResults.filter(filterOut).map((p) => ({
+      (lookup.data ?? []).filter(filterOut).map((p) => ({
         ...p,
         relationship: friendIdSet.has(p.id)
           ? ("friend" as Relationship)
@@ -660,7 +651,7 @@ function AddPlayerSheet({
             ? ("recent" as Relationship)
             : null,
       })),
-    [searchResults, filterOut, friendIdSet, recentIdSet],
+    [lookup.data, filterOut, friendIdSet, recentIdSet],
   );
 
   // Reset only when the sheet opens — avoids a flash on close.
@@ -671,7 +662,6 @@ function AddPlayerSheet({
     }
   }, [open]);
 
-  const isSearching = search.trim().length >= 2;
 
   // Pin the current user as a dedicated "You" row at the top of Suggested,
   // and remove them from the rest of the list so they only appear once.
@@ -692,7 +682,7 @@ function AddPlayerSheet({
           pickerTitle.current?.focus({ preventScroll: true });
         }}
         onCloseAutoFocus={onCloseAutoFocus}
-        className="mx-auto flex h-[85svh] max-w-lg flex-col gap-0 rounded-t-3xl border-t border-border/70 p-0"
+        className="play-controls mx-auto flex h-[85svh] max-w-lg flex-col gap-0 rounded-t-3xl border-t border-border/70 p-0"
       >
         <SheetHeader className="px-5 pt-5 pb-2 text-left">
           <SheetTitle ref={pickerTitle} tabIndex={-1} className="text-xl tracking-tight outline-none">
@@ -703,17 +693,13 @@ function AddPlayerSheet({
 
         {/* Search */}
         <div className="px-5 pt-2">
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              aria-label="Search players by name"
-              placeholder="Search by name"
-              enterKeyHint="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-10 h-12 rounded-xl bg-muted/40 border-border/60 text-sm"
-            />
-          </div>
+          <SearchField
+            aria-label="Search players by name"
+            placeholder="Search by name"
+            value={search}
+            onValueChange={setSearch}
+            className="h-12 rounded-xl border-border/60 bg-muted/40 text-base"
+          />
         </div>
 
         {/* Pill tabs — hidden while searching so the active tab doesn't jump */}
@@ -735,7 +721,7 @@ function AddPlayerSheet({
                     aria-pressed={isActive}
                     onClick={() => setTab(p.key)}
                     className={cn(
-                      "shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 min-h-[36px] min-w-[88px] text-sm font-medium border transition-colors",
+                      "shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 min-h-11 min-w-[88px] text-sm font-medium border transition-colors",
                       isActive
                         ? "bg-primary/15 text-primary border-primary/30"
                         : "bg-background text-muted-foreground border-border/70 hover:text-foreground",
@@ -754,8 +740,12 @@ function AddPlayerSheet({
         <ScrollArea className="flex-1 min-h-0">
           <div className="px-4 py-3 space-y-2 pb-[calc(env(safe-area-inset-bottom)+16px)]">
             {isSearching ? (
-              searchLoading ? (
+              query !== search.trim() || lookup.isPending ? (
                 <EmptyHint text="Searching…" />
+              ) : lookup.isError ? (
+                <Button type="button" variant="outline" className="h-11 w-full" onClick={() => void lookup.refetch()}>
+                  Search failed · Try again
+                </Button>
               ) : searchList.length === 0 ? (
                 <EmptyHint text="No players match that name." />
               ) : (
@@ -829,9 +819,12 @@ function ResultRow({
   const RelIcon = rel?.icon;
   const isSelf = player.relationship === "self";
   return (
-    <div
+    <button
+      type="button"
+      onClick={onAdd}
+      aria-label={isSelf ? "Add me" : "Add " + playerName(player)}
       className={cn(
-        "flex items-center gap-3 rounded-2xl border px-3 py-2.5 transition-colors",
+        "flex w-full items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         isSelf
           ? "border-primary/40 bg-primary/[0.06]"
           : "border-border/60 bg-card",
@@ -841,44 +834,26 @@ function ResultRow({
         <AvatarImage src={player.avatar_url || undefined} />
         <AvatarFallback>{initials(player)}</AvatarFallback>
       </Avatar>
-      <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-semibold leading-tight [overflow-wrap:anywhere]">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold leading-tight [overflow-wrap:anywhere]">
           {isSelf ? "You" : playerName(player)}
-        </p>
+        </span>
         {rel && RelIcon && (
-          <span
-            className={cn(
-              "mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium",
-              rel.className,
-            )}
-          >
-            <RelIcon className="h-3 w-3" />
+          <span className={cn("mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium", rel.className)}>
+            <RelIcon className="h-3 w-3 shrink-0" />
             {rel.label}
           </span>
         )}
-      </div>
-      <div className="flex items-center gap-2 pl-1">
-        {player.current_rating != null && (
-          <div className="text-right pr-2 border-r border-border/70">
-            <p className="text-[9px] uppercase tracking-wider text-muted-foreground leading-none">
-              Pulse
-            </p>
-            <p className="text-sm font-bold text-primary tabular-nums leading-tight mt-0.5">
-              {player.current_rating.toFixed(1)}
-            </p>
-          </div>
-        )}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={onAdd}
-          aria-label={isSelf ? "Add me" : "Add " + playerName(player)}
-          className="h-10 px-3 text-primary hover:bg-primary/10 font-semibold text-sm"
-        >
-          {isSelf ? "Add me" : "+ Add"}
-        </Button>
-      </div>
-    </div>
+      </span>
+      {player.current_rating != null && (
+        <span className="text-right">
+          <span className="block text-[9px] uppercase tracking-wider text-muted-foreground">Pulse</span>
+          <span className="block text-sm font-bold tabular-nums">{player.current_rating.toFixed(2)}</span>
+        </span>
+      )}
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/15 text-amber-800 dark:text-amber-300">
+        <UserPlus aria-hidden className="h-4 w-4" />
+      </span>
+    </button>
   );
 }
-

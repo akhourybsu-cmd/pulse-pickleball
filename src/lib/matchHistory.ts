@@ -186,7 +186,7 @@ export function groupMatchHistory(
     }
     group.matches.push(match);
     if (match.won) group.wins++;
-    else group.losses++;
+    else if (match.team1_score !== match.team2_score) group.losses++;
     if (match.is_ranked) {
       group.rankedCount++;
       // An incomplete rating total must not look like a complete zero.

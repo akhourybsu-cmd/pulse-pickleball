@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
@@ -42,6 +43,7 @@ export const MatchVerificationDialog = ({
   onVerified,
 }: MatchVerificationDialogProps) => {
   const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
   const [verified, setVerified] = useState(false);
@@ -125,6 +127,8 @@ export const MatchVerificationDialog = ({
       if (verifyError) throw verifyError;
 
       setVerified(true);
+      void queryClient.invalidateQueries({ queryKey: ["dashboard-recent-results"] });
+      void queryClient.invalidateQueries({ queryKey: ["match-history"] });
       toast({
         title: "Match verified!",
         description: "The match result has been confirmed.",

@@ -1,104 +1,39 @@
-import { useNavigate } from "react-router-dom";
-import { Plus, Compass, Repeat, ArrowUpRight, ChevronRight } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowUpRight, Compass, Plus, Repeat2, UserRoundPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-interface QuickAction {
-  label: string;
-  description: string;
-  icon: React.ReactNode;
-  path: string;
-  tourTag: string;
-}
+const shortcuts = [
+  { label: "Round robin", accessibleLabel: "Host a Round Robin", icon: Repeat2, path: "/round-robin/create", tourTag: "host-round-robin", color: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300" },
+  { label: "Find players", icon: UserRoundPlus, path: "/player/friends?connect=1", tourTag: "find-players", color: "bg-sky-500/15 text-sky-800 dark:text-sky-300" },
+  { label: "Find play", icon: Compass, path: "/player/play", tourTag: "find-play", color: "bg-primary/15 text-amber-800 dark:text-amber-300" },
+];
 
-/** The player dashboard's three highest-value actions. */
-export const QuickActionsBar = () => {
-  const navigate = useNavigate();
-
-  const recordMatch: QuickAction = {
-    label: "Record Match",
-    description: "Log a casual game",
-    icon: <Plus className="h-5 w-5" strokeWidth={2.5} />,
-    path: "/player/matches/new",
-    tourTag: "record-match",
-  };
-
-  const findPlay: QuickAction = {
-    label: "Find Play",
-    description: "Round robins, open play, clinics, and leagues nearby",
-    icon: <Compass className="h-5 w-5" />,
-    path: "/player/play",
-    tourTag: "find-play",
-  };
-
-  const secondaryClass = cn(
-    "group relative flex min-h-[94px] w-full flex-col items-start rounded-2xl border border-border/65 bg-card px-3.5 py-3 text-left sm:px-4",
-    "md:min-h-[96px] md:flex-row md:items-center md:gap-3",
-    "shadow-[0_8px_24px_-22px_hsl(var(--foreground)/0.5)] transition-[transform,border-color,background-color,box-shadow] duration-200 ease-out",
-    "hover:-translate-y-0.5 hover:border-primary/35 hover:bg-card hover:shadow-[0_12px_28px_-20px_hsl(var(--foreground)/0.5)] active:translate-y-0 active:scale-[0.985]",
-    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transform-none",
-  );
-
-  return (
-    <div
-      className="grid grid-cols-2 gap-2.5 sm:gap-3 md:grid-cols-[1.12fr_1fr_1fr]"
-      data-tour="quick-actions"
+export const QuickActionsBar = () => (
+  <nav aria-label="Quick actions" className="play-controls grid grid-cols-3 gap-2.5 sm:grid-cols-[1.5fr_1fr_1fr_1fr] sm:gap-3" data-tour="quick-actions">
+    <Link
+      to="/player/matches/new"
+      data-tour="record-match"
+      className="play-action dashboard-shortcut col-span-3 mb-1 flex min-h-16 items-center gap-3 rounded-2xl px-4 py-3 text-left focus-visible:outline-offset-4 sm:col-span-1 sm:mb-0.5 sm:gap-2 sm:px-3 xl:gap-3 xl:px-5"
     >
-      <button
-        type="button"
-        onClick={() => navigate(recordMatch.path)}
-        data-tour={recordMatch.tourTag}
-        className={cn(
-          "group col-span-2 flex min-h-[76px] w-full items-center gap-3 rounded-2xl bg-primary px-4 py-3.5 text-left text-primary-foreground md:col-span-1 md:min-h-[96px] md:px-5",
-          "shadow-[0_10px_26px_-16px_hsl(var(--primary)/0.85)] transition-[transform,background-color,box-shadow] duration-200 ease-out",
-          "hover:-translate-y-0.5 hover:bg-primary/90 hover:shadow-[0_15px_30px_-17px_hsl(var(--primary)/0.9)] active:translate-y-0 active:scale-[0.985]",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transform-none",
-        )}
+      <span className="shortcut-icon grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-black/10 ring-1 ring-black/10 motion-safe:transition-transform">
+        <Plus className="h-6 w-6" strokeWidth={2.5} aria-hidden />
+      </span>
+      <span className="flex-1 font-display text-base font-bold leading-tight tracking-tight">Record Match</span>
+      <ArrowUpRight className="h-5 w-5 shrink-0 sm:hidden xl:block" aria-hidden />
+    </Link>
+    {shortcuts.map(({ label, accessibleLabel, icon: Icon, path, tourTag, color }) => (
+      <Link
+        key={path}
+        to={path}
+        data-tour={tourTag}
+        aria-label={accessibleLabel}
+        className="dashboard-shortcut flex min-h-[84px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border border-border/75 bg-card px-1 py-3 text-center text-xs font-semibold leading-tight shadow-sm hover:border-primary/55 focus-visible:outline-offset-2 sm:min-h-[96px] sm:text-sm"
       >
-        <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl border border-primary-foreground/15 bg-primary-foreground/15 transition-transform duration-200 group-hover:scale-105 motion-reduce:transform-none">
-          {recordMatch.icon}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="text-[15px] font-semibold tracking-tight sm:text-base">{recordMatch.label}</div>
-          <div className="mt-0.5 text-xs text-primary-foreground/80">{recordMatch.description}</div>
-        </div>
-        <ArrowUpRight className="h-4 w-4 flex-shrink-0 opacity-70 transition-[transform,opacity] group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:opacity-100 motion-reduce:transform-none" />
-      </button>
-
-      <button
-        type="button"
-        onClick={() => navigate(findPlay.path)}
-        data-tour={findPlay.tourTag}
-        className={secondaryClass}
-      >
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-          {findPlay.icon}
-        </div>
-        <div className="mt-2 min-w-0 flex-1 md:mt-0">
-          <div className="text-sm font-semibold tracking-tight text-foreground">{findPlay.label}</div>
-          <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted-foreground md:text-xs">
-            {findPlay.description}
-          </div>
-        </div>
-        <ChevronRight className="absolute right-3 top-3 h-4 w-4 flex-shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 md:static motion-reduce:transform-none" />
-      </button>
-
-      <button
-        type="button"
-        onClick={() => navigate("/round-robin/create")}
-        data-tour="host-round-robin"
-        className={secondaryClass}
-      >
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-          <Repeat className="h-4 w-4" />
-        </div>
-        <div className="mt-2 min-w-0 flex-1 md:mt-0">
-          <div className="text-sm font-semibold tracking-tight text-foreground">Host a Round Robin</div>
-          <div className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-muted-foreground md:text-xs">
-            Set up rotating play with auto-scheduling
-          </div>
-        </div>
-        <ChevronRight className="absolute right-3 top-3 h-4 w-4 flex-shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 md:static motion-reduce:transform-none" />
-      </button>
-    </div>
-  );
-};
+        <span className={cn("shortcut-icon grid h-9 w-9 place-items-center rounded-xl motion-safe:transition-transform", color)}>
+          <Icon className="h-5 w-5" aria-hidden />
+        </span>
+        {label}
+      </Link>
+    ))}
+  </nav>
+);

@@ -44,7 +44,7 @@ const participant = { ...friends[0].profile, user_id: friends[0].profile.id };
 const conversations = [{ id: 'demo-chat', updated_at: date, participant, lastMessage: messages[4], unreadCount: 0, isMuted: false, leftAt: null }];
 
 export const useAuthState = () => ({ user, profile, loading: false, session: null, signOut: blocked, refreshProfile: noop });
-export const useFriends = () => ({ friends, pendingRequests: [], sentRequests: [], loading: false, error: null, isPending: () => false, getFriendshipStatus: () => 'accepted', refetch: noop, acceptRequest: blocked, declineRequest: blocked, cancelRequest: blocked, removeFriend: blocked, sendFriendRequest: blocked });
+export const useFriends = () => ({ friends, currentUserId: user.id, pendingRequests: [], sentRequests: [], loading: false, error: null, isPending: () => false, getFriendshipStatus: () => 'accepted', refetch: noop, acceptRequest: blocked, declineRequest: blocked, cancelRequest: blocked, removeFriend: blocked, sendFriendRequest: blocked });
 export const useFriendsPresence = () => ({ onlineFriends, isConnected: true, isOnline: (id: string) => onlineFriends.has(id), onlineCount: onlineFriends.size });
 export const useFriendSuggestions = () => ({ suggestions: [], loading: false, error: null, refetch: noop, dismissSuggestion: blocked });
 export const useGroups = () => ({ myGroups: groups, publicGroups: groups, loading: false, createGroup: blocked, joinGroupByCode: blocked, joinPublicGroup: blocked, updateGroupOrder: blocked });
@@ -60,10 +60,32 @@ export const useMyUpcomingLeagueMatches = () => ({ rows: [], loading: false, err
 export const useUpcomingRegisteredEvents = () => ({ data: [], isLoading: false });
 export const fetchUserRoundRobinEvents = async () => [{ event: { id: 'demo-rr', name: 'Saturday Court Crew', date: '2026-09-26', status: 'live', current_round: 2, num_rounds: 6, num_courts: 2, organizer_id: 'demo-2', voided: false }, role: 'player' }];
 
+// Provide scores and their participants for the two dashboard reads.
+const results = [[11, 6], [11, 8], [9, 11], [13, 11], [11, 2]].map(([mine, theirs], index) => ({
+  team: 1,
+  rating_change: [0.02, 0.01, -0.01, 0.01, 0.01][index],
+  match: {
+    id: `demo-match-${index}`, match_date: `2026-09-${22 - index}`, team1_score: mine, team2_score: theirs,
+    status: "approved", count_for_rating: true, other_location: "Riverside Club", source: "casual",
+    verified_by: [user.id, "demo-1", "demo-2", "demo-3"],
+  },
+}));
+const participants = results.flatMap(({ match }) =>
+  [profile, ...friends.slice(0, 3).map(friend => friend.profile)].map((player, index) => ({
+    match_id: match.id, player_id: player.id, player, team: index < 2 ? 1 : 2,
+  })),
+);
+
 function query(table: string) {
+  let columns = "";
   let single = false;
-  const result = () => ({ data: table === 'profiles' || table === 'profiles_public' ? (single ? profile : [profile]) : single ? null : [], error: null, count: 0 });
+  const result = () => {
+    if (table === 'match_participants' && columns.includes("count_for_rating")) return { data: results, error: null };
+    if (table === 'match_participants' && columns.includes("guest_player_id")) return { data: participants, error: null };
+    return { data: table === 'profiles' || table === 'profiles_public' ? (single ? profile : [profile]) : single ? null : [], error: null, count: 0 };
+  };
   const chain = new Proxy({}, { get: (_target, property) => {
+    if (property === 'select') return (value: string) => { columns = value || ''; return chain; };
     if (property === 'then') return (resolve: (value: ReturnType<typeof result>) => unknown) => Promise.resolve(result()).then(resolve);
     if (['insert', 'update', 'upsert', 'delete'].includes(String(property))) return blocked;
     if (property === 'single' || property === 'maybeSingle') return () => { single = true; return chain; };

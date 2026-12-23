@@ -54,7 +54,10 @@ import { useDebounce } from "@/hooks/useDebounce";
 import { useAuthState } from "@/hooks/useAuthState";
 import { toast } from "sonner";
 
+export type ConnectStart = "search" | "recent" | "code";
+
 interface ConnectSheetProps {
+  initialSource?: ConnectStart;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   returnFocusRef: RefObject<HTMLButtonElement>;
@@ -98,7 +101,7 @@ const displayName = (p: {
   full_name: string | null;
 }) => p.display_name || p.full_name || "Community member";
 
-export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectSheetProps) {
+export function ConnectSheet({ open, onOpenChange, returnFocusRef, initialSource = "search" }: ConnectSheetProps) {
   const {
     sendFriendRequest,
     acceptRequest,
@@ -112,7 +115,7 @@ export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectShee
     error,
     refetch,
   } = useFriends({ enabled: open });
-  const [source, setSource] = useState<SourceKey>("search");
+  const [source, setSource] = useState<SourceKey>(initialSource);
   const [initialHandle, setInitialHandle] = useState("");
   const headingRef = useRef<HTMLHeadingElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -123,10 +126,10 @@ export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectShee
   };
   useEffect(() => {
     if (!open) {
-      setSource("search");
+      setSource(initialSource);
       setInitialHandle("");
     }
-  }, [open]);
+  }, [open, initialSource]);
   const location = useLocation();
   const previousPath = useRef(location.pathname);
   useEffect(() => {
@@ -166,7 +169,7 @@ export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectShee
       return <span className="text-xs text-muted-foreground">Unavailable</span>;
     if (status === "accepted") {
       return (
-        <span className="inline-flex h-11 shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+        <span className="play-pop inline-flex h-11 shrink-0 items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
           <Check className="h-3.5 w-3.5" />
           Friends
         </span>
@@ -176,7 +179,7 @@ export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectShee
       const request = sentRequests.find((row) => row.user_id === userId);
       return (
         <div className="shrink-0 text-right">
-          <p className="text-xs font-medium text-muted-foreground">Request sent</p>
+          <p role="status" className="play-pop text-xs font-semibold text-emerald-700 dark:text-emerald-300">Request sent</p>
           <Button
             variant="ghost"
             size="sm"
@@ -211,7 +214,7 @@ export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectShee
     return (
       <Button
         size="sm"
-        className={cn(socialPrimaryAction, "h-11 shrink-0 gap-1.5 rounded-xl")}
+        className={cn(socialPrimaryAction, "play-action h-11 shrink-0 gap-1.5 rounded-xl")}
         aria-label={`Add ${displayName(player)} as a friend`}
         onClick={() =>
           void sendFriendRequest(userId, { ...player, gender: null })
@@ -236,7 +239,7 @@ export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectShee
           event.preventDefault();
           returnFocusRef.current?.focus({ preventScroll: true });
         }}
-        className={cn(socialSheetClassName, "h-[92dvh]")}
+        className={cn(socialSheetClassName, "play-controls h-[92dvh]")}
       >
         <div className="shrink-0 border-b border-border/60 bg-[linear-gradient(135deg,hsl(var(--primary)/0.13),transparent_64%)]">
           <SheetHeader className="space-y-1 px-4 pb-4 pr-16 pt-5 text-left sm:px-5">
@@ -244,7 +247,9 @@ export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectShee
               Find players
             </SheetTitle>
             <SheetDescription className="text-sm">
-              Search your Pulse network or look up an exact handle.
+              {source === "code" ? "Show your QR code to a player at the court."
+                : source === "recent" ? "Reconnect with players from your recent games."
+                : "Search your PULSE network or look up an exact handle."}
             </SheetDescription>
           </SheetHeader>
 
@@ -261,7 +266,7 @@ export function ConnectSheet({ open, onOpenChange, returnFocusRef }: ConnectShee
                       "col-span-2 flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] motion-reduce:transform-none",
                       (key === "enter" || key === "code") && "col-span-3",
                       activeTab
-                        ? "border-primary/40 bg-primary/15 text-foreground"
+                        ? "border-amber-300/60 bg-[#ecba54] text-[#19232b] shadow-sm"
                         : "border-border/60 bg-background/50 text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >

@@ -1,3 +1,4 @@
+import { CourtLineup } from "../CourtLineup";
 import { useState } from "react";
 import { Zap, Target, Trophy, Settings, CalendarDays } from "lucide-react";
 import { StepHeader } from "../StepHeader";
@@ -104,9 +105,10 @@ export function ScheduleStep({
             decrementLabel="Decrease court count"
             incrementLabel="Increase court count"
           />
-          <p className="text-xs text-muted-foreground text-center mt-2">
-            {equalGames ? "Available courts are a maximum; some rounds may use fewer" : "The scheduler uses every court your roster can fill"}
-          </p>
+          <div className="mt-4 overflow-hidden rounded-xl">
+            <CourtLineup courts={courtCount} players={playerCount} matchesPerRound={creationPlan?.capacity.matchesPerRound} />
+          </div>
+          {equalGames && <p className="mt-2 text-center text-xs text-muted-foreground">Some rounds may use fewer courts to balance games.</p>}
         </div>
 
         {/* Games per player */}

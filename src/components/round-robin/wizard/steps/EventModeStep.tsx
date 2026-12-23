@@ -19,11 +19,11 @@ export function EventModeStep({ value, onChange }: EventModeStepProps) {
     <div className="flex flex-col h-full">
       <StepHeader
         icon={Zap}
-        title="Every great event starts with a plan."
-        description="Choose when to play. Make the rest your own."
+        title="When are you playing?"
+        description="Choose how players will join your round robin."
       />
 
-      <div className="rr-choice-grid flex-1">
+      <div className="rr-choice-grid">
         <button
           type="button"
           onClick={() => onChange("immediate")}
@@ -45,9 +45,8 @@ export function EventModeStep({ value, onChange }: EventModeStepProps) {
           <div>
             <p className="font-semibold text-lg">Play today</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Bring your players, build the rotation, and get on court.
+              Pick players or enter a headcount to build your rotation.
             </p>
-            <p className="rr-choice-detail">Select this mode, then continue →</p>
           </div>
         </button>
 
@@ -72,12 +71,12 @@ export function EventModeStep({ value, onChange }: EventModeStepProps) {
           <div>
             <p className="font-semibold text-lg">Plan ahead</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Pick a date and give your players time to sign up.
+              Set a date and open registration or invite players by code.
             </p>
-            <p className="rr-choice-detail">Select this mode, then continue →</p>
           </div>
         </button>
       </div>
+      <div className="rr-mode-art" aria-hidden />
     </div>
   );
 }
