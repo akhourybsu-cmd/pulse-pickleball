@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { ChevronRight, Repeat, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -114,15 +114,11 @@ export function MyRoundRobinsCard({ userId }: MyRoundRobinsCardProps) {
           Host one with your group, or join one with an invite code.
         </p>
         <div className="flex flex-col sm:flex-row gap-2 justify-center max-w-xs sm:max-w-none mx-auto">
-          <Button
-            size="sm"
-            onClick={() => navigate("/round-robin/create")}
-            className="gap-1.5 shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.4)]"
-          >
-            Host a Round Robin
+          <Button asChild size="sm" className="play-action h-11">
+            <Link to="/round-robin/create">Host a Round Robin</Link>
           </Button>
-          <Button size="sm" variant="outline" onClick={() => navigate("/player/play")}>
-            Browse open events
+          <Button asChild size="sm" variant="outline" className="h-11">
+            <Link to="/player/play">Browse open events</Link>
           </Button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { ChevronRight, Repeat, Trophy, ListChecks, History as HistoryIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -137,13 +137,11 @@ export default function MyRoundRobinsPage() {
                 My Round Robins
               </h1>
             </div>
-            <Button
-              size="sm"
-              onClick={() => navigate("/round-robin/create")}
-              className="flex-shrink-0 gap-1.5 shadow-[0_2px_10px_-2px_hsl(var(--primary)/0.5)]"
-            >
-              <span className="hidden sm:inline">Host one</span>
-              <span className="sm:hidden">+ Host</span>
+            <Button asChild size="sm" className="play-action h-11 shrink-0">
+              <Link to="/round-robin/create" aria-label="Host a Round Robin">
+                <span className="hidden sm:inline">Host one</span>
+                <span className="sm:hidden">+ Host</span>
+              </Link>
             </Button>
           </div>
 
@@ -172,7 +170,7 @@ export default function MyRoundRobinsPage() {
             ))}
           </div>
         ) : visible.length === 0 ? (
-          <EmptyState tab={tab} onHost={() => navigate("/round-robin/create")} />
+          <EmptyState tab={tab} />
         ) : (
           <div className="space-y-2 animate-fade-up">
             {visible.map((entry) => (
@@ -368,7 +366,7 @@ function StatusBadge({ status }: { status: Status }) {
   );
 }
 
-function EmptyState({ tab, onHost }: { tab: "active" | "past"; onHost: () => void }) {
+function EmptyState({ tab }: { tab: "active" | "past" }) {
   return (
     <div className="rounded-xl border border-border/60 bg-card px-6 py-10 text-center">
       <div className="mx-auto h-14 w-14 rounded-full bg-primary/10 flex items-center justify-center mb-4">
@@ -387,12 +385,8 @@ function EmptyState({ tab, onHost }: { tab: "active" | "past"; onHost: () => voi
           : "Completed and cancelled events will appear here once you've played in one."}
       </p>
       {tab === "active" && (
-        <Button
-          size="sm"
-          onClick={onHost}
-          className="gap-1.5 shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.4)]"
-        >
-          Host a Round Robin
+        <Button asChild size="sm" className="play-action h-11">
+          <Link to="/round-robin/create">Host a Round Robin</Link>
         </Button>
       )}
     </div>

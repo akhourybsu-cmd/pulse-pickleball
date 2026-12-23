@@ -324,13 +324,11 @@ export default function MatchHistory() {
         title={ownHistory ? "Matches" : `${playerName}’s matches`}
         action={
           ownHistory ? (
-            <Button
-              onClick={() => navigate("/player/matches/new")}
-              size="sm"
-              className="play-action h-11 rounded-xl px-3"
-            >
-              <Plus className="mr-1.5 h-4 w-4" />
-              Record
+            <Button asChild size="sm" className="play-action h-11 rounded-xl px-3">
+              <Link to="/player/matches/new">
+                <Plus className="mr-1.5 h-4 w-4" />
+                Record
+              </Link>
             </Button>
           ) : undefined
         }
@@ -549,11 +547,11 @@ export default function MatchHistory() {
                         }
                         action={
                           ownHistory && !rankedOnly ? (
-                            <Button
-                              onClick={() => navigate("/player/matches/new")}
-                            >
-                              <Plus className="mr-2 h-4 w-4" />
-                              Record a match
+                            <Button asChild className="play-action min-h-11">
+                              <Link to="/player/matches/new">
+                                <Plus className="mr-2 h-4 w-4" />
+                                Record a match
+                              </Link>
                             </Button>
                           ) : undefined
                         }

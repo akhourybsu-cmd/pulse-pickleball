@@ -68,46 +68,8 @@ export const staggerItem = {
   show: { opacity: 1, y: 0, transition: { duration: 0.42, ease: EASE_OUT } },
 };
 
-/**
- * Full-screen directional route transition (deeper = in from the right).
- * Mirrors the proven Community outlet; percentages keep it resolution
- * independent and the parent clips overflow-x so nothing scrolls sideways.
- */
-export const routeVariants = {
-  enter: (dir: number) => ({
-    x: dir > 0 ? "100%" : dir < 0 ? "-8%" : 0,
-    opacity: dir === 0 ? 1 : dir > 0 ? 0.6 : 0.85,
-  }),
-  center: { x: 0, opacity: 1 },
-  exit: (dir: number) => ({
-    x: dir > 0 ? "-8%" : dir < 0 ? "100%" : 0,
-    opacity: dir === 0 ? 1 : dir > 0 ? 0.85 : 0.6,
-  }),
-};
-
-/**
- * Restrained horizontal transition for the five PRIMARY bottom-nav tabs.
- * The goal is "adjacent areas of one app", not a full-screen carousel — so
- * the incoming screen starts only ~28% off-axis (not 100%) and the outgoing
- * screen moves the opposite way by the same amount. With a 28% opposed
- * offset the viewport stays fully covered by the two opaque layers for the
- * whole transition, so there is never a background gap to flash through —
- * which is why this is a pure transform with NO opacity fade. `dir` is +1
- * moving right, -1 moving left. Transform-only ⇒ GPU-friendly, no layout.
- */
-export const TAB_SLIDE_OFFSET = "28%";
-export const tabSlideVariants = {
-  enter: (dir: number) => ({
-    x: dir > 0 ? TAB_SLIDE_OFFSET : dir < 0 ? `-${TAB_SLIDE_OFFSET}` : "0%",
-  }),
-  center: { x: "0%" },
-  exit: (dir: number) => ({
-    x: dir > 0 ? `-${TAB_SLIDE_OFFSET}` : dir < 0 ? TAB_SLIDE_OFFSET : "0%",
-    // Immediately inert while sliding out so it can't intercept taps meant
-    // for the incoming screen (framer applies non-animated props at once).
-    pointerEvents: "none" as const,
-  }),
-};
+// Navigation uses CSS in styles/navigation.css so lazy routes never need
+// a second, outgoing page to be mounted.
 
 /**
  * Tactile press/hover/focus classes for buttons and pressable surfaces.

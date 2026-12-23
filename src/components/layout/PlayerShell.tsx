@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useRef, useMemo, Suspense, lazy } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useState, useEffect, useRef, useMemo, Suspense, lazy, type SyntheticEvent } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Home, Trophy, Swords, Users, User, Plus, MessageSquare, MessageCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -7,7 +7,7 @@ import { NotificationBell } from '@/components/NotificationBell';
 import { useNotifications } from '@/hooks/useNotifications';
 import { useDirectMessages } from '@/hooks/useDirectMessages';
 import { GroupInboxProvider, useGroupInboxUnreadCount } from '@/hooks/useSocialInbox';
-import { ShellContentTransition } from '@/components/layout/ShellContentTransition';
+import { PageTransition, SetupLoading } from '@/components/layout/PageTransition';
 import { ACCOUNT_PATHS, accountTabDestination, writeAccountState } from '@/lib/accountSession';
 import { PRIMARY_TABS, primaryTabPath } from '@/lib/navigation/primaryTabs';
 import { routeAnnouncement } from '@/lib/navigation/navClassification';
@@ -41,15 +41,110 @@ const TAB_ICONS: Record<string, typeof Home> = {
   '/player/profile': User,
 };
 
-// Prefetch map for route preloading (hover on desktop, idle on mobile).
 const prefetchMap: Record<string, () => Promise<unknown>> = {
   '/player/dashboard': () => import('@/pages/player/PlayerDashboard'),
   '/player/matches': () => import('@/pages/MatchHistory'),
+  '/player/matches/new': () => import('@/pages/NewMatch'),
+  '/round-robin/create': () => import('@/pages/CreateRoundRobin'),
   '/player/leagues': () => import('@/pages/player/PlayerLeagues'),
   '/player/social': () => import('@/pages/player/Social'),
-  '/player/community': () => import('@/pages/player/Community'),
+  '/player/community': () => Promise.all([
+    import('@/pages/public/PublicCommunityLayout'),
+    import('@/pages/player/Community'),
+  ]),
   '/player/profile': () => import('@/pages/player/PlayerProfile'),
+  '/player/play': () => import('@/pages/play/PlayHub'),
+  '/player/payments': () => import('@/pages/player/Payments'),
 };
+
+function canPrefetch() {
+  const connection = (navigator as Navigator & {
+    connection?: { saveData?: boolean; effectiveType?: string };
+  }).connection;
+  return !connection?.saveData && !connection?.effectiveType?.includes('2g');
+}
+
+async function prefetchPage(path: string) {
+  try {
+    await prefetchMap[path]?.();
+  } catch {
+    // An offline hover must not prevent retrying on actual navigation.
+  }
+}
+
+// A tap gets a head start on the click, as do keyboard focus and mouse hover.
+function prefetchLink(event: SyntheticEvent) {
+  if (!(event.target instanceof Element)) return;
+  const link = event.target.closest<HTMLAnchorElement>('a[href]');
+  if (!link || link.origin !== window.location.origin || !canPrefetch()) return;
+  const path = link.pathname;
+  void prefetchPage(path === '/player/friends' || path === '/player/messages' ? '/player/social' : path);
+}
+
+interface PlayerTabsProps {
+  mobile?: boolean;
+  items: { to: string; label: string; icon: typeof Home }[];
+  activeIndex: number;
+  profileDestination: string;
+  socialUnread: number;
+}
+
+function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnread }: PlayerTabsProps) {
+  return (
+    <nav
+      aria-label="Primary"
+      className={mobile
+        ? 'fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_30px_-26px_hsl(var(--foreground)/0.55)] backdrop-blur-xl lg:hidden'
+        : 'hidden rounded-2xl border border-secondary-foreground/10 bg-secondary-foreground/[0.045] p-1 lg:col-start-2 lg:row-start-1 lg:block lg:justify-self-center'}
+    >
+      <div className="relative flex">
+        {activeIndex >= 0 && (
+          <span
+            aria-hidden
+            className="player-tab-cursor pointer-events-none absolute inset-y-0 left-0 flex justify-center"
+            style={{ width: `${100 / items.length}%`, transform: `translate3d(${activeIndex * 100}%,0,0)` }}
+          >
+            {mobile ? (
+              <>
+                <span className="absolute top-0 h-[3px] w-1/2 max-w-12 rounded-full bg-primary" />
+                <span className="mt-2 h-9 w-11 rounded-xl bg-primary/15 ring-1 ring-inset ring-primary/20" />
+              </>
+            ) : (
+              <span className="mx-0.5 flex-1 rounded-xl bg-primary/15 shadow-sm ring-1 ring-inset ring-primary/30" />
+            )}
+          </span>
+        )}
+        {items.map(({ to, label, icon: Icon }, index) => (
+          <Link
+            key={to}
+            to={to === '/player/profile' ? profileDestination : to}
+            aria-label={to === '/player/social' && socialUnread > 0 ? `Social, ${socialUnread} unread` : undefined}
+            aria-current={activeIndex === index ? 'page' : undefined}
+            className={cn(
+              'player-tab relative flex items-center justify-center rounded-xl font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+              mobile
+                ? 'min-w-0 flex-1 flex-col gap-1 px-0.5 py-2 text-muted-foreground'
+                : 'h-11 w-[5.875rem] text-sm text-secondary-foreground/80 xl:w-32',
+              activeIndex === index
+                ? mobile ? 'text-amber-900 dark:text-amber-300' : 'text-amber-200'
+                : mobile ? 'hover:text-foreground' : 'hover:bg-secondary-foreground/5 hover:text-secondary-foreground',
+            )}
+          >
+            <span className={cn('relative', mobile ? 'grid h-9 w-11 place-items-center' : 'xl:mr-2')}>
+              <Icon aria-hidden className={cn(mobile ? 'h-[22px] w-[22px]' : 'hidden h-[17px] w-[17px] xl:block', activeIndex !== index && 'stroke-[1.65]')} />
+              {to === '/player/social' && socialUnread > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold tabular-nums text-neutral-950 lg:right-0 lg:-top-4 xl:-right-2 xl:-top-2">
+                  {socialUnread > 9 ? '9+' : socialUnread}
+                </span>
+              )}
+            </span>
+            <span className={mobile ? 'block max-w-full truncate text-[clamp(8px,2.55vw,11px)] font-semibold tracking-[-0.035em]' : undefined}>{label}</span>
+          </Link>
+        ))}
+      </div>
+    </nav>
+  );
+}
 
 /** In-frame skeleton shown only if a tab's code chunk is still loading —
  *  keeps the header + bottom nav mounted instead of flashing a full-screen
@@ -183,11 +278,7 @@ function PlayerShellContent() {
     .toUpperCase()
     .slice(0, 2) || 'P';
 
-  // Prefetch route on hover
-  const handlePrefetch = useCallback((to: string) => {
-    const prefetch = prefetchMap[to];
-    if (prefetch) prefetch();
-  }, []);
+  const tabs = { items: navItems, activeIndex, profileDestination, socialUnread };
 
   // Move focus into the fresh content region after each navigation so screen
   // reader + keyboard users follow the route change. Skipped on first render
@@ -209,21 +300,21 @@ function PlayerShellContent() {
   // data work. The old idle callback launched every import almost immediately
   // and could saturate a mobile connection during a dashboard refresh.
   useEffect(() => {
-    const connection = (navigator as Navigator & {
-      connection?: { saveData?: boolean; effectiveType?: string };
-    }).connection;
-    if (connection?.saveData || connection?.effectiveType?.includes('2g')) return;
+    if (!canPrefetch() || isImmersiveRoute) return;
 
     let cancelled = false;
     const warm = async () => {
-      const entries = Object.entries(prefetchMap).filter(([path]) => path !== activeRootPath);
-      for (const [, prefetch] of entries) {
+      const paths: string[] = [];
+      if (activeRootPath === '/player/dashboard' || activeRootPath === '/player/matches') {
+        paths.push('/player/matches/new');
+      }
+      if (activeRootPath === '/player/dashboard' || location.pathname === '/player/round-robins') {
+        paths.push('/round-robin/create');
+      }
+      paths.push(...navItems.map(({ to }) => to).filter((path) => path !== activeRootPath));
+      for (const path of paths) {
         if (cancelled) return;
-        try {
-          await prefetch();
-        } catch {
-          // The route still lazy-loads normally if speculative loading fails.
-        }
+        await prefetchPage(path);
         await new Promise((resolve) => window.setTimeout(resolve, 200));
       }
     };
@@ -232,10 +323,14 @@ function PlayerShellContent() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [activeRootPath]);
+  }, [activeRootPath, isImmersiveRoute, location.pathname, navItems]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background [--player-shell-header-height:calc(69px+env(safe-area-inset-top))] sm:[--player-shell-header-height:calc(73px+env(safe-area-inset-top))]">
+    <div
+      onFocusCapture={prefetchLink}
+      onPointerOverCapture={prefetchLink}
+      onPointerDownCapture={prefetchLink}
+      className="player-shell flex min-h-screen flex-col bg-background [--player-shell-header-height:calc(69px+env(safe-area-inset-top))] sm:[--player-shell-header-height:calc(73px+env(safe-area-inset-top))]">
       {/* Top Header — single source of top chrome across all player tabs.
           Previously hidden on /player/dashboard which rendered its own ProfileHero
           nav strip; that's been removed so this header now owns the top on every
@@ -247,48 +342,15 @@ function PlayerShellContent() {
                 so the wordmark + flat lines render cream on the ink top bar
                 instead of a pasted cream rectangle. Gold pulse beat stays
                 gold for brand recognition. */}
-            <NavLink
+            <Link
               to="/player/dashboard"
               className="shrink-0 rounded-sm text-secondary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:col-start-1 lg:row-start-1 lg:justify-self-start"
               aria-label="Go to dashboard"
             >
               <Logo className="h-[42px] w-auto sm:h-[54px] lg:h-[60px]" />
-            </NavLink>
+            </Link>
 
-            {/* Desktop navigation lives where desktop users expect it: in the
-                persistent app bar. Tablet and mobile retain the thumb-first
-                bottom navigation below. */}
-            <nav aria-label="Primary" className="hidden min-w-0 items-center justify-center lg:col-start-2 lg:row-start-1 lg:flex lg:justify-self-center">
-              <div className="flex items-center gap-1 rounded-2xl border border-secondary-foreground/10 bg-secondary-foreground/[0.045] p-1 shadow-[inset_0_1px_0_hsl(var(--secondary-foreground)/0.06)]">
-                {navItems.map((item, index) => {
-                  const isActive = activeIndex === index;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to === '/player/profile' ? profileDestination : item.to}
-                      onMouseEnter={() => handlePrefetch(item.to)}
-                      className={cn(
-                        'relative flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-medium transition-[transform,color,background-color,box-shadow] xl:px-4',
-                        'active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transform-none',
-                        isActive
-                          ? 'bg-background/95 text-foreground shadow-sm'
-                          : 'text-secondary-foreground/70 hover:bg-secondary-foreground/[0.07] hover:text-secondary-foreground',
-                      )}
-                    >
-                      <span className="relative">
-                        <item.icon className={cn('hidden h-[17px] w-[17px] xl:block', isActive && 'text-primary')} />
-                        {item.to === '/player/social' && socialUnread > 0 && (
-                          <span className="absolute -right-2.5 -top-2 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-primary px-1 text-[8px] font-bold text-primary-foreground">
-                            {socialUnread > 9 ? '9+' : socialUnread}
-                          </span>
-                        )}
-                      </span>
-                      <span>{item.label}</span>
-                    </NavLink>
-                  );
-                })}
-              </div>
-            </nav>
+            <PlayerTabs {...tabs} />
 
             <div className="flex shrink-0 items-center justify-self-end sm:gap-1 lg:col-start-3 lg:row-start-1 xl:gap-2">
               <ThemeToggle />
@@ -344,8 +406,8 @@ function PlayerShellContent() {
         tabIndex={-1}
         className={cn("flex-1 focus:outline-none", !isImmersiveRoute && "pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0")}
       >
-        <Suspense fallback={<TabContentFallback />}>
-          <ShellContentTransition immersive={isImmersiveRoute} />
+        <Suspense fallback={location.pathname === '/player/matches/new' ? <SetupLoading match /> : <TabContentFallback />}>
+          <PageTransition><Outlet /></PageTransition>
         </Suspense>
       </main>
 
@@ -374,88 +436,30 @@ function PlayerShellContent() {
           !location.pathname.startsWith('/player/matches/new');
         if (!showFab) return null;
         return (
-          <button
-            onClick={() => navigate('/player/matches/new')}
+          <Link
+            to="/player/matches/new"
             aria-label="Record a match"
             className={cn(
-              'fixed right-4 z-40 flex items-center gap-2 rounded-full bg-primary text-primary-foreground shadow-lg',
+              'fixed right-4 z-40 flex items-center gap-2 rounded-full',
               'h-14 pl-5 pr-6 font-semibold text-sm',
-              'hover:bg-primary/90 active:scale-95 transition-all',
+              'play-action',
               'bottom-[88px] lg:bottom-6 pb-[env(safe-area-inset-bottom)]'
             )}
           >
             <Plus className="h-5 w-5" strokeWidth={2.5} />
             <span>Record Match</span>
-          </button>
+          </Link>
         );
       })()}
 
-      {/* Bottom Navigation - Mobile Only - Premium Polish */}
-      {!isImmersiveRoute && (
-        <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-border/50 bg-card/95 shadow-[0_-10px_30px_-26px_hsl(var(--foreground)/0.55)] backdrop-blur-xl lg:hidden pb-[env(safe-area-inset-bottom)]">
-          {/* Sliding active indicator - refined */}
-          <div
-            className="absolute top-0 h-[2.5px] bg-primary rounded-full transition-all duration-[240ms] ease-out"
-            style={{
-              width: `${100 / navItems.length * 0.5}%`,
-              left: `${(100 / navItems.length) * activeIndex + (100 / navItems.length) * 0.25}%`,
-            }}
-          />
-          <div className="flex items-center justify-around px-1 py-2">
-            {navItems.map((item, index) => {
-              const isActive = activeIndex === index;
-
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to === '/player/profile' ? profileDestination : item.to}
-                  onMouseEnter={() => handlePrefetch(item.to)}
-                  className={cn(
-                    // flex-1 + min-w-0 so N tabs split the row into equal
-                    // columns that never overflow (the sliding indicator's
-                    // 100/N math assumes equal widths) — matters now that a
-                    // sixth tab (Leagues) shares a small phone's width.
-                    'flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-xl px-0.5 py-1',
-                    'transition-all duration-[240ms] ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transform-none',
-                    isActive
-                      ? 'text-primary'
-                      : 'text-muted-foreground/70 hover:text-foreground'
-                  )}
-                >
-                  <span className={cn(
-                    "relative flex h-8 w-10 items-center justify-center rounded-xl transition-colors",
-                    isActive && "bg-primary/10",
-                  )}>
-                    <item.icon className={cn(
-                      'h-[22px] w-[22px] transition-all duration-[240ms] ease-out',
-                      isActive ? 'text-primary' : 'stroke-[1.5]'
-                    )} />
-                    {item.to === '/player/social' && socialUnread > 0 && (
-                      <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center tabular-nums">
-                        {socialUnread > 9 ? '9+' : socialUnread}
-                      </span>
-                    )}
-                  </span>
-                  <span className={cn(
-                    // Fluid type + truncate (not .nav-label's 12px): keeps
-                    // the longest label ("Community") inside its equal column
-                    // at six tabs on a small phone instead of overflowing.
-                    'block max-w-full truncate text-[clamp(8px,2.55vw,10px)] tracking-[-0.035em]',
-                    isActive ? 'text-primary font-semibold' : 'font-medium'
-                  )}>{item.label}</span>
-                </NavLink>
-              );
-            })}
-          </div>
-        </nav>
-      )}
+      {!isImmersiveRoute && <PlayerTabs {...tabs} mobile />}
     </div>
   );
 }
 
 /**
  * Visually-hidden polite live region that announces meaningful route changes
- * (the five tabs + a short list of known detail pages). It skips the first
+ * (the six tabs + a short list of known detail pages). It skips the first
  * render (deep link / refresh) and only updates on pathname changes, so query
  * or loading-state updates are never announced. Rendered once in the shell so
  * the live region itself is never remounted.
