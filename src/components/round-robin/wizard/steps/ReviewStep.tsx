@@ -1,16 +1,14 @@
 import { Pencil, Calendar, MapPin, Users, LayoutGrid, Target, TrendingUp, FileText, Zap, Lock, Globe, CheckCircle2, Share2, UserPlus, type LucideIcon } from "lucide-react";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
-import { WizardFormData, calculateScheduleMetrics } from "../hooks/useWizardSteps";
+import { WizardFormData, wizardSchedule, wizardEventDetails, hasNamedRoster } from "../hooks/useWizardSteps";
 import { StepHeader } from "../StepHeader";
-import { cn } from "@/lib/utils";
+import { cn, formatTime12Hour } from "@/lib/utils";
 import { PRESSABLE, PRESSABLE_CARD } from "@/lib/motion";
 import { ScheduleImpactPreview } from "@/components/round-robin/ScheduleImpactPreview";
-import { planCreationSchedulePreview } from "@/lib/roundRobin/creationSchedulePreview";
 
 interface ReviewStepProps {
   formData: WizardFormData;
   onEdit: (stepIndex: number) => void;
-  courts: { id: string; name: string; city: string; state: string }[];
 }
 
 interface ReviewItem {
@@ -46,31 +44,8 @@ interface ReviewGroup {
  * calculateScheduleMetrics call.
  */
 export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
-  const playerCount =
-    formData.eventMode === "immediate"
-      ? formData.playerInputMethod === "add"
-        ? formData.selectedPlayers.length
-        : formData.playerCount
-      : formData.maxPlayers;
-
-  const metrics = calculateScheduleMetrics(playerCount, formData.courtCount, formData.gamesPerPlayer, formData.equalGames);
-  const rosterCompositionKnown = formData.eventMode === "immediate" &&
-    formData.playerInputMethod === "add";
-  const creationPlan = rosterCompositionKnown
-    ? planCreationSchedulePreview({
-        participants: formData.selectedPlayers,
-        numCourts: formData.courtCount,
-        gamesPerPlayer: formData.gamesPerPlayer,
-        equalGames: formData.equalGames,
-        format: formData.format,
-      })
-    : null;
-  const projectedRounds = creationPlan?.capacity.recommendedTotalRounds ?? metrics.rounds;
-
-  const locationName =
-    [formData.locationLabel.trim(), formData.cityLabel.trim()]
-      .filter(Boolean)
-      .join(" · ") || "Not specified";
+  const { playerCount, creationPlan, projectedRounds } = wizardSchedule(formData);
+  const { location } = wizardEventDetails(formData);
 
   const formatLabels = {
     open: "Open",
@@ -107,7 +82,7 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
       label: "Date & Time",
       value:
         formData.eventMode === "immediate"
-          ? `Today · ${formData.startTime || "no time set"}`
+          ? `Today · ${formData.startTime ? formatTime12Hour(formData.startTime) : "no time set"}`
           : formData.eventDate
             ? new Date(formData.eventDate).toLocaleString()
             : "Not set",
@@ -116,7 +91,7 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
     {
       icon: MapPin,
       label: "Location",
-      value: locationName,
+      value: location || "Not specified",
       stepIndex: 2,
     },
   ];
@@ -267,7 +242,7 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
           title="Your rotation"
           compact
           plan={creationPlan}
-          mixedRosterEstimate={formData.format === "mixed" && !rosterCompositionKnown}
+          mixedRosterEstimate={formData.format === "mixed" && !hasNamedRoster(formData)}
           showImpactSummary={false}
         />
       </div>

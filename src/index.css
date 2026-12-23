@@ -4,6 +4,7 @@
 @import './styles/venue-events.css';
 @import './styles/venue-admin.css';
 @import './styles/account-settings.css';
+@import './styles/playing.css';
 
 @tailwind base;
 @tailwind components;

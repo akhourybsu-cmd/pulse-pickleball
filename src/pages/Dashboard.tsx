@@ -114,6 +114,20 @@ const Dashboard = () => {
 
   const locationStr = [profile?.town, profile?.state].filter(Boolean).join(", ") || null;
 
+  const recentForm = (
+    <section className="space-y-3">
+      <SectionHeader
+        label="Recent form"
+        action={
+          <Link to="/player/matches" className="inline-flex min-h-10 items-center rounded-full px-2.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            All matches →
+          </Link>
+        }
+      />
+      <PerformanceModule userId={user?.id} />
+    </section>
+  );
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
       <div
@@ -183,7 +197,7 @@ const Dashboard = () => {
             one with CSS doubled every child hook and Supabase request. */}
         {isDesktop ? (
         <div className="grid grid-cols-[minmax(0,1fr)_360px] gap-7 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-9">
-          <div className="space-y-9 xl:space-y-10">
+          <div className="min-w-0 space-y-6 xl:space-y-7">
             <EnablePushBanner />
             {/* Quick Actions — primary action surface (Record Match etc.) */}
             <div
@@ -216,6 +230,8 @@ const Dashboard = () => {
               />
               <MyRoundRobinsCard userId={user?.id} />
             </div>
+
+            {recentForm}
 
             {/* My leagues — Phase 1 player-facing surface. Self-hides
                 when the user has no active memberships so we don't
@@ -257,29 +273,6 @@ const Dashboard = () => {
               </div>
             </div>
 
-            {/* Recent form — match history + court stats */}
-            <div
-              className="opacity-0 animate-fade-up space-y-4"
-              style={{ animationDelay: '240ms', animationFillMode: 'forwards' }}
-            >
-              <SectionHeader
-                label="Recent form"
-                action={
-                  <Link
-                    to="/player/matches"
-                    className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    All matches →
-                  </Link>
-                }
-              />
-              <PerformanceModule userId={user?.id} />
-              {/* StatsByCourtCard removed — see import comment */}
-            </div>
-            {/* "Discover play" (SmartMatch + LFGNotifications) removed — it was
-                the court/LFG surface, retired with the court board. The header
-                rendered over nothing for players with no LFG data, and its
-                cards linked to the now-removed /court/board. */}
           </div>
 
           {/* Right column stays glanceable and gives upcoming play a natural home. */}
@@ -289,7 +282,7 @@ const Dashboard = () => {
               style={{ animationDelay: '150ms', animationFillMode: 'forwards' }}
             >
               <div>
-                <SectionHeader label="Needs attention" />
+                <SectionHeader label="Activity" />
                 <div className="overflow-hidden rounded-[22px] border border-border/60 bg-card shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.55)]">
                   <div className="max-h-[min(46vh,480px)] overflow-y-auto p-[18px]">
                     <ActivityModule userId={user?.id} />
@@ -314,7 +307,7 @@ const Dashboard = () => {
         </div>
 
         ) : (
-        <div className="mt-5 space-y-8">
+        <div className="space-y-5">
           {/* Mobile: single linear flow. Activity at top (action items first),
               then the player-first stack. Quick Actions already render inside
               ProfileHero above on mobile. */}
@@ -323,7 +316,7 @@ const Dashboard = () => {
             className="opacity-0 animate-fade-up"
             style={{ animationDelay: '120ms', animationFillMode: 'forwards' }}
           >
-            <SectionHeader label="Needs attention" />
+            <SectionHeader label="Activity" />
             <div className="rounded-[20px] border border-border/60 bg-card p-4 shadow-[0_12px_30px_-28px_hsl(var(--foreground)/0.5)]">
               <ActivityModule userId={user?.id} />
             </div>
@@ -344,6 +337,8 @@ const Dashboard = () => {
             />
             <MyRoundRobinsCard userId={user?.id} />
           </div>
+
+          {recentForm}
 
           {/* My leagues — Phase 1 player-facing surface. Same
               self-hide-when-empty behavior as the desktop grid. */}
@@ -398,24 +393,6 @@ const Dashboard = () => {
             <UpcomingEventsPreview userId={user?.id} />
           </div>
 
-          {/* Recent form */}
-          <div
-            className="opacity-0 animate-fade-up space-y-4"
-            style={{ animationDelay: '240ms', animationFillMode: 'forwards' }}
-          >
-            <SectionHeader
-              label="Recent form"
-              action={
-                <Link to="/player/matches" className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                  All matches →
-                </Link>
-              }
-            />
-            <PerformanceModule userId={user?.id} />
-            {/* StatsByCourtCard removed — see import comment */}
-          </div>
-          {/* "Discover play" (SmartMatch + LFGNotifications) removed — retired
-              court/LFG surface; see the desktop column note above. */}
         </div>
         )}
       </div>

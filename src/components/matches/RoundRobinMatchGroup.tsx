@@ -9,6 +9,7 @@ export type { RoundRobinGroup } from "@/lib/matchHistory";
 
 interface Props {
   group: RoundRobinGroup;
+  filtered?: boolean;
   playerName: string;
   playerId?: string | null;
   playerAvatarUrl?: string | null;
@@ -25,6 +26,7 @@ interface Props {
 }
 export function RoundRobinMatchGroup({
   group,
+  filtered = false,
   playerName,
   playerId,
   playerAvatarUrl,
@@ -41,14 +43,14 @@ export function RoundRobinMatchGroup({
   const reduced = useReducedMotion();
   return (
     <section
-      className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm"
+      className="overflow-hidden rounded-2xl border border-border/70 bg-card bg-[linear-gradient(122deg,hsl(var(--primary)/0.08),transparent_250px)] shadow-sm"
       aria-label={`${group.name} round robin`}
     >
       <div className="p-4 sm:p-5">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
             <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-            Round robin
+            {filtered ? "Round robin · Filtered" : "Round robin"}
           </span>
           <time
             dateTime={group.date.slice(0, 10)}

@@ -103,7 +103,7 @@ export function DateTimeStep({
     onStartTimeChange(timeValue);
     
     // If we have a date, update the full datetime
-    if (eventDate) {
+    if (eventDate && timeValue) {
       const [hours, minutes] = timeValue.split(":").map(Number);
       const dateObj = new Date(eventDate);
       dateObj.setHours(hours, minutes, 0, 0);
@@ -152,7 +152,7 @@ export function DateTimeStep({
                 type="button"
                 variant={startTime === preset.value ? "default" : "outline"}
                 size="sm"
-                onClick={() => onStartTimeChange(preset.value)}
+                onClick={() => handleTimePreset(preset.value)}
                 className={cn("min-h-11 whitespace-normal px-1.5 text-xs", PRESSABLE)}
               >
                 {preset.label}
@@ -173,7 +173,7 @@ export function DateTimeStep({
                 id="rr-start-time"
                 type="time"
                 value={startTime}
-                onChange={(e) => onStartTimeChange(e.target.value)}
+                onChange={(e) => handleTimePreset(e.target.value)}
                 className="h-12 text-lg"
               />
             </div>

@@ -219,7 +219,7 @@ export function PremiumMatchCard({
                   pending
                     ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
                     : won
-                    ? "bg-primary/15 text-primary"
+                    ? "bg-amber-300/25 text-amber-900 dark:text-amber-300"
                     : "bg-muted text-muted-foreground"
                 )}
               >
@@ -248,8 +248,8 @@ export function PremiumMatchCard({
             <RatingMovement value={ratingChange} ranked={isRanked} />
           )}
         </div>
-        <div className="mt-4 divide-y divide-border/50 rounded-xl border border-border/50 bg-muted/15 px-3 sm:px-4">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3">
+        <div className="mt-3 divide-y divide-border/70 rounded-xl border border-border/60 bg-muted/25 px-3 sm:px-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5">
             <div className="min-w-0">
               <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {perspective === "self"
@@ -279,14 +279,14 @@ export function PremiumMatchCard({
                 perspective === "self" ? "Your" : playerName + "’s"
               } score: ${mine}`}
               className={cn(
-                "min-w-10 text-right text-4xl font-bold tabular-nums",
-                !pending && !won && !tied && "text-muted-foreground"
+                "grid min-h-14 min-w-14 place-items-center rounded-xl px-1.5 font-display text-3xl font-bold tabular-nums",
+                !pending && won ? "bg-amber-300 text-slate-950 shadow-sm" : "bg-background text-foreground"
               )}
             >
               {mine}
             </span>
           </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2.5">
             <div className="min-w-0">
               <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {hasOpponent2 ? "Opponents" : "Opponent"}
@@ -307,8 +307,8 @@ export function PremiumMatchCard({
             <span
               aria-label={`Opponent score: ${theirs}`}
               className={cn(
-                "min-w-10 text-right text-4xl font-bold tabular-nums",
-                !pending && won && "text-muted-foreground"
+                "grid min-h-14 min-w-14 place-items-center rounded-xl px-1.5 font-display text-3xl font-bold tabular-nums",
+                !pending && !won && !tied ? "bg-foreground text-background" : "bg-background text-foreground"
               )}
             >
               {theirs}

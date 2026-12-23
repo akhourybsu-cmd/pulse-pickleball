@@ -43,12 +43,8 @@ export interface WizardStep {
   label: string;
 }
 
-// Natural flow: "What kind?" → "Who?" → "Score?" → "Where/When?" → "Review".
-// Asking the player to set a venue before they've even picked singles vs doubles
-// is the wrong mental order; this matches how a casual player narrates a match
-// they just finished.
+// Doubles is the only supported casual format. Start with the lineup.
 export const MATCH_STEPS: WizardStep[] = [
-  { id: 'match-type', label: 'Match Type' },
   { id: 'players', label: 'Players' },
   { id: 'score', label: 'Score' },
   { id: 'date-location', label: 'When & Where' },
@@ -79,8 +75,6 @@ export function isFinalScoreValid(winner: number | null, loser: number | null) {
 
 export function isMatchStepValid(stepId: string, form: MatchWizardFormData): boolean {
   switch (stepId) {
-    case "match-type":
-      return !!form.matchFormat;
     case "players":
       return hasCompleteTeams(form);
     case "score":
@@ -94,7 +88,7 @@ export function isMatchStepValid(stepId: string, form: MatchWizardFormData): boo
   }
 }
 
-export function getInitialFormData(): MatchWizardFormData {
+export function getInitialFormData(playerId: string | null = null): MatchWizardFormData {
   // Anchor "today" in America/New_York so a player past UTC midnight isn't
   // silently bumped to tomorrow by `toISOString()`.
   const today = todayInEasternTime();
@@ -105,7 +99,7 @@ export function getInitialFormData(): MatchWizardFormData {
     customLocation: null,
     matchFormat: 'doubles',
     team1: [
-      { playerId: null, isGuest: false },
+      { playerId, isGuest: false },
       { playerId: null, isGuest: false },
     ],
     team2: [

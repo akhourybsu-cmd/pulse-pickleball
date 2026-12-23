@@ -1,8 +1,8 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { RoundRobinPendingAction } from "../RoundRobinPendingAction";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence } from "framer-motion";
-import { ArrowLeft, Activity } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Logo } from "@/components/Logo";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,11 +11,11 @@ import { cn } from "@/lib/utils";
 import { PRESSABLE } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
 import { WizardStepMenu } from "./WizardStepMenu";
-import { WizardEventPreview } from "./WizardEventPreview";
+import { WizardEventPreview, EventPreviewButton } from "./WizardEventPreview";
 import "./wizard.css";
 import { WizardCard } from "./WizardCard";
 import { WizardNavigation } from "./WizardNavigation";
-import { useWizardSteps, WizardFormData, calculateScheduleMetrics } from "./hooks/useWizardSteps";
+import { useWizardSteps, WizardFormData, hasNamedRoster, wizardPlayerCount, wizardSchedule, wizardEventDetails } from "./hooks/useWizardSteps";
 import { EventModeStep } from "./steps/EventModeStep";
 import { FormatStep } from "./steps/FormatStep";
 import { DetailsStep } from "./steps/DetailsStep";
@@ -27,14 +27,6 @@ import { ReviewStep } from "./steps/ReviewStep";
 import { GroupShareStep } from "./steps/GroupShareStep";
 import { rosterGenderIssue } from "@/lib/roundRobin/participantGender";
 
-interface Court {
-  id: string;
-  name: string;
-  location: string;
-  city: string;
-  state: string;
-}
-
 export function WizardContainer() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -43,7 +35,6 @@ export function WizardContainer() {
   const presetGroupId = searchParams.get("groupId");
   const [loading, setLoading] = useState(false);
   const creatingRef = useRef(false);
-  const [courts, setCourts] = useState<Court[]>([]);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [furthestStep, setFurthestStep] = useState(0);
@@ -83,13 +74,15 @@ export function WizardContainer() {
   const isValid = isStepValid(currentStep.id);
   const isLastStep = currentStepIndex === totalSteps - 1;
 
-  useEffect(() => {
-    const fetchCourts = async () => {
-      const { data } = await supabase.from("courts").select("*").order("name");
-      if (data) setCourts(data);
-    };
-    fetchCourts();
-  }, []);
+  const namedRoster = hasNamedRoster(formData);
+  const hasGuests = formData.selectedPlayers.some(player => player.isGuest);
+  const changeGuestAccess = (allowed: boolean) => {
+    if (!allowed && namedRoster && hasGuests) {
+      toast.info("Remove guests from the player list before turning off guest access.");
+      return;
+    }
+    updateFormData("allowGuests", allowed);
+  };
 
   const updateFormData = <K extends keyof WizardFormData>(key: K, value: WizardFormData[K]) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -159,9 +152,7 @@ export function WizardContainer() {
       return;
     }
 
-    const playerCount = formData.eventMode === "immediate"
-      ? (formData.selectedPlayers.length || formData.playerCount)
-      : formData.maxPlayers;
+    const playerCount = wizardPlayerCount(formData);
 
     if (formData.eventMode === "immediate" && playerCount < 4) {
       toast.error("At least 4 players are required");
@@ -180,7 +171,7 @@ export function WizardContainer() {
     }
 
     // Validate format requirements for immediate mode with specific players
-    if (formData.eventMode === "immediate" && formData.selectedPlayers.length > 0) {
+    if (namedRoster) {
       const genderIssue = rosterGenderIssue(
         formData.format,
         formData.selectedPlayers.map((player) => player.gender),
@@ -200,22 +191,14 @@ export function WizardContainer() {
         return;
       }
 
-      const metrics = calculateScheduleMetrics(playerCount, formData.courtCount, formData.gamesPerPlayer, formData.equalGames);
+      const { projectedRounds } = wizardSchedule(formData);
+      const details = wizardEventDetails(formData);
 
       const { data: event, error: eventError } = await supabase
         .from("round_robin_events")
         .insert({
-          name: name,
-          // Compose the human-readable location label shown on match cards:
-          // "<Location Name> · <City, ST>" when both exist, otherwise
-          // whichever the host filled in. The court UUID dropdown was
-          // removed from this wizard, so we no longer look anything up
-          // from the courts table here.
-          location:
-            [formData.locationLabel.trim(), formData.cityLabel.trim()]
-              .filter(Boolean)
-              .join(" · ") || null,
-
+          name,
+          ...details,
           notes: formData.notes.trim() || null,
           organizer_id: user.id,
           // Inert venue_id column (venue feature retired) — always null.
@@ -236,12 +219,7 @@ export function WizardContainer() {
             formData.eventMode === "open_registration" && formData.isInviteOnly
               ? "invite_only"
               : formData.eventMode,
-          num_rounds: formData.eventMode === "immediate"
-            ? metrics.rounds
-            : calculateScheduleMetrics(formData.maxPlayers, formData.courtCount, formData.gamesPerPlayer, formData.equalGames).rounds,
-          date: formData.eventMode === "immediate"
-            ? new Date().toISOString().split("T")[0]
-            : new Date(formData.eventDate).toISOString().split("T")[0],
+          num_rounds: projectedRounds,
           registration_deadline: formData.eventMode === "open_registration"
             ? new Date(formData.registrationDeadline).toISOString()
             : null,
@@ -264,7 +242,7 @@ export function WizardContainer() {
       // Guests come from PlayerPickerSheet as { id: <guest_player_id>, isGuest: true }
       // (the picker persists new guest names to the guest_players table before
       // returning them, so the id is always a real DB uuid we can FK to).
-      if (formData.eventMode === "immediate" && formData.selectedPlayers.length > 0) {
+      if (namedRoster) {
         const playerInserts = formData.selectedPlayers.map((p) => ({
           event_id: event.id,
           player_id: p.isGuest ? null : p.id,
@@ -286,13 +264,7 @@ export function WizardContainer() {
         // Build the actual event start/end for both the post copy and the
         // calendar entry. Immediate mode starts now; scheduled modes use the
         // user-picked date + time.
-        let eventStart: Date;
-        if (formData.eventMode === "immediate") {
-          eventStart = new Date();
-        } else {
-          const time = formData.startTime || "10:00";
-          eventStart = new Date(`${new Date(formData.eventDate).toISOString().split("T")[0]}T${time}`);
-        }
+        const eventStart = new Date(`${details.date}T${details.start_time}`);
         const eventEnd = new Date(eventStart.getTime() + 2 * 60 * 60 * 1000); // default 2h block
 
         const dateLabel = eventStart.toLocaleDateString(undefined, {
@@ -325,7 +297,7 @@ export function WizardContainer() {
           end_time: eventEnd.toISOString(),
           location_type: "custom",
           venue_id: null,
-          custom_location: courts.find((c) => c.id === formData.locationId)?.name || null,
+          custom_location: details.location,
           capacity: formData.eventMode === "open_registration" ? formData.maxPlayers : null,
         } as never);
         if (calError) console.error("Failed to add RR to group calendar:", calError);
@@ -411,7 +383,7 @@ export function WizardContainer() {
             onMaxPlayersChange={(v) => updateFormData("maxPlayers", v)}
             groupId={formData.groupVisibility !== "personal" ? formData.groupId : null}
             allowGuests={formData.allowGuests}
-            onAllowGuestsChange={(v) => updateFormData("allowGuests", v)}
+            onAllowGuestsChange={changeGuestAccess}
             onRatingEligibleChange={(v) => updateFormData("ratingEligible", v)}
           />
         );
@@ -419,13 +391,7 @@ export function WizardContainer() {
         // Combined Courts + Games — see ScheduleStep for rationale.
         return (
           <ScheduleStep
-            playerCount={
-              formData.eventMode === "open_registration"
-                ? formData.maxPlayers
-                : formData.playerInputMethod === "add"
-                  ? formData.selectedPlayers.length
-                  : formData.playerCount
-            }
+            playerCount={wizardPlayerCount(formData)}
             courtCount={formData.courtCount}
             onCourtCountChange={(v) => updateFormData("courtCount", v)}
             gamesPerPlayer={formData.gamesPerPlayer}
@@ -434,9 +400,7 @@ export function WizardContainer() {
             onGamesPerPlayerChange={(v) => updateFormData("gamesPerPlayer", v)}
             format={formData.format}
             selectedPlayers={formData.selectedPlayers}
-            rosterCompositionKnown={
-              formData.eventMode === "immediate" && formData.playerInputMethod === "add"
-            }
+            rosterCompositionKnown={namedRoster}
           />
         );
       case "datetime":
@@ -459,7 +423,7 @@ export function WizardContainer() {
             ratingType={formData.ratingType}
             onRatingTypeChange={(v) => updateFormData("ratingType", v)}
             allowGuests={formData.allowGuests}
-            onAllowGuestsChange={(v) => updateFormData("allowGuests", v)}
+            onAllowGuestsChange={changeGuestAccess}
           />
         );
       case "sharing":
@@ -478,7 +442,6 @@ export function WizardContainer() {
           <ReviewStep
             formData={formData}
             onEdit={(index) => { setEditingFromReview(true); goToStep(index); }}
-            courts={courts}
           />
         );
       default:
@@ -488,7 +451,9 @@ export function WizardContainer() {
 
   const validationHints: Record<string, string> = {
     details: "Add an event name and location to continue.",
-    players: "Choose your player setup and add at least 4 eligible players.",
+    players: namedRoster && hasGuests && !formData.allowGuests
+      ? "Allow guest players or remove guests from the roster."
+      : "Choose your player setup and add at least 4 eligible players.",
     schedule: "Choose at least 1 court and 1 game per player.",
     datetime: formData.eventMode === "immediate" ? "Choose a start time to continue." : "Set a date, start time, and an earlier registration deadline.",
     sharing: "Choose a group, or select Just me / friends I add.",
@@ -497,7 +462,7 @@ export function WizardContainer() {
   return (
     <>
     <RoundRobinPendingAction label={loading ? "Creating your round robin…" : null} />
-    <div className="rr-wizard rr-studio-shell" data-step={currentStep.id} aria-busy={loading} {...(loading ? { inert: "" } : {})}>
+    <div className="rr-wizard rr-studio-shell play-controls" data-step={currentStep.id} aria-busy={loading} {...(loading ? { inert: "" } : {})}>
       <header className="rr-wizard-header">
         <svg className="rr-header-pulse" viewBox="0 0 1200 18" preserveAspectRatio="none" fill="none" aria-hidden="true">
           <path className="rr-heartbeat" pathLength="1" d="M0 9h550l12-5 10 9 12-12 14 16 12-8h590" stroke="currentColor" strokeWidth="1.5" />
@@ -514,12 +479,8 @@ export function WizardContainer() {
         </div>
       </header>
       <section className="rr-masthead" aria-labelledby="rr-creation-title">
-        <div>
-          <p className="rr-eyebrow text-primary">Round robin / Create an event</p>
-          <h1 id="rr-creation-title">Set the stage. <span className="text-primary">Find your PULSE.</span></h1>
-          <p>Bring your players together. We’ll take care of the rotation.</p>
-        </div>
-        <div className="rr-masthead-note"><Activity className="h-5 w-5 text-primary" /><span>Great games.<br />Thoughtfully organized.</span></div>
+        <h1 id="rr-creation-title">Create round robin</h1>
+        <EventPreviewButton formData={formData} />
       </section>
       <div className="rr-layout">
         <WizardStepMenu steps={steps} current={currentStepIndex} furthest={furthestStep}
@@ -528,7 +489,7 @@ export function WizardContainer() {
         <main className="rr-main" aria-label="Event setup">
           <div className="rr-main-topline">
             <p className="rr-eyebrow" aria-live="polite">Step {String(currentStepIndex + 1).padStart(2, "0")} / {String(totalSteps).padStart(2, "0")} <span className="ml-3 tracking-normal normal-case font-medium">{currentStep.label}</span></p>
-            <span className="text-[11px]">{currentStep.isOptional ? "Optional · make it yours" : "Your event, your way"}</span>
+            <span className="text-[11px]">{currentStep.isOptional && "Optional"}</span>
           </div>
           <fieldset disabled={loading} className="rr-step-viewport min-w-0">
             <legend className="sr-only">{currentStep.label}</legend>

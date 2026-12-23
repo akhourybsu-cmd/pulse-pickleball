@@ -16,11 +16,15 @@ import { useMatchHistory } from "@/hooks/useMatchHistory";
 import { confirmMatchScore as saveMatchConfirmation } from "@/lib/confirmMatchScore";
 import { getErrorMessage } from "@/lib/getErrorMessage";
 import {
+  compareHistoryMatches,
   groupMatchHistory,
   verificationStatus,
   type HistoryMatch,
 } from "@/lib/matchHistory";
 import { Button } from "@/components/ui/button";
+import { SearchField } from "@/components/ui/search-field";
+import { PlayerRecord } from "@/components/matches/PlayerRecord";
+import { RecentResults } from "@/components/matches/RecentResults";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -92,6 +96,7 @@ export default function MatchHistory() {
   const tab = params.get("tab");
   const activeTab =
     ownHistory && (tab === "pending" || tab === "verified") ? tab : "all";
+  const [search, setSearch] = useState("");
   const [rankedOnly, setRankedOnly] = useState(false);
   const [shown, setShown] = useState(15);
   const [verify, setVerify] = useState<{ id: string; pending: boolean } | null>(
@@ -113,19 +118,33 @@ export default function MatchHistory() {
     setReportId(null);
     setIssueType("");
     setDetails("");
+    setSearch("");
     setRankedOnly(false);
     setShown(15);
   }, [identity]);
   useEffect(() => {
     setShown(15);
-  }, [activeTab, rankedOnly]);
-  const items = useMemo(
-    () => groupMatchHistory(matches, rankedOnly),
-    [matches, rankedOnly]
-  );
+  }, [activeTab, rankedOnly, search]);
+  const query = search.trim().toLocaleLowerCase();
+  const filtered = useMemo(() => {
+    if (!query) return matches;
+    return matches.filter((match) =>
+      [match.partner_name, match.opponent1_name, match.opponent2_name, match.court_name, match.rr_event_name]
+        .some((field) => field?.toLocaleLowerCase().includes(query))
+    );
+  }, [matches, query]);
+  const items = useMemo(() => groupMatchHistory(filtered, rankedOnly), [filtered, rankedOnly]);
+  const recent = useMemo(() => [...matches].sort(compareHistoryMatches).slice(0, 5).map((match) => ({
+    id: match.match_id,
+    date: match.match_date,
+    mine: match.my_team === 1 ? match.team1_score : match.team2_score,
+    theirs: match.my_team === 1 ? match.team2_score : match.team1_score,
+  })), [matches]);
   const ranked = matches.filter((m) => m.is_ranked);
   const wins = matches.filter((m) => m.won).length;
+  const losses = matches.filter((m) => !m.won && m.team1_score !== m.team2_score).length;
   const rankedWins = ranked.filter((m) => m.won).length;
+  const rankedLosses = ranked.filter((m) => !m.won && m.team1_score !== m.team2_score).length;
   const needsConfirmation = pending.filter(
     (m) => !m.verified_by.includes(viewerId || "")
   );
@@ -298,7 +317,7 @@ export default function MatchHistory() {
       </div>
     );
   return (
-    <div className="min-h-screen bg-[hsl(var(--page-bg))]">
+    <div className="play-controls min-h-screen bg-[hsl(var(--page-bg))]">
       <SocialHero
         className="[&>div:last-child]:max-w-6xl [&>div:last-child]:lg:px-6"
         eyebrow="Performance"
@@ -308,7 +327,7 @@ export default function MatchHistory() {
             <Button
               onClick={() => navigate("/player/matches/new")}
               size="sm"
-              className="h-11 rounded-xl px-3"
+              className="play-action h-11 rounded-xl px-3"
             >
               <Plus className="mr-1.5 h-4 w-4" />
               Record
@@ -316,11 +335,6 @@ export default function MatchHistory() {
           ) : undefined
         }
       >
-        <p className="mt-2 text-sm text-muted-foreground">
-          {ownHistory
-            ? "Your results, round robins and PULSE progress."
-            : "Match results and PULSE progress."}
-        </p>
         {!ownHistory && subjectId && (
           <Link
             className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
@@ -380,37 +394,16 @@ export default function MatchHistory() {
         )}
         {history.data && !linkedId && (
           <>
-            <div className="grid grid-cols-3 divide-x divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-card px-1 py-4 sm:py-5">
-              <div className="px-2 text-center">
-                <p className="text-2xl font-bold tabular-nums">
-                  {matches.length}
-                </p>
-                <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
-                  Completed
-                </p>
-              </div>
-              <div className="px-2 text-center">
-                <p className="text-2xl font-bold tabular-nums">
-                  {wins}
-                  <span className="font-normal text-muted-foreground">–</span>
-                  {matches.length - wins}
-                </p>
-                <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
-                  Wins – losses
-                </p>
-              </div>
-              <div className="px-2 text-center">
-                <p className="text-2xl font-bold tabular-nums">
-                  {matches.length
-                    ? Math.round((wins / matches.length) * 100)
-                    : 0}
-                  <span className="text-base text-muted-foreground">%</span>
-                </p>
-                <p className="mt-1 text-[11px] text-muted-foreground sm:text-xs">
-                  Win rate
-                </p>
-              </div>
-            </div>
+            <section
+              aria-label="Completed match record"
+              className={cn(
+                "grid items-center gap-4 rounded-[22px] border border-white/10 bg-[linear-gradient(125deg,#192c33,#14202b_55%,#181c25)] p-4 text-white shadow-md sm:p-5",
+                matches.length > 0 && "sm:grid-cols-2 sm:gap-7",
+              )}
+            >
+              <PlayerRecord matches={matches.length} wins={wins} losses={losses} />
+              <RecentResults results={recent} subjectId={ownHistory ? undefined : subjectId ?? undefined} />
+            </section>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
               <div className="min-w-0 space-y-5">
                 {ownHistory && (
@@ -513,9 +506,9 @@ export default function MatchHistory() {
                               aria-pressed={rankedOnly === option.value}
                               onClick={() => setRankedOnly(option.value)}
                               className={cn(
-                                "min-h-10 rounded-lg px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                                "min-h-11 rounded-lg px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
                                 rankedOnly === option.value
-                                  ? "bg-primary text-primary-foreground"
+                                  ? "bg-primary text-slate-950"
                                   : "text-muted-foreground hover:bg-muted"
                               )}
                             >
@@ -525,7 +518,22 @@ export default function MatchHistory() {
                         </div>
                       )}
                     </div>
-                    {items.length === 0 ? (
+                    {matches.length > 0 && (
+                      <SearchField
+                        value={search}
+                        onValueChange={setSearch}
+                        className="h-11 rounded-xl bg-card text-base sm:text-sm"
+                        placeholder="Player, court or event"
+                        aria-label="Search completed matches by player, court or event"
+                      />
+                    )}
+                    {query && items.length === 0 ? (
+                      <EmptyState
+                        title="No matching results"
+                        description={rankedOnly ? "Try All games or search for another player, court or event." : "Try another player, court or event."}
+                        action={<Button variant="outline" className="min-h-11" onClick={() => setSearch("")}>Clear search</Button>}
+                      />
+                    ) : items.length === 0 ? (
                       <EmptyState
                         title={
                           rankedOnly
@@ -560,6 +568,7 @@ export default function MatchHistory() {
                             <RoundRobinMatchGroup
                               key={item.group.eventId}
                               group={item.group}
+                              filtered={!!query || rankedOnly}
                               playerId={subjectId}
                               playerName={playerName}
                               playerAvatarUrl={playerAvatarUrl}
@@ -595,7 +604,7 @@ export default function MatchHistory() {
                     PULSE ranked record
                   </p>
                   <p className="mt-2 text-2xl font-bold tabular-nums">
-                    {rankedWins}–{ranked.length - rankedWins}
+                    {rankedWins}–{rankedLosses}
                   </p>
                   <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
                     Only ranked, completed matches affect the PULSE rating.
@@ -611,13 +620,16 @@ export default function MatchHistory() {
                   )}
                 </div>
                 {ownHistory && (
-                  <Button
-                    variant="outline"
-                    className="min-h-11 w-full rounded-xl"
-                    onClick={() => navigate("/player/play")}
-                  >
-                    Find your next game
-                  </Button>
+                  <div className="grid gap-2">
+                    {matches.length > 0 && (
+                      <Button asChild variant="outline" className="min-h-11 rounded-xl">
+                        <Link to="/player/friends?connect=recent">Find recent players</Link>
+                      </Button>
+                    )}
+                    <Button asChild variant="outline" className="min-h-11 rounded-xl">
+                      <Link to="/player/play">Find your next game</Link>
+                    </Button>
+                  </div>
                 )}
               </aside>
             </div>

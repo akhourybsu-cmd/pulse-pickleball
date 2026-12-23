@@ -1,10 +1,9 @@
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { MapPin, Star, Settings, ChevronRight } from "lucide-react";
-import { CircularProgressRing } from "@/components/profile/CircularProgressRing";
-import { AnimatedStatChip } from "@/components/profile/AnimatedStatChip";
+import { ArrowUpRight, MapPin, Activity, ChevronRight } from "lucide-react";
+import { PlayerRecord } from "@/components/matches/PlayerRecord";
 import { placementStatus } from "@/lib/rating/placementStatus";
-import { cn } from "@/lib/utils";
+import "./dashboard.css";
 
 interface PlayerIdentityCardProps {
   userId: string | undefined;
@@ -28,7 +27,6 @@ export const PlayerIdentityCard = ({
   wins = 0,
   losses = 0,
 }: PlayerIdentityCardProps) => {
-  const navigate = useNavigate();
   const name = displayName || fullName || "Player";
   const initials = name
     .split(" ")
@@ -37,126 +35,58 @@ export const PlayerIdentityCard = ({
     .toUpperCase()
     .slice(0, 2);
 
-  const winRate = wins + losses > 0 ? Math.round((wins / (wins + losses)) * 100) : 0;
   const hasRating = currentRating !== undefined && currentRating > 0;
   const placement = placementStatus(totalMatches);
 
   return (
-    <section
-      aria-label="Player overview"
-      className={cn(
-        "relative overflow-hidden rounded-[22px] border border-border/65 bg-card p-4 sm:p-5 lg:rounded-[26px] lg:px-7 lg:py-6",
-        "shadow-[0_18px_50px_-36px_hsl(var(--foreground)/0.45)] opacity-0 animate-fade-up",
-      )}
-      style={{ animationDelay: "50ms", animationFillMode: "forwards" }}
-    >
-      <div className="absolute inset-x-5 top-0 h-px bg-primary/60 lg:inset-x-7" />
-
-      <div className="relative lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(360px,0.95fr)_74px] lg:items-center lg:gap-7">
-        <div className="flex min-w-0 items-start gap-3 sm:gap-4">
-          <button
-            type="button"
-            onClick={() => navigate("/player/profile")}
-            aria-label="Open your profile"
-            className="flex-shrink-0 rounded-full opacity-0 animate-scale-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-            style={{ animationDelay: "80ms", animationFillMode: "forwards" }}
-          >
-            <Avatar className="h-14 w-14 ring-2 ring-primary/45 shadow-[0_8px_24px_-14px_hsl(var(--foreground)/0.55)] transition-[transform,box-shadow] duration-200 hover:scale-[1.025] hover:shadow-[0_12px_28px_-14px_hsl(var(--foreground)/0.55)] active:scale-[0.98] min-[360px]:h-16 min-[360px]:w-16 sm:h-[72px] sm:w-[72px] lg:h-20 lg:w-20 motion-reduce:transform-none">
+    <section aria-label="Player overview" className="dashboard-player play-controls">
+      <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <Link to="/player/profile" aria-label="Open your profile" className="shrink-0 rounded-full focus-visible:outline-offset-4">
+            <Avatar className="h-14 w-14 shadow-lg ring-2 ring-amber-300/80 sm:h-[76px] sm:w-[76px]">
               <AvatarImage src={avatarUrl || undefined} alt={name} />
-              <AvatarFallback className="bg-primary/15 text-base font-bold text-primary min-[360px]:text-lg sm:text-xl">
+              <AvatarFallback className="bg-slate-900 font-display text-lg font-bold text-amber-300 sm:text-2xl">
                 {initials}
               </AvatarFallback>
             </Avatar>
-          </button>
+          </Link>
+          <div className="min-w-0">
+            <h1>
+              <Link to="/player/profile" className="flex max-w-full items-center gap-1 rounded-md font-display text-[22px] font-bold leading-tight tracking-tight text-white hover:text-amber-200 sm:text-3xl">
+                <span className="line-clamp-2 [overflow-wrap:anywhere]">{name}</span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-white/70" aria-hidden />
+              </Link>
+            </h1>
+            <Link to={location ? "/player/profile" : "/player/profile/edit?focus=location"} className="mt-1 flex w-fit max-w-full items-center gap-1 rounded-md py-1 text-xs text-white/80 hover:text-white sm:text-sm">
+              <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{location || "Add location"}</span>
+            </Link>
+          </div>
+        </div>
 
-          <div
-            className="flex min-w-0 flex-1 flex-col gap-1.5 opacity-0 animate-fade-up"
-            style={{ animationDelay: "120ms", animationFillMode: "forwards" }}
-          >
-            <span className="hidden text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground lg:block">
-              Player overview
-            </span>
-            <button
-              type="button"
-              className="group flex w-fit max-w-full items-center gap-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-              onClick={() => navigate("/player/profile")}
-            >
-              <h1 className="line-clamp-2 font-display text-xl font-bold leading-tight tracking-[-0.025em] text-foreground transition-colors group-hover:text-primary/90 sm:text-2xl lg:text-[28px]">
-                {name}
-              </h1>
-              <ChevronRight className="hidden h-4 w-4 flex-shrink-0 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 sm:block motion-reduce:transform-none" />
-            </button>
-
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => navigate("/player/pulse")}
-                aria-label={
-                  placement.isPreliminary
-                    ? `Preliminary rating, placement ${placement.played} of ${placement.total} matches`
-                    : "View your Player Pulse analytics"
-                }
-                className="inline-flex min-h-7 w-fit items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 py-1 pl-2 pr-3 text-primary transition-[transform,background-color] hover:bg-primary/15 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-card"
-              >
-                <Star className="h-3.5 w-3.5 fill-primary" />
-                <span className="text-sm font-bold tabular-nums tracking-tight">
-                  {hasRating ? currentRating.toFixed(2) : "—"}
-                </span>
-                <span className="text-[11px] font-medium uppercase tracking-wider text-primary/80">
-                  {placement.isPreliminary ? "Preliminary" : hasRating ? "PULSE" : "No Rating"}
-                </span>
-              </button>
-              {placement.isPreliminary && (
-                <span
-                  className="inline-flex items-center rounded-full bg-muted px-2 py-1 text-[11px] font-medium text-muted-foreground"
-                  title="Your first 5 matches place you at your true level"
-                >
-                  Placement · {placement.played} of {placement.total}
-                </span>
-              )}
+        <Link to="/player/pulse" className="mt-3 inline-flex min-h-11 flex-wrap items-center gap-x-2 rounded-xl border border-white/15 bg-black/40 px-3 py-1.5 text-amber-300 backdrop-blur-sm hover:bg-black/60">
+          <Activity className="h-4 w-4" aria-hidden />
+          <span className="text-[10px] font-bold uppercase tracking-widest">{placement.isPreliminary ? "Preliminary" : "PULSE rating"}</span>
+          <strong className="font-display text-lg tabular-nums">{hasRating ? currentRating.toFixed(2) : "—"}</strong>
+          <ArrowUpRight className="h-4 w-4" aria-hidden />
+        </Link>
+        {placement.isPreliminary && (
+          <div className="mt-2.5 flex items-center gap-2 text-xs font-medium">
+            <span>Placement · {placement.played} of {placement.total}</span>
+            <div className="flex gap-1" aria-hidden>
+              {Array.from({ length: placement.total }, (_, index) => (
+                <span key={index} className={index < placement.played ? "h-1.5 w-3 rounded-full bg-amber-300" : "h-1.5 w-3 rounded-full bg-white/25"} />
+              ))}
             </div>
-
-            {location ? (
-              <div className="flex items-center gap-1.5 text-muted-foreground">
-                <MapPin className="h-3.5 w-3.5 flex-shrink-0" />
-                <span className="truncate text-sm">{location}</span>
-              </div>
-            ) : (
-              <button
-                type="button"
-                className="group flex min-h-7 w-fit items-center gap-1.5 rounded-md text-muted-foreground/70 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                onClick={() => navigate("/player/profile/edit?focus=location")}
-              >
-                <Settings className="h-3.5 w-3.5 transition-transform group-hover:rotate-45 motion-reduce:transform-none" />
-                <span className="text-sm">Add location</span>
-              </button>
-            )}
           </div>
-
-          <div
-            className="hidden flex-shrink-0 opacity-0 animate-scale-in min-[360px]:block lg:hidden"
-            style={{ animationDelay: "160ms", animationFillMode: "forwards" }}
-          >
-            <CircularProgressRing percentage={winRate} size={60} strokeWidth={5} />
-          </div>
-        </div>
-
-        <div className="my-3 border-t border-border/45 lg:hidden" />
-
-        <div className="grid grid-cols-2 gap-2 min-[390px]:grid-cols-4 lg:grid-cols-4 lg:gap-2.5">
-          <AnimatedStatChip label="Rating" value={hasRating ? currentRating : "—"} decimals={2} isPrimary delay={200} />
-          <AnimatedStatChip label="Matches" value={totalMatches || 0} delay={240} />
-          <AnimatedStatChip label="Win %" value={winRate} suffix="%" delay={280} />
-          <AnimatedStatChip label="Record" value={`${wins}-${losses}`} delay={320} />
-        </div>
-
-        <div
-          className="hidden justify-self-end opacity-0 animate-scale-in lg:block"
-          style={{ animationDelay: "160ms", animationFillMode: "forwards" }}
-        >
-          <CircularProgressRing percentage={winRate} size={68} strokeWidth={5} />
-        </div>
+        )}
       </div>
+      <Link to="/player/matches" className="group block min-w-0 rounded-2xl bg-black/35 p-3 ring-1 ring-white/15 backdrop-blur-md hover:bg-black/50 sm:p-4">
+        <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold text-white/90 sm:mb-3">
+          Match history <ArrowUpRight aria-hidden className="h-4 w-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+        </div>
+        <PlayerRecord matches={totalMatches || 0} wins={wins || 0} losses={losses || 0} />
+      </Link>
     </section>
   );
 };

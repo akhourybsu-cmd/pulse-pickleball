@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { planCreationSchedulePreview } from "@/lib/roundRobin/creationSchedulePreview";
+import { formatDateLocal } from "@/lib/utils";
 import { rosterGenderIssue } from "@/lib/roundRobin/participantGender";
 import { calculateMetrics } from "@/lib/roundRobin/scheduleCore";
 
@@ -52,13 +54,39 @@ export interface WizardStep {
   isOptional: boolean;
 }
 
-// 8-step wizard (slimmed from 11).
-//   - "details" replaces the previous Name + Location + Notes screens
-//     (3 form-input screens collapsed into a single coherent "details" form).
-//   - "schedule" replaces the previous Courts + Games screens (2 numeric
-//     configs that both drive schedule generation, now shown together).
-// Mode and Format stay separate because they're tile/auto-advance UX and
-// don't mix well with form-input screens.
+/** Keep alternate rosters in the draft, but only use the active input method. */
+export function hasNamedRoster(data: WizardFormData) {
+  return data.eventMode === "immediate" && data.playerInputMethod === "add";
+}
+
+export function wizardPlayerCount(data: WizardFormData) {
+  if (data.eventMode === "open_registration") return data.maxPlayers;
+  return hasNamedRoster(data) ? data.selectedPlayers.length : data.playerCount;
+}
+
+export function wizardSchedule(data: WizardFormData) {
+  const playerCount = wizardPlayerCount(data);
+  const creationPlan = hasNamedRoster(data) ? planCreationSchedulePreview({
+    participants: data.selectedPlayers,
+    numCourts: data.courtCount,
+    gamesPerPlayer: data.gamesPerPlayer,
+    equalGames: data.equalGames,
+    format: data.format,
+  }) : null;
+  const projectedRounds = creationPlan?.capacity.recommendedTotalRounds ??
+    calculateScheduleMetrics(playerCount, data.courtCount, data.gamesPerPlayer, data.equalGames).rounds;
+  return { playerCount, creationPlan, projectedRounds };
+}
+
+export function wizardEventDetails(data: WizardFormData, today = new Date()) {
+  // Both the date picker and the database time column use local wall time.
+  return {
+    date: data.eventMode === "immediate" ? formatDateLocal(today) : data.eventDate.slice(0, 10),
+    start_time: data.startTime,
+    location: [data.locationLabel.trim(), data.cityLabel.trim()].filter(Boolean).join(" · "),
+  };
+}
+
 const ALL_STEPS: WizardStep[] = [
   { id: "mode", label: "Event Mode", isOptional: false },
   { id: "format", label: "Format", isOptional: false },
@@ -97,6 +125,7 @@ export function useWizardSteps(formData: WizardFormData) {
           if (formData.playerInputMethod === "add") {
             return (
               formData.selectedPlayers.length >= 4 &&
+              (formData.allowGuests || !formData.selectedPlayers.some(p => p.isGuest)) &&
               rosterGenderIssue(
                 formData.format,
                 formData.selectedPlayers.map((player) => player.gender),
@@ -109,7 +138,7 @@ export function useWizardSteps(formData: WizardFormData) {
       case "schedule":
         // Both sub-fields must be valid for the combined step to advance.
         if (formData.equalGames && formData.format === "mixed" &&
-            formData.eventMode === "immediate" && formData.playerInputMethod === "add") {
+            hasNamedRoster(formData)) {
           const men = formData.selectedPlayers.filter(p => p.gender?.trim().toLowerCase() === "male").length;
           const women = formData.selectedPlayers.filter(p => p.gender?.trim().toLowerCase() === "female").length;
           if (men !== women || men + women !== formData.selectedPlayers.length) return false;

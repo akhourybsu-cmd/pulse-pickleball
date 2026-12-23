@@ -1,11 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Check, Loader2 } from "lucide-react";
 
-export function MatchWizardNavigation({ onContinue, isValid, isLoading, isLastStep }: {
+export function MatchWizardNavigation({ onContinue, isValid, isLoading, isLastStep, continueLabel }: {
   onContinue: () => void;
   isValid: boolean;
   isLoading: boolean;
   isLastStep: boolean;
+  continueLabel: string;
 }) {
   const Icon = isLoading ? Loader2 : isLastStep ? Check : ArrowRight;
   return (
@@ -15,9 +16,9 @@ export function MatchWizardNavigation({ onContinue, isValid, isLoading, isLastSt
           type="button"
           onClick={onContinue}
           disabled={!isValid || isLoading}
-          className="h-12 w-full gap-2 rounded-xl text-base font-semibold text-slate-950 shadow-sm motion-safe:active:scale-[0.99]"
+          className="play-action h-12 w-full gap-2 rounded-xl text-base"
         >
-          {isLoading ? "Saving match…" : isLastStep ? "Submit Match" : "Continue"}
+          {isLoading ? "Saving match…" : isLastStep ? "Submit Match" : continueLabel}
           <Icon aria-hidden="true" className={isLoading ? "motion-safe:animate-spin" : ""} />
         </Button>
       </div>

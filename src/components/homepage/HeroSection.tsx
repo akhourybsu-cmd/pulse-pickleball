@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowDown, ArrowRight, Check } from 'lucide-react';
 import { isSkillAssessmentEnabled } from '@/lib/skill/featureFlag';
+import { ScoreDemo } from './ScoreDemo';
 import { SIGNUP_URL } from './marketingContent';
 
 export function HeroSection() {
@@ -15,16 +16,17 @@ export function HeroSection() {
       <div className="mkt-hero-copy">
         <p className="mkt-eyebrow"><span className="mkt-live-dot" /> YOUR PICKLEBALL LIFE, CONNECTED</p>
         <h1 id="hero-heading">For the love<br />of <span>the game.</span></h1>
-        <p className="mkt-hero-description">Your game. Your people. Your next match.<br />Bring it all together with PULSE.</p>
+        <p className="mkt-hero-description">Track your scores, find a doubles partner and run your next round robin with PULSE.</p>
         <div className="mkt-actions">
-          <Link className="mkt-button mkt-button-gold" to={assessment ? '/skill-assessment?source=hero' : SIGNUP_URL}>{assessment ? 'Take my free assessment' : 'Create your free account'}<ArrowRight aria-hidden="true" /></Link>
+          <Link className="mkt-button mkt-button-gold play-action" to={assessment ? '/skill-assessment?source=hero' : SIGNUP_URL}>{assessment ? 'Take my free assessment' : 'Create your free account'}<ArrowRight aria-hidden="true" /></Link>
           {assessment
             ? <Link className="mkt-hero-explore" to={SIGNUP_URL}>Create your free account<ArrowRight aria-hidden="true" /></Link>
             : <a className="mkt-hero-explore" href="#features">Explore the features<ArrowRight aria-hidden="true" /></a>}
         </div>
         <ul className="mkt-hero-notes" aria-label="Getting started"><li><Check aria-hidden="true" />{assessment ? 'No signup to see results' : 'Free to join'}</li><li><Check aria-hidden="true" />{assessment ? 'Account to save your analysis' : 'Mobile & desktop'}</li></ul>
       </div>
+      <ScoreDemo />
     </div>
-    <div className="mkt-container mkt-hero-bottom"><a href="#features" className="mkt-scroll-cue"><ArrowDown aria-hidden="true" /> Scroll to discover PULSE</a><span>BUILT AROUND PICKLEBALL</span></div>
+    <div className="mkt-container mkt-hero-bottom"><a href="#features" className="mkt-scroll-cue"><ArrowDown aria-hidden="true" /> Scroll to discover PULSE</a></div>
   </section>;
 }

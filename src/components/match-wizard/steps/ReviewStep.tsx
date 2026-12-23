@@ -1,4 +1,4 @@
-import { Calendar, MapPin, Trophy } from "lucide-react";
+import { Calendar, MapPin, Pencil, Trophy } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { cn, formatDateEST } from "@/lib/utils";
@@ -6,9 +6,10 @@ import { MatchScore } from "../MatchScore";
 import { useMatchTeams } from "../hooks/useMatchTeams";
 import type { MatchFieldUpdater, MatchWizardFormData } from "../hooks/useMatchWizardSteps";
 
-export function ReviewStep({ formData, updateFormData }: {
+export function ReviewStep({ formData, updateFormData, onEdit }: {
   formData: MatchWizardFormData;
   updateFormData: MatchFieldUpdater;
+  onEdit: (id: "players" | "score" | "date-location") => void;
 }) {
   const teams = useMatchTeams(formData);
   const hasGuests = teams.some((team) => team.some((player) => player.isGuest));
@@ -56,6 +57,18 @@ export function ReviewStep({ formData, updateFormData }: {
           <MapPin aria-hidden="true" className="h-4 w-4 shrink-0" />
           {formData.customLocation?.name || "No location added"}
         </div>
+      </div>
+      <div className="flex gap-2" role="group" aria-label="Edit match details">
+        {([
+          ["players", "Players"],
+          ["score", "Score"],
+          ["date-location", "When & where"],
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => onEdit(id)} aria-label={`Edit ${label.toLowerCase()}`}
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl border bg-card px-1.5 text-xs font-semibold hover:border-primary focus-visible:outline-offset-2">
+            <Pencil className="h-3.5 w-3.5 shrink-0" aria-hidden /> {label}
+          </button>
+        ))}
       </div>
       <div className="rounded-2xl border border-border bg-card p-4">
         <div className="flex items-start justify-between gap-3">

@@ -6,7 +6,7 @@ import { ThemeProvider } from 'next-themes';
 import { PublicHomepage } from '../../../src/components/homepage/PublicHomepage';
 import PlayerLeagueDetail from '../../../src/pages/player/PlayerLeagueDetail';
 import Dashboard from '../../../src/pages/Dashboard';
-import Friends from '../../../src/pages/player/Friends';
+import Social from '../../../src/pages/player/Social';
 import DirectMessageChat from '../../../src/pages/player/DirectMessageChat';
 import Community from '../../../src/pages/player/Community';
 import PlayerProfile from '../../../src/pages/player/PlayerProfile';
@@ -27,7 +27,7 @@ createRoot(document.getElementById('root')!).render(<QueryClientProvider client=
   <Route element={<PlayerShell />}>
     <Route path="/player/leagues/:leagueId" element={<PlayerLeagueDetail />} />
     <Route path="/player/dashboard" element={<Dashboard />} />
-    <Route path="/player/friends" element={<Friends />} />
+    <Route path="/player/friends" element={<Social />} />
     <Route path="/player/messages/:conversationId" element={<DirectMessageChat />} />
     <Route path="/player/community" element={<Community />} />
     <Route path="/player/profile" element={<PlayerProfile />} />

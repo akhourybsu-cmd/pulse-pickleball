@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
+  QrCode,
   MessageCircle,
   UserMinus,
   Check,
@@ -41,7 +42,7 @@ import { useFriends } from "@/hooks/useFriends";
 import { useFriendsPresence } from "@/hooks/useFriendsPresence";
 import { useFriendSuggestions } from "@/hooks/useFriendSuggestions";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
-import { ConnectSheet } from "@/components/community/ConnectSheet";
+import { ConnectSheet, type ConnectStart } from "@/components/community/ConnectSheet";
 import { SocialEmptyState, SocialHero, socialPrimaryAction } from "@/components/social/_shared";
 import {
   friendName,
@@ -65,7 +66,13 @@ export default function Friends({
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [connectOpen, setConnectOpen] = useState(false);
+  const [connectStart, setConnectStart] = useState<ConnectStart>("search");
   const findButtonRef = useRef<HTMLButtonElement>(null);
+  const codeButtonRef = useRef<HTMLButtonElement>(null);
+  const openConnect = (source: ConnectStart) => {
+    setConnectStart(source);
+    setConnectOpen(true);
+  };
   const friendQuery = searchParams.get("q") ?? "";
   const onlineOnly = searchParams.get("online") === "1";
   const requestedShown = Number(searchParams.get("shown"));
@@ -110,8 +117,9 @@ export default function Friends({
     setSearchParams(next, { replace: true, state: { preserveScroll: true } });
   };
   useEffect(() => {
-    if (searchParams.get("connect") !== "1") return;
-    setConnectOpen(true);
+    const connect = searchParams.get("connect");
+    if (connect !== "1" && connect !== "recent") return;
+    openConnect(connect === "recent" ? "recent" : "search");
     const next = new URLSearchParams(searchParams);
     next.delete("connect");
     setSearchParams(next, { replace: true });
@@ -198,33 +206,50 @@ export default function Friends({
           className="rounded-[1.5rem] border border-border/70"
         />
       )}
-      <ConnectSheet open={connectOpen} onOpenChange={setConnectOpen} returnFocusRef={findButtonRef} />
+      <ConnectSheet
+        key={connectStart}
+        initialSource={connectStart}
+        open={connectOpen}
+        onOpenChange={setConnectOpen}
+        returnFocusRef={connectStart === "code" ? codeButtonRef : findButtonRef}
+      />
       <Tabs
         value={activeTab}
         onValueChange={setActiveTab}
-        className="min-w-0 rounded-[1.5rem] border border-border/70 bg-card shadow-sm"
+        className="play-controls min-w-0 rounded-[1.5rem] border border-border/70 bg-card shadow-sm"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 pb-2 pt-4 sm:px-6 sm:pt-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-[1.45rem] bg-[linear-gradient(118deg,#193639,#17212c_64%,#232630)] p-4 text-white sm:px-6 sm:py-5">
           <div>
             <h2 className="font-display text-xl font-semibold tracking-tight">Your friends</h2>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-white/75">
               {loading ? "Loading friends…" : error && !friends.length ? "Friends unavailable" : `${friends.length} ${friends.length === 1 ? "friend" : "friends"}`}
               {isConnected && onlineFriends.size > 0 && (
-                <span className="inline-flex items-center gap-1.5 text-emerald-700 dark:text-emerald-400">
+                <span className="inline-flex items-center gap-1.5 text-emerald-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   {onlineFriends.size} online
                 </span>
               )}
             </p>
           </div>
-          <Button
-            ref={findButtonRef}
-            className={cn(socialPrimaryAction, "h-11 shrink-0 gap-2 rounded-full px-3.5")}
-            onClick={() => setConnectOpen(true)}
-          >
-            <UserPlus className="h-4 w-4" aria-hidden />
-            Find players
-          </Button>
+          <div className="flex w-full gap-2 sm:w-auto">
+            <Button
+              ref={findButtonRef}
+              className="play-action h-11 flex-1 gap-2 rounded-xl px-3.5"
+              onClick={() => openConnect("search")}
+            >
+              <UserPlus className="h-4 w-4" aria-hidden />
+              Find players
+            </Button>
+            <Button
+              ref={codeButtonRef}
+              variant="outline"
+              className="h-11 gap-2 rounded-xl border-white/25 bg-white/5 px-3 text-white hover:bg-white/15 hover:text-white"
+              onClick={() => openConnect("code")}
+            >
+              <QrCode className="h-4 w-4" aria-hidden />
+              My code
+            </Button>
+          </div>
         </div>
         <div className="border-b border-border/60 px-3.5 sm:px-6">
           <TabsList className="h-auto w-full justify-start gap-4 overflow-x-auto rounded-none bg-transparent p-0 sm:gap-7">

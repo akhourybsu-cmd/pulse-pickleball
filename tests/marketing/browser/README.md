@@ -8,8 +8,9 @@ records, private conversations, live backend, generated artwork, or external
 image host is used. The homepage labels every capture “Actual PULSE screen ·
 Demo data” and offers a larger view.
 
-Refreshed September 23, 2026, from application base `ba51c9c7` with this local
-capture harness. Every screen is captured from the top. The league capture
+The original captures used application base `ba51c9c7`. The dashboard and
+Friends captures were refreshed with the court-themed player update using
+this harness and the combined Social view. Every screen is captured from the top. The league capture
 starts at the league header, not partway through the Standings section.
 
 | Asset | Actual screen | Local source |

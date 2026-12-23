@@ -27,7 +27,7 @@ export default function Social() {
 
   return (
     <div className="mx-auto flex w-full max-w-[1240px] min-w-0 flex-col gap-4 px-4 pb-8 pt-5 sm:gap-5 sm:px-6 lg:px-8 lg:pt-7">
-      <header className="flex flex-col gap-3 rounded-[1.5rem] border border-border/70 bg-card bg-[linear-gradient(115deg,hsl(var(--primary)/0.13),transparent_58%)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 sm:py-5">
+      <header className="play-controls flex flex-col gap-3 rounded-[1.5rem] border border-border/70 bg-card bg-[linear-gradient(115deg,hsl(var(--primary)/0.13),transparent_58%)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6 sm:px-6 sm:py-5">
         <h1 className="border-l-[3px] border-primary pl-3 font-display text-[30px] font-bold leading-none tracking-[-0.055em] sm:pl-4 sm:text-[36px]">Social</h1>
         <PlayerSegmentedControl
           value={view}

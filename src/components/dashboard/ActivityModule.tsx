@@ -104,7 +104,8 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
             )
           `)
           .eq("player_id", userId)
-          .eq("matches.status", "pending").abortSignal(signal),
+          .eq("match.status", "pending")
+          .not("match.voided", "is", true).abortSignal(signal),
         supabase
           .from("round_robin_players")
           .select("event_id")
@@ -124,9 +125,10 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
             rating_change
           `)
           .eq("player_id", userId)
-          .eq("matches.status", "approved")
-          .gte("matches.updated_at", sevenDaysAgo.toISOString())
-          .order("created_at", { ascending: false })
+          .eq("match.status", "approved")
+          .not("match.voided", "is", true)
+          .gte("match.updated_at", sevenDaysAgo.toISOString())
+          .order("match(updated_at)", { ascending: false })
           .limit(5).abortSignal(signal),
         supabase
           .from("round_robin_players")
@@ -294,14 +296,14 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
 
   if (!hasContent) {
     return (
-      <div className="px-3 py-8 text-center">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
-          <CheckCircle2 className="h-6 w-6 text-primary" />
+      <div className="flex items-center gap-3">
+        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-500/10">
+          <CheckCircle2 className="h-5 w-5 text-emerald-700 dark:text-emerald-300" aria-hidden />
         </div>
-        <p className="text-sm font-semibold text-foreground">All caught up</p>
-        <p className="text-xs text-muted-foreground mt-1">
-          No pending actions or upcoming events
-        </p>
+        <div>
+          <p className="text-sm font-semibold text-foreground">All caught up</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">No requests or matches to confirm</p>
+        </div>
       </div>
     );
   }
@@ -320,7 +322,7 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="play-controls space-y-5">
       {/* Match Verification Dialog */}
       <MatchVerificationDialog
         matchId={selectedMatchId}
