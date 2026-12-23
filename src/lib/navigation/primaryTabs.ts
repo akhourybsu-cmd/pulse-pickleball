@@ -4,7 +4,7 @@
  *
  * Everything about "which tab is this route" and "which way do we slide"
  * lives here — the bottom nav (PlayerShell) and the page-transition wrapper
- * (PrimaryTabTransition) both read from this module so tab order is never
+ * (PageTransition) both read from this module so tab order is never
  * duplicated or allowed to drift.
  *
  * Pure and framework-free (no React) so the direction rules can be unit
@@ -22,14 +22,8 @@ export interface PrimaryTab {
  * The index in this array IS the tab's horizontal position, which is what
  * the slide direction is derived from.
  *
- * NOTE on Leagues: it is a nav tab (so the bar highlights it and it's one
- * tap away) but its subtree keeps its OWN transition outlet — navClassification
- * classifies /player/leagues as "league", not "primary", so it never joins the
- * lateral tab-slide domain. That split is intentional: this module owns the
- * highlight; the league outlet owns the motion. The Leagues tab is also
- * entitlement-gated at render time (PlayerShell filters it out when a player
- * isn't league-entitled) — this array stays canonical so deep links still
- * resolve the tab regardless.
+ * PlayerShell hides Leagues for players without access. The relative order
+ * of all other tabs stays the same and deep links still resolve correctly.
  */
 export const PRIMARY_TABS: readonly PrimaryTab[] = [
   { path: "/player/dashboard", label: "Home" },

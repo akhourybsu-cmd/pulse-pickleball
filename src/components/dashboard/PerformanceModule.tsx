@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { formatDateEST } from "@/lib/utils";
 import { RecentResults } from "@/components/matches/RecentResults";
@@ -71,7 +71,6 @@ interface PerformanceModuleProps {
 }
 
 export const PerformanceModule = ({ userId }: PerformanceModuleProps) => {
-  const navigate = useNavigate();
   const history = useQuery({
     queryKey: ["dashboard-recent-results", userId],
     enabled: !!userId,
@@ -226,13 +225,11 @@ export const PerformanceModule = ({ userId }: PerformanceModuleProps) => {
       <p className="text-xs text-muted-foreground mb-4">
         Log your first match to start building your PULSE rating.
       </p>
-      <Button
-        size="sm"
-        onClick={() => navigate("/player/matches/new")}
-        className="play-action h-11 gap-1.5 shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.4)]"
-      >
-        Record a match
-        <ChevronRight className="h-3.5 w-3.5" />
+      <Button asChild size="sm" className="play-action h-11 gap-1.5">
+        <Link to="/player/matches/new">
+          Record a match
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
       </Button>
     </div>
   ) : (

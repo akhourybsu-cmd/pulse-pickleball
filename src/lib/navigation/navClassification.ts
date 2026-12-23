@@ -1,31 +1,5 @@
-/**
- * Navigation classification for the player shell's content region.
- *
- * One place decides what KIND of transition a route change is, so the shell
- * content wrapper never has to infer behavior from ad-hoc string comparisons
- * (and never treats "a longer URL" as automatically "deeper"). The five
- * lateral-slide primary views move laterally; genuine detail routes push
- * forward/back; and everything owned by another transition (Community/League
- * outlets) or by an immersive full-screen shell is explicitly left alone.
- *
- * Note: the bottom nav shows six tabs, but Leagues is NOT one of these five
- * lateral views — its subtree is "league" kind and keeps its own outlet. The
- * nav bar highlights it (primaryTabs); this module owns its motion (none).
- *
- * Pure + framework-free so every rule is unit-testable in the node env.
- */
-
 import { PRIMARY_TABS, primaryTabIndex, primaryTabPath, slideDirection } from "./primaryTabs";
 
-/**
- * How the shell should treat a given route's content:
- *  • primary          — one of the five tab-level views (lateral slide domain)
- *  • detail           — a non-immersive page one level deeper inside the shell
- *  • league           — /player/leagues/* — LeagueTransitionOutlet owns it
- *  • community-inner  — /player/community/group/* — CommunityTransitionOutlet owns it
- *  • immersive        — chrome-replacing full-screen route (DM chat, match entry)
- *  • other            — not a shell content route
- */
 export type ShellRouteKind =
   | "primary"
   | "detail"
@@ -50,9 +24,6 @@ function seg(pathname: string, base: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
 }
 
-/** Classify a pathname into its shell content bucket. Order matters: the
- *  outlet-owned + immersive subtrees are matched before the primary/detail
- *  fallbacks (e.g. /player/messages/:id is immersive, not the Social view). */
 export function shellRouteKind(pathname: string): ShellRouteKind {
   if (seg(pathname, "/player/leagues")) return "league";
   if (seg(pathname, "/player/community/group")) return "community-inner";
@@ -64,12 +35,12 @@ export function shellRouteKind(pathname: string): ShellRouteKind {
   return "other";
 }
 
-/** Explicit depth within the pushable region: a tab-level view is 0, a detail
- *  page is 1. Only meaningful for primary/detail routes (the push domain). */
+// A league's roster and its management tools are separate levels. Other
+// screens opt in explicitly, so a longer URL alone cannot imply a push.
 export function shellDepth(pathname: string): number {
-  const kind = shellRouteKind(pathname);
-  if (kind === "primary") return 0;
-  if (kind === "detail") return 1;
+  if (shellRouteKind(pathname) === "detail") return 1;
+  if (/^\/player\/leagues\/[^/]+\/manage$/.test(pathname)) return 2;
+  if (/^\/player\/leagues\/[^/]+$/.test(pathname)) return 1;
   return 0;
 }
 
@@ -77,6 +48,9 @@ export type TransitionKind =
   | "primary-tab"
   | "detail-forward"
   | "detail-back"
+  | "open-setup"
+  | "return"
+  | "fade"
   | "none";
 
 export type NavigationType = "PUSH" | "POP" | "REPLACE";
@@ -96,68 +70,44 @@ export interface NavResult {
 
 const NONE: NavResult = { kind: "none", direction: 0 };
 
-/**
- * Decide the transition for a route change.
- *
- *  • Routes owned by another transition (league / community-inner) or by an
- *    immersive shell never get a shell-level page transition.
- *  • First render (prevPath === null) and REPLACE navigations never fabricate
- *    a direction — deep links, canonical/query rewrites, and auth/permission
- *    redirects render in place.
- *  • Query-only changes (same pathname) do nothing.
- *  • primary ↔ primary slides laterally by tab order (0 within the same tab,
- *    e.g. Social ↔ Friends).
- *  • primary/detail ↔ detail pushes forward when going deeper and back when
- *    returning, using explicit depth (never URL length).
- *  • Coming from an outlet/immersive/other route into a primary/detail route
- *    produces no fabricated animation (the container remounts fresh instead).
- */
-export function classifyTransition(input: NavInput): NavResult {
-  const { prevPath, nextPath, navigationType } = input;
+const FADE: NavResult = { kind: "fade", direction: 0 };
+const RETURN: NavResult = { kind: "return", direction: 0 };
 
-  const toKind = shellRouteKind(nextPath);
-  if (
-    toKind === "league" ||
-    toKind === "community-inner" ||
-    toKind === "immersive" ||
-    toKind === "other"
-  ) {
-    return NONE;
-  }
-
-  if (prevPath === null) return NONE; // first render / deep-link
-  if (navigationType === "REPLACE") return NONE; // canonical/auth/permission rewrites
-  if (prevPath === nextPath) return NONE; // query-string-only change
-
-  const fromKind = shellRouteKind(prevPath);
-
-  if (fromKind === "primary" && toKind === "primary") {
-    const d = slideDirection(primaryTabIndex(prevPath), primaryTabIndex(nextPath));
-    return d === 0 ? NONE : { kind: "primary-tab", direction: d };
-  }
-
-  if (
-    (fromKind === "primary" || fromKind === "detail") &&
-    (toKind === "primary" || toKind === "detail")
-  ) {
-    const delta = shellDepth(nextPath) - shellDepth(prevPath);
-    if (delta > 0) return { kind: "detail-forward", direction: 1 };
-    if (delta < 0) return { kind: "detail-back", direction: -1 };
-    return NONE; // same depth (e.g. sibling detail) → no fabricated push
-  }
-
-  // From league / community-inner / immersive / other → no fabricated motion.
-  return NONE;
+function isSetup(path: string) {
+  return path === "/player/matches/new" || path === "/round-robin/create";
 }
 
-/** Animation key for the shell content layer: primary tabs share their root
- *  key (so within-tab query/sub-view changes don't re-animate); everything
- *  else keys by pathname. */
+function isPlayerPage(path: string) {
+  return path.startsWith("/player/") || seg(path, "/round-robin");
+}
+
+export function classifyTransition({ prevPath, nextPath, navigationType }: NavInput): NavResult {
+  if (!prevPath || prevPath === nextPath || !isPlayerPage(prevPath) || !isPlayerPage(nextPath)) return NONE;
+  // Saving a match intentionally replaces the form with the result.
+  if (navigationType === "REPLACE") {
+    return prevPath === "/player/matches/new" && nextPath === "/player/matches" ? RETURN : NONE;
+  }
+  if (isSetup(nextPath)) return { kind: "open-setup", direction: 0 };
+
+  const from = shellRouteKind(prevPath);
+  const to = shellRouteKind(nextPath);
+  // Never transform the containing block of a fixed chat or event surface.
+  if (to === "immersive" || to === "community-inner" || to === "other") return FADE;
+  if (from === "immersive" || from === "community-inner" || from === "other") return RETURN;
+
+  const nextDepth = shellDepth(nextPath);
+  const depth = nextDepth - shellDepth(prevPath);
+  if (depth > 0) return { kind: "detail-forward", direction: 1 };
+  if (depth < 0) return { kind: "detail-back", direction: -1 };
+  if (nextDepth > 0) return FADE;
+
+  const direction = slideDirection(primaryTabIndex(prevPath), primaryTabIndex(nextPath));
+  return direction ? { kind: "primary-tab", direction } : NONE;
+}
+
+/** Social aliases keep their page instance. Details reset on an ID change. */
 export function transitionKey(pathname: string): string {
-  const kind = shellRouteKind(pathname);
-  if (kind === "primary") return primaryTabPath(pathname) ?? pathname;
-  if (kind === "league") return "league-subtree";
-  if (kind === "community-inner") return "community-subtree";
+  if (shellRouteKind(pathname) === "primary") return primaryTabPath(pathname) ?? pathname;
   return pathname;
 }
 
@@ -165,6 +115,7 @@ export function transitionKey(pathname: string): string {
  *  Only these + the primary tabs are announced — we never announce unknown
  *  routes, loading states, or query-only changes. */
 const DETAIL_LABELS: Record<string, string> = {
+  "/player/matches/new": "Record Match",
   "/player/pulse": "Pulse",
   "/player/round-robins": "My round robins",
   "/player/guests": "My guests",
@@ -181,8 +132,6 @@ export function routeAnnouncement(pathname: string): string | null {
     const i = primaryTabIndex(pathname);
     return i >= 0 ? PRIMARY_TABS[i].label : null;
   }
-  // Leagues is a nav tab whose subtree keeps its own outlet ("league" kind),
-  // so announce the tap like any other tab lands on its root.
   if (kind === "league") return pathname === "/player/leagues" ? "Leagues" : null;
   return DETAIL_LABELS[pathname] ?? null;
 }

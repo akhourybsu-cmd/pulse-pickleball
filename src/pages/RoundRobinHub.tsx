@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useState, useEffect, useRef } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,7 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AvailableRoundRobinEvents } from "@/components/round-robin/AvailableRoundRobinEvents";
 import { RoundRobinFeatureCard } from "@/components/round-robin/RoundRobinFeatureCard";
 import { Logo } from "@/components/Logo";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import CountUp from "react-countup";
 import { fetchUserRoundRobinEvents } from "@/lib/roundRobin/userEvents";
 
@@ -81,6 +81,7 @@ const FEATURES = [
 
 export default function RoundRobinHub() {
   const navigate = useNavigate();
+  const reduceMotion = useReducedMotion();
   const [myEvents, setMyEvents] = useState<RoundRobinEvent[]>([]);
   const [participatingEvents, setParticipatingEvents] = useState<RoundRobinEvent[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,11 +91,6 @@ export default function RoundRobinHub() {
   const [selectedEventToLeave, setSelectedEventToLeave] = useState<RoundRobinEvent | null>(null);
   const [stats, setStats] = useState<Stats>({ eventsHosted: 0, playersServed: 0, courtsActive: 0 });
   const tabsRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    fetchEvents();
-    fetchStats();
-  }, []);
 
   const fetchStats = async () => {
     try {
@@ -122,7 +118,7 @@ export default function RoundRobinHub() {
     }
   };
 
-  const fetchEvents = async () => {
+  const fetchEvents = useCallback(async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -143,16 +139,21 @@ export default function RoundRobinHub() {
 
       setMyEvents(organized);
       setParticipatingEvents(participating);
-    } catch (error: any) {
+    } catch (error) {
       toast.error("Failed to load events");
       console.error(error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [navigate]);
+
+  useEffect(() => {
+    void fetchEvents();
+    void fetchStats();
+  }, [fetchEvents]);
 
   const scrollToTabs = () => {
-    tabsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    tabsRef.current?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "start" });
   };
 
   const getStatusBadge = (status: string) => {
@@ -210,7 +211,7 @@ export default function RoundRobinHub() {
       setLeaveDialogOpen(false);
       setSelectedEventToLeave(null);
       fetchEvents();
-    } catch (error: any) {
+    } catch (error) {
       console.error('Leave error:', error);
       toast.error('Failed to leave event');
     }
@@ -318,98 +319,70 @@ export default function RoundRobinHub() {
         <div className="absolute inset-0 bg-gradient-to-br from-secondary via-secondary/95 to-secondary" />
         
         {/* Animated glow orbs */}
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-1/4 right-1/4 w-64 h-64 bg-primary/10 rounded-full blur-3xl animate-pulse" style={{ animationDelay: '1s' }} />
+        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/20 rounded-full blur-3xl motion-safe:animate-pulse" />
+        <div className="absolute bottom-1/4 right-1/4 w-64 h-64 bg-primary/10 rounded-full blur-3xl motion-safe:animate-pulse" style={{ animationDelay: '1s' }} />
         
         {/* Top navigation */}
         <div className="relative z-20 border-b border-white/10">
-          <div className="container max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-            <BackToDashboard variant="light-on-dark" />
-            <Button 
-              onClick={() => navigate("/round-robin/create")}
-              size="sm"
-              className="shadow-lg hover:shadow-xl"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Create Event
+          <div className="play-controls mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-4 sm:px-6">
+            <BackToDashboard variant="light-on-dark" label="Dashboard" className="h-11 px-1 sm:px-3" />
+            <Button asChild size="sm" className="play-action h-11">
+              <Link to="/round-robin/create">
+                <Plus className="h-4 w-4 mr-2" />
+                Create Event
+              </Link>
             </Button>
           </div>
         </div>
 
         {/* Hero content */}
-        <div className="relative z-10 container max-w-7xl mx-auto px-6 pt-16 pb-24 lg:pt-24 lg:pb-32">
+        <div className="relative z-10 container max-w-7xl mx-auto px-5 pt-10 pb-20 sm:px-6 sm:pt-16 sm:pb-24 lg:pt-24 lg:pb-32">
           <div className="flex flex-col items-center text-center max-w-4xl mx-auto">
-            {/* Animated logo */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.6, ease: "easeOut" }}
-              className="mb-6"
-            >
+            {/* Keep the setup action visible on first paint. */}
+            <div className="mb-6">
               <div className="relative">
                 <div className="absolute inset-0 bg-primary/30 blur-2xl rounded-full scale-150" />
                 <Logo className="h-16 lg:h-20 w-auto text-secondary-foreground relative z-10" />
               </div>
-            </motion.div>
+            </div>
 
             {/* Badge */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.2 }}
-            >
-              <Badge variant="outline" className="border-primary/50 text-primary bg-primary/10 px-4 py-1.5 text-sm font-medium mb-6">
+            <div>
+              <Badge variant="outline" className="border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-medium text-amber-200 mb-6 sm:px-4 sm:text-sm">
                 <Zap className="h-3.5 w-3.5 mr-1.5" />
                 Professional Tournament Management
               </Badge>
-            </motion.div>
+            </div>
 
             {/* Headlines */}
-            <motion.h1
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.3 }}
-              className="text-4xl lg:text-6xl font-bold text-white tracking-tight mb-4"
-            >
+            <h1 className="text-4xl lg:text-6xl font-bold text-white tracking-tight mb-4">
               Host Professional{" "}
               <span className="text-primary">Round Robins</span>{" "}
               in Minutes
-            </motion.h1>
+            </h1>
 
-            <motion.p
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.4 }}
-              className="text-lg lg:text-xl text-white/70 max-w-2xl mb-10"
-            >
+            <p className="text-lg lg:text-xl text-white/70 max-w-2xl mb-10">
               Automated scheduling, real-time leaderboards, and kiosk mode—built for serious play.
-            </motion.p>
+            </p>
 
             {/* CTA Buttons */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.5 }}
-              className="flex flex-col sm:flex-row gap-4"
-            >
-              <Button 
-                onClick={() => navigate("/round-robin/create")}
-                size="lg"
-                className="text-lg px-8 py-6 shadow-[0_0_30px_rgba(169,207,70,0.4)] hover:shadow-[0_0_40px_rgba(169,207,70,0.6)] transition-all"
-              >
-                <Plus className="h-5 w-5 mr-2" />
-                Create Round Robin
+            <div className="play-controls flex flex-col gap-4 sm:flex-row">
+              <Button asChild size="lg" className="play-action h-12 px-6 text-base sm:px-8 sm:text-lg">
+                <Link to="/round-robin/create">
+                  <Plus className="h-5 w-5 mr-2" />
+                  Create Round Robin
+                </Link>
               </Button>
               <Button 
                 onClick={scrollToTabs}
                 variant="outline"
                 size="lg"
-                className="text-lg px-8 py-6 border-white/20 text-white hover:bg-white/10 hover:text-white"
+                className="h-12 border-white/30 bg-white/5 px-6 text-base text-white hover:bg-white/10 hover:text-white sm:px-8 sm:text-lg"
               >
                 Browse Events
                 <ChevronDown className="h-5 w-5 ml-2" />
               </Button>
-            </motion.div>
+            </div>
           </div>
         </div>
 
@@ -420,7 +393,7 @@ export default function RoundRobinHub() {
           transition={{ delay: 1, duration: 0.5 }}
           className="absolute bottom-8 left-1/2 -translate-x-1/2 text-white/40"
         >
-          <ChevronDown className="h-6 w-6 animate-bounce" />
+          <ChevronDown className="h-6 w-6 motion-safe:animate-bounce" />
         </motion.div>
       </section>
 
@@ -513,24 +486,27 @@ export default function RoundRobinHub() {
             </p>
           </motion.div>
 
-          <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)}>
-            <div className="flex justify-center mb-8">
-              <TabsList className="inline-flex items-center bg-card border border-border rounded-full p-1.5 gap-1 shadow-sm">
-                <TabsTrigger value="my" className="rounded-full px-6">
+          <Tabs value={activeTab} onValueChange={(value) => {
+            if (value === "my" || value === "participating" || value === "available") setActiveTab(value);
+          }}>
+            <div className="play-controls flex justify-center mb-8">
+              <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-2xl border bg-card p-1 shadow-sm sm:w-auto">
+                <TabsTrigger value="my" className="min-h-11 rounded-xl px-1 text-xs sm:px-5 sm:text-sm">
                   My Events ({myEvents.length})
                 </TabsTrigger>
-                <TabsTrigger value="participating" className="rounded-full px-6">
-                  Participating ({participatingEvents.length})
+                <TabsTrigger value="participating" className="min-h-11 rounded-xl px-1 text-xs sm:px-5 sm:text-sm">
+                  <span className="sm:hidden">Playing ({participatingEvents.length})</span>
+                  <span className="hidden sm:inline">Participating ({participatingEvents.length})</span>
                 </TabsTrigger>
-                <TabsTrigger value="available" className="rounded-full px-6">
-                  Browse Events
+                <TabsTrigger value="available" className="min-h-11 rounded-xl px-1 text-xs sm:px-5 sm:text-sm">
+                  Browse<span className="hidden sm:inline">&nbsp;Events</span>
                 </TabsTrigger>
               </TabsList>
             </div>
 
             <TabsContent value="my">
               <motion.div
-                initial={{ opacity: 0, y: 10 }}
+                initial={reduceMotion ? false : { opacity: 0.6, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3 }}
               >
@@ -547,13 +523,11 @@ export default function RoundRobinHub() {
                             Create your first Round Robin and invite players from your court.
                           </p>
                         </div>
-                        <Button 
-                          onClick={() => navigate("/round-robin/create")}
-                          size="lg"
-                          className="mt-2 shadow-lg"
-                        >
-                          <Plus className="h-4 w-4 mr-2" />
-                          Create Your First Event
+                        <Button asChild size="lg" className="play-action mt-2 h-11">
+                          <Link to="/round-robin/create">
+                            <Plus className="h-4 w-4 mr-2" />
+                            Create Your First Event
+                          </Link>
                         </Button>
                       </CardContent>
                     </Card>
@@ -577,7 +551,7 @@ export default function RoundRobinHub() {
 
             <TabsContent value="participating">
               <motion.div
-                initial={{ opacity: 0, y: 10 }}
+                initial={reduceMotion ? false : { opacity: 0.6, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3 }}
               >
@@ -625,7 +599,7 @@ export default function RoundRobinHub() {
 
             <TabsContent value="available">
               <motion.div
-                initial={{ opacity: 0, y: 10 }}
+                initial={reduceMotion ? false : { opacity: 0.6, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.3 }}
               >
@@ -657,33 +631,25 @@ export default function RoundRobinHub() {
             <p className="text-lg text-white/70 mb-10 max-w-xl mx-auto">
               Set up in under 2 minutes. No spreadsheets required.
             </p>
-            <Button 
-              onClick={() => navigate("/round-robin/create")}
-              size="lg"
-              className="text-lg px-10 py-6 shadow-[0_0_40px_rgba(169,207,70,0.5)] hover:shadow-[0_0_60px_rgba(169,207,70,0.7)] transition-all animate-pulse"
-              style={{ animationDuration: '3s' }}
-            >
-              <Plus className="h-5 w-5 mr-2" />
-              Get Started Now
-              <ArrowRight className="h-5 w-5 ml-2" />
+            <Button asChild size="lg" className="play-action h-12 px-6 text-base sm:px-8 sm:text-lg">
+              <Link to="/round-robin/create">
+                <Plus className="h-5 w-5 mr-2" />
+                Get Started Now
+                <ArrowRight className="h-5 w-5 ml-2" />
+              </Link>
             </Button>
           </motion.div>
         </div>
       </section>
 
       {/* Floating Action Button */}
-      <motion.button
-        initial={{ scale: 0 }}
-        animate={{ scale: 1 }}
-        whileHover={{ scale: 1.1 }}
-        transition={{ delay: 0.5, type: "spring" }}
-        onClick={() => navigate("/round-robin/create")}
-        className="fixed bottom-8 right-8 h-14 w-14 bg-primary hover:bg-primary/90 text-primary-foreground rounded-full shadow-lg hover:shadow-xl transition-all flex items-center justify-center group relative z-50"
-        title="Create Event"
+      <Link
+        to="/round-robin/create"
+        className="play-action fixed bottom-[calc(2rem+env(safe-area-inset-bottom))] right-8 z-50 hidden h-14 w-14 place-items-center rounded-full focus-visible:outline-offset-4 sm:grid"
+        aria-label="Create Event"
       >
-        <span className="absolute inset-0 rounded-full bg-primary/40 animate-ping" style={{ animationDuration: '3s' }} />
-        <Plus className="h-6 w-6 group-hover:scale-110 transition-transform relative z-10" />
-      </motion.button>
+        <Plus className="h-6 w-6" aria-hidden />
+      </Link>
 
       {/* Leave Event Dialog */}
       <AlertDialog open={leaveDialogOpen} onOpenChange={setLeaveDialogOpen}>

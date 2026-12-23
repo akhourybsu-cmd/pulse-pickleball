@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, MotionConfig } from "framer-motion";
+import { MotionConfig } from "framer-motion";
 import { ArrowLeft, CircleCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -131,7 +131,7 @@ export function MatchWizardContainer() {
           </div>
         </header>
 
-        <div className="mx-auto max-w-xl px-4 pb-32 pt-4 sm:px-6 sm:pt-6">
+        <div className="pulse-setup-body mx-auto max-w-xl px-4 pb-32 pt-4 sm:px-6 sm:pt-6">
           <div className="rounded-3xl border border-white/10 bg-[linear-gradient(120deg,#142b30,#16202c_80%)] px-4 py-4 text-white shadow-sm sm:px-5">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -153,11 +153,9 @@ export function MatchWizardContainer() {
             />
           </div>
 
-          <AnimatePresence mode="wait" initial={false} custom={direction}>
-            <MatchWizardCard key={step.id} direction={direction} focusOnMount={hasMoved}>
-              {content}
-            </MatchWizardCard>
-          </AnimatePresence>
+          <MatchWizardCard key={step.id} direction={direction} focusOnMount={hasMoved}>
+            {content}
+          </MatchWizardCard>
         </div>
 
         <MatchWizardNavigation

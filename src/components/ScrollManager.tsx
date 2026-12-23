@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
 import { isPrimaryTabPath } from "@/lib/navigation/primaryTabs";
 import { shouldStopRestore } from "@/lib/navigation/scrollRestore";
@@ -48,7 +48,7 @@ export function ScrollManager() {
   };
 
   // Decide where to land whenever the route changes.
-  useEffect(() => {
+  useLayoutEffect(() => {
     cancelRestore(); // never let a previous route's restore bleed into this one
 
     // Expanding an existing list changes its URL without moving the reader.
@@ -110,7 +110,9 @@ export function ScrollManager() {
       }
       restoreRef.current = { raf: requestAnimationFrame(step), cleanup };
     };
-    restoreRef.current = { raf: requestAnimationFrame(step), cleanup };
+    // Land before the browser paints the incoming page. Retry only if a
+    // delayed chunk or data is keeping the document shorter than the target.
+    step();
 
     return cancelRestore;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,7 +122,7 @@ export function ScrollManager() {
   // is available if the user comes back. rAF-throttled; also flushed on the
   // cleanup that runs just before the next route takes over.
   const rafRef = useRef(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onScroll = () => {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(() => {

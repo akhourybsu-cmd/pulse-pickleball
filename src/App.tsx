@@ -21,7 +21,7 @@ import { ThemeProvider } from "next-themes";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ActiveViewProvider } from "@/contexts/ActiveViewContext";
 
-import { AuthStateProvider } from "@/hooks/useAuthState";
+import { AuthStateProvider, useAuthState } from "@/hooks/useAuthState";
 import { setPushNavigator, initNativePush } from "@/lib/push";
 import { isSkillAssessmentEnabled } from "@/lib/skill/featureFlag";
 import { isTournamentsEnabled } from "@/lib/tournaments/featureFlag";
@@ -35,6 +35,7 @@ import { supabase } from "@/integrations/supabase/client";
 // disk in case we want to revive a global indicator later.
 // import { RoundRobinBanner } from "@/components/RoundRobinBanner";
 import { clearAccountSession } from '@/lib/accountSession';
+import { PageTransition, RouteMotionProvider, SetupLoading } from "@/components/layout/PageTransition";
 import { ScrollManager } from "@/components/ScrollManager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -105,16 +106,6 @@ const PageLoader = () => (
 // bundle. Splitting them keeps public routes and the first app paint from
 // parsing the full player shell, notification center, and transition stack.
 const PlayerAppShell = lazy(() => import("@/components/layout/PlayerAppShell"));
-const CommunityTransitionOutlet = lazy(() =>
-  import("@/components/community/CommunityTransitionOutlet").then((module) => ({
-    default: module.CommunityTransitionOutlet,
-  }))
-);
-const LeagueTransitionOutlet = lazy(() =>
-  import("@/components/leagues/LeagueTransitionOutlet").then((module) => ({
-    default: module.LeagueTransitionOutlet,
-  }))
-);
 const PWAInstallPrompt = lazy(() =>
   import("@/components/PWAInstallPrompt").then((module) => ({
     default: module.PWAInstallPrompt,
@@ -330,7 +321,17 @@ const queryClient = new QueryClient({
   },
 });
 
+// Keep the same player shell (and inbox subscriptions) across all six tabs.
+// Guests still reach community links through the public layout.
+const communityRoutes = (
+  <>
+    <Route path="/player/community" element={<CommunityDirectoryRoute />} />
+    <Route path="/player/community/group/:groupId" element={<CommunityDetailRoute />} />
+  </>
+);
+
 const AppContent = () => {
+  const { isAuthenticated } = useAuthState();
   const navigate = useNavigate();
   // Ordinary refreshes have no auth payload to exchange, so render routes on
   // the first pass. Previously every page showed a full-screen loader for an
@@ -458,7 +459,7 @@ const AppContent = () => {
   }
 
   return (
-    <>
+    <RouteMotionProvider>
       <ScrollManager />
       <DeferredPWAInstallPrompt />
       <Suspense fallback={<PageLoader />}>
@@ -572,14 +573,7 @@ const AppContent = () => {
               path="/player/community/join/:code"
               element={<JoinGroupByCode />}
             />
-            <Route
-              path="/player/community"
-              element={<CommunityDirectoryRoute />}
-            />
-            <Route
-              path="/player/community/group/:groupId"
-              element={<CommunityDetailRoute />}
-            />
+            {!isAuthenticated && communityRoutes}
             <Route path="/venues/:slug" element={<PublicVenueRoute />} />
             <Route path="/venue-quote/:token" element={<VenueQuote />} />
             <Route path="/venue-visit/:token" element={<VenueVisit />} />
@@ -642,29 +636,19 @@ const AppContent = () => {
                 hub link that used to live on the dashboard. Past + active
                 events in one place. */}
             <Route path="round-robins" element={<MyRoundRobinsPage />} />
-            {/* Phase 1 player-facing leagues: read-only "my leagues"
-                view. Deeper features (match schedule, standings) land
-                as later phases. RLS keeps admin_only leagues invisible. */}
-            {/* League routes share a directional slide transition (deeper
-                slides in from the right, back slides in from the left),
-                mirroring the Community outlet. The pathless parent keeps
-                PlayerShell above the transition so the header + bottom nav
-                don't remount, and react-router still owns navigation. */}
-            <Route element={<LeagueTransitionOutlet />}>
-              <Route path="leagues" element={<PlayerLeagues />} />
-              <Route
-                path="leagues/:leagueId"
-                element={<PlayerLeagueDetail />}
-              />
-              {/* League management and its legacy redirect use this route.
-                  The /poster variant is mounted outside PlayerShell
-                  (see top-level route below) so print stylesheets don't
-                  capture the sticky header + bottom nav. */}
-              <Route
-                path="leagues/:leagueId/manage"
-                element={<AdminLeagueDetail />}
-              />
-            </Route>
+            <Route path="leagues" element={<PlayerLeagues />} />
+            <Route
+              path="leagues/:leagueId"
+              element={<PlayerLeagueDetail />}
+            />
+            {/* League management and its legacy redirect use this route.
+                The /poster variant is mounted outside PlayerShell
+                (see top-level route below) so print stylesheets don't
+                capture the sticky header + bottom nav. */}
+            <Route
+              path="leagues/:leagueId/manage"
+              element={<AdminLeagueDetail />}
+            />
             <Route path="guests" element={<MyGuests />} />
             {/* Legacy aliases - kept functional, redirected from old paths */}
             <Route
@@ -703,22 +687,8 @@ const AppContent = () => {
                 kept so existing links (incl. ?tab=requests) still resolve. */}
             <Route path="social" element={<Social />} />
             <Route path="friends" element={<Social />} />
-            {/* community/join/:code is mounted as a top-level route below
-                (outside this AuthGuard wrapper) so anon users can land
-                on the preview before signing in. The
-                find_group_by_invite_code RPC is granted to anon, and
-                JoinGroupByCode already has a `need_auth` phase that
-                shows Sign in / Sign up CTAs and stashes the redirect.
-                Pre-fix the auth gate fired before the preview could
-                render, defeating the purpose of an invite link. */}
-            {/* Community routes share a directional slide transition
-                (native-app feel: deeper slides in from the right, back
-                slides out to the right). Wrapping them under a
-                pathless parent keeps PlayerShell above the transition
-                so the header + bottom nav don't remount. */}
-            <Route element={<CommunityTransitionOutlet />}>
-              <Route path="venue-requests" element={<VenueRequests />} />
-            </Route>
+            {isAuthenticated && communityRoutes}
+            <Route path="venue-requests" element={<VenueRequests />} />
             <Route
               path="community/group/:groupId/my-visit"
               element={<VenueMyVisit />}
@@ -1024,7 +994,7 @@ const AppContent = () => {
             path="/events/:eventId/add-match"
             element={<AuthGuard><EventMatchEntry /></AuthGuard>}
           />
-          <Route path="/round-robin" element={<RoundRobinHub />} />
+          <Route path="/round-robin" element={<PageTransition><RoundRobinHub /></PageTransition>} />
           {/* Wizard writes to the DB on submit and reads getUser() on submit.
               Wrap in AuthGuard so unauthenticated visitors are bounced before
               filling out the multi-step form (avoids losing their work). */}
@@ -1032,13 +1002,15 @@ const AppContent = () => {
             path="/round-robin/create"
             element={
               <AuthGuard>
-                <CreateRoundRobin />
+                <Suspense fallback={<SetupLoading />}>
+                  <PageTransition><CreateRoundRobin /></PageTransition>
+                </Suspense>
               </AuthGuard>
             }
           />
           <Route
             path="/round-robin/:id"
-            element={<RoundRobinEntry />}
+            element={<PageTransition><RoundRobinEntry /></PageTransition>}
           />
           <Route path="/round-robin/:id/kiosk" element={<RoundRobinKiosk />} />
           {/* Tournament surface — under reconstruction and invisible to
@@ -1199,7 +1171,7 @@ const AppContent = () => {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
-    </>
+    </RouteMotionProvider>
   );
 };
 

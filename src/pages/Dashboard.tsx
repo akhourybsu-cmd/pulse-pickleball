@@ -200,10 +200,7 @@ const Dashboard = () => {
           <div className="min-w-0 space-y-6 xl:space-y-7">
             <EnablePushBanner />
             {/* Quick Actions — primary action surface (Record Match etc.) */}
-            <div
-              className="opacity-0 animate-fade-up"
-              style={{ animationDelay: '120ms', animationFillMode: 'forwards' }}
-            >
+            <div>
               <SectionHeader label="Quick actions" />
               <QuickActionsBar />
             </div>
@@ -213,10 +210,7 @@ const Dashboard = () => {
                 tile AND the global RoundRobinBanner that used to flash above
                 PlayerShell. The card surfaces the actual events with
                 tappable rows that go straight to the event detail. */}
-            <div
-              className="opacity-0 animate-fade-up"
-              style={{ animationDelay: '160ms', animationFillMode: 'forwards' }}
-            >
+            <div>
               <SectionHeader
                 label="My round robins"
                 action={
@@ -242,10 +236,7 @@ const Dashboard = () => {
             {/* Social surfaces share a balanced desktop row instead of creating
                 two full-width rails with large pockets of unused space. */}
             <div className="grid grid-cols-2 gap-4">
-              <div
-                className="min-w-0 rounded-[22px] border border-border/60 bg-card/80 p-4 opacity-0 shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.5)] animate-fade-up"
-                style={{ animationDelay: '180ms', animationFillMode: 'forwards' }}
-              >
+              <div className="min-w-0 rounded-[22px] border border-border/60 bg-card/80 p-4 shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.5)]">
                 <SectionHeader
                   label="My communities"
                   action={
@@ -257,10 +248,7 @@ const Dashboard = () => {
                 <MyCommunitiesRail />
               </div>
 
-              <div
-                className="min-w-0 rounded-[22px] border border-border/60 bg-card/80 p-4 opacity-0 shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.5)] animate-fade-up"
-                style={{ animationDelay: '190ms', animationFillMode: 'forwards' }}
-              >
+              <div className="min-w-0 rounded-[22px] border border-border/60 bg-card/80 p-4 shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.5)]">
                 <SectionHeader
                   label="My friends"
                   action={
@@ -277,10 +265,7 @@ const Dashboard = () => {
 
           {/* Right column stays glanceable and gives upcoming play a natural home. */}
           <aside>
-            <div
-              className="sticky top-[92px] space-y-7 opacity-0 animate-fade-up"
-              style={{ animationDelay: '150ms', animationFillMode: 'forwards' }}
-            >
+            <div className="sticky top-[92px] space-y-7">
               <div>
                 <SectionHeader label="Activity" />
                 <div className="overflow-hidden rounded-[22px] border border-border/60 bg-card shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.55)]">
@@ -312,10 +297,7 @@ const Dashboard = () => {
               then the player-first stack. Quick Actions already render inside
               ProfileHero above on mobile. */}
           <EnablePushBanner />
-          <div
-            className="opacity-0 animate-fade-up"
-            style={{ animationDelay: '120ms', animationFillMode: 'forwards' }}
-          >
+          <div>
             <SectionHeader label="Activity" />
             <div className="rounded-[20px] border border-border/60 bg-card p-4 shadow-[0_12px_30px_-28px_hsl(var(--foreground)/0.5)]">
               <ActivityModule userId={user?.id} />
@@ -323,10 +305,7 @@ const Dashboard = () => {
           </div>
 
           {/* My round robins — see desktop comment above for rationale. */}
-          <div
-            className="opacity-0 animate-fade-up"
-            style={{ animationDelay: '160ms', animationFillMode: 'forwards' }}
-          >
+          <div>
             <SectionHeader
               label="My round robins"
               action={
@@ -346,10 +325,7 @@ const Dashboard = () => {
           <UpNextLeagueMatchesSection />
 
           {/* My communities — quick-tap rail */}
-          <div
-            className="opacity-0 animate-fade-up"
-            style={{ animationDelay: '180ms', animationFillMode: 'forwards' }}
-          >
+          <div>
             <SectionHeader
               label="My communities"
               action={
@@ -362,10 +338,7 @@ const Dashboard = () => {
           </div>
 
           {/* My friends — see desktop comment above for rationale. */}
-          <div
-            className="opacity-0 animate-fade-up"
-            style={{ animationDelay: '190ms', animationFillMode: 'forwards' }}
-          >
+          <div>
             <SectionHeader
               label="My friends"
               action={
@@ -378,10 +351,7 @@ const Dashboard = () => {
           </div>
 
           {/* Up next */}
-          <div
-            className="opacity-0 animate-fade-up"
-            style={{ animationDelay: '200ms', animationFillMode: 'forwards' }}
-          >
+          <div>
             <SectionHeader
               label="Up next"
               action={

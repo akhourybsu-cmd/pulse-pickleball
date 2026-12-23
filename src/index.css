@@ -5,6 +5,7 @@
 @import './styles/venue-admin.css';
 @import './styles/account-settings.css';
 @import './styles/playing.css';
+@import './styles/navigation.css';
 
 @tailwind base;
 @tailwind components;
@@ -908,20 +909,6 @@ All colors MUST be HSL.
   color: hsl(220 10% 10%);
 }
 
-/* Lightweight app-shell motion. Keeping these transitions in CSS avoids
-   loading the full animation runtime on every refresh just to fade/slide the
-   current route and the global progress pill. */
-@keyframes pulse-route-enter {
-  from {
-    opacity: 0;
-    transform: translate3d(var(--pulse-route-enter-x, 0), 0, 0);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* Venue identity uses only compositor-friendly CSS, not an animation bundle. */
 @keyframes venue-entrance-ring {
   to { transform: rotate(360deg); }
@@ -952,16 +939,6 @@ All colors MUST be HSL.
   to { opacity: 1; }
 }
 
-.pulse-route-enter {
-  /* Backwards applies the entrance state before the first frame, but releases
-     transform entirely after the animation so fixed descendants stay fixed. */
-  animation: pulse-route-enter 180ms cubic-bezier(0.32, 0.72, 0, 1) backwards;
-}
-
-.pulse-route-enter-fade {
-  animation: pulse-route-enter-fade 180ms cubic-bezier(0.32, 0.72, 0, 1) both;
-}
-
 @keyframes pulse-activity-enter {
   from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.98); }
   to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
@@ -990,8 +967,6 @@ All colors MUST be HSL.
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pulse-route-enter,
-  .pulse-route-enter-fade,
   .pulse-activity-enter,
   .pulse-activity-sweep,
   .pulse-activity-complete {

@@ -36,7 +36,7 @@ describe("navClassification — shellRouteKind", () => {
     }
   });
 
-  it("defers league + community-inner to their outlets", () => {
+  it("recognizes leagues and community group pages", () => {
     expect(shellRouteKind("/player/leagues")).toBe("league");
     expect(shellRouteKind("/player/leagues/l1")).toBe("league");
     expect(shellRouteKind("/player/leagues/l1/manage")).toBe("league");
@@ -94,14 +94,30 @@ describe("navClassification — transitions (acceptance criteria)", () => {
     expect(t("/player/round-robins", "/player/dashboard", "POP").kind).toBe("detail-back");
   });
 
-  it("9. immersive routes are never a shell page-push", () => {
-    expect(t("/player/social", "/player/messages/abc")).toEqual({ kind: "none", direction: 0 });
-    expect(t("/player/matches", "/player/matches/new")).toEqual({ kind: "none", direction: 0 });
+  it("keeps fixed chat and community surfaces transform-free", () => {
+    expect(t("/player/social", "/player/messages/abc")).toEqual({ kind: "fade", direction: 0 });
+    expect(t("/player/community", "/player/community/group/g")).toEqual({ kind: "fade", direction: 0 });
   });
 
-  it("10 & 11. outlet routes + redirects do not get a competing push", () => {
-    expect(t("/player/matches", "/player/leagues/l1")).toEqual({ kind: "none", direction: 0 });
-    expect(t("/player/community", "/player/community/group/g")).toEqual({ kind: "none", direction: 0 });
+  it.each(["/player/matches/new", "/round-robin/create"])("opens %s without pushing the fixed bars", (path) => {
+    expect(t("/player/dashboard", path)).toEqual({ kind: "open-setup", direction: 0 });
+    expect(t(path, "/player/dashboard", "POP").kind).toBe("return");
+    expect(t(path, "/player/dashboard", "PUSH").kind).toBe("return");
+    expect(t(null, path).kind).toBe("none");
+    expect(t("/auth", path, "REPLACE").kind).toBe("none");
+  });
+
+  it("settles back onto the result after saving a match", () => {
+    expect(t("/player/matches/new", "/player/matches", "REPLACE").kind).toBe("return");
+    expect(t("/player/matches/new", "/auth", "REPLACE").kind).toBe("none");
+  });
+
+  it("uses tab order for Leagues and one push per level for its details", () => {
+    expect(t("/player/matches", "/player/leagues")).toEqual({ kind: "primary-tab", direction: 1 });
+    expect(t("/player/social", "/player/leagues")).toEqual({ kind: "primary-tab", direction: -1 });
+    expect(t("/player/leagues", "/player/leagues/l1").kind).toBe("detail-forward");
+    expect(t("/player/leagues/l1", "/player/leagues/l1/manage").kind).toBe("detail-forward");
+    expect(t("/player/leagues/l1/manage", "/player/leagues/l1", "POP").kind).toBe("detail-back");
   });
 
   it("within-tab Social ↔ Friends is not a transition", () => {
@@ -109,8 +125,8 @@ describe("navClassification — transitions (acceptance criteria)", () => {
     expect(t("/player/friends", "/player/messages")).toEqual({ kind: "none", direction: 0 });
   });
 
-  it("coming from an outlet route into a tab fabricates no motion", () => {
-    expect(t("/player/leagues/l1", "/player/matches", "POP")).toEqual({ kind: "none", direction: 0 });
+  it("returns from a league detail directly to the previous tab", () => {
+    expect(t("/player/leagues/l1", "/player/matches", "POP")).toEqual({ kind: "detail-back", direction: -1 });
   });
 
   it("multi-tab skip keeps a single directional lateral slide", () => {
@@ -125,9 +141,9 @@ describe("navClassification — transitionKey", () => {
     expect(transitionKey("/player/messages")).toBe("/player/social");
     expect(transitionKey("/player/dashboard")).toBe("/player/dashboard");
   });
-  it("outlet subtrees use a constant key so the outlet owns depth", () => {
-    expect(transitionKey("/player/leagues/l1")).toBe("league-subtree");
-    expect(transitionKey("/player/community/group/g")).toBe("community-subtree");
+  it("resets local state between different groups and leagues", () => {
+    expect(transitionKey("/player/leagues/l1")).not.toBe(transitionKey("/player/leagues/l2"));
+    expect(transitionKey("/player/community/group/a")).not.toBe(transitionKey("/player/community/group/b"));
   });
   it("detail + immersive key by pathname", () => {
     expect(transitionKey("/player/pulse")).toBe("/player/pulse");

@@ -6,7 +6,7 @@
 .play-controls :where(button:enabled, a[href]):active {
   filter: brightness(.92);
 }
-.play-controls .play-action, .play-action {
+.play-controls .play-action, .pulse-button.play-action, .play-action {
   color: hsl(220 17% 10%);
   background: linear-gradient(168deg, hsl(43 89% 66%), hsl(40 76% 56%));
   border: 1px solid hsl(41 86% 66% / .5);
@@ -21,11 +21,11 @@
   .play-controls .play-action:enabled:hover, a.play-action:hover { filter: brightness(1.07); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .play-controls :where(button:enabled, a[href]) {
-    transition: transform .13s ease-out, background-color .15s, color .15s, border-color .15s, box-shadow .15s, filter .12s;
+  .play-controls :where(button:enabled, a[href]), a.play-action {
+    transition: transform .17s cubic-bezier(.2,.85,.25,1.22), background-color .15s, color .15s, border-color .15s, box-shadow .15s, filter .12s;
   }
-  .play-controls :where(button:enabled, a[href]):active { transform: scale(.975); transition-duration: 80ms; }
-  .play-controls .play-action:enabled:active, a.play-action:active { transform: translateY(2px) scale(.99); transition-duration: 80ms; }
+  .play-controls :where(button:enabled, a[href]):active { transform: scale(.975); transition-duration: 70ms; transition-timing-function: ease-out; }
+  .play-controls .play-action:enabled:active, a.play-action:active { transform: translateY(2px) scale(.99); transition-duration: 70ms; transition-timing-function: ease-out; }
   .play-pop { animation: play-pop .28s cubic-bezier(.2,.85,.3,1.24); }
 }
 @keyframes play-pop {

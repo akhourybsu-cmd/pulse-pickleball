@@ -1,7 +1,6 @@
 import { useState, useRef } from "react";
 import { RoundRobinPendingAction } from "../RoundRobinPendingAction";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { AnimatePresence } from "framer-motion";
 import { ArrowLeft } from "lucide-react";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Logo } from "@/components/Logo";
@@ -481,11 +480,11 @@ export function WizardContainer() {
           </Button>
         </div>
       </header>
-      <section className="rr-masthead" aria-labelledby="rr-creation-title">
+      <section className="rr-masthead pulse-setup-body" aria-labelledby="rr-creation-title">
         <h1 id="rr-creation-title">Create round robin</h1>
         <EventPreviewButton formData={formData} />
       </section>
-      <div className="rr-layout">
+      <div className="rr-layout pulse-setup-body">
         <WizardStepMenu steps={steps} current={currentStepIndex} furthest={furthestStep}
           isStepValid={isStepValid} disabled={loading}
           onSelect={(index) => { setEditingFromReview(false); goToStep(index); }} />
@@ -496,9 +495,9 @@ export function WizardContainer() {
           </div>
           <fieldset disabled={loading} className="rr-step-viewport min-w-0">
             <legend className="sr-only">{currentStep.label}</legend>
-            <AnimatePresence mode="wait" custom={direction}>
-              <WizardCard key={currentStep.id} direction={direction}>{renderStep()}</WizardCard>
-            </AnimatePresence>
+            <WizardCard key={currentStep.id} direction={furthestStep ? direction : undefined}>
+              {renderStep()}
+            </WizardCard>
           </fieldset>
         </main>
         <WizardEventPreview formData={formData} />
