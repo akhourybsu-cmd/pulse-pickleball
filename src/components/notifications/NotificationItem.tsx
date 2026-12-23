@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { formatDistanceToNow } from "date-fns";
-import { motion, useMotionValue, useTransform, PanInfo } from "framer-motion";
+import { motion, useReducedMotion, useMotionValue, useTransform, PanInfo } from "framer-motion";
 import {
   Trophy,
   Calendar,
@@ -137,6 +137,7 @@ const SWIPE_THRESHOLD = 100;
 
 export function NotificationItem({ notification, onSelect, onDismiss }: NotificationItemProps) {
   const [isDeleting, setIsDeleting] = useState(false);
+  const reduceMotion = useReducedMotion();
   const x = useMotionValue(0);
   const opacity = useTransform(x, [-SWIPE_THRESHOLD, 0], [0.5, 1]);
   const deleteOpacity = useTransform(x, [-SWIPE_THRESHOLD, -50, 0], [1, 0.5, 0]);
@@ -154,13 +155,13 @@ export function NotificationItem({ notification, onSelect, onDismiss }: Notifica
   const handleDismiss = (e: React.MouseEvent) => {
     e.stopPropagation();
     setIsDeleting(true);
-    setTimeout(() => onDismiss(notification.id), 200);
+    setTimeout(() => onDismiss(notification.id), reduceMotion ? 0 : 180);
   };
 
   const handleDragEnd = (event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (info.offset.x < -SWIPE_THRESHOLD) {
       setIsDeleting(true);
-      setTimeout(() => onDismiss(notification.id), 200);
+      setTimeout(() => onDismiss(notification.id), reduceMotion ? 0 : 180);
     }
   };
 
@@ -184,11 +185,11 @@ export function NotificationItem({ notification, onSelect, onDismiss }: Notifica
         onDragEnd={handleDragEnd}
         style={{ x, opacity }}
         animate={isDeleting ? { x: -300, opacity: 0 } : {}}
-        transition={{ duration: 0.2 }}
+        transition={{ duration: reduceMotion ? 0 : 0.18 }}
         onClick={handleClick}
         className={cn(
-          "relative flex items-start gap-3 p-3 rounded-lg cursor-pointer transition-all",
-          "hover:bg-accent/50 active:scale-[0.99] bg-background",
+          "relative flex items-start gap-3 p-3 rounded-lg cursor-pointer motion-safe:transition-colors",
+          "hover:bg-accent/50 active:bg-accent/70 bg-background",
           priorityBorder,
           !notification.read && "bg-accent/30"
         )}
@@ -229,7 +230,7 @@ export function NotificationItem({ notification, onSelect, onDismiss }: Notifica
           <Button
             variant="ghost"
             size="icon"
-            className="h-7 w-7 opacity-50 hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+            className="h-7 w-7 opacity-50 hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 motion-safe:transition-opacity"
             onClick={handleDismiss}
           >
             <X className="h-3.5 w-3.5" />

@@ -90,7 +90,7 @@ export function GettingStartedCard({
             ) : (
               <Link
                 to={item.to}
-                className="flex items-center gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-muted/60 active:scale-[0.99]"
+                className="flex items-center gap-3 rounded-xl px-2.5 py-2 pulse-press hover:bg-muted/60"
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-background text-muted-foreground">
                   <item.icon className="h-[18px] w-[18px]" />

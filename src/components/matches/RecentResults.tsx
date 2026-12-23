@@ -10,7 +10,7 @@ interface Result {
 }
 
 /** Newest first. The subject stays in the URL when viewing another player. */
-export function RecentResults({ results, subjectId }: { results: Result[]; subjectId?: string }) {
+export function RecentResults({ results, linkForMatch = matchHistoryPath }: { results: Result[]; linkForMatch?: (id: string) => string }) {
   if (!results.length) return null;
   return (
     <div className="play-controls min-w-0">
@@ -20,11 +20,10 @@ export function RecentResults({ results, subjectId }: { results: Result[]; subje
       <div className="flex gap-1.5 sm:gap-2">
         {results.map(({ id, mine, theirs, date }) => {
           const result = mine === theirs ? "Tie" : mine > theirs ? "Win" : "Loss";
-          const path = matchHistoryPath(id);
           return (
             <Link
               key={id}
-              to={subjectId ? `${path}&player=${encodeURIComponent(subjectId)}` : path}
+              to={linkForMatch(id)}
               aria-label={`View match on ${date}, ${result} ${mine} to ${theirs}`}
               className={cn(
                 "flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border px-0.5 py-1 font-display text-xs font-bold tabular-nums hover:brightness-110 focus-visible:outline-offset-2 sm:min-h-14 sm:text-base",

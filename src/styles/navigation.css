@@ -23,7 +23,7 @@
   100% { transform: none; }
 }
 
-.player-tab, .player-shell .pulse-button {
+.player-tab, .pulse-button {
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -62,10 +62,10 @@
   .player-tab[aria-current="page"] svg { animation: pulse-tab-select 260ms ease-out; }
 
   /* Leave the gold actions and controls that already have press depth alone. */
-  .player-shell .pulse-button:not(.play-controls *, .play-action) {
+  .pulse-button:not(.play-controls *, .play-action, .rr-button, [class*="active:scale-"]) {
     transition: scale 160ms ease-out, background-color 140ms, color 140ms, border-color 140ms, box-shadow 140ms, filter 140ms;
   }
-  .player-shell .pulse-button:not(.play-controls *, .play-action, :disabled, [aria-disabled="true"]):active {
+  .pulse-button:not(.play-controls *, .play-action, .rr-button, [class*="active:scale-"], :disabled, [aria-disabled="true"]):active {
     scale: .975;
     transition-duration: 70ms;
   }

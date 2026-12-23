@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { isToday, isThisWeek } from 'date-fns';
 import { AlertCircle, ArrowUpRight, CheckCheck, Compass, Loader2, MessageCircle, PenSquare, RefreshCw, Search, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import { useDialogSelection } from '@/components/ui/use-dialog-selection';
 import { Button } from '@/components/ui/button';
 import { SearchField } from '@/components/ui/search-field';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -26,7 +27,7 @@ export function SocialInbox() {
   const shown = Number.isSafeInteger(requestedShown) && requestedShown >= PAGE_SIZE ? Math.min(requestedShown, 10000) : PAGE_SIZE;
   const [pickerOpen, setPickerOpen] = useState(false);
   const composeButtonRef = useRef<HTMLButtonElement>(null);
-  const [leaving, setLeaving] = useState<SocialConversation | null>(null);
+  const { selected: leaving, displayed: leavingChat, select: setLeaving, afterClose } = useDialogSelection<SocialConversation>();
   const [saving, setSaving] = useState(false);
   const [leaveError, setLeaveError] = useState(false);
   const leaveLock = useRef(false);
@@ -84,7 +85,7 @@ export function SocialInbox() {
           <div role="group" aria-label="Filter conversations" className="flex flex-wrap gap-x-1 gap-y-1">
             {([['all', 'All'], ['unread', 'Unread'], ['direct', 'Direct'], ['groups', 'Groups'], ['muted', 'Muted']] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => change({ filter: value })}
-                className={cn('inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-3.5',
+                className={cn('pulse-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-3.5',
                   filter === value ? 'bg-primary/15 text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')}>
                 {label}{value === 'unread' && unreadChats > 0 && <span className="rounded-full bg-primary/20 px-1.5 py-0.5 text-[10px] text-foreground tabular-nums">{inboxCount(unreadChats)}</span>}
               </button>
@@ -119,7 +120,7 @@ export function SocialInbox() {
       </section>
       <MessageFriendPickerSheet open={pickerOpen} onOpenChange={setPickerOpen} returnFocusRef={composeButtonRef} />
       <AlertDialog open={!!leaving} onOpenChange={open => { if (!open && !leaveLock.current) setLeaving(null); }}>
-        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Leave this conversation?</AlertDialogTitle><AlertDialogDescription>The chat with {leaving?.title} will leave your inbox and you'll stop receiving its message notifications.</AlertDialogDescription></AlertDialogHeader>
+        <AlertDialogContent onCloseAutoFocus={afterClose}><AlertDialogHeader><AlertDialogTitle>Leave this conversation?</AlertDialogTitle><AlertDialogDescription>The chat with {leavingChat?.title} will leave your inbox and you'll stop receiving its message notifications.</AlertDialogDescription></AlertDialogHeader>
           {leaveError && <p role="alert" className="text-sm text-destructive">Couldn't leave this conversation. Please try again.</p>}
           <AlertDialogFooter><AlertDialogCancel disabled={saving}>Keep conversation</AlertDialogCancel><AlertDialogAction disabled={saving} onClick={event => { event.preventDefault(); void confirmLeave(); }} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}Leave conversation</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
@@ -130,7 +131,7 @@ export function SocialInbox() {
 function QuickLink({ icon: Icon, label, accent, onClick }: { icon: LucideIcon; label: string; accent?: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className={cn(
-      'group flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-border/70 bg-card px-1.5 py-2 text-center text-[11px] font-semibold leading-snug transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:text-left sm:text-xs lg:min-h-14 lg:w-full lg:text-sm',
+      'pulse-press group flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-border/70 bg-card px-1.5 py-2 text-center text-[11px] font-semibold leading-snug hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:text-left sm:text-xs lg:min-h-14 lg:w-full lg:text-sm',
       accent && 'border-primary/30 bg-primary/10 hover:bg-primary/20',
     )}>
       <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />

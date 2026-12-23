@@ -95,6 +95,7 @@ export function PlayerPickerSheet({
   const tabId = useId();
   const [open, setOpen] = useState(false);
   const [local, setLocal] = useState<PickerPlayer[]>(selectedPlayers);
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<PickerTab>("friends");
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounce(search, 250);
@@ -240,6 +241,10 @@ export function PlayerPickerSheet({
       <SheetTrigger asChild>{trigger}</SheetTrigger>
       <SheetContent
         side="bottom"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          headingRef.current?.focus({ preventScroll: true });
+        }}
         className={cn("rr-roster-picker h-[90dvh] p-0 flex flex-col gap-0 rounded-t-3xl border-t border-primary/30", contentClassName)}
       >
         {/* Sticky header */}
@@ -254,7 +259,7 @@ export function PlayerPickerSheet({
               <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary/80">
                 PULSE · Your roster
               </div>
-              <SheetTitle className="text-[20px] font-extrabold tracking-[-0.01em] leading-tight">
+              <SheetTitle ref={headingRef} tabIndex={-1} className="outline-none text-[20px] font-extrabold tracking-[-0.01em] leading-tight">
                 {mode === "single" ? "Choose a player" : "Add players"}
               </SheetTitle>
             </div>
@@ -274,7 +279,7 @@ export function PlayerPickerSheet({
                   <Badge
                     key={p.id}
                     variant="secondary"
-                    className="pl-2.5 pr-0 py-0 gap-1 rounded-full border border-primary/30 bg-primary/10 text-foreground"
+                    className="pulse-choice-in pl-2.5 pr-0 py-0 gap-1 rounded-full border border-primary/30 bg-primary/10 text-foreground"
                   >
                     {p.display_name || p.full_name}
                     {p.isGuest && (
@@ -340,7 +345,7 @@ export function PlayerPickerSheet({
           </div>
 
 
-          <div role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} className="flex-1 min-h-0 overflow-hidden">
+          <div key={tab} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={`${tabId}-${tab}`} className="pulse-panel-in flex-1 min-h-0 overflow-hidden">
             {tab === "friends" && (
               <FriendsList
                 selectedIds={selectedIds}
@@ -379,7 +384,7 @@ export function PlayerPickerSheet({
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    autoFocus
+                    aria-label="Search players by name"
                     placeholder="Search by name…"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
@@ -601,7 +606,7 @@ function PlayerRow({
               : "border-muted-foreground/30",
         )}
       >
-        {selected ? <Check className="h-4 w-4 text-primary-foreground" /> : !disabled && <Plus className="h-3.5 w-3.5 text-muted-foreground" />}
+        {selected ? <Check className="pulse-choice-in h-4 w-4 text-neutral-950" /> : !disabled && <Plus className="h-3.5 w-3.5 text-muted-foreground" />}
       </div>
     </button>
   );

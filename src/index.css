@@ -6,6 +6,7 @@
 @import './styles/account-settings.css';
 @import './styles/playing.css';
 @import './styles/navigation.css';
+@import './styles/interactions.css';
 
 @tailwind base;
 @tailwind components;
@@ -879,8 +880,8 @@ All colors MUST be HSL.
   border-bottom-left-radius: 16px;
 }
 .chat-tail-right::after {
-  right: -13px;
-  width: 14px;
+  right: -10px;
+  width: 11px;
   height: 20px;
   background: hsl(var(--background));
   border-bottom-left-radius: 11px;
@@ -895,8 +896,8 @@ All colors MUST be HSL.
   border-bottom-right-radius: 16px;
 }
 .chat-tail-left::after {
-  left: -13px;
-  width: 14px;
+  left: -10px;
+  width: 11px;
   height: 20px;
   background: hsl(var(--background));
   border-bottom-right-radius: 11px;

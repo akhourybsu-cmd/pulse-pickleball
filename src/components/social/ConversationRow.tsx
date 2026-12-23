@@ -60,7 +60,8 @@ export const ConversationRow = memo(function ConversationRow({
     )}>
       <button
         onClick={open}
-        className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-3"
+        data-chat={c.type}
+        className="pulse-press flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-3"
         type="button"
         aria-label={`Open ${isGroup ? "group" : "conversation"}: ${c.title}${hasUnread ? `, ${inboxCount(c.unreadCount)} unread messages` : ''}${c.isMuted ? ', muted' : ''}`}
       >

@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useLayoutEffect, memo, useMemo, useCallbac
 import { useRegisterActiveContext } from '@/contexts/ActiveViewContext';
 
 import { Send, Loader2, Image as ImageIcon, Pin, X, ArrowDown, MessageCircle, ArrowLeft } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -93,6 +93,7 @@ export const GroupChat = memo(function GroupChat({
   const [atBottom, setAtBottom] = useState(true);
   const [newBelowCount, setNewBelowCount] = useState(0);
 
+  const reduceMotion = useReducedMotion();
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -179,11 +180,11 @@ export const GroupChat = memo(function GroupChat({
   const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
     const element = scrollRef.current;
     if (!element) return;
-    element.scrollTo({ top: element.scrollHeight, behavior });
+    element.scrollTo({ top: element.scrollHeight, behavior: reduceMotion ? 'auto' : behavior });
     setAtBottom(true);
     setNewBelowCount(0);
     markChatRead();
-  }, [markChatRead]);
+  }, [markChatRead, reduceMotion]);
 
   // Preserve the exact distance from the bottom whenever the conversation
   // viewport changes height. This covers keyboard open/close, textarea
@@ -459,10 +460,10 @@ export const GroupChat = memo(function GroupChat({
       <AnimatePresence>
         {pinnedMessage && !pinnedDismissed && (
           <motion.div
-            initial={{ height: 0, opacity: 0 }}
+            initial={reduceMotion ? false : { height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
+            transition={{ duration: reduceMotion ? 0 : 0.2 }}
             className="border-b border-primary/20 bg-primary/5"
           >
             <div className="flex items-start gap-2 px-4 py-2.5">
@@ -519,7 +520,7 @@ export const GroupChat = memo(function GroupChat({
 
           {messages.length === 0 ? (
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={reduceMotion ? false : { opacity: 0, y: 7 }}
             animate={{ opacity: 1, y: 0 }}
             className="flex flex-col items-center justify-center h-full text-center"
           >
@@ -532,7 +533,7 @@ export const GroupChat = memo(function GroupChat({
             </p>
           </motion.div>
         ) : (
-            <div>
+            <div className="pulse-thread">
             <AnimatePresence initial={false}>
               {messages.map((message, index) => {
                 const isOwn = message.user_id === currentUserId;
@@ -570,10 +571,10 @@ export const GroupChat = memo(function GroupChat({
           {!atBottom && (
             <motion.button
               type="button"
-                initial={{ opacity: 0, y: 8 }}
+                initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 8 }}
-              transition={{ duration: 0.18 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
                 onClick={() => scrollToLatest()}
                 className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-background/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur transition-colors hover:bg-muted"
             >
@@ -662,7 +663,7 @@ export const GroupChat = memo(function GroupChat({
             />
           </div>
 
-          <motion.div whileTap={{ scale: 0.92 }}>
+          <motion.div whileTap={reduceMotion ? undefined : { scale: 0.95 }}>
             <Button
               type="button"
               size="icon"

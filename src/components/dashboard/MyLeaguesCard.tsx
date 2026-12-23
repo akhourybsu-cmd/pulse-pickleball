@@ -52,7 +52,7 @@ export function MyLeaguesCard() {
             onClick={() => navigate(playerLeaguePath(league.id, season?.id))}
             className={cn(
               "w-full text-left rounded-xl border border-border/60 bg-card overflow-hidden group",
-              "hover:bg-accent/40 hover:border-border active:scale-[0.99] transition-all",
+              "hover:bg-accent/40 hover:border-border pulse-press",
             )}
           >
             <div className="flex items-stretch">
@@ -88,7 +88,7 @@ export function MyLeaguesCard() {
                     )}
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground/60 shrink-0 group-hover:text-muted-foreground group-hover:translate-x-0.5 transition-all" />
+                <ChevronRight className="w-4 h-4 text-muted-foreground/60 shrink-0 group-hover:text-muted-foreground motion-safe:group-hover:translate-x-0.5 motion-safe:transition-transform" />
               </div>
             </div>
           </button>

@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { motion, useReducedMotion } from "framer-motion";
 import {
   UserPlus,
   X,
@@ -138,13 +137,15 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
   const { user, profile } = useAuthState();
   const currentUserId = user?.id ?? null;
   const currentUserProfile: Player | null = profile && currentUserId ? { ...profile, id: currentUserId } : null;
-  const [activeSlot, setActiveSlot] = useState<SlotTarget | null>(null);
+  // Keep the original label and excluded players stable until the closing
+  // sheet has finished. Replacing a player shouldn't flip "Add" to "Edit".
+  const [activeSlot, setActiveSlot] = useState<(SlotTarget & { original: PlayerSlot }) | null>(null);
+  const [confirmedSlot, setConfirmedSlot] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [draft, setDraft] = useState<GuestDraft>({ name: "", notes: "", noteEdited: false });
   const [profileCache, setProfileCache] = useState<Record<string, Player>>({});
   const slotButtons = useRef(new Map<string, HTMLButtonElement>());
-  const lastSlot = useRef<SlotTarget | null>(null);
   const guestTitle = useRef<HTMLHeadingElement>(null);
   const selectedIds = useMemo(() => [...new Set(
     [...formData.team1, ...formData.team2].flatMap((slot) => slot.playerId ? [slot.playerId] : []),
@@ -188,7 +189,7 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
 
   const emptySlot = teamKeys.flatMap((team) => formData[team].map((slot, index) => ({ team, index, slot })))
     .find(({ slot }) => !slot.playerId && !slot.isGuest);
-  const currentSlot = activeSlot ? formData[activeSlot.team][activeSlot.index] : null;
+  const currentSlot = activeSlot?.original;
   const otherSlots = teamKeys.flatMap((team) => formData[team].filter((_, index) =>
     team !== activeSlot?.team || index !== activeSlot?.index,
   ));
@@ -199,18 +200,19 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
 
   function restoreSlotFocus(event: Event) {
     event.preventDefault();
-    const previousSlot = lastSlot.current;
+    const previousSlot = activeSlot;
     if (!previousSlot) return;
     requestAnimationFrame(() => {
       if (!document.querySelector('[role="dialog"][data-state="open"]')) {
-        slotButtons.current.get(previousSlot.team + ":" + previousSlot.index)?.focus();
+        setActiveSlot(null);
+        slotButtons.current.get(previousSlot.team + ":" + previousSlot.index)?.focus({ preventScroll: true });
       }
     });
   }
 
   function openPicker(target: SlotTarget) {
-    lastSlot.current = target;
-    setActiveSlot(target);
+    setConfirmedSlot(null);
+    setActiveSlot({ ...target, original: formData[target.team][target.index] });
     setSheetOpen(true);
   }
 
@@ -219,8 +221,8 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
     const name = slot.guestName ?? "";
     const saved = recentGuests.find((guest) => guest.id === slot.guestPlayerId ||
       guestNameKey(guest.display_name) === guestNameKey(name));
-    lastSlot.current = target;
-    setActiveSlot(target);
+    setConfirmedSlot(null);
+    setActiveSlot({ ...target, original: slot });
     setDraft({
       name,
       notes: slot.guestNotes ?? saved?.note ?? "",
@@ -234,15 +236,15 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
   function setSlot(target: SlotTarget, player: PlayerSlot) {
     const slots = [...formData[target.team]];
     slots[target.index] = player;
+    setConfirmedSlot(player.playerId || player.isGuest ? target.team + ":" + target.index : null);
     updateFormData(target.team, slots);
   }
 
   function pickPlayer(player: Player) {
-    if (!activeSlot || otherSlots.some((slot) => slot.playerId === player.id)) return;
+    if (!sheetOpen || !activeSlot || otherSlots.some((slot) => slot.playerId === player.id)) return;
     setProfileCache((previous) => ({ ...previous, [player.id]: player }));
     setSlot(activeSlot, { playerId: player.id, isGuest: false });
     setSheetOpen(false);
-    setActiveSlot(null);
   }
 
   function pickGuest() {
@@ -256,7 +258,6 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
       guestNotes: draft.noteEdited ? draft.notes.trim() : undefined,
     });
     setShowGuestModal(false);
-    setActiveSlot(null);
   }
 
   return (
@@ -293,6 +294,7 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
               return (
                 <SlotButton
                   key={id}
+                  confirmed={confirmedSlot === id}
                   slot={slot}
                   label={TEAM_LABEL[team] + ", player " + (index + 1)}
                   isSelf={!!currentUserId && slot.playerId === currentUserId}
@@ -311,10 +313,7 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
       </div>
       <AddPlayerSheet
         open={sheetOpen}
-        onOpenChange={(open) => {
-          setSheetOpen(open);
-          if (!open) setActiveSlot(null);
-        }}
+        onOpenChange={setSheetOpen}
         onCloseAutoFocus={restoreSlotFocus}
         target={activeSlot ? TEAM_LABEL[activeSlot.team] + " · Player " + (activeSlot.index + 1) : undefined}
         replacing={!!(currentSlot?.playerId || currentSlot?.isGuest)}
@@ -324,10 +323,7 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
         onPick={pickPlayer}
         onPickGuest={() => activeSlot && openGuestEditor(activeSlot)}
       />
-      <Dialog open={showGuestModal} onOpenChange={(open) => {
-        setShowGuestModal(open);
-        if (!open) setActiveSlot(null);
-      }}>
+      <Dialog open={showGuestModal} onOpenChange={setShowGuestModal}>
         <DialogContent
           className="max-h-[85svh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl"
           onOpenAutoFocus={(event) => {
@@ -410,7 +406,7 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
               <p id="guest-notes-help" className="text-xs text-muted-foreground">Saved with the guest. Only you can see it.</p>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => { setShowGuestModal(false); setActiveSlot(null); }}>
+              <Button type="button" variant="outline" onClick={() => setShowGuestModal(false)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={!draft.name.trim() || duplicateGuest}>
@@ -424,7 +420,8 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
   );
 }
 
-function SlotButton({ slot, label, isSelf, player, setButton, onOpen, onRemove }: {
+function SlotButton({ slot, label, confirmed, isSelf, player, setButton, onOpen, onRemove }: {
+  confirmed: boolean;
   slot: PlayerSlot;
   label: string;
   isSelf: boolean;
@@ -433,7 +430,6 @@ function SlotButton({ slot, label, isSelf, player, setButton, onOpen, onRemove }
   onOpen: () => void;
   onRemove: () => void;
 }) {
-  const reduced = useReducedMotion();
   const name = slot.isGuest ? slot.guestName || "Guest" : isSelf ? "You" : player ? playerName(player) : "Player";
   if (!slot.playerId && !slot.isGuest) {
     return (
@@ -453,11 +449,8 @@ function SlotButton({ slot, label, isSelf, player, setButton, onOpen, onRemove }
     );
   }
   return (
-    <motion.div
-      initial={reduced ? false : { opacity: 0, scale: 0.97, y: 3 }}
-      animate={{ opacity: 1, scale: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 450, damping: 31 }}
-      className={cn("flex min-h-[3.5rem] min-w-0 items-center gap-1 rounded-xl border bg-background/65 p-1.5",
+    <div
+      className={cn(confirmed && "pulse-lineup-confirm", "flex min-h-[3.5rem] min-w-0 items-center gap-1 rounded-xl border bg-background/65 p-1.5",
         slot.isGuest ? "border-dashed border-primary/50" : "border-border")}
     >
       <button
@@ -467,7 +460,7 @@ function SlotButton({ slot, label, isSelf, player, setButton, onOpen, onRemove }
         aria-label={"Replace " + name + " on " + label}
         className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <Avatar className="h-8 w-8 shrink-0">
+        <Avatar className={cn("h-8 w-8 shrink-0", confirmed && "pulse-choice-in")}>
           <AvatarImage src={player?.avatar_url || undefined} />
           <AvatarFallback className="text-[10px]">
             {slot.isGuest ? name[0].toUpperCase() : player ? initials(player) : "?"}
@@ -490,7 +483,7 @@ function SlotButton({ slot, label, isSelf, player, setButton, onOpen, onRemove }
       >
         <X aria-hidden="true" className="h-4 w-4" />
       </button>
-    </motion.div>
+    </div>
   );
 }
 
@@ -684,7 +677,10 @@ function AddPlayerSheet({
         onCloseAutoFocus={onCloseAutoFocus}
         className="play-controls mx-auto flex h-[85svh] max-w-lg flex-col gap-0 rounded-t-3xl border-t border-border/70 p-0"
       >
-        <SheetHeader className="px-5 pt-5 pb-2 text-left">
+        <SheetHeader className="relative pl-[4.5rem] pr-16 pt-5 pb-2 text-left">
+          <span aria-hidden className="absolute left-5 top-5 grid h-10 w-10 place-items-center rounded-2xl bg-primary/15 text-amber-800 dark:text-amber-300">
+            <UserPlus className="h-5 w-5" />
+          </span>
           <SheetTitle ref={pickerTitle} tabIndex={-1} className="text-xl tracking-tight outline-none">
             {replacing ? "Replace Player" : "Add Player"}
           </SheetTitle>
@@ -723,7 +719,7 @@ function AddPlayerSheet({
                     className={cn(
                       "shrink-0 inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 min-h-11 min-w-[88px] text-sm font-medium border transition-colors",
                       isActive
-                        ? "bg-primary/15 text-primary border-primary/30"
+                        ? "bg-primary/15 text-amber-900 dark:text-amber-300 border-primary/30"
                         : "bg-background text-muted-foreground border-border/70 hover:text-foreground",
                     )}
                   >
@@ -738,7 +734,7 @@ function AddPlayerSheet({
 
         {/* List */}
         <ScrollArea className="flex-1 min-h-0">
-          <div className="px-4 py-3 space-y-2 pb-[calc(env(safe-area-inset-bottom)+16px)]">
+          <div key={isSearching ? "search" : tab} className="pulse-panel-in px-4 py-3 space-y-2 pb-[calc(env(safe-area-inset-bottom)+16px)]">
             {isSearching ? (
               query !== search.trim() || lookup.isPending ? (
                 <EmptyHint text="Searching…" />
@@ -824,7 +820,7 @@ function ResultRow({
       onClick={onAdd}
       aria-label={isSelf ? "Add me" : "Add " + playerName(player)}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        "pulse-press flex w-full items-center gap-2.5 rounded-2xl border px-3 py-2.5 text-left hover:border-primary hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         isSelf
           ? "border-primary/40 bg-primary/[0.06]"
           : "border-border/60 bg-card",

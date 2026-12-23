@@ -48,6 +48,24 @@ it('does not expose another player’s pending match or verification controls', 
   mount('/player/matches?player=other&match=pending');
   expect(view.root.findAllByType('article')).toHaveLength(0);
 });
+it('opens the pending card without losing the tab, then removes the redundant link in detail view', () => {
+  mount('/player/matches?tab=pending');
+  const openLinks = () => view.root.findAllByType('a').filter(node => node.props['aria-label']?.startsWith('Open match on'));
+  expect(openLinks()).toHaveLength(1);
+  act(() => openLinks()[0].props.onClick({ button: 0, preventDefault: vi.fn() }));
+  expect(url).toBe('/player/matches?match=pending&tab=pending');
+  expect(openLinks()).toHaveLength(0);
+  expect(view.root.findAllByType('article')[0].props['data-match-id']).toBe('pending');
+  act(() => view.root.findAllByType('button').find(node => node.children.join('') === 'View all matches')!.props.onClick());
+  expect(url).toBe('/player/matches?tab=pending');
+  expect(openLinks()).toHaveLength(1);
+});
+it('keeps the profile context for both a score chip and an individual match card', () => {
+  mocks.history.mockReturnValueOnce({ data: { matches: [game('a&b')], pendingMatches: [], playerName: 'Alex' } });
+  mount('/player/matches?player=other');
+  const links = view.root.findAllByType('a').filter(node => node.props.href === '/player/matches?match=a%26b&player=other');
+  expect(links).toHaveLength(2);
+});
 it('encodes a match identifier without permitting additional query parameters', () => {
   expect(new URLSearchParams(matchHistoryPath('a&player=other').split('?')[1]).get('player')).toBeNull();
 });

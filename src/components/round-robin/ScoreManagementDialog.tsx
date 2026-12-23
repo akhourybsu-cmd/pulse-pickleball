@@ -304,7 +304,7 @@ export function ScoreManagementDialog({
                             key={action.id}
                             type="button"
                             onClick={() => setMode(action.id)}
-                            className={`w-full flex items-center gap-3 p-3 rounded-xl border bg-card active:scale-[0.99] transition-all text-left ${wrapperTone}`}
+                            className={`w-full flex items-center gap-3 p-3 rounded-xl border bg-card pulse-press text-left ${wrapperTone}`}
                           >
                             <div className={`h-10 w-10 rounded-lg flex items-center justify-center flex-shrink-0 ${tileTone}`}>
                               <Icon className="h-5 w-5" />

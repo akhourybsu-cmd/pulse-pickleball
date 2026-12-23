@@ -1,3 +1,4 @@
+import { useDialogSelection } from "@/components/ui/use-dialog-selection";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -49,7 +50,7 @@ import { SocialHero } from "@/components/social/_shared";
 import { PremiumMatchCard } from "@/components/matches/PremiumMatchCard";
 import { RoundRobinMatchGroup } from "@/components/matches/RoundRobinMatchGroup";
 import { cn } from "@/lib/utils";
-import { linkedHistoryMatch } from '@/lib/navigation/matchLink';
+import { linkedHistoryMatch, matchHistoryPath } from '@/lib/navigation/matchLink';
 
 const issues = [
   { value: "contest_result", label: "Incorrect score" },
@@ -86,6 +87,12 @@ export default function MatchHistory() {
     : emptyMatches;
   const linkedId = params.get('match');
   const linked = linkedHistoryMatch(linkedId, matches, pending);
+  const linkForMatch = (id: string) => {
+    const path = matchHistoryPath(id);
+    const context = new URLSearchParams(params);
+    context.delete('match');
+    return context.size ? `${path}&${context}` : path;
+  };
   const showAllMatches = () => {
     const next = new URLSearchParams(params);
     next.delete('match');
@@ -99,9 +106,8 @@ export default function MatchHistory() {
   const [search, setSearch] = useState("");
   const [rankedOnly, setRankedOnly] = useState(false);
   const [shown, setShown] = useState(15);
-  const [verify, setVerify] = useState<{ id: string; pending: boolean } | null>(
-    null
-  );
+  const { selected: verify, displayed: displayedScore, select: setVerify, afterClose } =
+    useDialogSelection<{ id: string; pending: boolean }>();
   const [reportId, setReportId] = useState<string | null>(null);
   const [issueType, setIssueType] = useState<string>("");
   const [details, setDetails] = useState("");
@@ -121,7 +127,7 @@ export default function MatchHistory() {
     setSearch("");
     setRankedOnly(false);
     setShown(15);
-  }, [identity]);
+  }, [identity, setVerify]);
   useEffect(() => {
     setShown(15);
   }, [activeTab, rankedOnly, search]);
@@ -149,9 +155,9 @@ export default function MatchHistory() {
     (m) => !m.verified_by.includes(viewerId || "")
   );
   const waiting = pending.filter((m) => m.verified_by.includes(viewerId || ""));
-  const verificationMatch = verify
-    ? (verify.pending ? pending : matches).find(
-        (match) => match.match_id === verify.id
+  const verificationMatch = displayedScore
+    ? (displayedScore.pending ? pending : matches).find(
+        (match) => match.match_id === displayedScore.id
       )
     : undefined;
   const canAct = (match: HistoryMatch | undefined) =>
@@ -261,6 +267,7 @@ export default function MatchHistory() {
       <PremiumMatchCard
         key={match.match_id}
         matchId={match.match_id}
+        detailPath={linkedId ? undefined : linkForMatch(match.match_id)}
         matchDate={match.match_date}
         team1Score={match.team1_score}
         team2Score={match.team2_score}
@@ -372,7 +379,7 @@ export default function MatchHistory() {
           </div>
         )}
         {history.data && linkedId && (
-          <section aria-label="Selected match" className="mx-auto max-w-2xl space-y-4">
+          <section key={linkedId} aria-label="Selected match" className="pulse-panel-in mx-auto max-w-2xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold">Selected match</h2>
               <Button variant="outline" className="min-h-11 rounded-xl" onClick={showAllMatches}>View all matches</Button>
@@ -395,12 +402,12 @@ export default function MatchHistory() {
             <section
               aria-label="Completed match record"
               className={cn(
-                "grid items-center gap-4 rounded-[22px] border border-white/10 bg-[linear-gradient(125deg,#192c33,#14202b_55%,#181c25)] p-4 text-white shadow-md sm:p-5",
+                "pulse-panel-in grid items-center gap-4 rounded-[22px] border border-white/10 bg-[linear-gradient(125deg,#192c33,#14202b_55%,#181c25)] p-4 text-white shadow-md sm:p-5",
                 matches.length > 0 && "sm:grid-cols-2 sm:gap-7",
               )}
             >
               <PlayerRecord matches={matches.length} wins={wins} losses={losses} />
-              <RecentResults results={recent} subjectId={ownHistory ? undefined : subjectId ?? undefined} />
+              <RecentResults results={recent} linkForMatch={linkForMatch} />
             </section>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
               <div className="min-w-0 space-y-5">
@@ -566,6 +573,7 @@ export default function MatchHistory() {
                             <RoundRobinMatchGroup
                               key={item.group.eventId}
                               group={item.group}
+                              linkForMatch={linkForMatch}
                               filtered={!!query || rankedOnly}
                               playerId={subjectId}
                               playerName={playerName}
@@ -640,7 +648,7 @@ export default function MatchHistory() {
           if (!busy && !open) setVerify(null);
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={afterClose}>
           <AlertDialogHeader>
             <AlertDialogTitle>Confirm this score?</AlertDialogTitle>
             <AlertDialogDescription>
