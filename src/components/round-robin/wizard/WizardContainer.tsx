@@ -498,11 +498,13 @@ export function WizardContainer() {
           <path className="rr-heartbeat" pathLength="1" d="M0 9h550l12-5 10 9 12-12 14 16 12-8h590" stroke="currentColor" strokeWidth="1.5" />
         </svg>
         <div className="rr-header-inner">
-          <div className="flex items-center">
-            <Link to="/player/dashboard" aria-label="PULSE home"><Logo className="h-12 w-auto" /></Link>
+          <div className="flex min-w-0 items-center">
+            <Link to="/player/dashboard" aria-label="PULSE home" className="min-w-0">
+              <Logo className="h-12 w-auto max-w-full" />
+            </Link>
             <span className="rr-header-label rr-eyebrow">Event studio</span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <EventPreviewButton formData={formData} />
             <Button variant="ghost" disabled={loading} onClick={() => navigate('/player/dashboard')}
               className={cn("h-11 gap-2 px-2 text-secondary-foreground hover:bg-white/10 hover:text-white", PRESSABLE)}>

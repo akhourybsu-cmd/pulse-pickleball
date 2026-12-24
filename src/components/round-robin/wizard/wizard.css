@@ -73,7 +73,7 @@
   .rr-mode-choice { flex-direction: row; gap: 14px; min-height: 140px; padding: 20px 16px; }
   .rr-mode-choice .rr-choice-icon { margin-bottom: 0; flex-shrink: 0; }
   .rr-navigation { padding-inline: 12px; }
-  .rr-footer-controls { width: 100%; flex-direction: column; gap: 8px; }
+  .rr-footer-controls { width: 100%; flex-direction: column; gap: 8px; container-type: inline-size; }
   .rr-validation-hint { max-width: none; width: 100%; text-align: center; }
   .rr-picker [role=tab] { flex-direction: column; gap: 4px; }
 }
@@ -93,7 +93,7 @@
 .rr-studio-shell .rr-step-header { margin-bottom: 22px; }
 @media (max-width: 767px) {
   .rr-studio-shell .rr-header-inner { min-height: 52px; }
-  .rr-studio-shell .rr-header-inner img { max-height: 42px; }
+  .rr-studio-shell .rr-header-inner a svg { max-height: 44px; }
   .rr-studio-shell .rr-layout { gap: 10px; padding: 0 10px 10px; }
   .rr-studio-shell .rr-main { flex: 1; }
   .rr-studio-shell .rr-step-card { padding: 20px 16px; }
@@ -173,9 +173,17 @@
 @media (max-width: 460px) {
   .rr-wizard .setup-header .player-court-shot { display: none; }
 }
-@media (max-width: 379px) {
-  .rr-wizard .rr-back-button, .rr-wizard .rr-all-steps { width: 2.75rem; padding-inline: 0; }
+@container (max-width: 19rem) {
+  .rr-wizard .rr-back-button { width: 44px; padding-inline: 0; }
   .rr-wizard .rr-back-button span { display: none; }
+  .rr-wizard .rr-continue { white-space: normal; line-height: 1.15; }
+}
+@container (max-width: 16rem) {
+  .rr-wizard .rr-continue svg:not(.animate-spin) { display: none; }
+  .rr-wizard .rr-skip { padding-inline: .25rem; }
+}
+@media (max-width: 379px) {
+  .rr-wizard .rr-all-steps { width: 2.75rem; padding-inline: 0; }
   .rr-wizard .rr-step-card { padding: .875rem .75rem; }
 }
 @media (max-height: 600px) {
