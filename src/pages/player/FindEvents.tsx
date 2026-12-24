@@ -1,7 +1,8 @@
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Search, Calendar, Users, Gamepad2, GraduationCap, Star, Sparkles, Filter } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Calendar, Users, Gamepad2, GraduationCap, Star, Sparkles } from "lucide-react";
+import { SearchField } from "@/components/ui/search-field";
+import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -25,10 +26,10 @@ const eventTypeFilters: { value: EventTypeFilter; label: string; icon: React.Rea
 ];
 
 const dateRangeFilters: { value: DateRangeFilter; label: string }[] = [
-  { value: 'all', label: 'Any Time' },
+  { value: 'all', label: 'Any time' },
   { value: 'today', label: 'Today' },
-  { value: 'this_week', label: 'This Week' },
-  { value: 'this_month', label: 'This Month' },
+  { value: 'this_week', label: 'This week' },
+  { value: 'this_month', label: 'This month' },
 ];
 
 interface FindEventsProps {
@@ -65,47 +66,20 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // URL-driven filter state — deep links / refreshes preserve filters.
-  const [searchQuery, setSearchQueryState] = useState<string>(() => searchParams.get('q') ?? '');
-  const [eventType, setEventTypeState] = useState<EventTypeFilter>(() =>
-    readTypeParam(searchParams.get('type'))
-  );
-  const [dateRange, setDateRangeState] = useState<DateRangeFilter>(() =>
-    readDateRangeParam(searchParams.get('when'))
-  );
-  // When a non-default date range arrives via URL, expand the filter panel
-  // so the user can see which date filter is active.
-  const [showFilters, setShowFilters] = useState(() =>
-    readDateRangeParam(searchParams.get('when')) !== 'all'
-  );
-
-  /**
-   * Sync a single filter to the URL while preserving the other params.
-   * All three filter setters go through this so the URL stays in lockstep
-   * with state and deep links remain shareable.
-   */
-  const syncParam = (key: 'type' | 'when' | 'q', value: string, defaultValue: string) => {
-    const params = new URLSearchParams(searchParams);
-    if (!value || value === defaultValue) {
-      params.delete(key);
-    } else {
-      params.set(key, value);
+  // One URL update per interaction keeps restored searches and shared links in sync.
+  const searchQuery = searchParams.get("q") ?? "";
+  const eventType = readTypeParam(searchParams.get("type"));
+  const dateRange = readDateRangeParam(searchParams.get("when"));
+  const filtered = eventType !== "all" || dateRange !== "all";
+  const update = (values: { type?: EventTypeFilter; when?: DateRangeFilter; q?: string }) => {
+    const next = new URLSearchParams(searchParams);
+    for (const [key, value] of Object.entries(values)) {
+      if (value === "" || (key !== "q" && value === "all")) next.delete(key);
+      else next.set(key, value);
     }
-    setSearchParams(params, { replace: true });
+    setSearchParams(next, { replace: true, state: { preserveScroll: true } });
   };
-
-  const setEventType = (next: EventTypeFilter) => {
-    setEventTypeState(next);
-    syncParam('type', next, 'all');
-  };
-  const setDateRange = (next: DateRangeFilter) => {
-    setDateRangeState(next);
-    syncParam('when', next, 'all');
-  };
-  const setSearchQuery = (next: string) => {
-    setSearchQueryState(next);
-    syncParam('q', next, '');
-  };
+  const clearFilters = () => update({ type: "all", when: "all" });
 
   const { data: events, isLoading, error } = useDiscoverEvents({
     eventType,
@@ -137,7 +111,7 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
   const emptyStateCopy: Record<EventTypeFilter, { title: string; description: string }> = {
     all: {
       title: "No events found",
-      description: "No upcoming events match your filters. Try clearing the date filter or checking back later.",
+      description: filtered ? "Try another date or view all upcoming events." : "Check back later for upcoming play.",
     },
     round_robin: {
       title: "No round robins available",
@@ -165,171 +139,58 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
     },
   };
 
-  // Single search-bar block reused in both standalone and embedded modes —
-  // previously this JSX was duplicated across two branches.
-  const searchBar = (
-    <div className="relative">
-      <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground/50" />
-      <Input
-        placeholder="Search events..."
-        value={searchQuery}
-        onChange={(e) => setSearchQuery(e.target.value)}
-        className="pl-9 h-10 input-premium text-sm"
-      />
-      <Button
-        variant="ghost"
-        size="icon"
-        className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 hover:bg-muted/50"
-        onClick={() => setShowFilters(!showFilters)}
-        aria-label={showFilters ? 'Hide filters' : 'Show filters'}
-      >
-        <Filter className={cn("w-4 h-4 transition-colors", showFilters && "text-primary")} />
-      </Button>
-    </div>
-  );
-
   return (
-    // Embedded mode (PlayHub) owns page-level chrome (min-h-screen, bg) —
-    // applying it here would stack viewport-height containers.
     <div className={hideHeader ? undefined : "min-h-screen bg-background"}>
-      {/* Refined Header - Premium Polish (suppressed in embedded mode) */}
-      {!hideHeader ? (
-        <div className="bg-gradient-to-b from-muted/20 to-background pt-4 pb-3 px-4 sm:px-6">
-          <div className="max-w-3xl mx-auto">
-            <h1 className="page-title">Find Events</h1>
-            <p className="page-subtitle mt-0.5 mb-3">
-              Round robins, open play, clinics, and more
-            </p>
-            {searchBar}
-          </div>
-        </div>
-      ) : (
-        <div className="px-4 sm:px-6 pt-3">
-          <div className="max-w-3xl mx-auto">{searchBar}</div>
+      {!hideHeader && (
+        <div className="player-page player-page--narrow pb-0">
+          <PlayerPageHeader icon={Calendar} title="Find Events" />
         </div>
       )}
-
-      {/* Quick-filter row — one-tap shortcuts that set the most common
-          combinations of type + dateRange. Lives OUTSIDE the sticky bar so
-          it scrolls away once the player has committed to a search; the
-          sticky type chips below remain available. */}
-      <div className="px-4 sm:px-6 pt-3 pb-1">
-        <div className="max-w-3xl mx-auto flex gap-2 overflow-x-auto pb-2 -mx-4 sm:-mx-6 px-4 sm:px-6 scrollbar-hide">
-          {(() => {
-            const presets: {
-              id: string;
-              label: string;
-              type: EventTypeFilter;
-              date: DateRangeFilter;
-              active: boolean;
-            }[] = [
-              {
-                id: 'today',
-                label: 'Today',
-                type: 'all',
-                date: 'today',
-                active: dateRange === 'today' && eventType === 'all',
-              },
-              {
-                id: 'this-week',
-                label: 'This week',
-                type: 'all',
-                date: 'this_week',
-                active: dateRange === 'this_week' && eventType === 'all',
-              },
-              {
-                id: 'round-robins',
-                label: 'Round robins',
-                type: 'round_robin',
-                date: 'all',
-                active: eventType === 'round_robin' && dateRange === 'all',
-              },
-              {
-                id: 'open-play',
-                label: 'Open play',
-                type: 'open_play',
-                date: 'all',
-                active: eventType === 'open_play' && dateRange === 'all',
-              },
-            ];
-            return presets.map((preset) => (
-              <button
-                key={preset.id}
-                onClick={() => {
-                  setEventType(preset.type);
-                  setDateRange(preset.date);
-                }}
-                className={cn(
-                  'flex-shrink-0 px-3.5 py-2 rounded-xl text-sm font-medium whitespace-nowrap',
-                  'transition-all duration-200 ease-out active:scale-[0.97]',
-                  preset.active
-                    ? 'bg-primary text-primary-foreground shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.4)]'
-                    : 'bg-card border border-border/60 text-foreground hover:border-primary/40 hover:bg-primary/[0.04]',
-                )}
-              >
-                {preset.label}
-              </button>
-            ));
-          })()}
+      <div className="mx-auto max-w-3xl space-y-3 px-4 pt-3 sm:px-6">
+        <SearchField
+          aria-label="Search events"
+          placeholder="Search events"
+          value={searchQuery}
+          onValueChange={(q) => update({ q })}
+          className="h-11 rounded-xl border-border/70 bg-card text-base shadow-none lg:text-sm"
+        />
+        <div className="grid grid-cols-4 gap-1 rounded-2xl border border-border/70 bg-muted/50 p-1" role="group" aria-label="Event dates">
+          {dateRangeFilters.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={dateRange === value}
+              onClick={() => update({ when: value })}
+              className="pulse-press min-h-11 rounded-xl px-1 text-xs font-semibold leading-tight text-muted-foreground hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground aria-pressed:ring-1 aria-pressed:ring-inset aria-pressed:ring-primary/50 sm:text-sm"
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Filters - Refined chips. Sticks below PlayerShell's global header
-          (h-[64px] sm:h-[72px]) so it never slides under the nav bar. On the
-          public /play route (no shell) there'll be a small gap above when
-          scrolled — minor cosmetic tradeoff for correctness on /player/play. */}
-      <div className="sticky top-16 sm:top-[72px] z-10 bg-background/95 backdrop-blur-sm border-b border-border/30">
-        <div className="max-w-3xl mx-auto px-4 py-2.5">
-          {/* Event Type Chips — refined active state with subtle shadow lift */}
-          <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-hide">
-            {eventTypeFilters.map((filter) => {
-              const active = eventType === filter.value;
-              return (
-                <button
-                  key={filter.value}
-                  onClick={() => setEventType(filter.value)}
-                  className={cn(
-                    "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap",
-                    "transition-all duration-200 ease-out active:scale-[0.96]",
-                    active
-                      ? "bg-primary text-primary-foreground shadow-[0_1px_6px_-1px_hsl(var(--primary)/0.5)]"
-                      : "bg-muted/50 text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <span className={active ? "text-primary-foreground" : "text-muted-foreground/80"}>
-                    {filter.icon}
-                  </span>
-                  {filter.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Date Range Chips - Show when filters expanded */}
-          {showFilters && (
-            <div className="flex gap-1.5 pt-2 overflow-x-auto -mx-4 px-4 scrollbar-hide">
-              {dateRangeFilters.map((filter) => (
-                <button
-                  key={filter.value}
-                  onClick={() => setDateRange(filter.value)}
-                  className={cn(
-                    "px-2.5 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors border",
-                    dateRange === filter.value
-                      ? "bg-secondary text-secondary-foreground border-secondary"
-                      : "bg-transparent text-muted-foreground border-border/40 hover:border-primary/30"
-                  )}
-                >
-                  {filter.label}
-                </button>
-              ))}
-            </div>
-          )}
+      <div className="sticky top-[var(--player-shell-header-height,0px)] z-10 border-b border-border/40 bg-background/95 backdrop-blur-sm">
+        <div className="mx-auto grid max-w-3xl grid-cols-3 gap-1.5 px-4 py-3 sm:grid-cols-6 sm:px-6" role="group" aria-label="Event types">
+          {eventTypeFilters.map(({ value, label, icon }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={eventType === value}
+              onClick={() => update({ type: value })}
+              className={cn(
+                "pulse-press flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-1 py-1.5 text-xs font-semibold leading-tight max-[359px]:flex-col max-[359px]:gap-1",
+                eventType === value
+                  ? "border-transparent bg-primary text-[#17191c] shadow-sm"
+                  : "border-border/70 bg-card text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <span className="shrink-0" aria-hidden="true">{icon}</span>{label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Results */}
-      <div className="max-w-3xl mx-auto px-4 py-4">
-        {/* Contextual intro — only renders when a specific type is selected */}
+      <div key={eventType + ":" + dateRange} className="pulse-panel-in mx-auto max-w-3xl px-4 pb-8 pt-4 sm:px-6">
         <PlayContextBar eventType={eventType} />
 
         {isLoading ? (
@@ -339,19 +200,19 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
             ))}
           </div>
         ) : error ? (
-          <div className="text-center py-12 rounded-xl border border-border/40 bg-card">
+          <div className="rounded-2xl border border-border/70 bg-card px-4 py-12 text-center">
             <div className="w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mx-auto mb-3">
               <Calendar className="w-5 h-5 text-destructive" />
             </div>
             <h3 className="text-base font-medium text-foreground mb-1">Couldn't load events</h3>
             <p className="text-sm text-muted-foreground mb-4">Something went wrong. Try again in a moment.</p>
-            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => window.location.reload()}>
               Try Again
             </Button>
           </div>
         ) : filteredEvents.length === 0 ? (
           // Per-filter empty state — honest copy, helpful CTAs
-          <div className="text-center py-12 sm:py-16 rounded-xl border border-border/40 bg-card">
+          <div className="play-controls rounded-2xl border border-border/70 bg-card px-4 py-10 text-center sm:py-12">
             <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
               <Calendar className="w-5 h-5 text-muted-foreground/70" />
             </div>
@@ -360,26 +221,20 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
                 ? "No results"
                 : emptyStateCopy[eventType].title}
             </h3>
-            <p className="text-sm text-muted-foreground mb-5 max-w-xs mx-auto">
+            <p className="mx-auto mb-5 max-w-xs break-words text-sm text-muted-foreground">
               {searchQuery
                 ? `Nothing matched "${searchQuery}". Try a different search or clear filters.`
                 : emptyStateCopy[eventType].description}
             </p>
             <div className="flex flex-col sm:flex-row gap-2 justify-center items-center">
               {searchQuery ? (
-                <Button variant="outline" size="sm" onClick={() => setSearchQuery("")}>
+                <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => update({ q: "" })}>
                   Clear search
                 </Button>
-              ) : (
-                // Empty-state primary action: clear the filter back to "All"
-                // when a specific type returned nothing. The previous "Browse
-                // venues" fallback was removed as part of the player-first
-                // refocus (venue browsing isn't a player-side action now).
-                eventType !== 'all' && (
-                  <Button size="sm" onClick={() => setEventType('all')}>
-                    View all events
-                  </Button>
-                )
+              ) : filtered && (
+                <Button className="play-action min-h-11 rounded-xl" onClick={clearFilters}>
+                  View all events
+                </Button>
               )}
             </div>
           </div>
@@ -390,35 +245,20 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
               <p className="text-xs text-muted-foreground">
                 {filteredEvents.length} event{filteredEvents.length !== 1 ? 's' : ''}
               </p>
-              {(eventType !== 'all' || dateRange !== 'all') && (
+              {filtered && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setEventType('all');
-                    setDateRange('all');
-                  }}
-                  className="text-xs h-7"
+                  onClick={clearFilters}
+                  className="min-h-11 rounded-xl text-xs"
                 >
                   Clear filters
                 </Button>
               )}
             </div>
 
-            {/* Event Cards — staggered fade-up reveal capped at 8 items so
-                very long lists don't drag on entrance. Items past index 8 just
-                appear without animation, which is fine since they're below
-                the fold anyway. */}
-            {filteredEvents.map((event, idx) => (
-              <div
-                key={event.id}
-                className={cn(idx < 8 && "opacity-0 animate-fade-up")}
-                style={
-                  idx < 8
-                    ? { animationDelay: `${idx * 60}ms`, animationFillMode: 'forwards' }
-                    : undefined
-                }
-              >
+            {filteredEvents.map((event) => (
+              <div key={event.id}>
                 <UnifiedEventCard
                   event={event}
                   onClick={() => {

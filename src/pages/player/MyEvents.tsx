@@ -1,6 +1,9 @@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useState } from 'react';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+import { PlayerPageHeader } from '@/components/layout/PlayerPageHeader';
+import { PlayerTabList } from '@/components/layout/PlayerSegmentedControl';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Calendar, Clock, X, Trophy, Search } from 'lucide-react';
 import { format, isFuture, isPast } from 'date-fns';
@@ -27,6 +30,7 @@ interface EventRegistration {
 
 export default function MyEvents() {
   const navigate = useNavigate();
+  const [tab, setTab] = useState("upcoming");
   const { registrations, isLoading, cancelRegistration } = useMyEventRegistrations();
 
   const typedRegistrations = registrations as EventRegistration[];
@@ -71,10 +75,10 @@ export default function MyEvents() {
     const isUpcoming = isFuture(eventDate);
 
     return (
-      <div className="card-premium p-4">
+      <div className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
         <div className="flex justify-between items-start gap-3 mb-3">
           <div className="flex-1 min-w-0">
-            <h4 className="font-medium text-sm truncate tracking-tight">{event.title}</h4>
+            <h2 className="break-words text-base font-semibold tracking-tight">{event.title}</h2>
             <p className="text-xs text-muted-foreground capitalize">{event.event_type.replace('_', ' ')}</p>
           </div>
           {getStatusBadge(registration.status)}
@@ -97,7 +101,7 @@ export default function MyEvents() {
           <Button
             variant="ghost"
             size="sm"
-            className="w-full h-8 text-xs text-destructive hover:text-destructive hover:bg-destructive/5 btn-premium"
+            className="w-full min-h-11 rounded-xl text-sm text-destructive hover:text-destructive hover:bg-destructive/5 btn-premium"
             onClick={() => cancelRegistration.mutate(registration.id)}
           >
             <X className="h-3 w-3 mr-1" />
@@ -109,12 +113,8 @@ export default function MyEvents() {
   };
 
   return (
-    <div className="p-4 sm:p-6">
-      <div className="mb-5">
-        <h1 className="page-title">My Events</h1>
-        <p className="page-subtitle mt-0.5">Your registrations and upcoming events</p>
-      </div>
-
+    <div className="player-page player-page--narrow">
+      <PlayerPageHeader icon={Calendar} title="My Events" />
       {isLoading ? (
         <div className="space-y-3">
           {[1, 2, 3].map(i => (
@@ -122,26 +122,24 @@ export default function MyEvents() {
           ))}
         </div>
       ) : (
-        <Tabs defaultValue="upcoming">
-          <TabsList className="h-9 mb-4 bg-muted/40 p-0.5 rounded-lg">
-            <TabsTrigger value="upcoming" className="text-xs font-medium rounded-md data-[state=active]:shadow-sm">
-              Upcoming ({upcomingRegistrations.length})
-            </TabsTrigger>
-            <TabsTrigger value="past" className="text-xs font-medium rounded-md data-[state=active]:shadow-sm">
-              Past ({pastRegistrations.length})
-            </TabsTrigger>
-            <TabsTrigger value="cancelled" className="text-xs font-medium rounded-md data-[state=active]:shadow-sm">
-              Cancelled ({cancelledRegistrations.length})
-            </TabsTrigger>
-          </TabsList>
+        <Tabs value={tab} onValueChange={setTab}>
+          <PlayerTabList
+            value={tab}
+            ariaLabel="Event registrations"
+            options={[
+              { value: "upcoming", label: "Upcoming", count: upcomingRegistrations.length },
+              { value: "past", label: "Past", count: pastRegistrations.length },
+              { value: "cancelled", label: "Cancelled", count: cancelledRegistrations.length },
+            ]}
+          />
 
-          <TabsContent value="upcoming" className="space-y-3 mt-0">
+          <TabsContent value="upcoming" className="player-tab-panel pulse-panel-in space-y-3">
             {upcomingRegistrations.length > 0 ? (
               upcomingRegistrations.map(reg => (
                 <RegistrationCard key={reg.id} registration={reg} />
               ))
             ) : (
-              <div className="text-center py-16">
+              <div className="play-controls rounded-2xl border border-border/70 bg-card px-4 py-12 text-center">
                 <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
                   <Trophy className="h-5 w-5 text-muted-foreground/70" />
                 </div>
@@ -149,7 +147,7 @@ export default function MyEvents() {
                 <p className="text-sm text-muted-foreground mb-4">
                   Browse events to find something near you
                 </p>
-                <Button size="sm" onClick={() => navigate('/player/find')}>
+                <Button className="play-action min-h-11 rounded-xl" onClick={() => navigate('/player/play')}>
                   <Search className="h-3.5 w-3.5 mr-1.5" />
                   Find Events
                 </Button>
@@ -157,7 +155,7 @@ export default function MyEvents() {
             )}
           </TabsContent>
 
-          <TabsContent value="past" className="space-y-3 mt-0">
+          <TabsContent value="past" className="player-tab-panel pulse-panel-in space-y-3">
             {pastRegistrations.length > 0 ? (
               pastRegistrations.map(reg => (
                 <RegistrationCard key={reg.id} registration={reg} />
@@ -167,7 +165,7 @@ export default function MyEvents() {
             )}
           </TabsContent>
 
-          <TabsContent value="cancelled" className="space-y-3 mt-0">
+          <TabsContent value="cancelled" className="player-tab-panel pulse-panel-in space-y-3">
             {cancelledRegistrations.length > 0 ? (
               cancelledRegistrations.map(reg => (
                 <RegistrationCard key={reg.id} registration={reg} />

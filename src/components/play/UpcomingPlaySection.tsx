@@ -50,7 +50,7 @@ export function UpcomingPlaySection() {
             <button
               key={it.key}
               onClick={() => navigate(it.href)}
-              className="w-full flex items-center gap-3 p-3 rounded-xl bg-card border border-border/40 hover:bg-muted/30 transition-colors active:scale-[0.99] text-left"
+              className="pulse-press w-full flex items-center gap-3 p-3 rounded-2xl bg-card border border-border/70 hover:bg-muted/30 text-left"
             >
               <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
                 <Icon className="h-4 w-4" />

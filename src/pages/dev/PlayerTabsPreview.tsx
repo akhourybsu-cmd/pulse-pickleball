@@ -26,7 +26,8 @@ import {
 import { Logo } from "@/components/Logo";
 import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
 import { SectionHeader } from "@/components/layout/SectionHeader";
-import { GlassPanel, SocialHero, SocialStatTile } from "@/components/social/_shared";
+import { PlayerPageHeader, PlayerStatTile } from "@/components/layout/PlayerPageHeader";
+import { GlassPanel } from "@/components/social/_shared";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -64,15 +65,15 @@ function MatchesPreview() {
   const [view, setView] = useState<"all" | "pending" | "verified">("all");
   return (
     <>
-      <SocialHero eyebrow="Performance" title="Matches" action={<Button size="sm" className="h-10 rounded-xl px-3.5"><Plus className="mr-1.5 h-4 w-4" />Record</Button>}>
-        <p className="mt-2 text-sm text-muted-foreground">Track results, confirm scores, and follow your PULSE record.</p>
-      </SocialHero>
+      <PlayerPageHeader icon={Trophy} title="Matches" action={<Button size="sm" className="play-action h-11 rounded-xl px-3.5"><Plus className="mr-1.5 h-4 w-4" />Record</Button>}>
+        <p className="mt-2 text-sm text-white/80">Track results, confirm scores, and follow your PULSE record.</p>
+      </PlayerPageHeader>
       <main className="mx-auto grid max-w-[1400px] gap-6 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:px-8 lg:pt-6 xl:gap-8">
         <aside className="space-y-4 lg:order-2">
           <div className="grid grid-cols-3 divide-x divide-border/60 rounded-2xl border border-border/60 bg-card/80 py-3 text-center shadow-[0_8px_24px_-22px_hsl(var(--foreground)/0.45)]">
             {[["47", "Matches"], ["29", "Wins"], ["62%", "Win rate"]].map(([value, label]) => <div key={label}><p className="text-lg font-bold tabular-nums">{value}</p><p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{label}</p></div>)}
           </div>
-          <PlayerSegmentedControl<typeof view> value={view} onValueChange={setView} options={[{ value: "all", label: "All", count: 47 }, { value: "pending", label: "Pending", count: 2, accentCount: true }, { value: "verified", label: "Verified", count: 45 }]} ariaLabel="Match filters" layoutId="preview-match-filter" />
+          <PlayerSegmentedControl<typeof view> value={view} onValueChange={setView} options={[{ value: "all", label: "All", count: 47 }, { value: "pending", label: "Pending", count: 2, accentCount: true }, { value: "verified", label: "Verified", count: 45 }]} ariaLabel="Match filters" />
           <div className="hidden rounded-2xl border border-border/60 bg-card/65 p-4 lg:block"><p className="text-sm font-semibold">Your match workspace</p><p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">Confirm pending scores first, then review verified results and rating movement.</p><Button variant="outline" className="mt-4 h-10 w-full rounded-xl">Find your next game</Button></div>
         </aside>
         <section className="min-w-0 lg:order-1"><SectionHeader label="Recent matches" /><div className="space-y-3"><MatchRow /><MatchRow /><MatchRow /></div></section>
@@ -84,13 +85,13 @@ function MatchesPreview() {
 function LeaguesPreview() {
   return (
     <>
-      <SocialHero eyebrow="Competition" title="Leagues">
-        <p className="mt-2 text-sm text-muted-foreground">Compete, climb the table, and keep every season in one place.</p>
+      <PlayerPageHeader icon={Swords} title="Leagues">
+        <p className="mt-2 text-sm text-white/80">Compete, climb the table, and keep every season in one place.</p>
         <div className="mt-3 grid max-w-sm grid-cols-2 gap-2">
           <Button variant="outline" className="h-11 rounded-xl bg-card/80"><KeyRound className="mr-1.5 h-4 w-4" />Join with code</Button>
           <Button className="h-11 rounded-xl"><Plus className="mr-1.5 h-4 w-4" />Create league</Button>
         </div>
-      </SocialHero>
+      </PlayerPageHeader>
       <main className="mx-auto max-w-[1400px] space-y-7 px-4 pb-10 pt-4 sm:px-6 lg:px-8 lg:pt-6">
         <section>
           <SectionHeader label="Your leagues" />
@@ -119,9 +120,9 @@ function SocialPreview() {
   const [view, setView] = useState<"chats" | "friends">("chats");
   return (
     <>
-      <SocialHero eyebrow="Connect" title="Social">
-        <PlayerSegmentedControl<typeof view> value={view} onValueChange={setView} options={[{ value: "chats", label: "Chats", icon: MessageCircle }, { value: "friends", label: "Friends", icon: Users }]} ariaLabel="Social views" layoutId="preview-social-view" className="mt-3 max-w-sm" />
-      </SocialHero>
+      <PlayerPageHeader icon={MessageCircle} title="Social">
+        <PlayerSegmentedControl<typeof view> value={view} onValueChange={setView} options={[{ value: "chats", label: "Chats", icon: MessageCircle }, { value: "friends", label: "Friends", icon: Users }]} ariaLabel="Social views" className="mt-3 max-w-sm" />
+      </PlayerPageHeader>
       <main className="mx-auto grid max-w-[1400px] gap-8 px-4 pb-10 pt-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:px-8 lg:pt-6 xl:grid-cols-[minmax(0,820px)_minmax(280px,1fr)]">
         <div className="min-w-0 lg:rounded-[24px] lg:border lg:border-border/60 lg:bg-card/55 lg:p-5">
         <div className="flex gap-2">
@@ -143,12 +144,12 @@ function CommunityPreview() {
   const [view, setView] = useState<"mine" | "explore">("mine");
   return (
     <>
-      <SocialHero eyebrow="Groups" title="Community">
+      <PlayerPageHeader icon={Users} title="Community">
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <PlayerSegmentedControl<typeof view> value={view} onValueChange={setView} options={[{ value: "mine", label: "Mine", icon: Users, count: 3 }, { value: "explore", label: "Explore", icon: Compass, count: 8, accentCount: true }]} ariaLabel="Community views" layoutId="preview-community-view" className="min-w-[190px] flex-1 lg:max-w-sm lg:flex-none" />
+          <PlayerSegmentedControl<typeof view> value={view} onValueChange={setView} options={[{ value: "mine", label: "Mine", icon: Users, count: 3 }, { value: "explore", label: "Explore", icon: Compass, count: 8, accentCount: true }]} ariaLabel="Community views" className="min-w-[190px] flex-1 lg:max-w-sm lg:flex-none" />
           <div className="flex w-full gap-2 sm:ml-auto sm:w-auto sm:gap-1.5"><Button variant="outline" size="icon" className="h-11 w-11 rounded-xl bg-card/80" aria-label="Join with code"><QrCode className="h-[18px] w-[18px]" /></Button><Button size="sm" className="h-11 flex-1 rounded-xl px-4 sm:flex-none"><Plus className="mr-1.5 h-4 w-4" />Create</Button></div>
         </div>
-      </SocialHero>
+      </PlayerPageHeader>
       <main className="mx-auto grid max-w-[1400px] gap-3 px-4 pb-10 pt-4 sm:grid-cols-2 sm:px-6 lg:px-8 lg:pt-6 xl:grid-cols-3">
         {[{ name: "ELEVENO", meta: "Venue · 86 members", initials: "11", unread: 6 }, { name: "Sunday Crew", meta: "Private group · 12 members", initials: "SC", unread: 0 }, { name: "3.5+ Open Play", meta: "Public group · 34 members", initials: "3+", unread: 2 }].map((group) => <button key={group.name} type="button" className="group flex min-h-[72px] w-full items-center gap-3 rounded-2xl border border-border/60 bg-card/80 p-3 text-left shadow-[0_2px_14px_-10px_hsl(var(--foreground)/0.35)] active:scale-[0.99]"><Avatar className="h-12 w-12 rounded-xl"><AvatarFallback className="rounded-xl bg-primary/12 font-bold text-primary">{group.initials}</AvatarFallback></Avatar><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold">{group.name}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">{group.meta}</p></div>{group.unread > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">{group.unread}</span>}<ChevronRight className="h-4 w-4 text-muted-foreground/60" /></button>)}
       </main>
@@ -160,10 +161,10 @@ function ProfilePreview() {
   const links = [[CalendarDays, "My events", "Upcoming and past registrations"], [Users, "Community", "Groups and friends"], [Settings, "Edit profile", "Name, avatar, location"], [Bell, "Notifications", "Manage what reaches you"], [Shield, "Security", "Two-factor and linked accounts"]] as const;
   return (
     <>
-      <SocialHero eyebrow="Player" title="Alex Morgan" action={<Button variant="outline" size="icon" className="h-10 w-10 rounded-xl bg-card/80" aria-label="Edit profile"><Edit3 className="h-[18px] w-[18px]" /></Button>}>
-        <p className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="h-3.5 w-3.5" />Boston, MA</p>
-        <div className="mt-3 flex max-w-2xl items-stretch gap-2.5"><Avatar className="h-[58px] w-[58px] shrink-0 rounded-2xl border-2 border-primary/30"><AvatarFallback className="rounded-2xl bg-primary/15 font-bold text-primary">AM</AvatarFallback></Avatar><div className="grid min-w-0 flex-1 grid-cols-3 gap-1.5"><SocialStatTile icon={Trophy} label="Rating" value="3.82" accent /><SocialStatTile icon={Swords} label="Matches" value="47" /><SocialStatTile icon={Trophy} label="Record" value="29–18" /></div></div>
-      </SocialHero>
+      <PlayerPageHeader icon={User} title="Alex Morgan" action={<Button variant="outline" size="icon" className="h-10 w-10 rounded-xl bg-card/80" aria-label="Edit profile"><Edit3 className="h-[18px] w-[18px]" /></Button>}>
+        <p className="mt-1.5 flex items-center gap-1.5 text-sm text-white/80"><MapPin className="h-3.5 w-3.5" />Boston, MA</p>
+        <div className="mt-3 flex max-w-2xl items-stretch gap-2.5"><Avatar className="h-[58px] w-[58px] shrink-0 rounded-2xl border-2 border-primary/30"><AvatarFallback className="rounded-2xl bg-primary/15 font-bold text-primary">AM</AvatarFallback></Avatar><div className="grid min-w-0 flex-1 grid-cols-3 gap-1.5"><PlayerStatTile icon={Trophy} label="Rating" value="3.82" accent /><PlayerStatTile icon={Swords} label="Matches" value="47" /><PlayerStatTile icon={Trophy} label="Record" value="29–18" /></div></div>
+      </PlayerPageHeader>
       <main className="mx-auto grid max-w-[1400px] gap-8 px-4 pb-12 pt-4 sm:px-6 lg:grid-cols-[minmax(0,0.82fr)_minmax(460px,1.18fr)] lg:items-start lg:px-8 lg:pt-6 xl:gap-10">
         <div className="space-y-6"><button type="button" className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-border/60 bg-card/80 px-4 text-left shadow-[0_8px_28px_-22px_hsl(var(--foreground)/0.4)] active:scale-[0.99]"><Share2 className="h-5 w-5 text-primary" /><div><p className="text-sm font-semibold">Share your PULSE</p><p className="text-xs text-muted-foreground">Send your player profile</p></div><ChevronRight className="ml-auto h-4 w-4 text-muted-foreground/60" /></button><section><SectionHeader label="Activity" /><GlassPanel>{links.slice(0,2).map(([Icon,label,description])=><button key={label} type="button" className="flex min-h-[68px] w-full items-center gap-3.5 px-3.5 py-3 text-left"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5" /></div><div><p className="font-semibold">{label}</p><p className="text-xs text-muted-foreground">{description}</p></div></button>)}</GlassPanel></section></div>
         <section><SectionHeader label="Your account" /><GlassPanel>{links.map(([Icon, label, description]) => <button key={label} type="button" className="flex min-h-[68px] w-full items-center gap-3.5 px-3.5 py-3 text-left active:bg-accent/40"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="h-5 w-5" /></div><div className="min-w-0 flex-1"><p className="font-semibold leading-tight">{label}</p><p className="mt-0.5 truncate text-xs text-muted-foreground">{description}</p></div><ChevronRight className="h-4 w-4 text-muted-foreground/60" /></button>)}</GlassPanel></section>

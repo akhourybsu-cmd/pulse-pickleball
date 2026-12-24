@@ -40,6 +40,10 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .dashboard-player::before { animation: dashboard-court-in .7s ease-out; }
+  .dashboard-shortcut .shortcut-icon svg { animation: pulse-icon-in 285ms var(--pulse-settle) backwards; }
+  .dashboard-shortcut:nth-child(2) .shortcut-icon svg { animation-delay: 30ms; }
+  .dashboard-shortcut:nth-child(3) .shortcut-icon svg { animation-delay: 60ms; }
+  .dashboard-shortcut:nth-child(4) .shortcut-icon svg { animation-delay: 90ms; }
   .dashboard-shortcut:hover .shortcut-icon { transform: translateY(-2px) rotate(-6deg); }
   .dashboard-shortcut:active .shortcut-icon { transform: scale(.9); }
 }

@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { Gauge } from 'lucide-react';
 import { describe, expect, it, vi } from 'vitest';
 import PlayerProfile from '@/pages/player/PlayerProfile';
-import { SocialHero, SocialStatTile } from '@/components/social/_shared';
+import { PlayerPageHeader, PlayerStatTile } from '@/components/layout/PlayerPageHeader';
 import { SkillAssessmentCTA } from '@/components/skill/SkillAssessmentCTA';
 
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
@@ -41,10 +41,10 @@ describe('mobile Profile layout guards', () => {
 
   it('allows long identity text and stat values to wrap within their own cells', () => {
     const name = 'AlexandriaSuperLongUnbrokenFamilyName';
-    const hero = renderToStaticMarkup(<SocialHero eyebrow="Player" title={name} action={<button>Edit profile</button>} />);
+    const hero = renderToStaticMarkup(<PlayerPageHeader icon={Gauge} title={name} action={<button>Edit profile</button>} />);
     expect(hero).toContain('<h1 class="break-words');
     expect(hero).toContain(name);
-    const tile = renderToStaticMarkup(<SocialStatTile icon={Gauge} label="Matches" value="123456789" />);
+    const tile = renderToStaticMarkup(<PlayerStatTile icon={Gauge} label="Matches" value="123456789" />);
     expect(tile).toContain('flex flex-wrap');
     expect(tile).toContain('mt-0.5 break-words');
     expect(tile).toContain('123456789');

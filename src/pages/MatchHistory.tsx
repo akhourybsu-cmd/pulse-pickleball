@@ -8,6 +8,7 @@ import {
   History,
   Plus,
   RefreshCw,
+  Trophy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -46,7 +47,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
-import { SocialHero } from "@/components/social/_shared";
+import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
 import { PremiumMatchCard } from "@/components/matches/PremiumMatchCard";
 import { RoundRobinMatchGroup } from "@/components/matches/RoundRobinMatchGroup";
 import { cn } from "@/lib/utils";
@@ -311,7 +312,7 @@ export default function MatchHistory() {
   if (auth.loading || history.isPending)
     return (
       <div
-        className="mx-auto max-w-6xl space-y-5 px-4 py-6"
+        className="player-page space-y-5"
         role="status"
         aria-label="Loading matches"
       >
@@ -324,16 +325,15 @@ export default function MatchHistory() {
       </div>
     );
   return (
-    <div className="play-controls min-h-screen bg-[hsl(var(--page-bg))]">
-      <SocialHero
-        className="[&>div:last-child]:max-w-6xl [&>div:last-child]:lg:px-6"
-        eyebrow="Performance"
+    <div className="player-page play-controls min-h-screen">
+      <PlayerPageHeader
+        icon={Trophy}
         title={ownHistory ? "Matches" : `${playerName}’s matches`}
         action={
           ownHistory ? (
             <Button asChild size="sm" className="play-action h-11 rounded-xl px-3">
               <Link to="/player/matches/new">
-                <Plus className="mr-1.5 h-4 w-4" />
+                <Plus aria-hidden="true" className="h-4 w-4" />
                 Record
               </Link>
             </Button>
@@ -342,14 +342,26 @@ export default function MatchHistory() {
       >
         {!ownHistory && subjectId && (
           <Link
-            className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
+            className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-amber-300 hover:underline"
             to={`/player/profile/${encodeURIComponent(subjectId)}`}
           >
             Back to profile
           </Link>
         )}
-      </SocialHero>
-      <div className="mx-auto max-w-6xl space-y-5 px-4 pb-10 pt-5 sm:px-6">
+        {history.data && !linkedId && (
+          <section
+            aria-label="Completed match record"
+            className={cn(
+              "mt-4 grid items-center gap-4 border-t border-white/15 pt-4 sm:mt-5 sm:pt-5",
+              matches.length > 0 && "sm:grid-cols-2 sm:gap-7",
+            )}
+          >
+            <PlayerRecord matches={matches.length} wins={wins} losses={losses} />
+            <RecentResults results={recent} linkForMatch={linkForMatch} />
+          </section>
+        )}
+      </PlayerPageHeader>
+      <div className="space-y-5">
         {history.isError && (
           <div
             role="alert"
@@ -399,40 +411,18 @@ export default function MatchHistory() {
         )}
         {history.data && !linkedId && (
           <>
-            <section
-              aria-label="Completed match record"
-              className={cn(
-                "pulse-panel-in grid items-center gap-4 rounded-[22px] border border-white/10 bg-[linear-gradient(125deg,#192c33,#14202b_55%,#181c25)] p-4 text-white shadow-md sm:p-5",
-                matches.length > 0 && "sm:grid-cols-2 sm:gap-7",
-              )}
-            >
-              <PlayerRecord matches={matches.length} wins={wins} losses={losses} />
-              <RecentResults results={recent} linkForMatch={linkForMatch} />
-            </section>
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
-              <div className="min-w-0 space-y-5">
-                {ownHistory && (
-                  <PlayerSegmentedControl
-                    value={activeTab}
-                    onValueChange={changeTab}
-                    options={[
-                      { value: "all", label: "All" },
-                      {
-                        value: "pending",
-                        label: "Pending",
-                        count: pending.length,
-                        accentCount: needsConfirmation.length > 0,
-                      },
-                      {
-                        value: "verified",
-                        label: "Results",
-                        count: matches.length,
-                      },
-                    ]}
-                    ariaLabel="Match views"
-                    layoutId="matches-seg-active"
-                  />
-                )}
+              <PlayerSegmentedControl
+                value={activeTab}
+                onValueChange={changeTab}
+                options={ownHistory ? [
+                  { value: "all", label: "All" },
+                  { value: "pending", label: "Pending", count: pending.length, accentCount: needsConfirmation.length > 0 },
+                  { value: "verified", label: "Results", count: matches.length },
+                ] : []}
+                ariaLabel="Match views"
+                panelClassName="space-y-5"
+              >
                 {activeTab !== "verified" && ownHistory && (
                   <>
                     {needsConfirmation.length > 0 && (
@@ -603,7 +593,7 @@ export default function MatchHistory() {
                     )}
                   </section>
                 )}
-              </div>
+              </PlayerSegmentedControl>
               <aside className="space-y-4 lg:sticky lg:top-24">
                 <div className="rounded-2xl border border-border/60 bg-card p-4">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

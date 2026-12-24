@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import { filterConversations, inboxCount, inboxFilter, type InboxFilter, type SocialConversation } from '@/lib/social/inbox';
 import { useSocialInbox } from '@/hooks/useSocialInbox';
 import { useFriends } from '@/hooks/useFriends';
-import { SocialEmptyState, socialPrimaryAction } from './_shared';
+import { SocialEmptyState } from './_shared';
 import { ConversationRow } from './ConversationRow';
 import { MessageFriendPickerSheet } from '@/components/messaging/MessageFriendPickerSheet';
 
@@ -75,19 +75,19 @@ export function SocialInbox() {
       </aside>
       <section aria-labelledby="social-inbox-title" className="min-w-0 overflow-hidden rounded-[1.5rem] border border-border/70 bg-card shadow-sm lg:col-start-1 lg:row-start-1">
         <div className="space-y-3 border-b border-border/60 px-3 pb-2 pt-3.5 sm:px-5 sm:pt-5">
-          <div className="flex items-center justify-between gap-3">
+          <div className="play-controls flex items-center justify-between gap-3">
             <h2 id="social-inbox-title" className="font-display text-xl font-semibold tracking-tight">Inbox</h2>
-            <Button ref={composeButtonRef} onClick={() => setPickerOpen(true)} className={cn(socialPrimaryAction, "h-11 shrink-0 gap-2 rounded-full px-3.5")}>
+            <Button ref={composeButtonRef} onClick={() => setPickerOpen(true)} className="play-action h-11 shrink-0 gap-2 rounded-xl px-3.5">
               <PenSquare className="h-4 w-4" aria-hidden />New message
             </Button>
           </div>
           <SearchField value={query} onValueChange={value => change({ query: value })} placeholder="Search chats" aria-label="Search chats" className="h-11 rounded-xl border-border/60 bg-background/60 text-base shadow-none sm:text-sm" />
-          <div role="group" aria-label="Filter conversations" className="flex flex-wrap gap-x-1 gap-y-1">
+          <div role="group" aria-label="Filter conversations" className="flex flex-wrap justify-between gap-y-1 sm:justify-start sm:gap-x-1">
             {([['all', 'All'], ['unread', 'Unread'], ['direct', 'Direct'], ['groups', 'Groups'], ['muted', 'Muted']] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => change({ filter: value })}
-                className={cn('pulse-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-3.5',
+                className={cn('pulse-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xl px-1.5 text-xs font-semibold max-[359px]:gap-0.5 max-[359px]:px-1 max-[359px]:text-[11px] min-[380px]:px-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-3.5',
                   filter === value ? 'bg-primary/15 text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground')}>
-                {label}{value === 'unread' && unreadChats > 0 && <span className="rounded-full bg-primary/20 px-1.5 py-0.5 text-[10px] text-foreground tabular-nums">{inboxCount(unreadChats)}</span>}
+                {label}{value === 'unread' && unreadChats > 0 && <span className="rounded-full bg-primary/20 px-1.5 py-0.5 text-[10px] max-[379px]:px-1 text-foreground tabular-nums">{inboxCount(unreadChats)}</span>}
               </button>
             ))}
           </div>
@@ -97,7 +97,7 @@ export function SocialInbox() {
           <p className="flex-1 py-3">{conversations.length ? "Some chats couldn't refresh. Your loaded conversations are still here." : "Couldn't load your chats. Please try again."}</p>
           <Button variant="ghost" className="min-h-11 shrink-0 px-2" disabled={refreshing || loading} onClick={refetch}>Retry</Button>
         </div>}
-        <div className="min-h-64 py-3">
+        <div key={filter} className="pulse-panel-in min-h-64 py-3">
           {loading && !conversations.length ? <div role="status" aria-label="Loading conversations" className="divide-y divide-border/30">
             {[0, 1, 2, 3].map(id => <div key={id} className="flex h-[88px] items-center gap-3 px-4 sm:px-6"><Skeleton className="h-12 w-12 shrink-0 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="h-3.5 w-2/5" /><Skeleton className="h-3 w-4/5" /></div></div>)}
           </div> : error && !conversations.length ? null : !visible.length ? (

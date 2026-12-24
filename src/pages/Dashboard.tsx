@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthState } from "@/hooks/useAuthState";
@@ -57,6 +58,18 @@ interface PartnerOpponentData {
   playerId: string;
   playerName: string;
   matchCount: number;
+}
+
+function SectionLink({ to, children }: { to: string; children: string }) {
+  return (
+    <Link
+      to={to}
+      className="pulse-press group -my-1 inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2.5 font-semibold text-foreground hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      {children}
+      <ArrowRight aria-hidden="true" className="h-3.5 w-3.5 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
+    </Link>
+  );
 }
 
 const Dashboard = () => {
@@ -119,9 +132,7 @@ const Dashboard = () => {
       <SectionHeader
         label="Recent form"
         action={
-          <Link to="/player/matches" className="inline-flex min-h-10 items-center rounded-full px-2.5 font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-            All matches →
-          </Link>
+          <SectionLink to="/player/matches">All matches</SectionLink>
         }
       />
       <PerformanceModule userId={user?.id} />
@@ -186,7 +197,7 @@ const Dashboard = () => {
           on desktop. The previous Performance/Activity tab toggle on mobile
           was removed in favor of always showing Activity at the top (when
           there's action to take) followed by the player-first stack. */}
-      <div className="relative mx-auto w-full max-w-[1400px] px-4 pb-10 pt-4 lg:px-8 lg:pb-14 lg:pt-5">
+      <div className="player-page relative lg:pb-14">
 
         {/* Getting started — durable first-run orientation (shown until the
             steps are done or dismissed). Above the layout split so it leads on
@@ -214,12 +225,7 @@ const Dashboard = () => {
               <SectionHeader
                 label="My round robins"
                 action={
-                  <Link
-                    to="/player/round-robins"
-                    className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    View all →
-                  </Link>
+                  <SectionLink to="/player/round-robins">View all</SectionLink>
                 }
               />
               <MyRoundRobinsCard userId={user?.id} />
@@ -240,9 +246,7 @@ const Dashboard = () => {
                 <SectionHeader
                   label="My communities"
                   action={
-                    <Link to="/player/community" className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                      See all →
-                    </Link>
+                    <SectionLink to="/player/community">See all</SectionLink>
                   }
                 />
                 <MyCommunitiesRail />
@@ -252,9 +256,7 @@ const Dashboard = () => {
                 <SectionHeader
                   label="My friends"
                   action={
-                    <Link to="/player/friends" className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                      View all →
-                    </Link>
+                    <SectionLink to="/player/friends">View all</SectionLink>
                   }
                 />
                 <MyFriendsRail />
@@ -278,9 +280,7 @@ const Dashboard = () => {
                 <SectionHeader
                   label="Up next"
                   action={
-                    <Link to="/player/play" className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                      Find more →
-                    </Link>
+                    <SectionLink to="/player/play">Find more</SectionLink>
                   }
                 />
                 <div className="shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.55)]">
@@ -309,9 +309,7 @@ const Dashboard = () => {
             <SectionHeader
               label="My round robins"
               action={
-                <Link to="/player/round-robins" className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                  View all →
-                </Link>
+                <SectionLink to="/player/round-robins">View all</SectionLink>
               }
             />
             <MyRoundRobinsCard userId={user?.id} />
@@ -329,9 +327,7 @@ const Dashboard = () => {
             <SectionHeader
               label="My communities"
               action={
-                <Link to="/player/community" className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                  See all →
-                </Link>
+                <SectionLink to="/player/community">See all</SectionLink>
               }
             />
             <MyCommunitiesRail />
@@ -342,9 +338,7 @@ const Dashboard = () => {
             <SectionHeader
               label="My friends"
               action={
-                <Link to="/player/friends" className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                  View all →
-                </Link>
+                <SectionLink to="/player/friends">View all</SectionLink>
               }
             />
             <MyFriendsRail />
@@ -355,9 +349,7 @@ const Dashboard = () => {
             <SectionHeader
               label="Up next"
               action={
-                <Link to="/player/play" className="inline-flex min-h-8 items-center rounded-full px-2.5 font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                  Find more →
-                </Link>
+                <SectionLink to="/player/play">Find more</SectionLink>
               }
             />
             <UpcomingEventsPreview userId={user?.id} />

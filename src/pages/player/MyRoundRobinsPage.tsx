@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { format, parseISO } from "date-fns";
-import { ChevronRight, Repeat, Trophy, ListChecks, History as HistoryIcon } from "lucide-react";
+import { ChevronRight, Plus, Repeat, Trophy, ListChecks, History as HistoryIcon } from "lucide-react";
+import { PlayerPageHeader, PlayerStatTile } from "@/components/layout/PlayerPageHeader";
+import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
 import { Button } from "@/components/ui/button";
-import { SectionHeader } from "@/components/layout/SectionHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useAuthState } from "@/hooks/useAuthState";
@@ -105,64 +106,33 @@ export default function MyRoundRobinsPage() {
   const hostingCount = entries.filter((e) => e.role === "host").length;
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Premium hero — matches the Round Robin host hero: ambient primary
-          bloom, court-line texture, accent-ruled eyebrow, scoreboard tiles. */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-primary/[0.10] via-primary/[0.03] to-background border-b border-border/50">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 -left-16 h-56 w-56 rounded-full blur-3xl opacity-[0.18]"
-          style={{ background: "radial-gradient(circle, hsl(var(--primary)) 0%, transparent 70%)" }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 opacity-[0.05]"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(115deg, hsl(var(--foreground)) 0px, hsl(var(--foreground)) 1px, transparent 1px, transparent 22px)",
-          }}
-        />
-
-        <div className="relative container max-w-3xl mx-auto px-4 pt-5 pb-4 sm:pt-6 sm:pb-5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="relative pl-3.5 min-w-0">
-              <span
-                aria-hidden
-                className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-gradient-to-b from-primary to-primary/25"
-              />
-              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary/80 mb-1">
-                Round Robin
-              </div>
-              <h1 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] leading-[1.05] text-foreground">
-                My Round Robins
-              </h1>
-            </div>
-            <Button asChild size="sm" className="play-action h-11 shrink-0">
-              <Link to="/round-robin/create" aria-label="Host a Round Robin">
-                <span className="hidden sm:inline">Host one</span>
-                <span className="sm:hidden">+ Host</span>
-              </Link>
-            </Button>
-          </div>
-
-          <div className="mt-3.5 grid grid-cols-3 gap-2">
-            <HeroStatTile icon={ListChecks} label="Active" value={String(active.length)} />
-            <HeroStatTile icon={Repeat} label="Live now" value={String(liveCount)} />
-            <HeroStatTile icon={Trophy} label="Hosting" value={String(hostingCount)} />
-          </div>
+    <div className="player-page player-page--narrow">
+      <PlayerPageHeader
+        title="My Round Robins"
+        icon={Repeat}
+        action={
+          <Button asChild size="sm" className="play-action">
+            <Link to="/round-robin/create" aria-label="Host a Round Robin">
+              <Plus aria-hidden="true" /> Host
+            </Link>
+          </Button>
+        }
+      >
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <PlayerStatTile icon={ListChecks} label="Active" value={String(active.length)} />
+          <PlayerStatTile icon={Repeat} label="Live now" value={String(liveCount)} />
+          <PlayerStatTile icon={Trophy} label="Hosting" value={String(hostingCount)} />
         </div>
-      </section>
-
-      <main className="container max-w-3xl mx-auto px-4 py-5 space-y-5">
-        {/* Tab toggle — sliding underline matches MatchHistory's pattern. */}
-        <TabToggle
-          tab={tab}
-          onChange={setTab}
-          activeCount={active.length}
-          pastCount={past.length}
-        />
-
-
+      </PlayerPageHeader>
+      <PlayerSegmentedControl<typeof tab>
+        value={tab}
+        onValueChange={setTab}
+        ariaLabel="Round robin views"
+        options={[
+          { value: "active", label: "Active", icon: ListChecks, count: active.length },
+          { value: "past", label: "Past", icon: HistoryIcon, count: past.length },
+        ]}
+      >
         {loading ? (
           <div className="space-y-2">
             {[1, 2, 3].map((i) => (
@@ -172,7 +142,7 @@ export default function MyRoundRobinsPage() {
         ) : visible.length === 0 ? (
           <EmptyState tab={tab} />
         ) : (
-          <div className="space-y-2 animate-fade-up">
+          <div className="space-y-2">
             {visible.map((entry) => (
               <RREventRow
                 key={entry.id}
@@ -182,7 +152,7 @@ export default function MyRoundRobinsPage() {
             ))}
           </div>
         )}
-      </main>
+      </PlayerSegmentedControl>
     </div>
   );
 }
@@ -190,84 +160,6 @@ export default function MyRoundRobinsPage() {
 // ---------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------
-
-interface TabToggleProps {
-  tab: "active" | "past";
-  onChange: (t: "active" | "past") => void;
-  activeCount: number;
-  pastCount: number;
-}
-
-function TabToggle({ tab, onChange, activeCount, pastCount }: TabToggleProps) {
-  const items: { id: "active" | "past"; label: string; count: number; icon: typeof ListChecks }[] = [
-    { id: "active", label: "Active", count: activeCount, icon: ListChecks },
-    { id: "past", label: "Past", count: pastCount, icon: HistoryIcon },
-  ];
-
-  return (
-    <div className="relative border-b border-border/40 max-w-md">
-      <div className="flex">
-        {items.map((it) => {
-          const isActive = tab === it.id;
-          const Icon = it.icon;
-          return (
-            <button
-              key={it.id}
-              type="button"
-              onClick={() => onChange(it.id)}
-              className={cn(
-                "flex-1 inline-flex items-center justify-center gap-2 py-2.5 text-sm font-medium transition-colors",
-                isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              <span>{it.label}</span>
-              {it.count > 0 && (
-                <span
-                  className={cn(
-                    "inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full text-[10px] font-bold tabular-nums",
-                    isActive ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {it.count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <div
-        className="absolute bottom-0 h-[2px] bg-primary rounded-full transition-all duration-[240ms] ease-out"
-        style={{
-          width: "50%",
-          left: tab === "active" ? "0%" : "50%",
-        }}
-      />
-    </div>
-  );
-}
-
-function HeroStatTile({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof ListChecks;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-xl border border-border/60 bg-card/70 backdrop-blur-sm px-2.5 py-2 shadow-[0_1px_3px_hsl(var(--foreground)/0.04)]">
-      <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-        <Icon className="h-3 w-3 text-primary/80" />
-        {label}
-      </div>
-      <div className="mt-0.5 text-[15px] font-bold tracking-tight text-foreground tabular-nums">
-        {value}
-      </div>
-    </div>
-  );
-}
 
 function RREventRow({ entry, onClick }: { entry: RREntry; onClick: () => void }) {
   const statusLine = (() => {
@@ -296,9 +188,9 @@ function RREventRow({ entry, onClick }: { entry: RREntry; onClick: () => void })
     <button
       onClick={onClick}
       className={cn(
-        "w-full flex items-center gap-3 px-3 py-3 rounded-2xl border bg-card/80 backdrop-blur-sm shadow-[0_8px_30px_-20px_hsl(var(--foreground)/0.3)]",
+        "pulse-press w-full flex items-center gap-3 px-3 py-3 rounded-2xl border bg-card/80 backdrop-blur-sm shadow-[0_8px_30px_-20px_hsl(var(--foreground)/0.3)]",
         isLive ? "border-primary/40 bg-primary/[0.03]" : "border-border/60",
-        "hover:bg-accent/40 hover:border-border active:scale-[0.99] transition-all text-left group",
+        "hover:bg-accent/40 hover:border-border text-left group",
         entry.status === "voided" && "opacity-75",
       )}
     >
@@ -306,7 +198,7 @@ function RREventRow({ entry, onClick }: { entry: RREntry; onClick: () => void })
         {isLive && (
           <span
             aria-hidden
-            className="absolute inset-0 rounded-lg bg-primary/40 animate-ping"
+            className="absolute inset-0 rounded-lg bg-primary/40 motion-safe:animate-ping"
           />
         )}
         <div
@@ -340,7 +232,7 @@ function StatusBadge({ status }: { status: Status }) {
   if (status === "live") {
     return (
       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-primary text-primary-foreground text-[9px] font-bold tracking-wider uppercase">
-        <span className="h-1 w-1 rounded-full bg-current animate-pulse" />
+        <span className="h-1 w-1 rounded-full bg-current motion-safe:animate-pulse" />
         Live
       </span>
     );

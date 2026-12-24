@@ -40,7 +40,7 @@ export const ProfileHero = ({
   showQuickActions = true,
 }: ProfileHeroProps) => {
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-4 pb-2 pt-4 sm:pt-5 lg:px-8 lg:pb-3 lg:pt-7">
+    <div className="player-page pb-2 lg:pb-3">
       <PlayerIdentityCard
         userId={userId}
         fullName={fullName}
