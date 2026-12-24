@@ -48,7 +48,8 @@ interface ChatMessageProps {
   /** Last bubble of a sender's run — gets the iMessage-style tail. */
   isLastInGroup?: boolean;
   showDateSeparator?: boolean;
-  previousMessageDate?: Date;
+  previousMessageDate?: Date | string;
+  animateEntry?: boolean;
   /** Roles that gate Pin in the dropdown — only shown when true. */
   canPin?: boolean;
   isFirstUnread?: boolean;
@@ -75,6 +76,7 @@ export const ChatMessage = memo(function ChatMessage({
   isLastInGroup = true,
   showDateSeparator,
   previousMessageDate,
+  animateEntry = true,
   canPin,
   isFirstUnread,
   onReactionAdd,
@@ -103,7 +105,7 @@ export const ChatMessage = memo(function ChatMessage({
 
   const messageDate = new Date(message.created_at);
   const shouldShowSeparator = showDateSeparator ||
-    (previousMessageDate && !isSameDay(previousMessageDate, messageDate));
+    (previousMessageDate && !isSameDay(new Date(previousMessageDate), messageDate));
 
   const initials = (message.profile?.display_name || message.profile?.full_name || 'U')
     .split(' ')
@@ -140,33 +142,17 @@ export const ChatMessage = memo(function ChatMessage({
   // The dropdown is shown only when there's at least one action available.
   // Pin is gated by the canPin prop; edit/delete by isOwn.
   const hasMenu = isOwn || canPin;
+  const delivered = !message._clientId;
 
   return (
     <>
       {shouldShowSeparator && (
-        <div className="flex items-center justify-center py-4">
-          <div className="flex-1 border-t border-border/50" />
-          <span className="mx-2 rounded-full border border-border/60 bg-background/90 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground shadow-sm">
-            {getDateSeparatorText(messageDate)}
-          </span>
-          <div className="flex-1 border-t border-border/50" />
-        </div>
+        <div className="chat-divider">{getDateSeparatorText(messageDate)}</div>
       )}
-
-      {/* "New messages" marker on the first unread row — sits ABOVE the
-          message so the user sees the separator before the content. */}
-      {isFirstUnread && (
-        <div className="flex items-center justify-center py-2" id="chat-first-unread">
-          <div className="flex-1 border-t border-primary/40" />
-          <span className="px-3 text-[10px] text-primary uppercase tracking-wider font-bold">
-            New messages
-          </span>
-          <div className="flex-1 border-t border-primary/40" />
-        </div>
-      )}
+      {isFirstUnread && <div className="chat-divider" data-chat-unread>New messages</div>}
 
       <motion.div
-        initial={reduceMotion ? false : { opacity: 0, y: 7 }}
+        initial={reduceMotion || !animateEntry ? false : { opacity: 0.35, y: 6 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: reduceMotion ? 0 : 0.18, ease: 'easeOut' }}
         className={cn(
@@ -176,9 +162,9 @@ export const ChatMessage = memo(function ChatMessage({
         )}
         role="group"
         aria-label={`${senderLabel}, ${format(messageDate, 'h:mm a')}`}
-        onDoubleClick={() => !editing && setShowReactions(true)}
+        onDoubleClick={() => delivered && !editing && setShowReactions(true)}
         onClick={(event) => {
-          if (editing || (event.target as HTMLElement).closest('button, textarea, a')) return;
+          if (!delivered || editing || (event.target as HTMLElement).closest('button, textarea, a')) return;
           if (window.matchMedia('(hover: none)').matches) {
             setShowReactions(false);
             setShowActions((visible) => !visible);
@@ -209,17 +195,17 @@ export const ChatMessage = memo(function ChatMessage({
 
         <div
           className={cn(
-            'relative flex max-w-[82%] flex-col space-y-1 sm:max-w-[74%]',
+            'relative flex min-w-0 max-w-[82%] flex-col space-y-1 sm:max-w-[74%]',
             isOwn ? 'items-end' : 'items-start'
           )}
         >
           {showHeader && (
             <div className={cn('flex min-h-4 items-center gap-1.5 px-1', isOwn && 'justify-end')}>
-              <span className="max-w-[150px] truncate text-[11px] font-bold text-foreground/80">
+              <span className="max-w-[150px] truncate text-xs font-semibold text-foreground">
                 {senderLabel}
               </span>
               <StaffBadge userId={message.user_id} />
-              <span className="text-[10px] font-medium tabular-nums text-muted-foreground">
+              <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
                 {format(messageDate, 'h:mm a')}
               </span>
               {wasEdited && (
@@ -300,11 +286,10 @@ export const ChatMessage = memo(function ChatMessage({
               <div className={cn('flex flex-col', isOwn ? 'items-end' : 'items-start')}>
                 <div
                   className={cn(
-                    'rounded-[18px] px-3.5 py-2.5 text-[15px] leading-[1.42] transition-colors whitespace-pre-wrap break-words select-text',
+                    'max-w-full rounded-[19px] px-3.5 py-2.5 text-[15px] leading-[1.45] transition-colors whitespace-pre-wrap [overflow-wrap:anywhere] select-text',
                     isOwn ? outgoingBubble : incomingBubble,
-                    // Tail on the last bubble of a run, unless the send failed.
                     isLastInGroup && message._status !== 'failed' &&
-                      (isOwn ? 'chat-tail-right' : 'chat-tail-left'),
+                      (isOwn ? 'rounded-br-md' : 'rounded-bl-md'),
                     message.is_pinned && 'ring-1 ring-primary/40',
                     'group-hover:ring-1 group-hover:ring-foreground/10',
                     message._status === 'sending' && 'opacity-70',
@@ -338,7 +323,7 @@ export const ChatMessage = memo(function ChatMessage({
               <button
                 type="button"
                 onClick={() => onRetry?.(message._clientId!)}
-                className="mt-1 ml-auto inline-flex min-h-8 items-center gap-1 text-[11px] font-medium text-destructive underline hover:opacity-80"
+                className="mt-1 ml-auto inline-flex min-h-11 items-center gap-1 text-xs font-medium text-destructive underline hover:opacity-80"
               >
                 <RefreshCw className="h-3 w-3" />
                 Failed — tap to retry
@@ -347,7 +332,7 @@ export const ChatMessage = memo(function ChatMessage({
 
 
             {/* Hover affordances — reaction trigger and message menu. */}
-            {!editing && (
+            {delivered && !editing && (
               <div
                 className={cn(
                   'mt-1 min-h-11 items-center gap-1 transition-opacity sm:absolute sm:top-1/2 sm:mt-0 sm:min-h-0 sm:-translate-y-1/2 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100',
@@ -407,7 +392,7 @@ export const ChatMessage = memo(function ChatMessage({
           </div>
 
           {/* Message Reactions */}
-          {!editing && (
+          {delivered && !editing && (
             <MessageReactions
               messageId={message.id}
               isOwn={isOwn}

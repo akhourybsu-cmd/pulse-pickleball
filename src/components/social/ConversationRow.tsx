@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { returnContextState } from "@/lib/navigation/returnContext";
 import { memo } from "react";
 import {
-  Users, BellOff, MoreVertical, Check, ArrowUpRight,
+  Users, BellOff, MoreHorizontal, Check, ArrowUpRight,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -46,109 +46,97 @@ export const ConversationRow = memo(function ConversationRow({
 
   const open = () => {
     haptic("tap");
-    // Clear the shared inbox row immediately so the Social badge responds on
-    // the same tap that opens a DM. The thread performs its own persistence
-    // update too; this provider-level update keeps every inbox surface synced.
-    if (!isGroup && hasUnread) onMarkRead?.(c.id);
+    // The visible thread advances its own cursor after the messages load.
     navigate(c.route, { state: returnContextState(location, 'Chats') });
   };
 
   return (
-    <li className={cn(
-      "group relative flex min-h-[76px] items-center gap-1 rounded-xl border border-transparent px-2.5 py-2 transition-colors hover:bg-muted/55 focus-within:bg-muted/55 sm:gap-3 sm:px-3",
-      hasUnread && "border-primary/15 bg-primary/[0.08] hover:bg-primary/[0.13] focus-within:bg-primary/[0.13]",
-    )}>
+    <li className="conversation-row group relative flex items-center rounded-2xl transition-colors hover:bg-muted/55 focus-within:bg-muted/55">
       <button
         onClick={open}
         data-chat={c.type}
-        className="pulse-press flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-3"
+        className="pulse-press flex min-h-[78px] min-w-0 flex-1 items-center gap-3 rounded-2xl py-3 pl-1 text-left sm:pl-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-3"
         type="button"
         aria-label={`Open ${isGroup ? "group" : "conversation"}: ${c.title}${hasUnread ? `, ${inboxCount(c.unreadCount)} unread messages` : ''}${c.isMuted ? ', muted' : ''}`}
       >
         <div className="relative shrink-0">
-          <Avatar className={cn("h-11 w-11 sm:h-12 sm:w-12", isGroup && "rounded-2xl")}>
-            <AvatarImage src={c.avatarUrl || undefined} alt="" />
-            <AvatarFallback className={cn("bg-muted font-display text-xs font-semibold text-foreground", (isGroup || hasUnread) && "bg-primary/15")}>
-              {isGroup ? <Users className="h-5 w-5" /> : initials(c.title)}
+          <Avatar className={cn("h-12 w-12 ring-1 ring-inset ring-foreground/5", isGroup && "rounded-2xl")}>
+            <AvatarImage src={c.avatarUrl || undefined} alt="" className="object-cover" />
+            <AvatarFallback className={cn("font-display text-sm font-semibold",
+              isGroup ? "rounded-2xl bg-teal-500/15 text-teal-800 dark:text-teal-200"
+                : "bg-primary/20 text-foreground")}>
+              {initials(c.title)}
             </AvatarFallback>
           </Avatar>
-          {isGroup && c.avatarUrl && <span aria-hidden className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-card bg-muted text-foreground"><Users className="h-3 w-3" /></span>}
+          {isGroup && (
+            <span aria-hidden className="absolute -bottom-1 -right-1 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-background bg-teal-800 text-white dark:bg-teal-200 dark:text-teal-950">
+              <Users className="h-3 w-3" />
+            </span>
+          )}
         </div>
 
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <p className={cn(
-                "text-[15px] truncate leading-5 tracking-[-0.01em]",
-                hasUnread ? "font-semibold text-foreground" : "font-medium text-foreground/90",
-              )}>
-                {c.title}
-              </p>
-              {c.isMuted && (
-                <BellOff className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden />
-              )}
-            </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <p className={cn("truncate text-base leading-5 tracking-tight", hasUnread ? "font-bold" : "font-semibold")}>
+              {c.title}
+            </p>
+            {c.isMuted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+            <time dateTime={time.iso} title={time.full} className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-muted-foreground sm:text-xs">
+              {time.short}
+            </time>
           </div>
-          {c.lastMessagePreview ? (
-            <p className={cn(
-              "text-[13px] leading-5 truncate mt-1",
-              hasUnread ? "text-foreground/80" : "text-muted-foreground",
-            )}>
-              {c.lastMessagePreview}
+          <div className="mt-1 flex items-center gap-2">
+            <p className={cn("min-w-0 flex-1 truncate text-sm leading-5", hasUnread ? "font-medium text-foreground" : "text-muted-foreground")}>
+              {c.lastMessagePreview || (isGroup ? "Start the conversation" : "Send your first message")}
             </p>
-          ) : (
-            <p className="text-[13px] text-muted-foreground mt-1">
-              {isGroup ? "Start the conversation" : "Send your first message"}
-            </p>
-          )}
+            {hasUnread && (
+              <Badge key={c.unreadCount} aria-hidden className="h-5 min-w-5 justify-center rounded-full border-0 bg-primary px-1.5 text-[11px] font-bold tabular-nums text-[#1b1d21] motion-safe:animate-in motion-safe:zoom-in-90">
+                {inboxCount(c.unreadCount)}
+              </Badge>
+            )}
+          </div>
         </div>
       </button>
 
-      <div className="flex shrink-0 flex-col items-end">
-        <time dateTime={time.iso} title={time.full} className="pr-1 text-[11px] tabular-nums text-muted-foreground sm:pr-2">{time.short}</time>
-        <div className="flex items-center gap-1">
-        {hasUnread && <Badge aria-hidden className="h-5 min-w-5 justify-center rounded-full border-0 bg-primary px-1.5 text-[10px] text-[#1b1d21]">{inboxCount(c.unreadCount)}</Badge>}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-11 w-11 rounded-xl text-muted-foreground hover:text-foreground"
-              aria-label={`Actions for ${c.title}`}
-              onClick={(e) => e.stopPropagation()}
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-11 w-11 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+            aria-label={`Actions for ${c.title}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <MoreHorizontal className="h-[18px] w-[18px]" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-52">
+          {isGroup ? (
+            <DropdownMenuItem
+              onClick={() => navigate(`/player/community/group/${c.relatedCommunityId ?? c.id}`, { state: returnContextState(location, 'Chats') })}
             >
-              <MoreVertical className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            {isGroup ? (
-              <DropdownMenuItem
-                onClick={() => navigate(`/player/community/group/${c.relatedCommunityId ?? c.id}`, { state: returnContextState(location, 'Chats') })}
-              >
-                <ArrowUpRight className="h-4 w-4 mr-2" /> View group
+              <ArrowUpRight className="h-4 w-4 mr-2" /> View group
+            </DropdownMenuItem>
+          ) : (
+            <>
+              <DropdownMenuItem disabled={!hasUnread} onClick={() => onMarkRead?.(c.id)}>
+                <Check className="h-4 w-4 mr-2" /> Mark as read
               </DropdownMenuItem>
-            ) : (
-              <>
-                <DropdownMenuItem disabled={!hasUnread} onClick={() => onMarkRead?.(c.id)}>
-                  <Check className="h-4 w-4 mr-2" /> Mark as read
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onToggleMute(c.id, !c.isMuted)}>
-                  <BellOff className="h-4 w-4 mr-2" />
-                  {c.isMuted ? "Unmute" : "Mute"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => onLeave(c.id)}
-                  className="text-destructive focus:text-destructive"
-                >
-                  Leave conversation
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        </div>
-      </div>
+              <DropdownMenuItem onClick={() => onToggleMute(c.id, !c.isMuted)}>
+                <BellOff className="h-4 w-4 mr-2" />
+                {c.isMuted ? "Unmute" : "Mute"}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => onLeave(c.id)}
+                className="text-destructive focus:text-destructive"
+              >
+                Leave conversation
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
   );
 });

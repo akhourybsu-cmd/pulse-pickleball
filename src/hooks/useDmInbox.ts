@@ -4,6 +4,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuthState } from '@/hooks/useAuthState';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { interpretDmError } from '@/lib/dmErrors';
+import { compareChatTime } from '@/lib/chat/history';
+import { watchChatConnection } from '@/lib/chat/liveSync';
 import { toast } from 'sonner';
 import type { ConversationPreview, ConversationParticipant, DirectMessage } from './useDirectMessages';
 
@@ -31,28 +33,42 @@ export function useDmInboxState(enabled: boolean) {
   const refresh = useCallback(() => client.invalidateQueries({ queryKey: key }), [client, key]);
   useEffect(() => {
     if (!enabled || !userId) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const schedule = () => { clearTimeout(timer); timer = setTimeout(() => void refresh(), 180); };
-    const visible = () => { if (document.visibilityState === 'visible') schedule(); };
-    let connected = false;
+    const live = watchChatConnection(refresh);
+    let active = true;
     const channel = supabase.channel(`dm-inbox:${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'direct_messages' }, schedule)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_participants', filter: `user_id=eq.${userId}` }, schedule)
-      .subscribe(status => { if (status === 'SUBSCRIBED') { if (connected) schedule(); connected = true; } });
-    window.addEventListener('online', schedule);
-    document.addEventListener('visibilitychange', visible);
-    return () => { clearTimeout(timer); window.removeEventListener('online', schedule);
-      document.removeEventListener('visibilitychange', visible); void supabase.removeChannel(channel); };
-  }, [enabled, userId, refresh]);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'direct_messages' }, payload => {
+        if (!active) return;
+        // Render a known conversation immediately. The summary RPC reconciles
+        // exact counts, changed permissions and newly opened conversations.
+        if (payload.eventType === 'INSERT') {
+          const incoming = payload.new as DirectMessage;
+          client.setQueryData<ConversationPreview[]>(key, rows => rows?.map(row => {
+            if (row.id !== incoming.conversation_id ||
+                (incoming.sender_id !== userId && incoming.sender_id !== row.participant.user_id) ||
+                (row.lastMessage && (row.lastMessage.id === incoming.id ||
+                  compareChatTime(incoming.created_at, row.lastMessage.created_at) <= 0))) return row;
+            return { ...row, lastMessage: incoming, updated_at: incoming.created_at,
+              unreadCount: incoming.sender_id === userId ? row.unreadCount : Math.min(100, row.unreadCount + 1) };
+          }));
+        }
+        live.schedule();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'conversation_participants', filter: `user_id=eq.${userId}` }, live.schedule)
+      .subscribe(live.status);
+    return () => { active = false; live.close(); void supabase.removeChannel(channel); };
+  }, [enabled, userId, refresh, key, client]);
 
   const updateMembership = useCallback(async (id: string, change: Record<string, unknown>, update: (rows: ConversationPreview[]) => ConversationPreview[]) => {
     if (!userId) return false;
     // Cancel older snapshots before changing unread/mute state so an in-flight
     // response cannot put the old badge back after this action succeeds.
     try {
-      await client.cancelQueries({ queryKey: key });
-      const { error } = await supabase.from('conversation_participants').update(change)
+      await client.cancelQueries({ queryKey: key }, { revert: false });
+      const query = supabase.from('conversation_participants').update(change)
         .eq('conversation_id', id).eq('user_id', userId);
+      // A delayed write from another device must never move the cursor backwards.
+      if (change.last_read_at) query.or(`last_read_at.is.null,last_read_at.lt.${change.last_read_at}`);
+      const { error } = await query;
       if (error) throw error;
       client.setQueryData<ConversationPreview[]>(key, rows => update(rows ?? []));
       void refresh();
@@ -62,8 +78,16 @@ export function useDmInboxState(enabled: boolean) {
       return false;
     }
   }, [userId, key, client, refresh]);
-  const markRead = useCallback((id: string) => updateMembership(id, { last_read_at: new Date().toISOString() },
-    rows => rows.map(row => row.id === id ? { ...row, unreadCount: 0 } : row)), [updateMembership]);
+  const markRead = useCallback((id: string, through?: string) => {
+    const row = client.getQueryData<ConversationPreview[]>(key)?.find(item => item.id === id);
+    const lastRead = through ?? row?.lastMessage?.created_at;
+    if (!lastRead || (row && !row.unreadCount && row.lastMessage && compareChatTime(row.lastMessage.created_at, lastRead) >= 0)) {
+      return Promise.resolve(true);
+    }
+    return updateMembership(id, { last_read_at: lastRead }, rows => rows.map(item =>
+      item.id === id && (!item.lastMessage || compareChatTime(item.lastMessage.created_at, lastRead) <= 0)
+        ? { ...item, unreadCount: 0 } : item));
+  }, [client, key, updateMembership]);
   const setMuted = useCallback(async (id: string, muted: boolean) => {
     const saved = await updateMembership(id, { is_muted: muted }, rows => rows.map(row => row.id === id ? { ...row, isMuted: muted } : row));
     if (saved) toast.success(muted ? 'Conversation muted' : 'Conversation unmuted');

@@ -96,9 +96,10 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
       // can grow it. The 128px ceiling is roughly five message lines; after
       // that the draft scrolls internally without pushing history off-screen.
       textarea.style.height = 'auto';
-      const nextHeight = Math.min(textarea.scrollHeight, 128);
+      const height = textarea.scrollHeight;
+      const nextHeight = Math.min(height, 128);
       textarea.style.height = `${Math.max(nextHeight, 40)}px`;
-      textarea.style.overflowY = textarea.scrollHeight > 128 ? 'auto' : 'hidden';
+      textarea.style.overflowY = height > 128 ? 'auto' : 'hidden';
     }, []);
 
     useImperativeHandle(ref, () => ({
@@ -134,7 +135,7 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
 
       if (submitOnEnter && e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        if (canSubmit) onSubmit();
+        if (canSubmit && !e.repeat) onSubmit();
       } else if (e.key === 'Escape' && replyToLabel && onCancelReply) {
         e.preventDefault();
         onCancelReply();
@@ -189,6 +190,7 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
           <Button
             size="icon"
             className={cn('h-10 w-10 shrink-0', sendButtonClassName)}
+            onMouseDown={event => event.preventDefault()}
             onClick={onSubmit}
             disabled={!canSubmit}
             aria-label={sendLabel}

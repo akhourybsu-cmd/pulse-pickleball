@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
+import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useReturnNavigation } from '@/hooks/useReturnNavigation';
 import { useConversationRestriction } from '@/hooks/useConversationRestriction';
@@ -22,9 +22,10 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
-import { useConversation, useDirectMessages, type DirectMessage } from '@/hooks/useDirectMessages';
+import { useConversation, useDirectMessages, type DirectMessage, type ConversationParticipant } from '@/hooks/useDirectMessages';
+import { useChatReadReceipt } from '@/hooks/useChatReadReceipt';
 import { useTypingIndicator } from '@/hooks/useTypingIndicator';
-import { TypingIndicator } from '@/components/community/TypingIndicator';
+import { compareChatTime } from '@/lib/chat/history';
 import { SocialEmptyState, socialPrimaryAction } from '@/components/social/_shared';
 import { supabase } from '@/integrations/supabase/client';
 import { reportUser, useBlockedUsers } from '@/hooks/useMessagingSafety';
@@ -67,6 +68,148 @@ function linkifyContent(content: string) {
   );
 }
 
+const getInitials = (n: string | null) =>
+  (n || 'U').split(' ').map(s => s[0]).join('').toUpperCase().slice(0, 2);
+
+const formatMessageDate = (date: Date) => {
+  if (isToday(date)) return 'Today';
+  if (isYesterday(date)) return 'Yesterday';
+  return format(date, 'EEEE, MMM d');
+};
+
+const shouldShowDateSeparator = (cur: DirectMessage, prev: DirectMessage | null) =>
+  !prev || !isSameDay(new Date(cur.created_at), new Date(prev.created_at));
+
+const shouldGroupWithPrevious = (cur: DirectMessage, prev: DirectMessage | null) => {
+  return isSameSenderRun(
+    { user_id: cur.sender_id, created_at: cur.created_at },
+    prev ? { user_id: prev.sender_id, created_at: prev.created_at } : undefined,
+  );
+};
+
+interface ThreadProps {
+  messages: DirectMessage[];
+  participant: ConversationParticipant | null;
+  currentUserId?: string | null;
+  name: string;
+  retryMessage: (clientId: string) => void;
+  openingReadAt?: string | null;
+}
+
+// A keystroke or typing broadcast should never rebuild the message history.
+const MessageThread = memo(function MessageThread({
+  messages, participant, currentUserId, name, retryMessage, openingReadAt,
+}: ThreadProps) {
+  const navigate = useNavigate();
+  const reduceMotion = useReducedMotion();
+  const firstUnread = openingReadAt ? messages.findIndex(row =>
+    row.sender_id !== currentUserId && compareChatTime(row.created_at, openingReadAt) > 0) : -1;
+
+  return (
+    <AnimatePresence initial={false}>
+      {messages.map((message, index) => {
+        const prev = index > 0 ? messages[index - 1] : null;
+        const next = index < messages.length - 1 ? messages[index + 1] : null;
+        const isOwn = message.sender_id === currentUserId;
+        const showDate = shouldShowDateSeparator(message, prev);
+        const grouped = index !== firstUnread && shouldGroupWithPrevious(message, prev);
+        const isLastInRun = index + 1 === firstUnread || !next || !shouldGroupWithPrevious(next, message);
+        const isFailed = message._status === 'failed';
+        const showTail = isLastInRun && !isFailed;
+        // The optimistic bubble and its server acknowledgement share a
+        // client id. Keep one element through that hand-off.
+        const messageKey = message.client_id ? `${message.sender_id}:${message.client_id}` : message.id;
+        return (
+          <div key={messageKey}>
+            {showDate && (
+              <div className="chat-divider">
+                <time dateTime={format(new Date(message.created_at), 'yyyy-MM-dd')}>
+                  {formatMessageDate(new Date(message.created_at))}
+                </time>
+              </div>
+            )}
+            {index === firstUnread && <div className="chat-divider" data-chat-unread>New messages</div>}
+            <motion.div
+              initial={reduceMotion || next ? false : { opacity: 0.35, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: reduceMotion ? 0 : 0.18 }}
+              className={cn(
+                'flex items-end gap-2',
+                isOwn ? 'flex-row-reverse' : 'flex-row',
+                grouped ? 'mt-1' : 'mt-3',
+              )}
+              role="group"
+              aria-label={`${isOwn ? 'You' : name}, ${format(new Date(message.created_at), 'h:mm a')}`}
+            >
+              {!isOwn && isLastInRun ? (
+                <button
+                  type="button"
+                  onClick={() => participant?.id && navigate(`/profile/${participant.id}`)}
+                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  aria-label={`View ${name}'s profile`}
+                >
+                  <Avatar className="mb-5 h-7 w-7 ring-1 ring-border/60">
+                    <AvatarImage src={participant?.avatar_url || undefined} />
+                    <AvatarFallback className="bg-primary/15 font-display text-[9px] font-semibold">{getInitials(name)}</AvatarFallback>
+                  </Avatar>
+                </button>
+              ) : !isOwn ? (
+                <div className="w-7 shrink-0" aria-hidden />
+              ) : null}
+
+              <div className={cn('flex min-w-0 max-w-[82%] flex-col sm:max-w-[72%]', isOwn ? 'items-end' : 'items-start')}>
+                <div className={cn(
+                  'min-w-0 max-w-full rounded-[19px] px-3.5 py-2.5 text-[15px] leading-[1.45] transition-opacity duration-200 motion-reduce:transition-none',
+                  isOwn
+                    ? (isFailed
+                        ? 'bg-destructive/15 text-foreground ring-1 ring-destructive/60'
+                        : outgoingBubble)
+                    : incomingBubble,
+                  showTail && (isOwn ? 'rounded-br-md' : 'rounded-bl-md'),
+                  message._status === 'sending' && 'opacity-70',
+                )}>
+                  <p className="select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    {linkifyContent(message.content)}
+                  </p>
+                </div>
+
+                {isLastInRun && (
+                  <div className={cn(
+                    'mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground',
+                    isOwn && 'justify-end',
+                  )}>
+                    <time dateTime={message.created_at} className="tabular-nums">{format(new Date(message.created_at), 'h:mm a')}</time>
+                    {isOwn && message._status === 'sending' && (
+                      <span className="inline-flex items-center gap-1" aria-label="Sending">
+                        <span className="h-1.5 w-1.5 rounded-full bg-current opacity-50 animate-pulse" />
+                        Sending
+                      </span>
+                    )}
+                    {isOwn && message._status === 'sent' && (
+                      <Check className="h-3 w-3 opacity-80" aria-label="Sent" />
+                    )}
+                  </div>
+                )}
+
+                {isOwn && message._status === 'failed' && message._clientId && (
+                  <button
+                    type="button"
+                    onClick={() => retryMessage(message._clientId!)}
+                    className="mt-1 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-destructive underline underline-offset-2 hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <RefreshCw className="h-3 w-3" aria-hidden />
+                    Retry message
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          </div>
+        );
+      })}
+    </AnimatePresence>
+  );
+});
+
 export default function DirectMessageChat() {
   const { conversationId } = useParams<{ conversationId: string }>();
   const navigate = useNavigate();
@@ -81,6 +224,8 @@ export default function DirectMessageChat() {
     participant,
     viewerMembership,
     currentUserId,
+    currentUserDisplayName,
+    connection,
     notFound,
     loadError,
     refreshing,
@@ -105,11 +250,6 @@ export default function DirectMessageChat() {
 
   const { block } = useBlockedUsers();
   const [newMessage, setNewMessage] = useState('');
-  const [currentUserDisplayName, setCurrentUserDisplayName] = useState('Someone');
-  // No more isSending state — sends are optimistic and the spinner UX
-  // moved onto the per-bubble _status='sending' indicator. The
-  // composer's `sending` prop is hardcoded false now so the send
-  // button stays live for back-to-back sends.
   const [muted, setMuted] = useState(false);
   const [leftAt, setLeftAt] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -128,7 +268,11 @@ export default function DirectMessageChat() {
   // the keyboard opens (see hook for the edge-to-edge / overlay rationale).
   const paneStyle = useVisualViewportPane();
 
-  const { typingUsers, startTyping, stopTyping } = useTypingIndicator(conversationId ? `dm-${conversationId}` : undefined);
+  const { typingUsers, startTyping, stopTyping } = useTypingIndicator(
+    showThread && participant && conversationId && !restricted && !viewerMembership?.leftAt
+      ? `dm-${conversationId}` : undefined,
+    participant?.id,
+  );
 
   // React Router can reuse this component while only the conversation id
   // changes. Clear every thread-specific visual state before paint so a draft,
@@ -149,24 +293,15 @@ export default function DirectMessageChat() {
     loadingOlderRef.current = false;
   }, [conversationId, currentUserId]);
 
-  useEffect(() => {
-    if (!currentUserId) {
-      setCurrentUserDisplayName('Someone');
-      return;
+  // Preserve the opening cursor while marking newer rows read in the background.
+  const [opening, setOpening] = useState<{ scope: object; at: string | null }>();
+  const readAt = viewerMembership?.lastReadAt;
+  const openingReadAt = opening?.scope === scope ? opening.at : readAt;
+  useLayoutEffect(() => {
+    if (showThread && viewerMembership && opening?.scope !== scope) {
+      setOpening({ scope, at: viewerMembership.lastReadAt });
     }
-    let cancelled = false;
-    void (async () => {
-      const { data: profile } = await supabase
-        .from('profiles_public')
-        .select('display_name, full_name')
-        .eq('id', currentUserId)
-        .maybeSingle();
-      if (!cancelled) {
-        setCurrentUserDisplayName(profile?.display_name || profile?.full_name || 'Someone');
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [currentUserId]);
+  }, [scope, opening, showThread, viewerMembership]);
 
   // Membership is resolved alongside the thread before loading is released,
   // preventing a departed viewer from briefly seeing an enabled composer
@@ -177,18 +312,28 @@ export default function DirectMessageChat() {
     setLeftAt(viewerMembership.leftAt);
   }, [viewerMembership]);
 
+  const newest = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].sender_id !== currentUserId) return messages[i];
+    }
+  }, [messages, currentUserId]);
+
+  const queueRead = useChatReadReceipt(conversationId, currentUserId);
   const markNewestRead = useCallback(() => {
-    const newest = messages[messages.length - 1];
-    if (!conversationId || !newest || document.visibilityState !== 'visible') return;
+    const container = scrollContainerRef.current;
+    if (!showThread || !conversationId || !newest || !container || !isChatNearBottom(container, 96) ||
+        document.visibilityState !== 'visible' || (readAt && compareChatTime(newest.created_at, readAt) <= 0)) return;
     const marker = `${conversationId}:${newest.id}`;
     if (lastMarkedMessageIdRef.current === marker) return;
     lastMarkedMessageIdRef.current = marker;
-    void markRead(conversationId).then((success) => {
-      if (!success && lastMarkedMessageIdRef.current === marker) {
-        lastMarkedMessageIdRef.current = null;
-      }
+    queueRead(() => {
+      void markRead(conversationId, newest.created_at).then((success) => {
+        if (!success && lastMarkedMessageIdRef.current === marker) {
+          lastMarkedMessageIdRef.current = null;
+        }
+      });
     });
-  }, [conversationId, markRead, messages]);
+  }, [conversationId, markRead, newest, queueRead, readAt, showThread]);
 
   const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
     const container = scrollContainerRef.current;
@@ -228,7 +373,7 @@ export default function DirectMessageChat() {
     if (container.scrollTop < 72 && hasMore && !loadingOlderRef.current) {
       void handleLoadOlder();
     }
-    const nearBottom = isChatNearBottom(container, 140);
+    const nearBottom = isChatNearBottom(container, 96);
     setAtBottom(nearBottom);
     if (nearBottom) {
       setNewBelowCount(0);
@@ -281,7 +426,7 @@ export default function DirectMessageChat() {
           current.clientHeight,
           current.scrollHeight,
         );
-        const nearBottom = isChatNearBottom(current, 140);
+        const nearBottom = isChatNearBottom(current, 96);
         setAtBottom(nearBottom);
         if (nearBottom) setNewBelowCount(0);
       });
@@ -294,34 +439,26 @@ export default function DirectMessageChat() {
     };
   }, [conversationId, showThread]);
 
-  // First time this thread's messages land, jump straight to the bottom so an
-  // opened chat always starts on the latest message. A layout effect makes the
-  // jump happen before paint, and deferred pins catch late font/avatar layout.
+  // Open at the unread boundary. Keep positioning inside the pane, including
+  // when the first unread is near the end of a long conversation.
   useLayoutEffect(() => {
-    if (didInitialScrollRef.current) return;
+    if (!showThread || didInitialScrollRef.current) return;
     const container = scrollContainerRef.current;
-    if (!container || messages.length === 0) return;
+    if (!container || !messages.length) return;
     didInitialScrollRef.current = true;
     prevCountRef.current = messages.length;
-    lastMsgIdRef.current = messages[messages.length - 1]?.id ?? null;
-    const pin = () => {
-      container.scrollTop = container.scrollHeight;
-      setAtBottom(true);
-      setNewBelowCount(0);
-    };
-    pin();
-    const raf = requestAnimationFrame(pin);
-    const timer = setTimeout(() => {
-      pin();
-      markNewestRead();
-    }, 150);
-    return () => { cancelAnimationFrame(raf); clearTimeout(timer); };
-  }, [markNewestRead, messages, messages.length]);
+    lastMsgIdRef.current = messages.at(-1)?.id ?? null;
+    const unread = container.querySelector<HTMLElement>('[data-chat-unread]');
+    container.scrollTop = unread
+      ? container.scrollTop + unread.getBoundingClientRect().top - container.getBoundingClientRect().top - 12
+      : container.scrollHeight;
+    setAtBottom(isChatNearBottom(container));
+  }, [messages, showThread]);
 
   // After the initial jump, only auto-scroll on genuinely NEW messages, and
   // only when it won't yank the user out of older history they're reading:
   // their own outgoing message, or when they're already near the bottom.
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = scrollContainerRef.current;
     if (!container || !didInitialScrollRef.current) return;
     const prevCount = prevCountRef.current;
@@ -333,18 +470,13 @@ export default function DirectMessageChat() {
     if (!tailChanged) return; // grew via a prepend (load older), not a new message
     const lastIsMine = last?.sender_id === currentUserId;
     if (lastIsMine || atBottom) {
-      requestAnimationFrame(() => scrollToLatest('smooth'));
+      scrollToLatest('auto');
     } else {
       setNewBelowCount((count) => count + Math.max(1, messages.length - prevCount));
     }
   }, [atBottom, currentUserId, messages, scrollToLatest]);
 
-  // Fire-and-forget — sendMessage is optimistic now, so the bubble
-  // renders before the network completes. Clear the input synchronously
-  // and refocus immediately to keep the composer ready for the next
-  // message. Pre-conversion the input was blocked behind an
-  // await + spinner until the server ACK'd, which felt sluggish on
-  // anything but a perfect connection.
+  // Keep the composer ready for back-to-back sends during acknowledgement.
   const handleSend = () => {
     const text = newMessage.trim();
     if (!text || restricted || leftAt || privacy.isPending || privacy.isError || !currentUserId || !participant) return;
@@ -418,25 +550,6 @@ export default function DirectMessageChat() {
     if (ok && activeScope.current === scope) { setReportOpen(false); setReportReason(''); }
   };
 
-  const getInitials = (n: string | null) =>
-    (n || 'U').split(' ').map(s => s[0]).join('').toUpperCase().slice(0, 2);
-
-  const formatMessageDate = (date: Date) => {
-    if (isToday(date)) return 'Today';
-    if (isYesterday(date)) return 'Yesterday';
-    return format(date, 'EEEE, MMM d');
-  };
-
-  const shouldShowDateSeparator = (cur: DirectMessage, prev: DirectMessage | null) =>
-    !prev || !isSameDay(new Date(cur.created_at), new Date(prev.created_at));
-
-  const shouldGroupWithPrevious = (cur: DirectMessage, prev: DirectMessage | null) => {
-    return isSameSenderRun(
-      { user_id: cur.sender_id, created_at: cur.created_at },
-      prev ? { user_id: prev.sender_id, created_at: prev.created_at } : undefined,
-    );
-  };
-
   const name = participant?.display_name || participant?.full_name || 'Player';
 
   if (loading) {
@@ -491,16 +604,16 @@ export default function DirectMessageChat() {
 
   return (
     <div className="relative z-40 mx-auto flex h-[100dvh] w-full max-w-[1000px] flex-col overflow-hidden bg-card sm:border-x sm:border-border/70" style={paneStyle}>
-      <header className="shrink-0 border-b border-border/60 bg-[linear-gradient(120deg,hsl(var(--primary)/0.14),transparent_59%)] pb-3 [padding-top:calc(0.75rem+env(safe-area-inset-top))]">
+      <header className="player-toolbar shrink-0 pb-2.5 [padding-top:calc(0.625rem+env(safe-area-inset-top))]">
         <h1 className="sr-only">Chat with {name}</h1>
-        <div className="flex w-full items-center gap-2.5 px-3 sm:gap-4 sm:px-5">
+        <div className="flex w-full items-center gap-1.5 px-1.5 sm:gap-4 sm:px-5">
           <Button
             variant="ghost"
             onClick={chatReturn.goBack}
-            className="h-11 w-11 shrink-0 gap-2 rounded-xl p-0 sm:w-auto sm:px-3"
+            className="h-11 w-11 shrink-0 gap-2 rounded-full p-0 text-white hover:bg-white/10 hover:text-white sm:w-auto sm:px-3"
             aria-label={`Back to ${chatReturn.label}`}
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden />
+            <ArrowLeft className="h-5 w-5" aria-hidden />
             <span className="hidden text-xs sm:inline">{chatReturn.label}</span>
           </Button>
 
@@ -510,26 +623,26 @@ export default function DirectMessageChat() {
             className="group/contact flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             aria-label={`View ${name}'s profile`}
           >
-            <Avatar className="h-11 w-11 ring-1 ring-border/70">
+            <Avatar className="h-11 w-11 ring-1 ring-white/20">
               <AvatarImage src={participant?.avatar_url || undefined} />
-              <AvatarFallback className="bg-primary/15 font-display text-xs font-semibold">{getInitials(name)}</AvatarFallback>
+              <AvatarFallback className="bg-white/10 font-display text-sm font-semibold text-white">{getInitials(name)}</AvatarFallback>
             </Avatar>
             <span className="min-w-0">
               <span className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate font-display text-sm font-semibold tracking-tight group-hover/contact:underline sm:text-base">{name}</span>
-                {muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Muted" />}
+                <span className="truncate font-display text-base font-semibold tracking-tight group-hover/contact:underline">{name}</span>
+                {muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-white/70" aria-label="Muted" />}
               </span>
-              {participant?.current_rating != null && (
-                <span className="block text-xs text-muted-foreground">
-                  {participant.current_rating.toFixed(2)} rating
-                </span>
-              )}
+              <span role="status" className="block truncate text-xs text-white/75">
+                {connection === 'offline' ? 'Offline' : connection === 'reconnecting' ? 'Reconnecting…' :
+                  typingUsers.length ? <span className="font-medium text-primary">Typing…</span> :
+                    participant?.current_rating != null ? `${participant.current_rating.toFixed(2)} rating` : 'View profile'}
+              </span>
             </span>
           </button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-xl" aria-label="Conversation options">
+              <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-full text-white hover:bg-white/10 hover:text-white" aria-label="Conversation options">
                 <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
@@ -595,7 +708,7 @@ export default function DirectMessageChat() {
           <Button variant="ghost" size="sm" disabled={refreshing || privacy.isFetching} onClick={() => { if (privacy.isError) void privacy.refetch(); if (loadError) void refetch(); }}>Try again</Button>
         </div>
       )}
-      <div className="relative min-h-0 flex-1 bg-background">
+      <div className="chat-canvas relative min-h-0 flex-1 bg-background">
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
@@ -605,7 +718,7 @@ export default function DirectMessageChat() {
           aria-label={`Conversation with ${name}`}
           className="h-full touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-5 pt-4 [overflow-anchor:none] sm:px-6"
         >
-          <div className="pulse-thread mx-auto flex min-h-full w-full max-w-[820px] flex-col space-y-1">
+          <div className="pulse-thread mx-auto flex min-h-full w-full max-w-[820px] flex-col">
             {hasMore && (
               <div className="flex justify-center pb-2">
                 <Button
@@ -624,106 +737,14 @@ export default function DirectMessageChat() {
                 <SocialEmptyState icon={MessageCircle} title="Start the conversation" description={sendDisabled ? 'New messages will appear here.' : `Send your first message to ${name}.`} />
               </div>
             )}
-            <AnimatePresence initial={false}>
-              {messages.map((message, index) => {
-                const prev = index > 0 ? messages[index - 1] : null;
-                const next = index < messages.length - 1 ? messages[index + 1] : null;
-                const isOwn = message.sender_id === currentUserId;
-                const showDate = shouldShowDateSeparator(message, prev);
-                const grouped = shouldGroupWithPrevious(message, prev);
-                const isLastInRun = !next || !shouldGroupWithPrevious(next, message);
-                const isFailed = message._status === 'failed';
-                const showTail = isLastInRun && !isFailed;
-                // The optimistic bubble and its server acknowledgement share a
-                // client id. Keep one element through that hand-off.
-                const messageKey = message.client_id ? `${message.sender_id}:${message.client_id}` : message.id;
-                return (
-                  <div key={messageKey}>
-                    {showDate && (
-                      <div className="my-4 flex justify-center">
-                        <time dateTime={format(new Date(message.created_at), 'yyyy-MM-dd')} className="rounded-full border border-border/70 bg-card px-3 py-1 text-[11px] font-semibold text-muted-foreground">
-                          {formatMessageDate(new Date(message.created_at))}
-                        </time>
-                      </div>
-                    )}
-                    <motion.div
-                      initial={reduceMotion ? false : { opacity: 0, y: 7 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: reduceMotion ? 0 : 0.18 }}
-                      className={cn(
-                        'flex items-end gap-2',
-                        isOwn ? 'flex-row-reverse' : 'flex-row',
-                        grouped ? 'mt-0.5' : 'mt-3',
-                      )}
-                      role="group"
-                      aria-label={`${isOwn ? 'You' : name}, ${format(new Date(message.created_at), 'h:mm a')}`}
-                    >
-                      {!isOwn && isLastInRun ? (
-                        <button
-                          type="button"
-                          onClick={() => participant?.id && navigate(`/profile/${participant.id}`)}
-                          className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          aria-label={`View ${name}'s profile`}
-                        >
-                          <Avatar className="h-7 w-7 ring-1 ring-border/60">
-                            <AvatarImage src={participant?.avatar_url || undefined} />
-                            <AvatarFallback className="bg-primary/15 font-display text-[9px] font-semibold">{getInitials(name)}</AvatarFallback>
-                          </Avatar>
-                        </button>
-                      ) : !isOwn ? (
-                        <div className="w-7 shrink-0" aria-hidden />
-                      ) : null}
-
-                      <div className={cn('flex min-w-0 max-w-[82%] flex-col sm:max-w-[72%]', isOwn ? 'items-end' : 'items-start')}>
-                        <div className={cn(
-                          'min-w-0 rounded-2xl px-3.5 py-2.5 text-[15px] leading-[1.45] transition-opacity duration-200 motion-reduce:transition-none',
-                          isOwn
-                            ? (isFailed
-                                ? 'bg-destructive/15 text-foreground ring-1 ring-destructive/60'
-                                : outgoingBubble)
-                            : incomingBubble,
-                          showTail && (isOwn ? 'chat-tail-right' : 'chat-tail-left'),
-                          message._status === 'sending' && 'opacity-70',
-                        )}>
-                          <p className="select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
-                            {linkifyContent(message.content)}
-                          </p>
-                        </div>
-
-                        {isLastInRun && (
-                          <div className={cn(
-                            'mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground',
-                            isOwn && 'justify-end',
-                          )}>
-                            <time dateTime={message.created_at} className="tabular-nums">{format(new Date(message.created_at), 'h:mm a')}</time>
-                            {isOwn && message._status === 'sending' && (
-                              <span className="inline-flex items-center gap-1" aria-label="Sending">
-                                <span className="h-1.5 w-1.5 rounded-full bg-current opacity-50 animate-pulse" />
-                                Sending
-                              </span>
-                            )}
-                            {isOwn && message._status === 'sent' && (
-                              <Check className="h-3 w-3 opacity-80" aria-label="Sent" />
-                            )}
-                          </div>
-                        )}
-
-                        {isOwn && message._status === 'failed' && message._clientId && (
-                          <button
-                            type="button"
-                            onClick={() => retryMessage(message._clientId!)}
-                            className="mt-1 flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-destructive underline underline-offset-2 hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <RefreshCw className="h-3 w-3" aria-hidden />
-                            Retry message
-                          </button>
-                        )}
-                      </div>
-                    </motion.div>
-                  </div>
-                );
-              })}
-            </AnimatePresence>
+            <MessageThread
+              messages={messages}
+              currentUserId={currentUserId}
+              participant={participant}
+              name={name}
+              retryMessage={retryMessage}
+              openingReadAt={openingReadAt}
+            />
 
           </div>
         </div>
@@ -747,14 +768,6 @@ export default function DirectMessageChat() {
         </div>
       </div>
 
-      {typingUsers.length > 0 && (
-        <div className="shrink-0 border-t border-border/30 bg-background/90 px-4 py-1.5 backdrop-blur-sm">
-          <div className="mx-auto flex w-full max-w-[820px] justify-start pl-9">
-            <TypingIndicator typingUsers={typingUsers} />
-          </div>
-        </div>
-      )}
-
       {restrictedBanner && (
         <div className="px-4 py-2 text-center text-xs text-muted-foreground bg-muted/40 border-t border-border/30">
           <div className="mx-auto max-w-[820px]">{restrictedBanner}</div>
@@ -770,11 +783,11 @@ export default function DirectMessageChat() {
           onSubmit={handleSend}
           sending={false}
           disabled={!!sendDisabled}
-          placeholder={sendDisabled ? 'Messaging unavailable' : 'Type a message…'}
+          placeholder={sendDisabled && !privacy.isPending ? 'Messaging unavailable' : 'Type a message…'}
           sendLabel="Send message"
           className="mx-auto w-full max-w-[820px] border-t-0 bg-transparent px-3 pt-3 sm:px-5"
-          inputClassName="min-h-11 rounded-[1.35rem] border-border/70 bg-background/70 px-4 py-2.5 text-base shadow-none"
-          sendButtonClassName={cn(socialPrimaryAction, 'h-11 w-11 rounded-full')}
+          inputClassName="min-h-11 rounded-[1.35rem] border-border/75 bg-muted/40 px-4 py-2.5 text-base shadow-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          sendButtonClassName={cn(socialPrimaryAction, 'chat-send h-11 w-11 rounded-full')}
         />
       </div>
 

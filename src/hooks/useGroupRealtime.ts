@@ -1,52 +1,57 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import type { GroupMessage } from './useGroupChat';
 import type { GroupPost } from './useGroupPosts';
 import type { PostComment } from './useGroupPostComments';
 import type { GroupEvent } from './useGroupEvents';
+import { deliverGroupMessage, groupChatKey } from '@/lib/chat/groupMessageState';
+import { watchChatConnection, type ChatConnection } from '@/lib/chat/liveSync';
 import { applyRemoteReactionDelta } from '@/lib/chat/reactions';
+import { withAuthDeadline } from '@/lib/authDeadline';
 import { useAuthState } from '@/hooks/useAuthState';
-
-function sortMessagesChronologically(messages: GroupMessage[]): GroupMessage[] {
-  return [...messages].sort((a, b) => {
-    const timeDelta = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-    return timeDelta || a.id.localeCompare(b.id);
-  });
-}
 
 /**
  * Granular realtime: patch React Query caches in place instead of invalidating.
  * This keeps the feed/chat snappy and avoids re-running the multi-query fetch
  * for every reaction or comment that streams in.
  *
- * Self-originated events are skipped because optimistic mutations already
- * applied the change locally.
+ * Messages from this sender also arrive on other devices. Reconcile them
+ * by durable message id instead of discarding self-originated inserts.
  */
 export function useGroupRealtime(groupId: string | undefined) {
   const queryClient = useQueryClient();
   const { user } = useAuthState();
   const currentUserId = user?.id ?? null;
+  const [connection, setConnection] = useState<ChatConnection>('ready');
 
   useEffect(() => {
-    if (!groupId) return;
+    setConnection('ready');
+    if (!groupId || !currentUserId) return;
 
-    const messagesKey = ['group-messages', groupId];
+    const messagesKey = groupChatKey(groupId, currentUserId);
+    let disposed = false;
+    const pendingProfiles = new Set<string>();
+    const live = watchChatConnection(
+      () => queryClient.invalidateQueries({ queryKey: messagesKey, exact: true }),
+      setConnection,
+    );
     const postsKey = ['group-posts', groupId];
 
     const hydrateProfile = async (userId: string) => {
       // Try cache first via any existing message/post with the same author
       const fromMessages = (queryClient.getQueryData<GroupMessage[]>(messagesKey) || [])
-        .find((m) => m.user_id === userId)?.profile;
+        .find((m) => m.user_id === userId && m.profile)?.profile;
       if (fromMessages) return fromMessages;
       const fromPosts = (queryClient.getQueryData<GroupPost[]>(postsKey) || [])
         .find((p) => p.user_id === userId)?.profile;
       if (fromPosts) return fromPosts;
-      const { data } = await supabase
+      const { data } = await withAuthDeadline(signal => supabase
         .from('profiles_public')
         .select('id, display_name, full_name, avatar_url, current_rating')
         .eq('id', userId)
-        .maybeSingle();
+        .abortSignal(signal)
+        .maybeSingle()).catch(() => ({ data: undefined }));
       return data || undefined;
     };
 
@@ -57,54 +62,28 @@ export function useGroupRealtime(groupId: string | undefined) {
       .on('postgres_changes', {
         event: 'INSERT', schema: 'public', table: 'group_messages',
         filter: `group_id=eq.${groupId}`,
-      }, async (payload) => {
+      }, (payload) => {
         const row = payload.new as GroupMessage;
-        if (row.user_id === currentUserId) {
-          // Replace the exact optimistic row using its durable sender-generated
-          // id. Content matching is retained only for legacy rows created
-          // before client_id existed.
-          queryClient.setQueryData<GroupMessage[]>(messagesKey, (prev = []) => {
-            if (prev.some((m) => m.id === row.id)) return prev;
-            const idx = prev.findIndex(
-              (m) => m._status === 'sending' && (
-                (row.client_id && m._clientId === row.client_id) ||
-                (!row.client_id && m.user_id === row.user_id && m.content === row.content)
-              ),
-            );
-            if (idx >= 0) {
-              const next = [...prev];
-              const author = prev.find((m) => m.user_id === row.user_id)?.profile;
-              next[idx] = {
-                ...row,
-                profile: author,
-                reactions: [],
-                _clientId: row.client_id ?? next[idx]._clientId,
-                _status: 'sent',
-              };
-              return sortMessagesChronologically(next);
-            }
-            const author = prev.find((m) => m.user_id === row.user_id)?.profile;
-            return sortMessagesChronologically([
-              ...prev,
-              { ...row, profile: author, reactions: [], _status: 'sent' },
-            ]);
-          });
-          return;
-        }
-        const profile = await hydrateProfile(row.user_id);
-        queryClient.setQueryData<GroupMessage[]>(messagesKey, (prev = []) => {
-          if (prev.some((m) => m.id === row.id)) return prev;
-          return sortMessagesChronologically([
-            ...prev,
-            { ...row, profile, reactions: [], _status: 'sent' },
-          ]);
-        });
+        if (disposed || row.group_id !== groupId) return;
+        // Render first. A slow profile request must never hold up a message,
+        // reorder a burst, or bring a deleted message back into the chat.
+        const rows = queryClient.setQueryData<GroupMessage[]>(messagesKey,
+          (previous = []) => deliverGroupMessage(previous, row));
+        if (row.user_id === currentUserId || pendingProfiles.has(row.user_id) ||
+            rows?.some(message => message.user_id === row.user_id && message.profile)) return;
+        pendingProfiles.add(row.user_id);
+        void hydrateProfile(row.user_id).then(profile => {
+          if (disposed || !profile) return;
+          queryClient.setQueryData<GroupMessage[]>(messagesKey, current => current?.map(message =>
+            message.user_id === row.user_id && !message.profile ? { ...message, profile } : message));
+        }).catch(() => live.schedule()).finally(() => pendingProfiles.delete(row.user_id));
       })
       .on('postgres_changes', {
         event: 'UPDATE', schema: 'public', table: 'group_messages',
         filter: `group_id=eq.${groupId}`,
       }, (payload) => {
         const row = payload.new as GroupMessage;
+        if (disposed || row.group_id !== groupId) return;
         queryClient.setQueryData<GroupMessage[]>(messagesKey, (prev = []) =>
           prev.map((m) => (m.id === row.id ? { ...m, ...row } : (
             // If this row was pinned, unpin any others to keep single-pin invariant.
@@ -113,13 +92,13 @@ export function useGroupRealtime(groupId: string | undefined) {
         );
       })
       .on('postgres_changes', {
+        // Postgres DELETE payloads may contain only the primary key.
         event: 'DELETE', schema: 'public', table: 'group_messages',
-        filter: `group_id=eq.${groupId}`,
       }, (payload) => {
-        const oldRow = payload.old as Pick<GroupMessage, 'id'>;
-        queryClient.setQueryData<GroupMessage[]>(messagesKey, (prev = []) =>
-          prev.filter((m) => m.id !== oldRow.id),
-        );
+        const { id } = payload.old as Pick<GroupMessage, 'id'>;
+        if (disposed || !id) return;
+        queryClient.setQueryData<GroupMessage[]>(messagesKey, rows =>
+          rows?.some(row => row.id === id) ? rows.filter(row => row.id !== id) : undefined);
       })
 
       // Message reactions are patched independently so a busy chat does not
@@ -127,13 +106,14 @@ export function useGroupRealtime(groupId: string | undefined) {
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'group_message_reactions',
       }, (payload) => {
-        const row = (payload.new || payload.old) as {
+        const row = (payload.eventType === 'DELETE' ? payload.old : payload.new) as {
           message_id?: string;
           user_id?: string;
           emoji?: string;
         };
-        if (!row.message_id || !row.emoji || row.user_id === currentUserId) return;
+        if (disposed || !row.message_id || !row.emoji || row.user_id === currentUserId) return;
 
+        if (!queryClient.getQueryData<GroupMessage[]>(messagesKey)?.some(message => message.id === row.message_id)) return;
         queryClient.setQueryData<GroupMessage[]>(messagesKey, (prev = []) =>
           prev.map((message) => {
             if (message.id !== row.message_id) return message;
@@ -376,17 +356,14 @@ export function useGroupRealtime(groupId: string | undefined) {
         queryClient.invalidateQueries({ queryKey: ['group-members', groupId] });
         queryClient.invalidateQueries({ queryKey: ['group-detail', groupId] });
       })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          // Close the initial fetch/subscribe gap and converge again after a
-          // socket reconnect. Active chats refetch; inactive cached tabs are
-          // simply marked stale for their next visit.
-          void queryClient.invalidateQueries({ queryKey: messagesKey, exact: true });
-        }
-      });
+      .subscribe(live.status);
 
     return () => {
-      supabase.removeChannel(channel);
+      disposed = true;
+      live.close();
+      void supabase.removeChannel(channel);
     };
   }, [currentUserId, groupId, queryClient]);
+
+  return connection;
 }

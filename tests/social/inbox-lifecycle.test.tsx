@@ -35,6 +35,7 @@ beforeEach(() => {
   mocks.from.mockImplementation(() => {
     let patch: RecordRow;
     const builder = { update: (value: RecordRow) => { patch = value; return builder; },
+      or: () => builder,
       eq: (column: string, value: string) => { mocks.eq(column, value); return builder; },
       then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => mocks.update(patch).then(resolve, reject) };
     return builder;
@@ -102,6 +103,7 @@ it('updates shared unread/mute/leave state only after a successful membership ch
     return Promise.resolve({ error: null });
   });
   await act(async () => { expect(await state.markRead('dm')).toBe(true); }); await settle();
+  expect(mocks.update).toHaveBeenCalledWith({ last_read_at: dmRow().last_message.created_at });
   expect(dm.totalUnread).toBe(0); expect(mocks.eq).toHaveBeenCalledWith('user_id', 'player'); expect(mocks.eq).toHaveBeenCalledWith('conversation_id', 'dm');
   await act(async () => { expect(await state.setMuted('dm', true)).toBe(true); }); await settle();
   expect(state.conversations.find(row => row.id === 'dm')?.isMuted).toBe(true);
@@ -110,4 +112,29 @@ it('updates shared unread/mute/leave state only after a successful membership ch
   expect(state.conversations.some(row => row.id === 'dm')).toBe(true); expect(mocks.error).toHaveBeenCalled();
   await act(async () => { expect(await state.leaveConversation('dm')).toBe(true); }); await settle();
   expect(state.conversations.map(row => row.id)).toEqual(['group']);
+});
+
+it('previews both kinds of insert immediately without double counting an echo or an older event', async () => {
+  await mount();
+  const emit = (table: string, row: RecordRow) =>
+    channels.flatMap(channel => channel.handlers).find(handler => handler.table === table)!.run({ eventType: 'INSERT', new: row });
+  const dmMessage = { id: 'new', conversation_id: 'dm', sender_id: 'friend', content: 'Court 2', created_at: '2026-10-01T12:00:00.000001Z' };
+  const groupMessage = { id: 'group-new', group_id: 'group', user_id: 'sam', content: 'Game time', created_at: '2026-10-01T12:05:00Z' };
+  act(() => {
+    for (let i = 0; i < 2; i++) {
+      emit('direct_messages', dmMessage);
+      emit('group_messages', groupMessage);
+    }
+    emit('direct_messages', { ...dmMessage, id: 'old', created_at: dmRow().last_message.created_at });
+    emit('group_messages', { ...groupMessage, created_at: groupRow().last_message.created_at });
+  });
+  await settle();
+  expect(mocks.read).toHaveBeenCalledTimes(2);
+  expect(state.conversations).toMatchObject([
+    { id: 'group', unreadCount: 4, lastMessagePreview: 'Game time' },
+    { id: 'dm', unreadCount: 3, lastMessagePreview: 'Court 2' },
+  ]);
+  act(() => emit('direct_messages', { ...dmMessage, id: 'own', sender_id: 'player', created_at: '2026-10-01T12:06:00Z' }));
+  await settle();
+  expect(state.conversations[0]).toMatchObject({ id: 'dm', unreadCount: 3, lastMessagePreview: 'You: Court 2' });
 });

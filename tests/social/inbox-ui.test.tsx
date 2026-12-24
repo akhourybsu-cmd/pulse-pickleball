@@ -76,9 +76,16 @@ it('filters by chat type and unread chats, combines search, and clears it access
   expect(search().props.value).toBe(''); expect(rowButtons()).toHaveLength(1);
   act(() => filter('Direct').props.onClick()); expect(rowButtons()).toHaveLength(1); expect(rowButtons()[0].props['aria-label']).toContain('Alex');
 });
+it('leaves manual marking available without navigating into the thread', async () => {
+  await mount();
+  const mark = view.root.findAllByType('button').find(node => contents(node).includes('Mark as read'))!;
+  act(() => mark.props.onClick());
+  expect(mocks.read).toHaveBeenCalledWith('dm');
+  expect(url).toBe('/player/social');
+});
 it('retains the inbox URL and filters after opening a chat and returning with Back', async () => {
   await mount('/player/social?filter=direct&q=alex');
-  act(() => rowButtons()[0].props.onClick()); expect(url).toBe('/player/messages/dm'); expect(mocks.read).toHaveBeenCalledWith('dm');
+  act(() => rowButtons()[0].props.onClick()); expect(url).toBe('/player/messages/dm'); expect(mocks.read).not.toHaveBeenCalled();
   act(() => navigate(-1)); expect(search().props.value).toBe('alex'); expect(filter('Direct').props['aria-pressed']).toBe(true);
   act(() => filter('Groups').props.onClick()); act(() => search().props.onChange({ target: { value: '' } }));
   act(() => rowButtons()[0].props.onClick()); expect(url).toBe('/player/community/group/group?tab=chat'); expect(routeState).toMatchObject({ returnContext: { to: '/player/social?filter=groups', label: 'Chats' } });
