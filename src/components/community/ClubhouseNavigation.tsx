@@ -5,16 +5,18 @@ import {
   Users,
   Compass,
 } from "lucide-react";
-import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PlayerTabList } from "@/components/layout/PlayerSegmentedControl";
 
 export function ClubhouseNavigation({
+  activeTab,
   chatEnabled,
-  subtitle,
+  description,
   onlineCount,
   connected,
 }: {
+  activeTab: string;
   chatEnabled: boolean;
-  subtitle: string;
+  description?: string | null;
   onlineCount: number;
   connected: boolean;
 }) {
@@ -27,16 +29,14 @@ export function ClubhouseNavigation({
   ].filter(({ value }) => value !== "chat" || chatEnabled);
   return (
     <aside className="club-sidebar">
-      <TabsList className="club-navigation" aria-label="Community sections">
-        {tabs.map(({ value, label, icon: Icon }) => (
-          <TabsTrigger key={value} value={value} className="club-nav-item">
-            <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
-            {label}
-          </TabsTrigger>
-        ))}
-      </TabsList>
+      <PlayerTabList
+        value={activeTab}
+        options={tabs}
+        className="detail-tabs club-navigation"
+        ariaLabel="Community sections"
+      />
       <div className="club-sidebar-about">
-        <p className="text-sm font-medium">{subtitle}</p>
+        {description && <p className="line-clamp-4 text-sm leading-relaxed [overflow-wrap:anywhere]">{description}</p>}
         <p className="club-presence">
           <span data-connected={connected} aria-hidden />
           {connected ? `${onlineCount} online` : "Presence unavailable"}

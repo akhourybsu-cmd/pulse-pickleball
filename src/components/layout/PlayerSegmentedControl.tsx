@@ -9,6 +9,7 @@ export interface PlayerSegmentOption<T extends string> {
   icon?: LucideIcon;
   count?: number;
   accentCount?: boolean;
+  showZero?: boolean;
 }
 
 interface PlayerTabListProps<T extends string> {
@@ -16,23 +17,33 @@ interface PlayerTabListProps<T extends string> {
   options: readonly PlayerSegmentOption<T>[];
   ariaLabel: string;
   className?: string;
+  /** Six or seven league sections share two rows on narrow phones. */
+  twoRowsOnMobile?: boolean;
 }
 
 /** Also works within existing Radix tabs, including the vertical desktop league rail. */
-export function PlayerTabList<T extends string>({ value, options, ariaLabel, className }: PlayerTabListProps<T>) {
+export function PlayerTabList<T extends string>({ value, options, ariaLabel, className, twoRowsOnMobile }: PlayerTabListProps<T>) {
   const position = options.findIndex((option) => option.value === value);
+  const firstRow = Math.ceil(options.length / 2);
+  const secondRow = position >= firstRow;
+  const mobileLayout = twoRowsOnMobile && {
+    "--row": secondRow ? 1 : 0,
+    "--columns": secondRow ? options.length - firstRow : firstRow,
+    "--column": secondRow ? position - firstRow : position,
+  };
   return (
     <Tabs.List
       aria-label={ariaLabel}
       className={cn("player-segments", className)}
-      style={{ "--segments": options.length, "--selected": position } as CSSProperties}
+      data-first-row={twoRowsOnMobile ? firstRow : undefined}
+      style={{ "--segments": options.length, "--selected": position, ...mobileLayout } as CSSProperties}
     >
       {position >= 0 && <span className="player-segment-track" aria-hidden="true" />}
-      {options.map(({ value: id, label, icon: Icon, count, accentCount }) => (
+      {options.map(({ value: id, label, icon: Icon, count, accentCount, showZero }) => (
         <Tabs.Trigger key={id} value={id} className="player-segment">
           {Icon && <Icon aria-hidden="true" />}
           <span>{label}</span>
-          {count != null && count > 0 && (
+          {count != null && (count > 0 || showZero) && (
             <span className="player-segment-count" data-accent={accentCount || undefined}>
               {count > 99 ? "99+" : count}
             </span>

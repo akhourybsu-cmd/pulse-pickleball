@@ -9485,6 +9485,10 @@ export type Database = {
         }
         Returns: number
       }
+      can_manage_round_robin: {
+        Args: { p_event: string; p_user?: string }
+        Returns: boolean
+      }
       can_manage_tournament_division: {
         Args: { _division_id: string }
         Returns: boolean

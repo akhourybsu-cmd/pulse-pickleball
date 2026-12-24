@@ -1,43 +1,17 @@
-.league-player-detail .league-player-banner {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border: 1px solid var(--lg-border);
-  border-radius: 1.25rem;
-  background:
-    radial-gradient(ellipse at 100% 0%, hsl(var(--primary) / 0.16), transparent 72%),
-    var(--lg-surface);
-}
-
-.league-player-detail .league-player-banner-cover {
-  display: none;
-}
-
 .league-player-detail .league-player-banner-identity {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  padding: 0.9rem;
+  gap: .75rem;
+  padding: 1rem 3rem 1rem 1rem;
 }
-
 .league-player-detail .league-player-banner-mark {
-  width: 3.25rem;
-  font-size: 3.25rem;
-  box-shadow: 0 0 0 1px hsl(var(--foreground) / 0.08);
+  width: 3rem;
+  flex-shrink: 0;
+  font-size: 3rem;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .18);
 }
 
-.league-player-detail .league-player-title {
-  color: var(--lg-text);
-  font-size: clamp(1.25rem, 4vw, 2.25rem);
-  font-weight: 750;
-  line-height: 1.18;
-  overflow-wrap: anywhere;
-}
-
-.league-player-detail .league-player-workspace {
-  margin-top: 0.75rem;
-}
-
+.league-player-detail .league-player-workspace { margin-top: .875rem; }
 .league-player-detail .league-player-section-rail {
   display: contents;
 }
@@ -52,7 +26,18 @@
 .league-player-detail .league-player-season-trigger {
   flex: 1;
   min-width: 0;
-  height: 2.75rem;
+  height: auto;
+  min-height: 2.75rem;
+  padding-block: .375rem;
+}
+.league-player-detail .league-player-season-trigger .truncate {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: .875rem;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .league-player-detail .league-player-season-state {
@@ -71,64 +56,10 @@
   position: sticky;
   top: var(--player-shell-header-height, 0px);
   z-index: 25;
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 0.25rem;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--lg-border);
-  border-radius: 0.875rem;
-  padding: 0.25rem;
   background: var(--lg-surface);
-  box-shadow: 0 4px 14px hsl(var(--foreground) / 0.035);
+  box-shadow: 0 4px 14px hsl(var(--foreground) / .035);
 }
 
-.league-player-detail .league-player-section-tab {
-  grid-column: span 4;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.125rem;
-  min-width: 0;
-  min-height: 44px;
-  border-radius: 0.625rem;
-  padding: 0.2rem 0.125rem;
-  color: var(--lg-text-dim);
-  font-size: 0.75rem;
-  font-weight: 650;
-  line-height: 1.2;
-  text-align: center;
-  white-space: normal;
-  transition: background-color 150ms, color 150ms;
-}
-
-.league-player-detail .league-player-section-tabs-team .league-player-section-tab:nth-child(-n + 4) {
-  grid-column: span 3;
-}
-
-.league-player-detail .league-player-section-icon {
-  width: 0.875rem;
-  height: 0.875rem;
-  flex: none;
-}
-
-.league-player-detail .league-player-section-tab:hover {
-  background: var(--lg-surface-2);
-  color: var(--lg-text);
-}
-
-.league-player-detail .league-player-section-tab[data-state="active"] {
-  background: hsl(var(--primary) / 0.15);
-  color: var(--lg-text);
-  font-weight: 750;
-  box-shadow: inset 0 0 0 1px var(--lg-eyebrow-ring);
-}
-
-.league-player-detail .league-player-section-tab[data-state="active"] .league-player-section-icon {
-  color: var(--lg-accent-gold);
-}
-
-.league-player-detail .league-player-section-tab:focus-visible,
 .league-player-detail .league-player-next-session:focus-visible {
   outline: 2px solid var(--lg-accent-gold);
   outline-offset: -2px;
@@ -207,34 +138,7 @@
   }
 }
 
-@media (min-width: 640px) {
-  .league-player-detail .league-player-section-tabs {
-    display: flex;
-  }
-
-  .league-player-detail .league-player-section-tab {
-    flex: 1;
-    font-size: 0.8125rem;
-  }
-}
-
-@media (min-width: 768px) {
-  .league-player-detail .league-player-section-tab {
-    flex-direction: row;
-    gap: 0.375rem;
-  }
-}
-
 @media (min-width: 1024px) {
-  .league-player-detail .league-player-banner-cover {
-    position: absolute;
-    inset: 0 0 0 auto;
-    z-index: -1;
-    display: block;
-    width: 36%;
-    mask-image: linear-gradient(to right, transparent, black 55%);
-  }
-
   .league-player-detail .league-player-banner-identity {
     gap: 1.125rem;
     width: 68%;
@@ -278,29 +182,15 @@
   .league-player-detail .league-player-season-trigger {
     flex: auto;
   }
+  .league-player-detail .league-player-season-trigger .truncate { -webkit-line-clamp: 3; }
 
   .league-player-detail .league-player-section-tabs {
-    position: static;
-    display: flex;
-    flex-direction: column;
+    position: relative;
+    top: auto;
+    z-index: auto;
     border: 0;
-    border-radius: 0;
-    padding: 0;
+    background: transparent;
     box-shadow: none;
-  }
-
-  .league-player-detail .league-player-section-tab {
-    justify-content: flex-start;
-    flex: none;
-    gap: 0.7rem;
-    padding: 0.5rem 0.75rem;
-    font-size: 0.875rem;
-    text-align: left;
-  }
-
-  .league-player-detail .league-player-section-icon {
-    width: 1rem;
-    height: 1rem;
   }
 
   .league-player-detail .league-player-rail-stats {
@@ -328,7 +218,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .league-player-detail :is(.league-player-section-tab, .league-player-next-session) {
+  .league-player-detail .league-player-next-session {
     transition: none;
   }
 }

@@ -1,0 +1,76 @@
+/* Shared framing for an individual league, community, or event. */
+.player-detail-hero {
+  position: relative;
+  isolation: isolate;
+}
+.player-detail-art {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+}
+.player-detail-art .player-court {
+  top: 0;
+  right: 0;
+  width: min(100%, 20rem);
+  mask-image: linear-gradient(90deg, transparent 36%, rgb(0 0 0 / .3) 67%, black 85% 94%, transparent),
+    linear-gradient(black 70%, transparent);
+}
+.player-detail-hero .detail-kicker {
+  color: #ffda78;
+  font-size: .625rem;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.player-detail-hero .detail-title {
+  color: white;
+  font-size: clamp(1.25rem, 3.2vw, 2rem);
+  letter-spacing: -.035em;
+  font-weight: 750;
+  line-height: 1.14;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.detail-tabs .player-segment[aria-selected="true"] svg { color: hsl(var(--primary)); }
+.detail-tabs[data-orientation="vertical"] .player-segment { gap: .625rem; }
+@media (max-width: 1023px) {
+  .detail-tabs[data-orientation="horizontal"] .player-segment {
+    flex-direction: column;
+    gap: .2rem;
+    min-height: 3rem;
+    padding-inline: .0625rem;
+    font-size: clamp(.625rem, 2.96vw, .8125rem);
+  }
+  .detail-tabs[data-orientation="horizontal"] .player-segment-count {
+    position: absolute;
+    left: calc(50% + .625rem);
+    top: .25rem;
+    padding: .1rem .2rem;
+    min-width: .9375rem;
+    font-size: .5625rem;
+  }
+}
+@media (max-width: 639px) {
+  /* Equal thirds in both rows, or fourths followed by thirds for team leagues. */
+  .player-segments[data-first-row][data-orientation="horizontal"] {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: repeat(2, 1fr);
+  }
+  .player-segments[data-first-row] .player-segment { grid-column: span 4; }
+  .player-segments[data-first-row="4"] .player-segment:nth-of-type(-n+4) { grid-column: span 3; }
+  .player-segments[data-first-row][data-orientation="horizontal"] .player-segment-track::before {
+    width: calc(100% / var(--columns));
+    height: 50%;
+    transform: translate(calc(100% * var(--column)), calc(100% * var(--row)));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .player-segments[data-first-row] .player-segment-track::before { transition-property: transform, width; }
+  .detail-panels > [role="tabpanel"][data-state="active"] {
+    animation: pulse-panel-in 205ms var(--pulse-settle) backwards;
+  }
+}

@@ -115,7 +115,7 @@ export function LeagueMatchActions({
   }
 
   return (
-    <div className="flex items-center gap-1.5 flex-wrap">
+    <div className="play-controls flex items-center gap-2 flex-wrap">
       {match.status === "score_submitted" ? (
         iConfirmed ? (
           <div className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
@@ -125,7 +125,7 @@ export function LeagueMatchActions({
         ) : (
           <>
             <ActionButton
-              size="sm" variant="outline" className="h-11 rounded-xl text-xs"
+              size="sm" className="play-action h-11 rounded-xl text-sm"
               onClickAsync={async () => {
                 try {
                   const { error } = await withAuthDeadline((signal) => supabase
@@ -162,8 +162,8 @@ export function LeagueMatchActions({
           the match isn't yet verified/canceled/forfeit. */}
       <ActionButton
         size="sm"
-        variant={match.status === "score_submitted" ? "ghost" : "outline"}
-        className="h-11 rounded-xl text-xs"
+        variant={match.status === "score_submitted" ? "ghost" : "default"}
+        className={match.status === "score_submitted" ? "h-11 rounded-xl text-xs" : "play-action h-11 rounded-xl text-sm"}
         onClick={() => setScoreOpen(true)}
       >
         <Pencil className="w-3.5 h-3.5 mr-1" />

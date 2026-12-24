@@ -48,6 +48,11 @@ function CourtArtwork() {
   );
 }
 
+/** Only clip the artwork, so controls and focus rings can extend past a detail header. */
+export function DetailArtwork({ children }: { children?: ReactNode }) {
+  return <div className="player-detail-art" aria-hidden="true">{children ?? <CourtArtwork />}</div>;
+}
+
 export function PlayerPageHeader({ title, icon: Icon, avatar, subtitle, action, children }: PlayerPageHeaderProps) {
   return (
     <header className="player-hero play-controls">

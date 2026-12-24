@@ -41,6 +41,11 @@ export function PlayerEventBriefing({ status, round, totalRounds, court, resting
         <span><Activity size={14} aria-hidden="true" />Your PULSE</span>
         <span>{voided ? "Voided" : finished ? "Event complete" : `Round ${round} / ${totalRounds}`}</span>
       </div>
+      {live && totalRounds > 0 && (
+        <div className="rr-round-progress" aria-hidden="true">
+          <span style={{ width: `${Math.min(100, Math.max(0, round / totalRounds * 100))}%` }} />
+        </div>
+      )}
       <div className="rr-mission-body" key={`${status}-${round}-${court}-${resting}-${completedMatch}`}>
         <div className="rr-mission-heading" aria-live="polite" aria-atomic="true">
           <span className="rr-mission-kicker">{assigned ? completedMatch ? "Round complete" : live ? "You're up" : "Opening assignment" : "Your next step"}</span>

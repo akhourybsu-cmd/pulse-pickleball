@@ -25,7 +25,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { sideName } from "@/lib/leagues/matchSides";
 import { resolvePlayerName } from "@/lib/matchDisplay";
 import { LeaguePlayerName } from "@/components/leagues/LeaguePlayerName";
-import { LeagueBrandMark, LeagueCover } from "@/components/leagues/LeagueIdentity";
+import { LeagueBrandMark, LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
 import { LeagueScorecard } from "@/components/leagues/LeagueScorecard";
 import {
   leaguePlayerName,
@@ -53,7 +53,8 @@ import { cn } from "@/lib/utils";
 import { SeasonSelect } from "@/components/admin/leagues/_shared";
 import { leagueErrorMessage } from "@/lib/leagues/data";
 import { LeagueDateTile, leagueSessionTime } from "@/components/leagues/PlayerLeagueStage";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { PlayerTabList } from "@/components/layout/PlayerSegmentedControl";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { playerLeagueTabFromHash, visiblePlayerLeagueTabs } from "@/lib/leagues/playerNavigation";
 import { LeagueHostLink } from '@/components/leagues/LeagueHostLink';
 import { useReturnNavigation } from '@/hooks/useReturnNavigation';
@@ -278,7 +279,7 @@ export default function PlayerLeagueDetail() {
     team: { label: "My team", icon: Users }, info: { label: "League info", icon: Info },
     feed: { label: "Feed", icon: Megaphone },
   };
-  const tabs = visiblePlayerLeagueTabs(isTeamMode).map(id => ({ id, ...tabLabels[id] }));
+  const tabs = visiblePlayerLeagueTabs(isTeamMode).map(id => ({ value: id, ...tabLabels[id] }));
   const changeTab = (tab: string) => {
     if (tab === activeTab) return;
     navigate(
@@ -323,7 +324,7 @@ export default function PlayerLeagueDetail() {
   const matchSchedule = nextSession && (
     <button
       type="button"
-      className="league-player-next-session flex w-full items-center gap-3 px-3 py-2.5 text-left sm:px-4"
+      className="league-player-next-session pulse-press flex w-full items-center gap-3 px-3 py-2.5 text-left sm:px-4"
       onClick={() => changeTab("schedule")}
     >
       <CalendarClock className="h-5 w-5 shrink-0 text-[color:var(--lg-accent-gold)]" aria-hidden />
@@ -365,23 +366,18 @@ export default function PlayerLeagueDetail() {
             </ActionButton>
           )}
         </div>
-        <header className="league-player-banner">
-          {league.branding?.cover_url && (
-            <div className="league-player-banner-cover" aria-hidden>
-              <LeagueCover branding={league.branding} />
-            </div>
-          )}
+        <LeagueDetailBanner branding={league.branding}>
           <div className="league-player-banner-identity">
             <LeagueBrandMark name={league.name} branding={league.branding} className="league-player-banner-mark" />
             <div className="min-w-0">
               <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                <LeagueTypeChip type={league.league_type} />
-                {(league.status !== "active" || !season) && <LeagueStatusPill status={league.status} />}
+                <LeagueTypeChip type={league.league_type} onHero />
+                {(league.status !== "active" || !season) && <LeagueStatusPill status={league.status} onHero />}
               </div>
-              <h1 className="league-player-title font-display font-extrabold">{league.name}</h1>
+              <h1 className="detail-title font-display">{league.name}</h1>
             </div>
           </div>
-        </header>
+        </LeagueDetailBanner>
 
         {error && (
           <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm">
@@ -395,7 +391,7 @@ export default function PlayerLeagueDetail() {
           onValueChange={changeTab}
           activationMode="manual"
           orientation={isMobileLayout ? "horizontal" : "vertical"}
-          className="league-player-workspace"
+          className="league-player-workspace detail-panels"
         >
           <div className="league-player-section-rail">
             {seasons.length > 0 && (
@@ -404,26 +400,18 @@ export default function PlayerLeagueDetail() {
                   seasons={seasons}
                   value={season?.id ?? ""}
                   onChange={setSeasonId}
-                  className="league-player-season-trigger"
+                  className="league-player-season-trigger pulse-press"
                 />
-                {season && <span className="league-player-season-state">{season.status} season</span>}
+                {season && <span className="league-player-season-state">{season.status}<span className="max-sm:sr-only"> season</span></span>}
               </div>
             )}
-            <TabsList
-              className={cn("league-player-section-tabs", isTeamMode && "league-player-section-tabs-team")}
-              aria-label="League sections"
-            >
-              {tabs.map((tab) => (
-                <TabsTrigger
-                  key={tab.id}
-                  value={tab.id}
-                  className="league-player-section-tab"
-                >
-                  <tab.icon className="league-player-section-icon" aria-hidden />
-                  {tab.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+            <PlayerTabList
+              value={activeTab}
+              options={tabs}
+              ariaLabel="League sections"
+              className="detail-tabs league-player-section-tabs"
+              twoRowsOnMobile
+            />
             <dl className="league-player-rail-stats" aria-label="Your season record">
               {seasonRecord.map(({ label, value }) => (
                 <div key={label}>
@@ -889,7 +877,7 @@ function MatchRow({
       />
 
       {currentUserId && (
-        <div className="px-3 pb-3 pt-1 border-t border-[color:var(--lg-border)] bg-[color:var(--lg-surface)]/60">
+        <div className="px-3 pb-3 pt-2.5 border-t border-[color:var(--lg-border)] bg-[color:var(--lg-surface)]/60">
           <LeagueMatchActions
             match={match}
             teamsById={teamsById}
