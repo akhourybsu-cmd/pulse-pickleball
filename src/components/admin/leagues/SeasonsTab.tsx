@@ -153,7 +153,7 @@ export function SeasonsTab({ league, dataVersion, onMutated }: LeagueTabProps) {
         />
       ) : null}
 
-      <ul className="space-y-2">
+      <ul className="divide-y divide-border/75">
         {seasons.map((s) => {
           const st = stats[s.id] ?? EMPTY_STATS;
           // Only surface analytics for seasons that actually have data.
@@ -162,12 +162,12 @@ export function SeasonsTab({ league, dataVersion, onMutated }: LeagueTabProps) {
           return (
             <li
               key={s.id}
-              className="rounded-lg border border-border/70 bg-card p-3 space-y-2.5"
+              className="space-y-2.5 py-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium">{s.name}</span>
+                    <span className="break-words text-base font-bold">{s.name}</span>
                     <StatusBadge status={s.status} />
                   </div>
                   {(s.start_date || s.end_date) && (
@@ -182,7 +182,7 @@ export function SeasonsTab({ league, dataVersion, onMutated }: LeagueTabProps) {
                     </div>
                   )}
                 </div>
-                <Button variant="ghost" size="sm" onClick={() => setEditing(s)}>Edit</Button>
+                <Button variant="ghost" size="sm" className="h-11 rounded-full bg-muted/75" onClick={() => setEditing(s)}>Edit</Button>
               </div>
 
               {showAnalytics && <SeasonAnalyticsRow stats={st} />}

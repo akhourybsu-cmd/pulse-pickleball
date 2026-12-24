@@ -141,10 +141,6 @@ const Dashboard = () => {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(circle_at_18%_0%,hsl(var(--primary)/0.07),transparent_44%)]"
-      />
       {user && (
         <OnboardingWelcome
           isOpen={showOnboardingWelcome}
@@ -242,7 +238,7 @@ const Dashboard = () => {
             {/* Social surfaces share a balanced desktop row instead of creating
                 two full-width rails with large pockets of unused space. */}
             <div className="grid grid-cols-2 gap-4">
-              <div className="min-w-0 rounded-[22px] border border-border/60 bg-card/80 p-4 shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.5)]">
+              <div className="min-w-0 border-t border-border/75 pt-4">
                 <SectionHeader
                   label="My communities"
                   action={
@@ -252,7 +248,7 @@ const Dashboard = () => {
                 <MyCommunitiesRail />
               </div>
 
-              <div className="min-w-0 rounded-[22px] border border-border/60 bg-card/80 p-4 shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.5)]">
+              <div className="min-w-0 border-t border-border/75 pt-4">
                 <SectionHeader
                   label="My friends"
                   action={
@@ -270,7 +266,7 @@ const Dashboard = () => {
             <div className="sticky top-[92px] space-y-7">
               <div>
                 <SectionHeader label="Activity" />
-                <div className="overflow-hidden rounded-[22px] border border-border/60 bg-card shadow-[0_14px_36px_-32px_hsl(var(--foreground)/0.55)]">
+                <div className="overflow-hidden rounded-2xl bg-card">
                   <div className="max-h-[min(46vh,480px)] overflow-y-auto p-[18px]">
                     <ActivityModule userId={user?.id} />
                   </div>
@@ -299,7 +295,7 @@ const Dashboard = () => {
           <EnablePushBanner />
           <div>
             <SectionHeader label="Activity" />
-            <div className="rounded-[20px] border border-border/60 bg-card p-4 shadow-[0_12px_30px_-28px_hsl(var(--foreground)/0.5)]">
+            <div className="py-1">
               <ActivityModule userId={user?.id} />
             </div>
           </div>

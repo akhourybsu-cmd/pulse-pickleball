@@ -30,7 +30,7 @@ export function SetupLoading({ match = false }: { match?: boolean }) {
   return (
     <div role="status" className="flex min-h-dvh flex-col bg-background">
       <span className="sr-only">{match ? "Opening Record Match" : "Opening Round Robin"}</span>
-      <div className="border-b border-primary/20 bg-secondary px-4 pt-[env(safe-area-inset-top)] text-secondary-foreground">
+      <div className="player-toolbar px-4 pt-[env(safe-area-inset-top)]">
         <div className={match ? "flex h-14 items-center justify-center" : "flex h-[52px] items-center md:h-[60px]"}>
           <Link to="/player/dashboard" aria-label="PULSE home">
             <Logo className={match ? "h-11 w-auto" : "h-12 w-auto"} />
@@ -39,7 +39,7 @@ export function SetupLoading({ match = false }: { match?: boolean }) {
       </div>
       <div aria-hidden className={match ? "mx-auto w-full max-w-xl flex-1 px-4 py-4 sm:px-6 sm:py-6" : "mx-auto w-full max-w-7xl flex-1 p-4"}>
         <div className="space-y-5 motion-safe:animate-pulse">
-          <div className={match ? "h-32 rounded-3xl bg-secondary" : "h-16 w-2/3 rounded-xl bg-muted"} />
+          <div className={match ? "h-24 rounded-2xl bg-muted" : "h-16 w-2/3 rounded-xl bg-muted"} />
           <div className="h-64 rounded-3xl border bg-card" />
         </div>
       </div>

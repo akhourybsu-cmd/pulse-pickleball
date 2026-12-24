@@ -90,7 +90,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
     <MotionConfig reducedMotion="user">
     <div className="rr-event-page rr-player-page">
       {/* PULSE Player Header — matches the sticky top bar used across player pages */}
-      <header className="sticky top-0 z-50 border-b border-secondary-foreground/10 bg-secondary shadow-sm">
+      <header className="player-toolbar sticky top-0 z-50">
         <div className="rr-event-width rr-player-topbar flex items-center justify-between h-[64px] sm:h-[72px]">
           <div className="flex items-center gap-2 min-w-0">
             <Button

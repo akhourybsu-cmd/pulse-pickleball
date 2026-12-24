@@ -67,21 +67,21 @@ export function SocialInbox() {
   const filtered = !!query.trim() || filter !== 'all';
   return (
     <div className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-5">
-      <aside aria-label="Connections" className="grid auto-cols-fr grid-flow-col gap-1.5 sm:flex sm:flex-wrap sm:gap-2 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex-col lg:self-start lg:rounded-[1.5rem] lg:border lg:border-border/70 lg:bg-card lg:p-3 lg:shadow-sm">
+      <aside aria-label="Connections" className="grid auto-cols-fr grid-flow-col gap-1.5 sm:flex sm:flex-wrap sm:gap-2 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex-col lg:self-start lg:border-l lg:border-border/70 lg:pl-4">
         <h2 className="hidden px-3 pb-1 pt-2 text-sm font-semibold lg:block">Connections</h2>
         <QuickLink icon={UserPlus} label="Find players" accent onClick={() => navigate('/player/friends?connect=1')} />
         {pendingRequests.length > 0 && <QuickLink icon={Users} label={`${pendingRequests.length} friend ${pendingRequests.length === 1 ? 'request' : 'requests'}`} onClick={() => navigate('/player/friends?tab=requests')} />}
         <QuickLink icon={Compass} label="Communities" onClick={() => navigate('/player/community?view=explore')} />
       </aside>
-      <section aria-labelledby="social-inbox-title" className="min-w-0 overflow-hidden rounded-[1.5rem] border border-border/70 bg-card shadow-sm lg:col-start-1 lg:row-start-1">
-        <div className="space-y-3 border-b border-border/60 px-3 pb-2 pt-3.5 sm:px-5 sm:pt-5">
+      <section aria-labelledby="social-inbox-title" className="min-w-0 lg:col-start-1 lg:row-start-1">
+        <div className="space-y-3 border-b border-border/60 pb-2 pt-1 lg:pt-0">
           <div className="play-controls flex items-center justify-between gap-3">
             <h2 id="social-inbox-title" className="font-display text-xl font-semibold tracking-tight">Inbox</h2>
-            <Button ref={composeButtonRef} onClick={() => setPickerOpen(true)} className="play-action h-11 shrink-0 gap-2 rounded-xl px-3.5">
+            <Button ref={composeButtonRef} onClick={() => setPickerOpen(true)} className="play-action h-11 shrink-0 gap-2 rounded-full px-3.5">
               <PenSquare className="h-4 w-4" aria-hidden />New message
             </Button>
           </div>
-          <SearchField value={query} onValueChange={value => change({ query: value })} placeholder="Search chats" aria-label="Search chats" className="h-11 rounded-xl border-border/60 bg-background/60 text-base shadow-none sm:text-sm" />
+          <SearchField value={query} onValueChange={value => change({ query: value })} placeholder="Search chats" aria-label="Search chats" className="h-11 rounded-xl border-transparent bg-muted/75 text-base shadow-none sm:text-sm" />
           <div role="group" aria-label="Filter conversations" className="flex flex-wrap justify-between gap-y-1 sm:justify-start sm:gap-x-1">
             {([['all', 'All'], ['unread', 'Unread'], ['direct', 'Direct'], ['groups', 'Groups'], ['muted', 'Muted']] as const).map(([value, label]) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => change({ filter: value })}
@@ -131,8 +131,8 @@ export function SocialInbox() {
 function QuickLink({ icon: Icon, label, accent, onClick }: { icon: LucideIcon; label: string; accent?: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className={cn(
-      'pulse-press group flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-border/70 bg-card px-1.5 py-2 text-center text-[11px] font-semibold leading-snug hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:text-left sm:text-xs lg:min-h-14 lg:w-full lg:text-sm',
-      accent && 'border-primary/30 bg-primary/10 hover:bg-primary/20',
+      'pulse-press group flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1.5 rounded-full bg-muted/70 px-1.5 py-2 text-center text-xs font-semibold leading-snug hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:text-left sm:text-xs lg:min-h-14 lg:w-full lg:text-sm',
+      accent && 'bg-primary/15 hover:bg-primary/20',
     )}>
       <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
       <span className="sm:flex-1">{label}</span>

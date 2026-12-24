@@ -3,17 +3,13 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const cardVariants = cva(
-  // Scope the transition to composited/paint props actually used on hover
-  // (shadow, border, background, transform, color) instead of `transition-all`,
-  // which would also transition layout properties (width/height/margin) and
-  // force layout on any incidental change. Same visuals, cheaper in a WebView.
-  "pulse-card rounded-lg border bg-card text-card-foreground shadow-sm transition-[box-shadow,border-color,background-color,transform,color] duration-200",
+  "pulse-card rounded-2xl border border-border/55 bg-card text-card-foreground",
   {
     variants: {
       variant: {
-        default: "hover:shadow-md",
-        "pulse-accent": "border-l-4 border-l-[hsl(var(--accent-lime))] hover:shadow-lg",
-        interactive: "border-l-4 border-l-[hsl(var(--accent-lime))] hover:shadow-lg",
+        default: "",
+        "pulse-accent": "border-l-[3px] border-l-[hsl(var(--accent-lime))]",
+        interactive: "border-l-[3px] border-l-[hsl(var(--accent-lime))]",
       },
     },
     defaultVariants: {

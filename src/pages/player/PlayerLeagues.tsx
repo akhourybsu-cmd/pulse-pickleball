@@ -139,7 +139,7 @@ export default function PlayerLeagues() {
             className="sm:max-w-sm lg:sticky lg:top-[calc(var(--player-shell-header-height,0px)+1rem)]"
           />
           <div className="min-w-0 space-y-3 lg:space-y-4">
-            <div className="flex items-center justify-between gap-3 lg:rounded-[1.25rem] lg:border lg:border-border/70 lg:bg-card lg:px-4 lg:py-3">
+            <div className="flex items-center justify-between gap-3 lg:pb-2">
               <h2 className="hidden shrink-0 font-display text-lg font-semibold lg:block">{tab === "mine" ? "My leagues" : "Discover leagues"}</h2>
               <SearchField
                 aria-label="Search leagues"

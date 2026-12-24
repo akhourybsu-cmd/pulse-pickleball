@@ -75,7 +75,7 @@ export default function MyEvents() {
     const isUpcoming = isFuture(eventDate);
 
     return (
-      <div className="rounded-2xl border border-border/70 bg-card p-4 shadow-sm">
+      <div className="rounded-2xl bg-card p-4">
         <div className="flex justify-between items-start gap-3 mb-3">
           <div className="flex-1 min-w-0">
             <h2 className="break-words text-base font-semibold tracking-tight">{event.title}</h2>
@@ -139,7 +139,7 @@ export default function MyEvents() {
                 <RegistrationCard key={reg.id} registration={reg} />
               ))
             ) : (
-              <div className="play-controls rounded-2xl border border-border/70 bg-card px-4 py-12 text-center">
+              <div className="play-controls px-4 py-12 text-center">
                 <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
                   <Trophy className="h-5 w-5 text-muted-foreground/70" />
                 </div>

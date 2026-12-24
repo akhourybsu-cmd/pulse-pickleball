@@ -43,7 +43,7 @@ export const PlayerIdentityCard = ({
       <div className="min-w-0">
         <div className="flex min-w-0 items-center gap-3 sm:gap-4">
           <Link to="/player/profile" aria-label="Open your profile" className="shrink-0 rounded-full focus-visible:outline-offset-4">
-            <Avatar className="h-14 w-14 shadow-lg ring-2 ring-amber-300/80 sm:h-[76px] sm:w-[76px]">
+            <Avatar className="h-14 w-14 ring-2 ring-amber-300/80 sm:h-[76px] sm:w-[76px]">
               <AvatarImage src={avatarUrl || undefined} alt={name} />
               <AvatarFallback className="bg-slate-900 font-display text-lg font-bold text-amber-300 sm:text-2xl">
                 {initials}
@@ -64,7 +64,7 @@ export const PlayerIdentityCard = ({
           </div>
         </div>
 
-        <Link to="/player/pulse" className="mt-3 inline-flex min-h-11 flex-wrap items-center gap-x-2 rounded-xl border border-white/15 bg-black/40 px-3 py-1.5 text-amber-300 backdrop-blur-sm hover:bg-black/60">
+        <Link to="/player/pulse" className="mt-1 inline-flex min-h-11 flex-wrap items-center gap-x-2 rounded-lg py-1 text-amber-300 hover:text-amber-200">
           <Activity className="h-4 w-4" aria-hidden />
           <span className="text-[10px] font-bold uppercase tracking-widest">{placement.isPreliminary ? "Preliminary" : "PULSE rating"}</span>
           <strong className="font-display text-lg tabular-nums">{hasRating ? currentRating.toFixed(2) : "—"}</strong>
@@ -81,7 +81,7 @@ export const PlayerIdentityCard = ({
           </div>
         )}
       </div>
-      <Link to="/player/matches" className="group block min-w-0 rounded-2xl bg-black/35 p-3 ring-1 ring-white/15 backdrop-blur-md hover:bg-black/50 sm:p-4">
+      <Link to="/player/matches" className="group block min-w-0 border-t border-white/15 pt-3 sm:rounded-xl sm:border-0 sm:bg-slate-950/40 sm:p-4 sm:hover:bg-slate-950/55">
         <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold text-white/90 sm:mb-3">
           Match history <ArrowUpRight aria-hidden className="h-4 w-4 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
         </div>

@@ -32,6 +32,7 @@ import { useReturnNavigation } from '@/hooks/useReturnNavigation';
 import { usePlayerCommunityInvite } from '@/hooks/usePlayerCommunityInvite';
 import { communityAbilities } from '@/lib/community/navigation';
 import { withAuthDeadline } from '@/lib/authDeadline';
+import { DetailArtwork } from '@/components/layout/PlayerPageHeader';
 import { CommunityBrandMark } from '@/components/community/CommunityBrandMark';
 import { AdminPeopleTab } from '@/components/community/admin/AdminPeopleTab';
 import { AdminGeneralTab, GroupType } from '@/components/community/admin/AdminGeneralTab';
@@ -715,31 +716,31 @@ export default function GroupManage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl min-w-0 space-y-3 px-3 pb-8 pt-2 [--accent-foreground:0_0%_100%] [--accent:151_29%_31%] [--primary-foreground:0_0%_100%] [--primary:151_29%_31%] [--ring:151_29%_31%] dark:[--accent-foreground:155_45%_13%] dark:[--accent:81_68%_73%] dark:[--primary-foreground:155_45%_13%] dark:[--primary:81_68%_73%] dark:[--ring:81_68%_73%] sm:px-6 md:space-y-5 md:pt-4">
-      <header className="space-y-2">
-        <Button type="button" variant="ghost" className="h-11 gap-1.5 rounded-xl px-2.5 hover:bg-primary/10 hover:text-foreground" onClick={communityReturn.goBack}>
-          <ArrowLeft className="h-4 w-4" aria-hidden /> Back to {communityReturn.label.toLocaleLowerCase()}
-        </Button>
-        <div className="relative isolate flex min-w-0 items-center gap-3 overflow-hidden rounded-[1.25rem] bg-[#163e37] p-3.5 text-white shadow-sm sm:gap-4 sm:p-6">
-          {group.cover_url && <img src={group.cover_url} alt="" className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-2/3 object-cover opacity-35" />}
-          <div className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-[#163e37] via-[#163e37]/95 to-[#316053]/60" aria-hidden />
-          <div className="pointer-events-none absolute -bottom-14 right-5 -z-10 hidden h-40 w-52 -rotate-12 rounded-[3rem] border border-lime-100/15 md:block" aria-hidden>
-            <div className="absolute inset-5 rounded-[2.25rem] border border-lime-100/15" />
-          </div>
-          <CommunityBrandMark group={{ name: group.name, icon_url: iconUrl }} className="h-11 w-11 shrink-0 text-[44px] ring-1 ring-white/20 ring-offset-2 ring-offset-[#163e37] sm:h-14 sm:w-14 sm:text-[56px]" />
+    <div className="mx-auto min-w-0 max-w-5xl space-y-3 px-4 pb-8 sm:px-6 md:space-y-5">
+      <header className="pulse-band detail-masthead">
+        <div className="detail-toolbar">
+          <Button type="button" variant="ghost" className="-ml-2 h-11 gap-1.5 px-2" onClick={communityReturn.goBack}>
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Back to {communityReturn.label.toLocaleLowerCase()}
+          </Button>
+        </div>
+        <div className="player-detail-hero flex min-w-0 items-center gap-3 pb-5 pr-10 pt-2 sm:gap-4">
+          <DetailArtwork>
+            {group.cover_url ? <img src={group.cover_url} alt="" className="ml-auto h-full w-2/3 object-cover opacity-40 [mask-image:linear-gradient(90deg,transparent,black)]" /> : null}
+          </DetailArtwork>
+          <CommunityBrandMark group={{ name: group.name, icon_url: iconUrl }} className="h-11 w-11 shrink-0 text-[44px] ring-1 ring-white/20 ring-offset-2 ring-offset-[var(--pulse-ink)] sm:h-14 sm:w-14 sm:text-[56px]" />
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <p className="text-xs font-medium text-[#d2e5df]">Manage community</p>
-              <Badge variant="outline" className="h-auto rounded-full border-lime-100/30 px-1.5 py-0 text-[0.625rem] font-medium text-lime-100">{isOwner ? 'Owner' : 'Moderator'}</Badge>
+              <p className="detail-kicker">Manage community</p>
+              <Badge variant="outline" className="h-auto rounded-full border-white/30 px-2 py-0.5 text-[0.6875rem] font-semibold text-white">{isOwner ? 'Owner' : 'Moderator'}</Badge>
             </div>
-            <h1 className="font-display text-lg font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{group.name}</h1>
+            <h1 className="detail-title font-display">{group.name}</h1>
           </div>
         </div>
       </header>
       <Tabs value={activeTab} onValueChange={setActiveTab} orientation={mobile ? 'horizontal' : 'vertical'} activationMode="manual" className="grid min-w-0 gap-3 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-5">
-        <TabsList aria-label="Community management sections" className="grid h-auto w-full grid-cols-3 items-stretch gap-1 self-start rounded-2xl border border-border/75 bg-card p-1.5 shadow-sm md:grid-cols-1 md:p-2">
+        <TabsList aria-label="Community management sections" className="grid h-auto w-full grid-cols-3 items-stretch gap-1 self-start rounded-none border-b border-border/70 bg-transparent px-0 pb-3 md:grid-cols-1 md:border-b-0 md:border-r md:pr-3">
           {standardTabs.map(({ value, label, icon: Icon }) => (
-            <TabsTrigger key={value} value={value} className="min-h-11 min-w-0 gap-1.5 whitespace-normal rounded-xl border border-transparent px-1.5 text-xs leading-tight transition-colors hover:bg-muted/60 hover:text-foreground data-[state=active]:border-primary/20 data-[state=active]:bg-primary/10 data-[state=active]:font-semibold data-[state=active]:text-primary data-[state=active]:shadow-none sm:text-sm md:justify-start md:gap-2.5 md:px-3">
+            <TabsTrigger key={value} value={value} className="min-h-11 min-w-0 gap-1.5 whitespace-normal rounded-xl border border-transparent px-1.5 text-xs leading-tight transition-colors hover:bg-muted/60 hover:text-foreground data-[state=active]:bg-primary/15 data-[state=active]:font-bold data-[state=active]:text-foreground data-[state=active]:shadow-none sm:text-sm md:justify-start md:gap-2.5 md:px-3">
               <Icon className="hidden h-4 w-4 shrink-0 sm:block" aria-hidden />{label}
               {value === 'people' && abilities.approveMembers && pendingMembers.length > 0 && <Badge aria-hidden className="min-w-5 justify-center rounded-full px-1.5 text-[0.6875rem] tabular-nums md:ml-auto">{Math.min(99, pendingMembers.length)}{pendingMembers.length > 99 ? '+' : ''}</Badge>}
             </TabsTrigger>

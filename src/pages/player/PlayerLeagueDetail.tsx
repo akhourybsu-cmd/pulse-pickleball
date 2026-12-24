@@ -343,41 +343,43 @@ export default function PlayerLeagueDetail() {
 
   return (
     <LeagueScope brand={league.branding} className="league-player league-player-detail">
-      <div className="mx-auto max-w-[1360px] px-3 pb-6 pt-2 sm:px-6 sm:pb-9 sm:pt-3 lg:px-8 lg:pt-5">
-        <div className="mb-2 flex items-center justify-between gap-2 sm:mb-3">
-          <ActionButton
-            variant="ghost"
-            size="sm"
-            onClick={leagueReturn.goBack}
-            className="-ml-2 h-11 min-w-0 rounded-xl text-muted-foreground [&>span:first-child]:min-w-0"
-          >
-            <ArrowLeft className="mr-1.5 h-4 w-4 shrink-0" />
-            <span className="truncate">{leagueReturn.label}</span>
-          </ActionButton>
-          {canManage && !returningToManager && (
+      <div className="mx-auto max-w-[1400px] px-4 pb-6 sm:px-6 sm:pb-9 lg:px-8">
+        <div className="pulse-band detail-masthead">
+          <div className="detail-toolbar flex items-center justify-between gap-2">
             <ActionButton
+              variant="ghost"
               size="sm"
-              variant="outline"
-              onClick={openManagement}
-              className="h-11 shrink-0 rounded-xl"
+              onClick={leagueReturn.goBack}
+              className="-ml-2 h-11 min-w-0 rounded-xl text-muted-foreground [&>span:first-child]:min-w-0"
             >
-              <Settings className="mr-1.5 h-4 w-4" />
-              Manage league
+              <ArrowLeft className="mr-1.5 h-4 w-4 shrink-0" />
+              <span className="truncate">{leagueReturn.label}</span>
             </ActionButton>
-          )}
-        </div>
-        <LeagueDetailBanner branding={league.branding}>
-          <div className="league-player-banner-identity">
-            <LeagueBrandMark name={league.name} branding={league.branding} className="league-player-banner-mark" />
-            <div className="min-w-0">
-              <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                <LeagueTypeChip type={league.league_type} onHero />
-                {(league.status !== "active" || !season) && <LeagueStatusPill status={league.status} onHero />}
-              </div>
-              <h1 className="detail-title font-display">{league.name}</h1>
-            </div>
+            {canManage && !returningToManager && (
+              <ActionButton
+                size="sm"
+                variant="outline"
+                onClick={openManagement}
+                className="h-11 shrink-0 rounded-xl"
+              >
+                <Settings className="mr-1.5 h-4 w-4" />
+                Manage league
+              </ActionButton>
+            )}
           </div>
-        </LeagueDetailBanner>
+          <LeagueDetailBanner branding={league.branding}>
+            <div className="league-player-banner-identity">
+              <LeagueBrandMark name={league.name} branding={league.branding} className="league-player-banner-mark" />
+              <div className="min-w-0">
+                <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                  <LeagueTypeChip type={league.league_type} onHero />
+                  {(league.status !== "active" || !season) && <LeagueStatusPill status={league.status} onHero />}
+                </div>
+                <h1 className="detail-title font-display">{league.name}</h1>
+              </div>
+            </div>
+          </LeagueDetailBanner>
+        </div>
 
         {error && (
           <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm">
@@ -847,7 +849,7 @@ function MatchRow({
   ]);
 
   return (
-    <li className="league-match-card rounded-2xl border border-[color:var(--lg-border)] bg-[color:var(--lg-surface)] overflow-hidden">
+    <li className="league-match-card rounded-2xl border border-border/55 bg-[color:var(--lg-surface)] overflow-hidden">
       <div className="flex items-center justify-between px-3 py-2.5 bg-muted/30 border-b border-[color:var(--lg-border)]">
         <div className="flex items-center gap-x-3 gap-y-2 flex-wrap text-xs text-[color:var(--lg-text-dim)]">
           <span

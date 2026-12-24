@@ -77,13 +77,13 @@ export default function PlayerPulse() {
         description="Your rating journey, ranked results and the numbers behind your PULSE."
         path="/player/pulse"
       />
-      <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="pulse-toolbar pulse-band flex flex-wrap items-center justify-between gap-2 py-2 text-white">
           <Link
             to="/player/dashboard"
-            className="inline-flex min-h-10 items-center gap-2 rounded-full px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className="pulse-press inline-flex min-h-11 min-w-11 items-center gap-2 max-[359px]:justify-center rounded-full text-sm font-medium text-white/90 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <ArrowLeft className="h-4 w-4" /> Player home
+            <ArrowLeft className="h-4 w-4" /> <span className="max-[359px]:sr-only">Player home</span>
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -91,21 +91,22 @@ export default function PlayerPulse() {
               size="sm"
               disabled={query.isFetching || !user}
               onClick={() => void query.refetch()}
-              className="rounded-full"
+              className="h-11 rounded-full px-2 hover:bg-white/10 hover:text-white"
+              aria-label={query.isFetching ? "Updating…" : "Refresh"}
             >
               <RefreshCw
                 className={cn(
-                  "mr-2 h-3.5 w-3.5",
+                  "h-4 w-4",
                   query.isFetching && "animate-spin motion-reduce:animate-none"
                 )}
               />
-              {query.isFetching ? "Updating…" : "Refresh"}
+              <span className="hidden sm:inline">{query.isFetching ? "Updating…" : "Refresh"}</span>
             </Button>
             <Button
               variant="outline"
               size="sm"
               asChild
-              className="rounded-full"
+              className="h-11 rounded-full border-white/25 hover:bg-white/10 hover:text-white"
             >
               <Link to="/player/matches">
                 Match history <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
@@ -602,7 +603,7 @@ function PulseAnalytics({
 function HeroCard({ pulse }: { pulse: PulseData }) {
   const placement = placementStatus(pulse.ratedMatchCount);
   return (
-    <section className="pulse-hero relative overflow-hidden rounded-[1.75rem] p-6 sm:p-8">
+    <section className="pulse-hero pulse-band relative overflow-hidden pb-6 pt-2 sm:pb-8">
       <svg
         className="pointer-events-none absolute right-0 top-0 h-full w-2/3 opacity-[0.08]"
         viewBox="0 0 600 220"
@@ -644,8 +645,8 @@ function HeroCard({ pulse }: { pulse: PulseData }) {
             )}
           </p>
         </div>
-        <div className="grid min-w-0 grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
-          <div className="rounded-2xl border border-white/15 bg-white/[0.05] p-4">
+        <div className="grid min-w-0 grid-cols-2 gap-3 divide-x divide-white/15 sm:gap-6">
+          <div className="min-w-0">
             <p className="text-[10px] font-semibold uppercase tracking-widest text-white/65">
               30-day movement
             </p>
@@ -660,7 +661,7 @@ function HeroCard({ pulse }: { pulse: PulseData }) {
                 : `${pulse.thirtyDayMatchCount} ranked results · today and the previous 29 days`}
             </p>
           </div>
-          <div className="rounded-2xl border border-amber-200/20 bg-amber-200/[0.05] p-4">
+          <div className="min-w-0 pl-3 sm:pl-6">
             <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-amber-200/80">
               <Trophy className="h-3.5 w-3.5 shrink-0" /> Personal best
             </p>

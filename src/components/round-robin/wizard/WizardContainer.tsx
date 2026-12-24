@@ -494,9 +494,6 @@ export function WizardContainer() {
     <RoundRobinPendingAction label={loading ? "Creating your round robin…" : null} />
     <div className="rr-wizard rr-studio-shell play-controls" data-step={currentStep.id} aria-busy={loading} {...(loading ? { inert: "" } : {})}>
       <header className="rr-wizard-header">
-        <svg className="rr-header-pulse" viewBox="0 0 1200 18" preserveAspectRatio="none" fill="none" aria-hidden="true">
-          <path className="rr-heartbeat" pathLength="1" d="M0 9h550l12-5 10 9 12-12 14 16 12-8h590" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
         <div className="rr-header-inner">
           <div className="flex min-w-0 items-center">
             <Link to="/player/dashboard" aria-label="PULSE home" className="min-w-0">

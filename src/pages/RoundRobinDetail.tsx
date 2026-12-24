@@ -1906,36 +1906,6 @@ export default function RoundRobinDetail() {
       />
 
       {isOrganizer && event.venue_id && event.group_id && <VenueRoundRobinContext groupId={event.group_id} roundRobinId={event.id} onPrepared={() => void fetchEventDetails()} />}
-      {isOrganizer && hasSchedule && (
-        <div className="rr-event-width pt-3">
-          <OrganizerCommandCenter
-            name={event.name}
-            status={event.status}
-            voided={event.voided}
-            currentRound={currentRound}
-            totalRounds={event.num_rounds}
-            canStart={canGenerate}
-            matches={schedule.map(match => ({
-              ...match,
-              team1: (['a1', 'a2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
-              team2: (['b1', 'b2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
-            }))}
-            scores={scores}
-            savingScore={savingScore}
-            busy={!!eventAction.label}
-            loadError={loadError}
-            onRefresh={fetchEventDetails}
-            onScoreChange={handleScoreChange}
-            onSaveScore={async matchId => {
-              const match = schedule.find(row => row.id === matchId);
-              if (match) await handleSaveScore(match);
-            }}
-            onStart={handleStartEvent}
-            onAdvance={() => handleCloseRound(currentRound)}
-            onComplete={handleCompleteEvent}
-          />
-        </div>
-      )}
 
       {isEditMode && (
         <div className="bg-warning/20 border-b border-warning">
@@ -1947,7 +1917,7 @@ export default function RoundRobinDetail() {
         </div>
       )}
 
-      <div className="pb-20 pt-3">
+      <div className="pb-20">
         {/* Consolidated host hero — title, status, metadata, invite code.
             No action row here; primary action lives in WhatsNextBanner
             below, secondary actions live in the top-bar overflow menu. */}
@@ -1972,6 +1942,37 @@ export default function RoundRobinDetail() {
           canEditLocation={isOrganizer}
           onUpdateLocation={location => handleSaveEventSettings({ location })}
         />
+
+        {isOrganizer && hasSchedule && (
+          <div className="rr-event-width">
+            <OrganizerCommandCenter
+              name={event.name}
+              status={event.status}
+              voided={event.voided}
+              currentRound={currentRound}
+              totalRounds={event.num_rounds}
+              canStart={canGenerate}
+              matches={schedule.map(match => ({
+                ...match,
+                team1: (['a1', 'a2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
+                team2: (['b1', 'b2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
+              }))}
+              scores={scores}
+              savingScore={savingScore}
+              busy={!!eventAction.label}
+              loadError={loadError}
+              onRefresh={fetchEventDetails}
+              onScoreChange={handleScoreChange}
+              onSaveScore={async matchId => {
+                const match = schedule.find(row => row.id === matchId);
+                if (match) await handleSaveScore(match);
+              }}
+              onStart={handleStartEvent}
+              onAdvance={() => handleCloseRound(currentRound)}
+              onComplete={handleCompleteEvent}
+            />
+          </div>
+        )}
 
         {/* Leave button for participants — kept here, just out of the hero.
             Compact, only shown when relevant. */}

@@ -1,4 +1,23 @@
 /* Shared framing for an individual league, community, or event. */
+/* Detail pages share the title band with their back and management tools.
+   A league with custom colors keeps its own banner inside the band. */
+.detail-masthead { color: white; padding-block: .375rem 0; }
+.detail-masthead .detail-toolbar { min-height: 44px; }
+.detail-masthead .detail-toolbar button {
+  color: rgb(255 255 255 / .93);
+  border-radius: 2rem;
+  border-color: rgb(255 255 255 / .22);
+}
+.detail-masthead .detail-toolbar button:hover { background: rgb(255 255 255 / .1); color: white; }
+.detail-masthead > .player-detail-hero:not(.lg-hero-gradient) {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.detail-masthead .player-detail-art .player-court { right: 0; }
+.detail-masthead:has(> .lg-hero-gradient) { padding-bottom: 1rem; }
+.detail-masthead > .lg-hero-gradient { margin-top: .5rem; }
+.detail-masthead > .lg-hero-gradient > .relative { padding-left: 1rem; padding-top: 1rem; }
 .player-detail-hero {
   position: relative;
   isolation: isolate;
@@ -35,7 +54,6 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.detail-tabs .player-segment[aria-selected="true"] svg { color: hsl(var(--primary)); }
 .detail-tabs[data-orientation="vertical"] .player-segment { gap: .625rem; }
 @media (max-width: 1023px) {
   .detail-tabs[data-orientation="horizontal"] .player-segment {

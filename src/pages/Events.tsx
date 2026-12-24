@@ -1,209 +1,101 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import { Link, Navigate } from "react-router-dom";
+import { Calendar, ChevronLeft, ChevronRight, MapPin, Plus } from "lucide-react";
+import { format, parseISO } from "date-fns";
+import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { toast } from "sonner";
-import { Plus, Calendar, MapPin, Users, ChevronLeft } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Footer } from "@/components/Footer";
+import { useAuthState } from "@/hooks/useAuthState";
+import { loadPlayerEvents } from "@/lib/playerEvents";
 
-interface Event {
-  id: string;
-  name: string;
-  organizer_id: string;
-  location: string | null;
-  event_date: string | null;
-  start_time: string | null;
-  end_time: string | null;
-  num_courts: number | null;
-  status: string;
-  created_at: string;
-  profiles?: {
-    full_name: string;
-    display_name: string | null;
-  };
-  match_count?: number;
-}
-
-const Events = () => {
-  const [events, setEvents] = useState<Event[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
-  const navigate = useNavigate();
-
-  useEffect(() => {
-    const fetchData = async () => {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session?.user) {
-        navigate("/auth");
-        return;
-      }
-
-      setUserId(session.user.id);
-
-      // Fetch events
-      const { data: eventsData, error } = await supabase
-        .from("events")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        console.error("Error fetching events:", error);
-        toast.error("Failed to load events");
-      } else {
-        // Get match counts and organizer profiles for each event
-        const eventsWithData = await Promise.all(
-          (eventsData || []).map(async (event) => {
-            const { count } = await supabase
-              .from("matches")
-              .select("*", { count: "exact", head: true })
-              .eq("event_id", event.id);
-            
-            const { data: profileData } = await supabase
-              .from("profiles_public")
-              .select("full_name, display_name")
-              .eq("id", event.organizer_id)
-              .single();
-            
-            return { 
-              ...event, 
-              match_count: count || 0,
-              profiles: profileData
-            };
-          })
-        );
-        
-        setEvents(eventsWithData);
-      }
-
-      setLoading(false);
-    };
-
-    fetchData();
-  }, [navigate]);
-
-  const formatDate = (date: string | null) => {
-    if (!date) return "TBD";
-    return new Date(date).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
-
-  const formatTime = (time: string | null) => {
-    if (!time) return "";
-    return new Date(`2000-01-01T${time}`).toLocaleTimeString("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-muted-foreground">Loading events...</p>
-      </div>
-    );
-  }
+export default function Events({ embedded = false }: { embedded?: boolean }) {
+  const { user, loading } = useAuthState();
+  const { data: events, isLoading, isError, refetch } = useQuery({
+    queryKey: ["player-events", user?.id],
+    enabled: !loading && !!user,
+    queryFn: loadPlayerEvents,
+    staleTime: 0,
+  });
+  if (!loading && !user) return <Navigate to="/auth" replace />;
 
   return (
-    <div className="min-h-screen bg-[hsl(var(--page-bg))]">
-      <nav className="border-b bg-secondary">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Button variant="ghost" onClick={() => navigate("/dashboard")}>
-            <ChevronLeft className="w-4 h-4 mr-2" />
-            Back to Dashboard
-          </Button>
-          <ThemeToggle />
-        </div>
-      </nav>
-
-      <div className="container mx-auto px-4 py-8">
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-4xl font-bold mb-2">Events</h1>
-            <p className="text-muted-foreground">
-              Organize and track matches for pickup games, round robins, and tournaments
-            </p>
+    <div className={embedded ? undefined : "player-shell min-h-screen overflow-x-clip bg-background"}>
+      {!embedded && (
+        <nav className="player-toolbar">
+          <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-2 sm:px-6">
+            <Button asChild variant="ghost">
+              <Link to="/dashboard"><ChevronLeft aria-hidden /> Back to Dashboard</Link>
+            </Button>
+            <ThemeToggle />
           </div>
-          <Button size="lg" onClick={() => navigate("/events/new")}>
-            <Plus className="w-5 h-5 mr-2" />
-            Create Event
-          </Button>
-        </div>
-
-        {events.length === 0 ? (
-          <Card>
-            <CardContent className="pt-6 text-center">
-              <Calendar className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-              <p className="text-muted-foreground mb-4">No events yet</p>
-              <Button onClick={() => navigate("/events/new")}>
-                <Plus className="w-4 h-4 mr-2" />
-                Create Your First Event
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {events.map((event) => (
-              <Card
-                key={event.id}
-                className="cursor-pointer hover:shadow-lg transition-shadow"
-                onClick={() => navigate(`/events/${event.id}`)}
-              >
-                <CardHeader>
-                  <CardTitle className="flex items-start justify-between">
-                    <span className="line-clamp-2">{event.name}</span>
-                    {event.organizer_id === userId && (
-                      <span className="text-xs bg-primary text-primary-foreground px-2 py-1 rounded">
-                        Organizer
-                      </span>
-                    )}
-                  </CardTitle>
-                  <CardDescription>
-                    by {event.profiles?.display_name || event.profiles?.full_name}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <div className="flex items-center text-sm text-muted-foreground">
-                    <Calendar className="w-4 h-4 mr-2" />
-                    {formatDate(event.event_date)}
-                    {event.start_time && ` • ${formatTime(event.start_time)}`}
-                  </div>
-                  {event.location && (
-                    <div className="flex items-center text-sm text-muted-foreground">
-                      <MapPin className="w-4 h-4 mr-2" />
-                      {event.location}
-                    </div>
-                  )}
-                  <div className="flex items-center text-sm text-muted-foreground">
-                    <Users className="w-4 h-4 mr-2" />
-                    {event.match_count || 0} matches
-                  </div>
-                  <div className="pt-2">
-                    <span
-                      className={`text-xs px-2 py-1 rounded ${
-                        event.status === "active"
-                          ? "bg-green-500/20 text-green-500"
-                          : "bg-gray-500/20 text-gray-500"
-                      }`}
-                    >
-                      {event.status}
-                    </span>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+        </nav>
+      )}
+      <div className="player-page player-page--narrow">
+        <PlayerPageHeader
+          title="Events"
+          icon={Calendar}
+          action={
+            <Button asChild className="play-action">
+              <Link to="/events/new"><Plus aria-hidden /> Create event</Link>
+            </Button>
+          }
+        />
+        {isError && (
+          <div role="alert" className="flex items-center justify-between gap-3 py-4">
+            Couldn’t refresh your events.
+            <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
           </div>
         )}
+        {loading || isLoading ? (
+          <div role="status" className="space-y-3 py-4">
+            <span className="sr-only">Loading events</span>
+            <Skeleton className="h-20" />
+            <Skeleton className="h-20" />
+          </div>
+        ) : events?.length === 0 && !isError ? (
+          <div className="px-4 py-12 text-center">
+            <Calendar aria-hidden className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
+            <h2 className="font-semibold">No events yet</h2>
+            <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
+              Create an event to organize games and track matches with your group.
+            </p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-border/60">
+            {events?.map(event => (
+              <li key={event.id}>
+                <Link
+                  to={`/events/${event.id}`}
+                  className="pulse-press -mx-2 flex items-center gap-3 rounded-xl px-2 py-4 hover:bg-muted/70 focus-visible:outline-offset-2"
+                >
+                  <span className="min-w-0 flex-1 space-y-1">
+                    <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                      <span>{event.event_date ? format(parseISO(event.event_date), "PP") : "Date TBD"}</span>
+                      {event.start_time && <span>{format(parseISO("2000-01-01T" + event.start_time), "p")}</span>}
+                      {event.status && <span className="font-semibold capitalize">{event.status}</span>}
+                    </span>
+                    <span className="block break-words text-base font-bold">{event.name}</span>
+                    {event.location && (
+                      <span className="flex items-center gap-1 text-sm text-muted-foreground">
+                        <MapPin aria-hidden className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{event.location}</span>
+                      </span>
+                    )}
+                    <span className="block break-words text-sm text-muted-foreground">
+                      {event.organizer_id === user?.id ? "Hosting · " : event.organizer && `By ${event.organizer} · `}
+                      {event.matchCount} {event.matchCount === 1 ? "match" : "matches"}
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-
-      <Footer />
+      {!embedded && <Footer />}
     </div>
   );
-};
-
-export default Events;
+}

@@ -3,11 +3,11 @@
   isolation: isolate;
   display: grid;
   align-items: center;
-  gap: 16px;
-  padding: 18px 14px 14px;
+  gap: 4px;
+  padding: 12px 14px 18px;
   border-radius: 24px;
   overflow: hidden;
-  background: hsl(215 27% 11%);
+  background: var(--pulse-ink);
   color: hsl(44 33% 96%);
   box-shadow: inset 0 1px hsl(0 0% 100% / .15), 0 15px 36px -24px hsl(218 30% 8% / .7);
 }
@@ -17,8 +17,8 @@
   z-index: -1;
   inset: 0 0 0 20%;
   background:
-    linear-gradient(0deg, hsl(215 27% 11%) 18%, transparent 64%),
-    url('/images/marketing/pickleball-court.jpg') left top -45px / auto 100% no-repeat;
+    linear-gradient(0deg, var(--pulse-ink) 14%, rgb(19 36 51 / .4) 48%, transparent 70%, var(--pulse-ink) 100%),
+    url('/images/marketing/pickleball-court-mobile.jpg') left 15% top -3rem / auto 100% no-repeat;
   mask-image: linear-gradient(90deg, transparent, hsl(0 0% 0% / .45) 34%, black 66%);
 }
 .dashboard-player a:focus-visible { outline: 2px solid hsl(43 98% 71%); outline-offset: 3px; }
@@ -26,7 +26,7 @@
   .dashboard-player { padding: 24px; grid-template-columns: minmax(0,1fr) minmax(260px,40%); gap: 28px; }
   .dashboard-player::before {
     inset: 0;
-    background: url('/images/marketing/pickleball-court.jpg') 65% 50% / cover;
+    background: linear-gradient(var(--pulse-ink),transparent 42%), url('/images/marketing/pickleball-court.jpg') 65% 50% / cover;
     mask-image: linear-gradient(90deg, transparent 18%, hsl(0 0% 0% / .65) 55%, transparent 92%);
   }
 }
@@ -39,7 +39,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .dashboard-player::before { animation: dashboard-court-in .7s ease-out; }
+  .dashboard-player::before { animation: dashboard-court-in .4s ease-out; }
   .dashboard-shortcut .shortcut-icon svg { animation: pulse-icon-in 285ms var(--pulse-settle) backwards; }
   .dashboard-shortcut:nth-child(2) .shortcut-icon svg { animation-delay: 30ms; }
   .dashboard-shortcut:nth-child(3) .shortcut-icon svg { animation-delay: 60ms; }

@@ -110,7 +110,7 @@ export function MatchWizardContainer() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="play-controls min-h-svh bg-background">
-        <header className="sticky top-0 z-40 border-b border-white/10 bg-secondary pt-[env(safe-area-inset-top)] text-secondary-foreground">
+        <header className="sticky top-0 z-40 bg-[var(--pulse-ink)] pt-[env(safe-area-inset-top)] text-secondary-foreground">
           <div className="mx-auto flex h-14 max-w-xl items-center justify-between px-4">
             <Button
               variant="ghost"
@@ -131,8 +131,8 @@ export function MatchWizardContainer() {
           </div>
         </header>
 
-        <div className="pulse-setup-body mx-auto max-w-xl px-4 pb-32 pt-4 sm:px-6 sm:pt-6">
-          <div className="rounded-3xl border border-white/10 bg-[linear-gradient(120deg,#142b30,#16202c_80%)] px-4 py-4 text-white shadow-sm sm:px-5">
+        <div className="pulse-setup-body mx-auto max-w-xl px-4 pb-32 sm:px-6">
+          <div className="pulse-band py-4 text-white">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h1 className="font-display text-[22px] font-bold tracking-tight sm:text-2xl">Record Match</h1>

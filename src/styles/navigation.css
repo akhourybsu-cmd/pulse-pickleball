@@ -2,7 +2,7 @@
    No fill forwards: a lingering transform would change the containing
    block of sticky and fixed controls. */
 @keyframes pulse-slide {
-  from { opacity: .6; transform: translate3d(var(--travel), 0, 0); }
+  from { opacity: .78; transform: translate3d(var(--travel), 0, 0); }
   to { opacity: 1; transform: none; }
 }
 @keyframes pulse-open-setup {
@@ -36,11 +36,11 @@
   }
   [data-direction="-1"] { --travel: calc(-1 * var(--distance)); }
   [data-page-motion="primary-tab"] {
-    animation: pulse-slide 230ms var(--settle) backwards;
+    animation: pulse-slide 185ms var(--settle) backwards;
   }
   [data-page-motion="detail-forward"], [data-page-motion="detail-back"] {
-    --distance: clamp(22px, 5vw, 32px);
-    animation: pulse-slide 255ms var(--settle) backwards;
+    --distance: clamp(15px, 4vw, 24px);
+    animation: pulse-slide 215ms var(--settle) backwards;
   }
   [data-page-motion="fade"] { animation: pulse-reveal 175ms ease-out backwards; }
   [data-page-motion="return"] { animation: pulse-return 215ms var(--settle) backwards; }
@@ -48,13 +48,13 @@
   /* Headers and action bars stay locked to the viewport during setup. */
   [data-page-motion="open-setup"] .pulse-setup-body {
     transform-origin: 50% 0;
-    animation: pulse-open-setup 255ms var(--settle) backwards;
+    animation: pulse-open-setup 220ms var(--settle) backwards;
   }
   .pulse-step[data-direction] {
     --distance: 12px;
-    animation: pulse-slide 200ms var(--settle) backwards;
+    animation: pulse-slide 180ms var(--settle) backwards;
   }
-  .player-tab-cursor { transition: transform 245ms cubic-bezier(.2, .85, .25, 1); }
+  .player-tab-cursor { transition: transform 215ms cubic-bezier(.2, .85, .25, 1); }
   .player-tab {
     transition: transform 170ms cubic-bezier(.2, .85, .25, 1.25), color 145ms, background-color 145ms;
   }

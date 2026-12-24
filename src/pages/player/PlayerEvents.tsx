@@ -1,2 +1,5 @@
-// Re-export existing Events with player namespace
-export { default } from '../Events';
+import Events from "../Events";
+
+export default function PlayerEvents() {
+  return <Events embedded />;
+}

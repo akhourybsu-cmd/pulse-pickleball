@@ -136,7 +136,7 @@ export function RoundRobinHostHero({
   const rated = ratingEligible && state !== "voided";
 
   if (compact) return (
-    <section className={cn("rr-event-width shrink-0", className)} aria-label="Event information">
+    <section className={cn("rr-event-width rr-title-row shrink-0", className)} aria-label="Event information">
       <div className="player-detail-hero rr-player-event-header">
         <DetailArtwork />
         <div className="min-w-0">
@@ -161,7 +161,7 @@ export function RoundRobinHostHero({
   );
 
   return (
-    <section className={cn("rr-event-width", className)} aria-label="Event information">
+    <section className={cn("rr-event-width rr-title-row", className)} aria-label="Event information">
       <div className="player-detail-hero rr-event-identity">
         <DetailArtwork />
         <div className="rr-event-summary min-w-0">

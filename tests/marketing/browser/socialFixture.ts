@@ -51,8 +51,10 @@ export const useGroups = () => ({ myGroups: groups, publicGroups: groups, loadin
 export const useDirectMessages = () => ({ conversations, loading: false, error: null, totalUnread: 0, currentUserId: user.id, startConversation: async () => 'demo-chat', markRead: async () => true, refetch: noop, setMuted: blocked, leaveConversation: blocked });
 export const useConversation = () => ({ messages, loading: false, hasMore: false, loadingOlder: false, loadOlder: noop, participant, viewerMembership: { isMuted: false, leftAt: null }, currentUserId: user.id, notFound: false, sendMessage: blocked, retryMessage: blocked });
 export const useTypingIndicator = () => ({ typingUsers: [], startTyping: noop, stopTyping: noop });
-export const useBlockedUsers = () => ({ blockedUsers: [], loading: false, block: blocked, unblock: blocked });
+export const useBlockedUsers = () => ({ blocked: [], blockedUsers: [], loading: false, block: blocked, unblock: blocked });
 export const reportUser = blocked;
+export const useMessagingPrivacy = () => ({ privacy: 'friends', loading: false, saving: false, update: blocked });
+export const useNotificationPreferences = () => ({ loading: false, saving: false, isEnabled: () => true, updatePreference: blocked });
 export const useNotifications = () => ({ notifications: [], loading: false, unreadCount: 0, markAsRead: noop, markAllAsRead: noop, deleteNotification: blocked, clearAll: blocked, groupedByTime: {} });
 export const usePushSubscription = () => ({ state: 'enabled', busy: false, supported: false, enable: blocked });
 export const useMyLeagues = () => ({ rows: [], loading: false, error: null });
