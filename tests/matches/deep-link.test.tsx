@@ -2,6 +2,9 @@ import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { stubAnimationFrame } from '../helpers/animationFrame';
+
+stubAnimationFrame();
 const mocks = vi.hoisted(() => ({ history: vi.fn() }));
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: { id: 'me' }, loading: false }) }));
 vi.mock('@/hooks/useMatchHistory', () => ({ useMatchHistory: mocks.history }));

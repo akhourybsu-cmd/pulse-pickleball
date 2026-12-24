@@ -1,4 +1,5 @@
-import { motion, useReducedMotion } from "framer-motion";
+import type { CSSProperties, ReactNode } from "react";
+import * as Tabs from "@radix-ui/react-tabs";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -10,81 +11,55 @@ export interface PlayerSegmentOption<T extends string> {
   accentCount?: boolean;
 }
 
-/**
- * Shared mobile-first segmented control for top-level views inside a player tab.
- * It keeps switching behavior, touch targets, counts, and active motion
- * consistent across Matches, Social, and Community.
- */
-export function PlayerSegmentedControl<T extends string>({
-  value,
-  onValueChange,
-  options,
-  ariaLabel,
-  layoutId,
-  className,
-}: {
+interface PlayerTabListProps<T extends string> {
   value: T;
-  onValueChange: (value: T) => void;
   options: readonly PlayerSegmentOption<T>[];
   ariaLabel: string;
-  layoutId: string;
   className?: string;
-}) {
-  const reduced = useReducedMotion();
+}
 
+/** Also works within existing Radix tabs, including the vertical desktop league rail. */
+export function PlayerTabList<T extends string>({ value, options, ariaLabel, className }: PlayerTabListProps<T>) {
+  const position = options.findIndex((option) => option.value === value);
   return (
-    <div
-      role="tablist"
+    <Tabs.List
       aria-label={ariaLabel}
-      className={cn(
-        "grid min-h-11 w-full rounded-2xl border border-border/60 bg-muted/45 p-1 shadow-[inset_0_1px_0_hsl(var(--background)/0.7)]",
-        className,
-      )}
-      style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+      className={cn("player-segments", className)}
+      style={{ "--segments": options.length, "--selected": position } as CSSProperties}
     >
-      {options.map((option) => {
-        const active = option.value === value;
-        const Icon = option.icon;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => onValueChange(option.value)}
-            className={cn(
-              "relative inline-flex min-h-9 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-semibold transition-[transform,color] sm:text-sm",
-              "active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1 focus-visible:ring-offset-background motion-reduce:transform-none",
-              active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {active && (
-              <motion.span
-                layoutId={layoutId}
-                aria-hidden
-                className="absolute inset-0 rounded-xl bg-card shadow-[0_4px_14px_-10px_hsl(var(--foreground)/0.55)] ring-1 ring-border/60"
-                transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 500, damping: 40 }}
-              />
-            )}
-            {Icon && <Icon className="relative h-4 w-4 shrink-0" />}
-            <span className="relative truncate">{option.label}</span>
-            {option.count != null && option.count > 0 && (
-              <span
-                className={cn(
-                  "relative inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums",
-                  active
-                    ? "bg-primary/15 text-primary"
-                    : option.accentCount
-                      ? "bg-primary/12 text-primary"
-                      : "bg-muted text-muted-foreground",
-                )}
-              >
-                {option.count > 99 ? "99+" : option.count}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
+      {position >= 0 && <span className="player-segment-track" aria-hidden="true" />}
+      {options.map(({ value: id, label, icon: Icon, count, accentCount }) => (
+        <Tabs.Trigger key={id} value={id} className="player-segment">
+          {Icon && <Icon aria-hidden="true" />}
+          <span>{label}</span>
+          {count != null && count > 0 && (
+            <span className="player-segment-count" data-accent={accentCount || undefined}>
+              {count > 99 ? "99+" : count}
+            </span>
+          )}
+        </Tabs.Trigger>
+      ))}
+    </Tabs.List>
+  );
+}
+
+/** Radix owns roving focus, arrow keys and tab/panel relationships. Only mount the active view. */
+export function PlayerSegmentedControl<T extends string>({
+  onValueChange, children, panelClassName, ...list
+}: PlayerTabListProps<T> & {
+  onValueChange: (value: T) => void;
+  children?: ReactNode;
+  panelClassName?: string;
+}) {
+  if (!list.options.length) return <>{children}</>;
+  return (
+    <Tabs.Root value={list.value} onValueChange={onValueChange} className="min-w-0">
+      <PlayerTabList {...list} />
+      {children && list.options.map(({ value }) => (
+        <Tabs.Content key={value} value={value} className={cn("player-tab-panel pulse-panel-in", panelClassName)}>
+          {children}
+        </Tabs.Content>
+      ))}
+    </Tabs.Root>
   );
 }

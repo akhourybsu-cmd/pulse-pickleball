@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Archive, CalendarDays, ChevronRight, Compass, KeyRound, MapPin, Plus, Search, Trophy } from "lucide-react";
+import { Archive, CalendarDays, ChevronRight, Compass, MapPin, Search, Swords, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { JoinCreateActions, PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
+import { PlayerTabList } from "@/components/layout/PlayerSegmentedControl";
 import { JoinByCodeDialog } from "@/components/leagues/JoinByCodeDialog";
 import { CreateLeagueDialog } from "@/components/leagues/CreateLeagueDialog";
 import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
@@ -114,46 +116,28 @@ export default function PlayerLeagues() {
 
   return (
     <LeagueScope className="league-player">
-      <div className="mx-auto max-w-[1280px] px-3 pb-5 pt-3 sm:px-6 lg:px-8 lg:py-7">
-        <Tabs value={tab} onValueChange={changeView} className="grid min-w-0 gap-3 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-x-6 lg:gap-y-5" orientation={singleColumn ? "horizontal" : "vertical"}>
-          <header className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card bg-[linear-gradient(115deg,hsl(var(--primary)/0.15),transparent_55%)] px-3.5 py-3 sm:px-5 lg:col-span-2 lg:rounded-[1.5rem] lg:px-6 lg:py-5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/10 text-foreground lg:h-12 lg:w-12">
-              <Trophy className="h-5 w-5" aria-hidden />
-            </span>
-            <h1 className="font-display text-2xl font-bold tracking-tight lg:text-[34px]">Leagues</h1>
-          </header>
-
-          <div className="grid min-w-0 gap-2.5 lg:sticky lg:top-[calc(var(--player-shell-header-height,0px)+1rem)] lg:rounded-[1.25rem] lg:border lg:border-border/70 lg:bg-card lg:p-3">
-            <TabsList aria-label="Find leagues" className="grid h-auto w-full grid-cols-2 gap-1 rounded-xl border border-border/70 bg-card p-1 lg:grid-cols-1 lg:border-0 lg:bg-transparent lg:p-0">
-              <TabsTrigger value="mine" className="min-h-11 gap-2 rounded-lg px-2 text-sm font-semibold data-[state=active]:bg-primary/15 data-[state=active]:text-foreground data-[state=active]:shadow-none lg:justify-start lg:px-3">
-                <Trophy className="h-4 w-4 shrink-0" aria-hidden />
-                My leagues
-                {!loading && rows.length > 0 && <span className="rounded-full bg-primary/15 px-1.5 text-[11px] tabular-nums lg:ml-auto">{rows.length > 99 ? "99+" : rows.length}</span>}
-              </TabsTrigger>
-              <TabsTrigger value="discover" className="min-h-11 gap-2 rounded-lg px-2 text-sm font-semibold data-[state=active]:bg-primary/15 data-[state=active]:text-foreground data-[state=active]:shadow-none lg:justify-start lg:px-3">
-                <Compass className="h-4 w-4 shrink-0" aria-hidden />
-                Discover
-              </TabsTrigger>
-            </TabsList>
-            <div className="grid grid-cols-2 gap-2 lg:grid-cols-1 lg:border-t lg:border-border/60 lg:pt-3">
-              <Button
-                onClick={() => setJoinOpen(true)}
-                className="min-h-11 min-w-0 gap-1.5 whitespace-normal rounded-xl px-2 font-semibold shadow-none hover:shadow-none"
-              >
-                <KeyRound className="h-4 w-4" aria-hidden />
-                Join with code
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setCreateOpen(true)}
-                className="min-h-11 min-w-0 gap-1.5 whitespace-normal rounded-xl border-border/70 bg-card px-2 text-foreground shadow-none hover:bg-muted hover:text-foreground"
-              >
-                <Plus className="h-4 w-4" aria-hidden />
-                Create league
-              </Button>
-            </div>
-          </div>
-
+      <div className="player-page">
+        <PlayerPageHeader
+          title="Leagues"
+          icon={Swords}
+          action={
+            <JoinCreateActions
+              onJoin={() => setJoinOpen(true)}
+              onCreate={() => setCreateOpen(true)}
+              createLabel="Create league"
+            />
+          }
+        />
+        <Tabs value={tab} onValueChange={changeView} className="grid min-w-0 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start lg:gap-6" orientation={singleColumn ? "horizontal" : "vertical"}>
+          <PlayerTabList
+            ariaLabel="Find leagues"
+            value={tab}
+            options={[
+              { value: "mine", label: "My leagues", icon: Trophy, count: loading ? 0 : rows.length },
+              { value: "discover", label: "Discover", icon: Compass },
+            ]}
+            className="sm:max-w-sm lg:sticky lg:top-[calc(var(--player-shell-header-height,0px)+1rem)]"
+          />
           <div className="min-w-0 space-y-3 lg:space-y-4">
             <div className="flex items-center justify-between gap-3 lg:rounded-[1.25rem] lg:border lg:border-border/70 lg:bg-card lg:px-4 lg:py-3">
               <h2 className="hidden shrink-0 font-display text-lg font-semibold lg:block">{tab === "mine" ? "My leagues" : "Discover leagues"}</h2>
@@ -171,7 +155,7 @@ export default function PlayerLeagues() {
               />
             </div>
 
-            <TabsContent value="mine" className="m-0 min-w-0 space-y-3 focus-visible:ring-offset-background">
+            <TabsContent value="mine" className="pulse-panel-in m-0 min-w-0 space-y-3 focus-visible:ring-offset-background">
               {error && <LeagueLoadError message="Couldn't load your leagues." retry={() => void retry()} />}
               {loading ? (
                 <div role="status" aria-label="Loading your leagues" className="grid gap-3 md:grid-cols-2">
@@ -226,7 +210,7 @@ export default function PlayerLeagues() {
                 </section>
               )}
             </TabsContent>
-            <TabsContent value="discover" className="m-0 min-w-0 space-y-3 focus-visible:ring-offset-background">
+            <TabsContent value="discover" className="pulse-panel-in m-0 min-w-0 space-y-3 focus-visible:ring-offset-background">
               {discover.error && <LeagueLoadError message="Couldn't load public leagues." retry={() => void discover.retry()} />}
               {discover.loading ? (
                 <p role="status" className="p-6 text-sm text-muted-foreground">Finding leagues…</p>
@@ -296,7 +280,7 @@ export function LeagueTicket({
   return (
     <button
       type="button"
-      className="group flex h-full w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card text-left transition-colors hover:border-primary/50 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="pulse-press group flex h-full w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card text-left transition-colors hover:border-primary/50 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       style={leagueBrandStyle(league.branding, resolvedTheme === "dark")}
       onClick={onClick}
     >

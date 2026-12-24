@@ -17,7 +17,7 @@ export function RecentResults({ results, linkForMatch = matchHistoryPath }: { re
       <p className="mb-2 flex items-center justify-between text-xs font-semibold">
         Recent scores <span className="text-[11px] font-normal opacity-80">Latest first</span>
       </p>
-      <div className="flex gap-1.5 sm:gap-2">
+      <div className="player-scores flex gap-1.5 sm:gap-2">
         {results.map(({ id, mine, theirs, date }) => {
           const result = mine === theirs ? "Tie" : mine > theirs ? "Win" : "Loss";
           return (

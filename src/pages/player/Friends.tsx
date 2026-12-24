@@ -43,7 +43,8 @@ import { useFriendsPresence } from "@/hooks/useFriendsPresence";
 import { useFriendSuggestions } from "@/hooks/useFriendSuggestions";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
 import { ConnectSheet, type ConnectStart } from "@/components/community/ConnectSheet";
-import { SocialEmptyState, SocialHero, socialPrimaryAction } from "@/components/social/_shared";
+import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
+import { SocialEmptyState, socialPrimaryAction } from "@/components/social/_shared";
 import {
   friendName,
   matchesFriend,
@@ -185,12 +186,12 @@ export default function Friends({
     <div
       className={cn(
         "flex min-w-0 flex-col",
-        !embedded && "mx-auto min-h-[calc(100dvh-120px)] w-full max-w-[1240px] gap-4 px-4 pt-5 sm:px-6"
+        !embedded && "player-page min-h-[calc(100dvh-120px)]"
       )}
     >
       {!embedded && (
-        <SocialHero
-          eyebrow="Your community"
+        <PlayerPageHeader
+          icon={Users}
           title="Friends"
           action={
             <Button
@@ -203,7 +204,6 @@ export default function Friends({
               <ArrowLeft className="h-5 w-5" />
             </Button>
           }
-          className="rounded-[1.5rem] border border-border/70"
         />
       )}
       <ConnectSheet
@@ -269,7 +269,7 @@ export default function Friends({
         )}
         <TabsContent
           value="friends"
-          className="m-0 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5"
+          className="pulse-panel-in m-0 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5"
         >
           {loading ? (
             <FriendsSkeleton />
@@ -442,7 +442,7 @@ export default function Friends({
         </TabsContent>
         <TabsContent
           value="requests"
-          className="m-0 space-y-6 px-3.5 py-4 sm:px-6 sm:py-5"
+          className="pulse-panel-in m-0 space-y-6 px-3.5 py-4 sm:px-6 sm:py-5"
         >
           {loading ? (
             <FriendsSkeleton />
@@ -536,7 +536,7 @@ export default function Friends({
         </TabsContent>
         <TabsContent
           value="suggestions"
-          className="m-0 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5"
+          className="pulse-panel-in m-0 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5"
         >
           <SectionTitle
             title="People you may know"

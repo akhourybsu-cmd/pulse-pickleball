@@ -28,7 +28,7 @@ export function PlayerRecord({ matches, wins, losses, className }: {
       </dl>
       {winRate !== null && (
         <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/20" aria-hidden>
-          <div className="h-full origin-left rounded-full bg-amber-300 motion-safe:transition-transform motion-safe:duration-500" style={{ transform: `scaleX(${winRate / 100})` }} />
+          <div className="player-record-fill h-full origin-left rounded-full bg-amber-300 motion-safe:transition-transform motion-safe:duration-500" style={{ transform: `scaleX(${winRate / 100})` }} />
         </div>
       )}
     </div>

@@ -221,7 +221,7 @@ export function PremiumMatchCard({
     </>
   );
   const buttonStyle =
-    "pulse-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
+    "pulse-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50";
   return (
     <article
       data-match-id={matchId}
@@ -359,10 +359,7 @@ export function PremiumMatchCard({
                 type="button"
                 disabled={busy}
                 onClick={onConfirm}
-                className={cn(
-                  buttonStyle,
-                  "bg-primary text-primary-foreground hover:bg-primary/90"
-                )}
+                className={cn(buttonStyle, "play-action")}
               >
                 {busy ? "Confirming…" : "Confirm score"}
               </button>
@@ -375,10 +372,7 @@ export function PremiumMatchCard({
                   type="button"
                   disabled={busy}
                   onClick={onVerify}
-                  className={cn(
-                    buttonStyle,
-                    "bg-primary text-primary-foreground hover:bg-primary/90"
-                  )}
+                  className={cn(buttonStyle, "play-action")}
                 >
                   Verify score
                 </button>

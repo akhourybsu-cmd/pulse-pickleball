@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { isVenueCommunitiesEnabled } from "@/lib/venues/featureFlag";
-import { Clock3, Plus, QrCode, Users, Compass } from "lucide-react";
+import { Clock3, Users, Compass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GroupCard } from "@/components/community/GroupCard";
@@ -11,6 +11,7 @@ import { JoinGroupDialog } from "@/components/community/JoinGroupDialog";
 import { VenueCommunityPrompt } from "@/components/community/VenueCommunityPrompt";
 import { CommunitySearchControls } from "@/components/community/CommunitySearchControls";
 import { SocialEmptyState } from "@/components/social/_shared";
+import { JoinCreateActions, PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
 import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
 import { useGroups } from "@/hooks/useGroups";
 import { useAuthState } from "@/hooks/useAuthState";
@@ -67,8 +68,10 @@ export default function Community() {
   const joinLock = useRef(false);
   const change = (values: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
-    for (const [key, value] of Object.entries(values))
-      value ? next.set(key, value) : next.delete(key);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
     setParams(next, { replace: true, state: { preserveScroll: true } });
   };
   const changeArea = (value: CommunityArea | null) =>
@@ -106,57 +109,28 @@ export default function Community() {
     }
   };
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-120px)] w-full max-w-[1280px] flex-col px-3 pb-9 pt-3 sm:px-6 sm:pt-5 lg:px-8">
-      <header className="relative isolate overflow-hidden rounded-[1.4rem] border border-[#38675a] bg-[#153c33] px-3.5 py-3.5 text-[#f7f5e9] shadow-sm sm:rounded-[1.65rem] sm:px-5 sm:py-5 lg:px-6">
-        <div className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_95%_0%,#436b39_0%,transparent_63%)]" aria-hidden />
-        <div className="pointer-events-none absolute -right-8 -top-28 -z-10 h-60 w-60 -rotate-[18deg] rounded-[3rem] border border-[#dff39e]/25 sm:w-96" aria-hidden />
-        <div className="pointer-events-none absolute -right-0.5 -top-20 -z-10 h-44 w-44 -rotate-[18deg] rounded-[2rem] border border-[#dff39e]/20 sm:w-80" aria-hidden />
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
-          <div className="flex min-w-0 items-center gap-3 sm:gap-3.5">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[#dff39e]/35 bg-[#dff39e]/10 text-[#e4f7ae] sm:h-12 sm:w-12">
-              <Users className="h-[19px] w-[19px] sm:h-[22px] sm:w-[22px]" aria-hidden />
-            </span>
-            <h1 className="font-display text-2xl font-bold leading-tight tracking-[-0.04em] sm:text-[32px]">Communities</h1>
-          </div>
-          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-            <Button type="button" variant="outline"
-              className="h-11 min-w-0 gap-1.5 whitespace-normal rounded-xl border-white/30 bg-white/5 px-2 leading-tight text-[#f7f5e9] shadow-none hover:bg-white/15 hover:text-white sm:px-4"
-              onClick={() => setJoinOpen(true)}
-            >
-              <QrCode className="h-4 w-4 shrink-0" aria-hidden />
-              Join with code
-            </Button>
-            <Button type="button"
-              className="h-11 min-w-0 gap-1.5 whitespace-normal rounded-xl bg-[#e1f397] px-2 leading-tight text-[#19372b] shadow-none hover:bg-[#e9f7b6] hover:shadow-none sm:px-4"
-              onClick={() => setCreateOpen(true)}
-            >
-              <Plus className="h-4 w-4 shrink-0" aria-hidden />
-              Create community
-            </Button>
-          </div>
-        </div>
-      </header>
-      <div className="mb-3 mt-3 sm:mb-4 sm:mt-4">
-          <PlayerSegmentedControl
-            value={view}
-            onValueChange={(value) =>
-              change({ view: value === "mine" ? null : value, page: null })
-            }
-            options={[
-              {
-                value: "mine",
-                label: "Joined",
-                icon: Users,
-                count: myGroups.length,
-              },
-              { value: "explore", label: "Discover", icon: Compass },
-            ]}
-            ariaLabel="Community views"
-            layoutId="community-seg-active"
-            className="w-full sm:max-w-sm"
+    <div className="player-page min-h-[calc(100dvh-120px)]">
+      <PlayerPageHeader
+        title="Communities"
+        icon={Users}
+        action={
+          <JoinCreateActions
+            onJoin={() => setJoinOpen(true)}
+            onCreate={() => setCreateOpen(true)}
+            createLabel="Create community"
           />
-      </div>
-      <div className="min-w-0 flex-1">
+        }
+      />
+      <PlayerSegmentedControl
+        value={view}
+        onValueChange={(value) => change({ view: value === "mine" ? null : value, page: null })}
+        options={[
+          { value: "mine", label: "Joined", icon: Users, count: myGroups.length },
+          { value: "explore", label: "Discover", icon: Compass },
+        ]}
+        ariaLabel="Community views"
+        className="sm:max-w-sm"
+      >
         {view === "mine" && (joinRequests.length > 0 || joinRequestsError) && (
           <section aria-labelledby="community-requests-title" className="mb-4 overflow-hidden rounded-2xl border border-border/75 bg-card">
             <h2 id="community-requests-title" className="flex items-center gap-2 bg-[#477c53]/10 px-3.5 py-2.5 text-sm font-semibold sm:px-4">
@@ -322,7 +296,7 @@ export default function Community() {
         {isVenueCommunitiesEnabled() && user && (
           <VenueCommunityPrompt key={user.id} userId={user.id} />
         )}
-      </div>
+      </PlayerSegmentedControl>
       <CreateGroupDialog
         open={createOpen}
         onOpenChange={setCreateOpen}

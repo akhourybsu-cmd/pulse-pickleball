@@ -2,6 +2,9 @@ import React from 'react';
 import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { stubAnimationFrame } from '../helpers/animationFrame';
+
+stubAnimationFrame();
 const mocks = vi.hoisted(() => ({ inbox: vi.fn(), friends: vi.fn(), read: vi.fn(), mute: vi.fn(), leave: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/hooks/useSocialInbox', () => ({ useSocialInbox: mocks.inbox }));
 vi.mock('@/hooks/useFriends', () => ({ useFriends: mocks.friends }));
@@ -28,6 +31,10 @@ import type { SocialConversation } from '@/lib/social/inbox';
 let view: ReactTestRenderer, state: SocialInboxState, navigate: NavigateFunction, url: string, routeState: unknown;
 const contents = (node: ReactTestInstance): string => node.children.map(child => typeof child === 'string' ? child : contents(child)).join('');
 const button = (label: string) => view.root.findAllByType('button').find(node => contents(node).trim() === label)!;
+const selectTab = (label: string) => {
+  const tab = view.root.findAllByType('button').find(node => node.props.role === 'tab' && contents(node).startsWith(label))!;
+  act(() => tab.props.onMouseDown({ button: 0, ctrlKey: false }));
+};
 const filter = (label: string) => view.root.findAllByType('button').find(node => node.props['aria-pressed'] !== undefined && contents(node).startsWith(label))!;
 const search = () => view.root.findByType('input');
 const rowButtons = () => view.root.findAllByType('button').filter(node => node.props['aria-label']?.startsWith('Open '));
@@ -78,10 +85,10 @@ it('retains the inbox URL and filters after opening a chat and returning with Ba
 });
 it('preserves each view’s URL when moving between Chats and Friends', async () => {
   await mount('/player/social?filter=unread&q=alex');
-  act(() => view.root.findAllByProps({ role: 'tab' }).find(node => contents(node).startsWith('Friends'))!.props.onClick());
+  selectTab('Friends');
   act(() => navigate('/player/friends?tab=requests'));
-  act(() => button('Chats').props.onClick()); expect(url).toBe('/player/social?filter=unread&q=alex'); expect(rowButtons()).toHaveLength(1);
-  act(() => view.root.findAllByProps({ role: 'tab' }).find(node => contents(node).startsWith('Friends'))!.props.onClick());
+  selectTab('Chats'); expect(url).toBe('/player/social?filter=unread&q=alex'); expect(rowButtons()).toHaveLength(1);
+  selectTab('Friends');
   expect(url).toBe('/player/friends?tab=requests');
 });
 it('retains rows during refresh/error, provides retry, and never disguises an initial error as an empty inbox', async () => {

@@ -55,6 +55,7 @@ import {
 } from "lucide-react";
 import { GuestInviteDialog } from "@/components/round-robin/GuestInviteDialog";
 import { GlassRowGroup } from "@/components/round-robin/PremiumDialogHeader";
+import { PlayerPageHeader, PlayerStatTile } from "@/components/layout/PlayerPageHeader";
 import { PageSEO } from "@/components/seo/PageSEO";
 import { withPulseActivity } from "@/components/ui/pulse-activity";
 import { cn } from "@/lib/utils";
@@ -373,57 +374,26 @@ export default function MyGuests() {
   return (
     <>
     <RoundRobinPendingAction label={guestAction.label} />
-    <div className="min-h-screen bg-background" aria-busy={!!guestAction.label} {...(guestAction.label ? { inert: "" } : {})}>
+    <div className="player-page player-page--narrow min-h-screen" aria-busy={!!guestAction.label} {...(guestAction.label ? { inert: "" } : {})}>
       <PageSEO
         title="Guest Roster | PULSE"
         description="Manage your reusable guest players for round robins."
         path="/player/guests"
       />
 
-      {/* Premium hero — ambient primary bloom, court-line texture,
-          accent-ruled eyebrow, scoreboard tiles. */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-primary/[0.10] via-primary/[0.03] to-background border-b border-border/50">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -top-24 -left-16 h-56 w-56 rounded-full blur-3xl opacity-[0.18]"
-          style={{ background: "radial-gradient(circle, hsl(var(--primary)) 0%, transparent 70%)" }}
-        />
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 opacity-[0.05]"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(115deg, hsl(var(--foreground)) 0px, hsl(var(--foreground)) 1px, transparent 1px, transparent 22px)",
-          }}
-        />
-
-        <div className="relative container max-w-2xl mx-auto px-4 pt-5 pb-4 sm:pt-6 sm:pb-5">
-          <div className="relative pl-3.5 min-w-0">
-            <span
-              aria-hidden
-              className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-gradient-to-b from-primary to-primary/25"
-            />
-            <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary/80 mb-1">
-              Round Robin
-            </div>
-            <h1 className="text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em] leading-[1.05] text-foreground">
-              Guest Roster
-            </h1>
-            <p className="mt-1 text-[12.5px] text-muted-foreground leading-snug">
-              Reusable guests for casual & open play. Claiming connects their
-              history; past guest games stay unranked.
-            </p>
-          </div>
-
-          <div className="mt-3.5 grid grid-cols-3 gap-2">
-            <HeroStatTile icon={Users} label={showArchived ? "Archived" : "Guests"} value={String(guests.length)} />
-            <HeroStatTile icon={Inbox} label="Pending" value={String(pendingClaims.length)} />
-            <HeroStatTile icon={UserCheck} label="Claimed" value={String(linkedCount)} />
-          </div>
+      <PlayerPageHeader title="Guest Roster" icon={Users}>
+        <p className="mt-3 text-sm leading-snug text-white/80">
+          Reusable guests for casual &amp; open play. Claiming connects their
+          history. Past guest games stay unranked.
+        </p>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <PlayerStatTile icon={Users} label={showArchived ? "Archived" : "Guests"} value={String(guests.length)} />
+          <PlayerStatTile icon={Inbox} label="Pending" value={String(pendingClaims.length)} />
+          <PlayerStatTile icon={UserCheck} label="Claimed" value={String(linkedCount)} />
         </div>
-      </section>
+      </PlayerPageHeader>
 
-      <main className="rr-guest-surface container max-w-2xl mx-auto px-4 py-5 space-y-4">
+      <main className="rr-guest-surface space-y-4">
         {claimsError && <div role="alert" className="rounded-xl border p-3 text-sm">Couldn't load claim requests. <Button variant="link" onClick={() => retryClaims()}>Retry</Button></div>}
         <Button variant="outline" aria-pressed={showArchived} onClick={() => { setShowArchived(!showArchived); exitMergeMode(); }}>
           <Archive className="h-4 w-4" />
@@ -853,27 +823,5 @@ export default function MyGuests() {
       </AlertDialog>
     </div>
     </>
-  );
-}
-
-function HeroStatTile({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Users;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rounded-xl border border-border/60 bg-card/70 backdrop-blur-sm px-2.5 py-2 shadow-[0_1px_3px_hsl(var(--foreground)/0.04)]">
-      <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-        <Icon className="h-3 w-3 text-primary/80" />
-        {label}
-      </div>
-      <div className="mt-0.5 text-[15px] font-bold tracking-tight text-foreground tabular-nums">
-        {value}
-      </div>
-    </div>
   );
 }

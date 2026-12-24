@@ -37,11 +37,8 @@ import { isSkillAssessmentEnabled } from "@/lib/skill/featureFlag";
 import { cn } from "@/lib/utils";
 import { SectionHeader } from "@/components/layout/SectionHeader";
 import { SkillAssessmentCTA } from "@/components/skill/SkillAssessmentCTA";
-import {
-  SocialHero,
-  SocialStatTile,
-  GlassPanel,
-} from "@/components/social/_shared";
+import { PlayerPageHeader, PlayerStatTile } from "@/components/layout/PlayerPageHeader";
+import { GlassPanel } from "@/components/social/_shared";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface ProfileSummary {
@@ -309,7 +306,7 @@ export default function PlayerProfile() {
   return (
     <div
       data-testid="profile-page"
-      className="min-h-screen min-w-0 w-full max-w-full bg-background"
+      className="player-page min-h-screen"
     >
       {summary.isError && (
         <div role="alert" className="mx-auto max-w-3xl px-4 py-3 text-sm">
@@ -319,16 +316,29 @@ export default function PlayerProfile() {
           </Button>
         </div>
       )}
-      <SocialHero
-        eyebrow="Player"
+      <PlayerPageHeader
         title={profileName}
+        avatar={
+          <Avatar data-testid="profile-identity" className="h-12 w-12 shrink-0 rounded-2xl border-2 border-amber-300/70 shadow-sm sm:h-14 sm:w-14">
+            <AvatarImage src={profile?.avatar_url || undefined} alt="" />
+            <AvatarFallback className="rounded-2xl bg-slate-900 font-bold text-amber-300">
+              {profileInitials}
+            </AvatarFallback>
+          </Avatar>
+        }
+        subtitle={locationStr && (
+          <p className="mt-1 flex min-w-0 items-start gap-1 text-xs text-white/80 sm:text-sm">
+            <MapPin aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span className="min-w-0 break-words">{locationStr}</span>
+          </p>
+        )}
         action={
           <Button
             type="button"
             variant="outline"
             size="icon"
             onClick={() => navigate("/player/profile/edit")}
-            className="h-10 w-10 rounded-xl border-border/60 bg-card/80 active:scale-95"
+            className="w-11"
             aria-label="Edit profile"
           >
             <Pencil className="h-[18px] w-[18px]" />
@@ -336,30 +346,10 @@ export default function PlayerProfile() {
         }
       >
         <div
-          data-testid="profile-identity"
-          className="mt-3 flex min-w-0 max-w-2xl items-center gap-3"
-        >
-          <Avatar className="h-[58px] w-[58px] shrink-0 rounded-2xl border-2 border-primary/30 shadow-sm">
-            <AvatarImage
-              src={profile?.avatar_url || undefined}
-              alt={profileName}
-            />
-            <AvatarFallback className="rounded-2xl bg-primary/15 font-bold text-primary">
-              {profileInitials}
-            </AvatarFallback>
-          </Avatar>
-          {locationStr && (
-            <p className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
-              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0 break-words">{locationStr}</span>
-            </p>
-          )}
-        </div>
-        <div
           data-testid="profile-stats"
           className="mt-3 grid min-w-0 max-w-2xl grid-cols-3 gap-2"
         >
-          <SocialStatTile
+          <PlayerStatTile
             icon={Gauge}
             label="Rating"
             value={
@@ -367,20 +357,20 @@ export default function PlayerProfile() {
             }
             accent
           />
-          <SocialStatTile
+          <PlayerStatTile
             icon={Trophy}
             label="Matches"
             value={String(profile?.total_matches || 0)}
           />
-          <SocialStatTile
+          <PlayerStatTile
             icon={ClipboardList}
             label="Record"
             value={`${profile?.wins || 0}–${profile?.losses || 0}`}
           />
         </div>
-      </SocialHero>
+      </PlayerPageHeader>
 
-      <div className="container mx-auto min-w-0 max-w-[1400px] px-4 pb-12 pt-4 sm:px-6 lg:px-8 lg:pt-6">
+      <div className="min-w-0">
         {/* A zero-minimum mobile track prevents long menu copy sizing the page wider than the viewport. */}
         <div
           data-testid="profile-menu-grid"

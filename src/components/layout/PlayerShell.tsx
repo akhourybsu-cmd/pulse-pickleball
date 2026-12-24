@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo, Suspense, lazy, type SyntheticEvent } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Trophy, Swords, Users, User, Plus, MessageSquare, MessageCircle } from 'lucide-react';
+import { Home, Trophy, Swords, Users, User, MessageSquare, MessageCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -425,44 +425,6 @@ function PlayerShellContent() {
 
       {/* Restrained screen-reader route announcement (known pages only). */}
       <RouteAnnouncer />
-
-      {/* Record Match FAB — only surfaced on the player tabs where logging
-          a match is a natural next action: the Home dashboard, the Matches
-          history list, and the Play hub. Hidden on Profile (settings-y),
-          the match entry page itself (would loop), and immersive routes
-          (community groups, DMs) where the FAB would clash with their own
-          fixed bottom chrome. */}
-      {(() => {
-        // Home and Matches are intentionally excluded — each has its own
-        // in-content "Record Match" affordance (Home's QuickActionsBar card,
-        // the Matches header button), so a floating FAB there was redundant
-        // and overlapped content.
-        const recordMatchRoutes = [
-          '/player/play',
-        ];
-        const showFab =
-          !isImmersiveRoute &&
-          recordMatchRoutes.some(
-            (r) => location.pathname === r || location.pathname.startsWith(`${r}/`)
-          ) &&
-          !location.pathname.startsWith('/player/matches/new');
-        if (!showFab) return null;
-        return (
-          <Link
-            to="/player/matches/new"
-            aria-label="Record a match"
-            className={cn(
-              'fixed right-4 z-40 flex items-center gap-2 rounded-full',
-              'h-14 pl-5 pr-6 font-semibold text-sm',
-              'play-action',
-              'bottom-[88px] lg:bottom-6 pb-[env(safe-area-inset-bottom)]'
-            )}
-          >
-            <Plus className="h-5 w-5" strokeWidth={2.5} />
-            <span>Record Match</span>
-          </Link>
-        );
-      })()}
 
       {!isImmersiveRoute && <PlayerTabs {...tabs} mobile />}
     </div>

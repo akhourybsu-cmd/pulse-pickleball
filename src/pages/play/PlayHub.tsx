@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { Compass, Key } from 'lucide-react';
+import { useSearchParams, Link, useLocation } from 'react-router-dom';
+import { Compass, KeyRound, Plus } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { PlayerPageHeader } from '@/components/layout/PlayerPageHeader';
@@ -18,21 +18,9 @@ const TabSkeleton = () => (
   </div>
 );
 
-/**
- * PlayHub — player-side discovery surface.
- *
- * Phase 4 of the brand refresh slimmed this page to a single header
- * + embedded FindEvents feed. The RR overhaul Phase 4 adds:
- *   • A "Use a code" header action that opens JoinByInviteCodeDialog
- *   • Deep-link consumer for ?invite=XYZ-ABCD so a shared link can
- *     pre-fill the dialog and auto-preview the event
- *
- * The dialog handles its own auth bounce (user must be signed in to
- * call the join RPC), preview, capacity decision, and navigation.
- */
+/** Upcoming play, event discovery and deep links for round robin invite codes. */
 export default function PlayHub() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const location = useLocation();
   const inviteParam = searchParams.get('invite');
 
@@ -63,26 +51,31 @@ export default function PlayHub() {
 
   return (
     <div className="min-h-screen bg-background">
-      <PlayerPageHeader
-        icon={Compass}
-        title="Play"
-        background="gradient"
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setAutoPreview(false);
-              setDialogOpen(true);
-            }}
-            className="gap-1.5"
-          >
-            <Key className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Use a code</span>
-            <span className="sm:hidden">Code</span>
-          </Button>
-        }
-      />
+      <div className="player-page player-page--narrow pb-0">
+        <PlayerPageHeader
+          icon={Compass}
+          title="Play"
+          action={
+            <div className="player-hero-actions">
+              <Button
+                type="button"
+                onClick={() => {
+                  setAutoPreview(false);
+                  setDialogOpen(true);
+                }}
+                className="play-action"
+              >
+                <KeyRound aria-hidden="true" /> Join with code
+              </Button>
+              <Button asChild variant="outline">
+                <Link to="/player/matches/new" aria-label="Record a match">
+                  <Plus aria-hidden="true" /> Record Match
+                </Link>
+              </Button>
+            </div>
+          }
+        />
+      </div>
 
       {/* Lead with what the player already has coming up... */}
       <UpcomingPlaySection />
