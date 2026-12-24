@@ -1,9 +1,10 @@
-import { Pencil, Calendar, MapPin, Users, LayoutGrid, Target, TrendingUp, FileText, Zap, Lock, Globe, CheckCircle2, Share2, UserPlus, type LucideIcon } from "lucide-react";
-import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
+import type { ReactNode } from "react";
+import { ChevronRight, Calendar, MapPin, Users, LayoutGrid, Target, TrendingUp, FileText, Zap, Lock, Globe, CheckCircle2, Share2, UserPlus, type LucideIcon } from "lucide-react";
+import { useAdminGroups } from "@/hooks/useAdminGroups";
 import { WizardFormData, wizardSchedule, wizardEventDetails, hasNamedRoster } from "../hooks/useWizardSteps";
 import { StepHeader } from "../StepHeader";
 import { cn, formatTime12Hour } from "@/lib/utils";
-import { PRESSABLE, PRESSABLE_CARD } from "@/lib/motion";
+import { PRESSABLE_CARD } from "@/lib/motion";
 import { ScheduleImpactPreview } from "@/components/round-robin/ScheduleImpactPreview";
 
 interface ReviewStepProps {
@@ -14,7 +15,7 @@ interface ReviewStepProps {
 interface ReviewItem {
   icon: LucideIcon;
   label: string;
-  value: string;
+  value: ReactNode;
   /** Index into the wizard steps array to jump back to on edit. */
   stepIndex: number;
 }
@@ -23,10 +24,18 @@ interface ReviewGroup {
   /** Stable id — used as React key. */
   id: string;
   title: string;
-  /** Default step for the group's edit button (the first item's step). */
-  editStepIndex: number;
   items: ReviewItem[];
 }
+
+function CommunitySharing({ formData }: { formData: WizardFormData }) {
+  const { adminGroups } = useAdminGroups();
+  const community = adminGroups.find(group => group.id === formData.groupId)?.name ?? "Selected community";
+  return <>{community} · {formData.groupVisibility === "shared_group" ? "Feed and calendar" : "Members only"}</>;
+}
+
+const dateTime = (date: string) => new Date(date).toLocaleString(undefined, {
+  weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
+});
 
 export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
   const { playerCount, creationPlan, projectedRounds } = wizardSchedule(formData);
@@ -52,24 +61,24 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
   const basics: ReviewItem[] = [
     {
       icon: FileText,
-      label: "Event Name",
-      value: formData.eventName || "Not set",
+      label: "Event name",
+      value: formData.eventName.trim() || "Not set",
       stepIndex: 2,
     },
     {
       icon: Zap,
       label: "Mode",
-      value: formData.eventMode === "immediate" ? "Immediate" : "Future event",
+      value: formData.eventMode === "immediate" ? "Play today" : "Plan ahead",
       stepIndex: 0,
     },
     {
       icon: Calendar,
-      label: "Date & Time",
+      label: "Date & time",
       value:
         formData.eventMode === "immediate"
           ? `Today · ${formData.startTime ? formatTime12Hour(formData.startTime) : "no time set"}`
           : formData.eventDate
-            ? new Date(formData.eventDate).toLocaleString()
+            ? dateTime(formData.eventDate)
             : "Not set",
       stepIndex: 5,
     },
@@ -90,7 +99,7 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
     },
     {
       icon: Users,
-      label: "Players",
+      label: formData.eventMode === "open_registration" ? "Player cap" : "Players",
       value: `${playerCount}`,
       stepIndex: 3,
     },
@@ -102,7 +111,7 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
     },
     {
       icon: Target,
-      label: "Game target / player",
+      label: "Games each",
       value: `${formData.gamesPerPlayer} · ${projectedRounds} round${projectedRounds === 1 ? "" : "s"}`,
       stepIndex: 4,
     },
@@ -119,33 +128,37 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
     },
   ];
 
-  settings.push({ icon: UserPlus, label: "Guests", value: formData.allowGuests ? "Welcome · unrated play" : "Registered players", stepIndex: 6 });
-  settings.push({ icon: Share2, label: "Sharing", value: { personal: "Just me / friends I add", private_group: "Private to a group", shared_group: "Shared to a group" }[formData.groupVisibility], stepIndex: 7 });
+  settings.push({ icon: UserPlus, label: "Guests", value: formData.allowGuests ? "Welcome · unrated play" : "Off", stepIndex: 6 });
+  settings.push({
+    icon: Share2,
+    label: "Sharing",
+    value: formData.groupVisibility === "personal" ? "No community post" : <CommunitySharing formData={formData} />,
+    stepIndex: 7,
+  });
   if (formData.eventMode === "open_registration" && formData.registrationDeadline) {
-    basics.push({ icon: Calendar, label: "Sign-up closes", value: new Date(formData.registrationDeadline).toLocaleString(), stepIndex: 5 });
+    basics.push({ icon: Calendar, label: "Sign-up closes", value: dateTime(formData.registrationDeadline), stepIndex: 5 });
   }
 
   // "Who can join" is only meaningful for open_registration events.
   if (formData.eventMode === "open_registration") {
     settings.push({
       icon: formData.isInviteOnly ? Lock : Globe,
-      label: "Who can join",
-      value: formData.isInviteOnly ? "Invite only" : "Open to everyone",
+      label: "Registration",
+      value: formData.isInviteOnly ? "Invite code required" : "No code required",
       stepIndex: 2,
     });
   }
 
   const groups: ReviewGroup[] = [
-    { id: "basics", title: "Basics", editStepIndex: 2, items: basics },
-    { id: "schedule", title: "Schedule", editStepIndex: 4, items: schedule },
-    { id: "settings", title: "Ratings & access", editStepIndex: 6, items: settings },
+    { id: "basics", title: "Basics", items: basics },
+    { id: "schedule", title: "Schedule", items: schedule },
+    { id: "settings", title: "Ratings & access", items: settings },
   ];
 
   if (formData.notes) {
     groups.push({
       id: "notes",
       title: "Notes",
-      editStepIndex: 2,
       items: [
         {
           icon: FileText,
@@ -161,8 +174,8 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
     <div className="flex flex-col h-full">
       <StepHeader
         icon={CheckCircle2}
-        title="Ready for a great event?"
-        description="Your event, all together. Fine-tune any detail before you create it."
+        title="Review your round robin"
+        description="Select any detail to change it before creating your event."
       />
 
       <div className="rr-review-grid flex-1">
@@ -174,22 +187,9 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
               "transition-colors hover:border-primary/30",
             )}
           >
-            <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border/40">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                {group.title}
-              </h3>
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn("group/edit h-11 -mr-2 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground", PRESSABLE)}
-                aria-label={`Edit ${group.title.toLowerCase()}`}
-                onClick={() => onEdit(group.editStepIndex)}
-              >
-                <Pencil className="h-3 w-3 motion-safe:transition-transform motion-safe:group-hover/edit:-rotate-12" />
-                Edit
-              </Button>
-            </div>
-
+            <h3 className="border-b border-border/40 bg-muted/40 px-3 py-2.5 text-xs font-semibold">
+              {group.title}
+            </h3>
             <div className="divide-y divide-border/30">
               {group.items.map((item, i) => {
                 const Icon = item.icon;
@@ -199,19 +199,20 @@ export function ReviewStep({ formData, onEdit }: ReviewStepProps) {
                     type="button"
                     onClick={() => onEdit(item.stepIndex)}
                     className={cn(
-                      "w-full flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 text-left",
+                      "grid min-h-11 w-full grid-cols-[1rem_minmax(0,5.5rem)_minmax(0,1fr)_1rem] items-center gap-2 px-3 py-2.5 text-left",
                       "transition-colors hover:bg-muted/40 active:bg-muted/60",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40",
                       PRESSABLE_CARD,
                     )}
                   >
                     <Icon className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-                    <span className="text-xs text-muted-foreground flex-shrink-0 w-24">
+                    <span className="text-xs text-muted-foreground">
                       {item.label}
                     </span>
-                    <span className="text-sm font-medium text-foreground break-words min-w-0 basis-32 flex-1">
+                    <span className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
                       {item.value}
                     </span>
+                    <ChevronRight aria-hidden className="h-4 w-4 text-muted-foreground" />
                   </button>
                 );
               })}

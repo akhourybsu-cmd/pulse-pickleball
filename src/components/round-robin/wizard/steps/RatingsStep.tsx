@@ -49,20 +49,18 @@ export function RatingsStep({
         description="Does this event count toward PULSE ratings?"
       />
 
-      <div className="flex-1 space-y-6">
+      <div className="flex-1 space-y-4">
         {/* Guest toggle */}
-        <div className="p-5 rounded-xl border bg-card">
+        <div className="p-4 sm:p-5 rounded-2xl border bg-card">
           <div className="flex items-start justify-between gap-4">
             <div className="flex items-start gap-3">
-              <div className="p-2 sm:p-3 rounded-lg bg-muted shrink-0 shrink-0">
+              <div className="p-2 sm:p-3 rounded-lg bg-muted shrink-0">
                 <UserPlus className="h-5 w-5" />
               </div>
               <div className="space-y-1">
                 <p className="font-semibold leading-tight">Allow guest players</p>
                 <p className="text-sm text-muted-foreground">
-                  Guest players are great for open play and casual groups.
-                  Because guests are unverified, this round robin won't count
-                  toward PULSE Ratings.
+                  Guests can play without a PULSE account. This turns off ratings.
                 </p>
               </div>
             </div>
@@ -89,7 +87,7 @@ export function RatingsStep({
         {/* Rating eligible */}
         <div
           className={cn(
-            "flex items-center justify-between gap-3 p-4 sm:p-5 rounded-xl border bg-card transition-opacity",
+            "flex items-center justify-between gap-3 p-4 sm:p-5 rounded-2xl border bg-card transition-opacity",
             allowGuests && "opacity-70",
           )}
         >
@@ -98,7 +96,7 @@ export function RatingsStep({
               <TrendingUp className="h-5 w-5" />
             </div>
             <div>
-              <p className="font-semibold">Rating Eligible</p>
+              <p className="font-semibold">Rated play</p>
               <p className="text-sm text-muted-foreground">
                 {allowGuests
                   ? "Off while guests are allowed"
@@ -116,7 +114,7 @@ export function RatingsStep({
 
         {effectiveRatingEligible && (
           <motion.div {...reveal} className="space-y-2">
-            <Label className="text-sm font-medium">Rating Type</Label>
+            <Label className="text-sm font-medium">Rating type</Label>
             <Select value={ratingType} onValueChange={onRatingTypeChange}>
               <SelectTrigger aria-label="Rating type" className="h-14">
                 <SelectValue placeholder="Select rating type" />

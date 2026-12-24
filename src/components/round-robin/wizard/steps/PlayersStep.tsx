@@ -60,8 +60,7 @@ export function PlayersStep({
         <div className="min-w-0">
           <p className="font-semibold text-sm">Allow guest players</p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Add unregistered players by name. Turning this on opens a Guest
-            tab in the picker and disables PULSE Ratings for this event.
+            Add guests by name in the player picker. This turns off ratings.
           </p>
         </div>
         <Switch
@@ -74,7 +73,7 @@ export function PlayersStep({
         />
       </div>
       {allowGuests && (
-        <div className="mt-3 flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+        <div className="pulse-panel-in mt-3 flex items-start gap-2 rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
           <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
           <span>
             Guests can be scheduled and play matches like anyone else — but
@@ -102,7 +101,7 @@ export function PlayersStep({
           description="Set the cap on registrations."
         />
 
-        <div className="rr-count-surface flex-1 flex flex-col items-center justify-center">
+        <div className="pulse-panel-in rr-count-surface flex-1 flex flex-col items-center justify-center">
           <WizardStepper
             value={maxPlayers}
             onChange={onMaxPlayersChange}
@@ -132,7 +131,7 @@ export function PlayersStep({
         <StepHeader
           icon={Users}
           title="How are you adding players?"
-          description="Count only, or pick them individually."
+          description="Choose a method. You can switch at any time."
         />
 
         <div className="rr-choice-grid flex-1">
@@ -151,7 +150,7 @@ export function PlayersStep({
             <div>
               <p className="font-semibold">Add players now</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Select players from your roster
+                Choose players for your lineup.
               </p>
             </div>
           </button>
@@ -171,7 +170,7 @@ export function PlayersStep({
             <div>
               <p className="font-semibold">Enter player count</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Just specify how many will play
+                Set up rotations and add names later.
               </p>
             </div>
           </button>
@@ -193,7 +192,7 @@ export function PlayersStep({
         />
         {methodTabs}
 
-        <div className="rr-count-surface flex-1 flex flex-col items-center justify-center">
+        <div className="pulse-panel-in rr-count-surface flex-1 flex flex-col items-center justify-center">
           <WizardStepper
             value={playerCount}
             onChange={onPlayerCountChange}
@@ -246,7 +245,7 @@ export function PlayersStep({
       />
       {methodTabs}
 
-      <div className="flex-1 space-y-4">
+      <div className="pulse-panel-in flex-1 space-y-4">
         {guestToggle}
 
         <PlayerPickerSheet

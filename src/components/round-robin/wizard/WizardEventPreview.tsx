@@ -13,8 +13,8 @@ export function WizardEventPreview(props: PreviewProps) {
 export function EventPreviewButton(props: PreviewProps) {
   return (
     <Sheet>
-      <SheetTrigger className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-xs font-semibold xl:hidden">
-        <Eye className="h-4 w-4" /> Preview
+      <SheetTrigger aria-label="Preview" className="pulse-press flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-2.5 text-xs font-semibold text-white hover:bg-white/20 xl:hidden">
+        <Eye className="h-4 w-4" /><span className="max-[359px]:hidden">Preview</span>
       </SheetTrigger>
       <SheetContent side="bottom" className="mx-auto max-h-[90dvh] max-w-md overflow-y-auto rounded-t-3xl px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
         <SheetTitle className="mb-4">Event preview</SheetTitle>
@@ -41,7 +41,7 @@ function EventTicket({ formData }: PreviewProps) {
       <CourtLineup players={count} courts={formData.courtCount} matchesPerRound={mixedLimit} />
       <div className="p-5 xl:p-6">
         <p className="rr-eyebrow text-muted-foreground">Round robin</p>
-        <h2 className="mt-3 break-words text-xl font-semibold leading-tight">{formData.eventName.trim() || "Your event name"}</h2>
+        <h2 className="mt-3 [overflow-wrap:anywhere] text-xl font-semibold leading-tight">{formData.eventName.trim() || "Your event name"}</h2>
         <p className="mt-2 text-xs text-muted-foreground">{format} · {formData.eventMode === "immediate" ? "Play today" : "Future event"}</p>
         <div className="my-5 space-y-3 text-xs text-muted-foreground">
           <p className="flex items-start gap-2"><MapPin className="h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 break-words">{location || "Choose a location"}</span></p>
