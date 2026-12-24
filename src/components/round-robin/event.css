@@ -1,6 +1,7 @@
 /* Gold is an accent on light surfaces. Use a darker shade for small type. */
 :is(.rr-event-page, .rr-event-modal, .rr-control-menu, .rr-command) {
   --rr-ink: #764600;
+  --rr-danger: #a3232a;
   --rr-live: #086042;
   --rr-live-bg: #d9f6e8;
   --muted-foreground: 215 17% 37%;
@@ -8,11 +9,13 @@
 .dark :is(.rr-event-page, .rr-event-modal, .rr-control-menu, .rr-command),
 :is(.rr-event-page, .rr-event-modal, .rr-control-menu, .rr-command).dark {
   --rr-ink: #ffcf68;
+  --rr-danger: #ffa4a4;
   --rr-live: #86efc2;
   --rr-live-bg: #113d36;
   --muted-foreground: 214 23% 75%;
 }
 :is(.rr-event-main, .rr-host-menu, .rr-control-menu, .rr-event-modal) .text-primary { color: var(--rr-ink); }
+:is(.rr-event-main, .rr-control-menu, .rr-event-modal) .text-destructive { color: var(--rr-danger); }
 .rr-event-page {
   --rr-bar: calc(56px + env(safe-area-inset-top, 0px));
   --rr-tabs: 52px;

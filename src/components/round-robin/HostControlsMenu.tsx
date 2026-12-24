@@ -307,7 +307,7 @@ export function HostControlsMenu({
 
         {groups.map((group) => (
           <div key={group.key}>
-            <div className="px-2 pt-2 pb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-muted-foreground/70">
+            <div className="px-2 pt-2 pb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
               {GROUP_LABELS[group.key]}
             </div>
             <div className="rounded-lg border border-border/50 bg-card/50 overflow-hidden divide-y divide-border/40">
@@ -320,7 +320,7 @@ export function HostControlsMenu({
                     disabled={e.disabled}
                     className={cn(
                       "gap-3 cursor-pointer rounded-none px-2 py-2 items-start focus:bg-muted/70",
-                      e.destructive && "text-destructive focus:text-destructive focus:bg-destructive/10",
+                      e.destructive && "text-destructive focus:text-[var(--rr-danger)] focus:bg-destructive/10",
                     )}
                   >
                     <span className={cn(
@@ -333,7 +333,7 @@ export function HostControlsMenu({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-semibold leading-tight">{e.label}</span>
-                      <span className="block mt-0.5 text-[11px] text-muted-foreground leading-snug">
+                      <span className="block mt-0.5 text-xs text-muted-foreground leading-snug">
                         {e.hint}
                       </span>
                     </span>
