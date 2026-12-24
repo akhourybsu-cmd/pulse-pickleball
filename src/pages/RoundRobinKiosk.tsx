@@ -440,7 +440,7 @@ export default function RoundRobinKiosk() {
   const leave = () => {
     if (document.fullscreenElement)
       void document.exitFullscreen().catch(() => undefined);
-    navigate(`/round-robin/${eventId}`);
+    navigate(`/round-robin/${eventId}`, { replace: true });
   };
 
   return (

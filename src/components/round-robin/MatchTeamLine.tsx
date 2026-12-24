@@ -34,7 +34,6 @@ export function MatchTeamLine({
     <div
       className={cn(
         "flex items-center gap-2 min-w-0 transition-colors",
-        isLoser && "opacity-60",
         className,
       )}
     >
@@ -50,8 +49,8 @@ export function MatchTeamLine({
       </span>
       <span
         className={cn(
-          "truncate text-sm",
-          isWinner ? "font-semibold text-foreground" : "text-foreground/90",
+          "min-w-0 text-sm [overflow-wrap:anywhere]",
+          isWinner ? "font-semibold text-foreground" : isLoser ? "text-muted-foreground" : "text-foreground",
         )}
       >
         {player1} <span className="text-muted-foreground">&amp;</span> {player2}

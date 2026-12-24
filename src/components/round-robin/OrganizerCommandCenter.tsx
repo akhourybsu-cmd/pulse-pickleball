@@ -17,6 +17,7 @@ interface Props {
   status: 'draft' | 'live' | 'completed' | 'voided';
   voided: boolean;
   currentRound: number;
+  viewedRound?: number;
   totalRounds: number;
   canStart: boolean;
   matches: CommandMatch[];
@@ -35,6 +36,7 @@ interface Props {
 export function OrganizerCommandCenter(props: Props) {
   const theme=useScopedTheme();
   const [open, setOpen] = useState(false);
+  const [courtsByRound, setCourtsByRound] = useState<Record<number, string>>({});
   const [actionBusy, setActionBusy] = useState(false);
   const actionRef = useRef(false);
   async function runAction(action: () => Promise<void>) {
@@ -47,32 +49,41 @@ export function OrganizerCommandCenter(props: Props) {
   return (
     <Dialog.Root open={open} onOpenChange={next => { if (!props.busy && !actionRef.current) setOpen(next); }}>
       <Dialog.Trigger asChild>
-        <button className="rr-command-launch">
-          <span className="rr-command-launch-icon"><Maximize2 size={20} /></span>
-          <span><strong>Command center</strong><small>Full-screen courts & schedule</small></span>
-          <ArrowRight size={19} aria-hidden="true" />
+        <button type="button" className="rr-command-launch">
+          <Maximize2 size={17} aria-hidden />
+          Command center
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className={cn(theme?.className,"rr-command-overlay")} style={theme?.style} />
         <Dialog.Content className={cn(theme?.className,"rr-command")} style={theme?.style} onOpenAutoFocus={event => event.preventDefault()}>
-          <CommandPanel {...props} busy={props.busy || actionBusy} runAction={runAction} />
+          <CommandPanel {...props} busy={props.busy || actionBusy} runAction={runAction}
+            courtsByRound={courtsByRound}
+            onCourtChange={(round, id) => setCourtsByRound(prev => ({ ...prev, [round]: id }))}
+          />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-function CommandPanel(props: Props & { runAction: (action: () => Promise<void>) => Promise<void> }) {
+function CommandPanel(props: Props & {
+  runAction: (action: () => Promise<void>) => Promise<void>;
+  courtsByRound: Record<number, string>;
+  onCourtChange: (round: number, id: string) => void;
+}) {
   const { name, status, voided, currentRound, totalRounds, scores, savingScore, busy, loadError } = props;
-  const [mode, setMode] = useState<Mode>(status === 'completed' || status === 'voided' || voided ? 'schedule' : 'live');
-  const [browsedRound, setBrowsedRound] = useState(currentRound);
-  const [selectedCourt, setSelectedCourt] = useState<string | null>(null);
+  const ended = voided || status === 'voided' || status === 'completed';
+  const initialRound = props.viewedRound ?? currentRound;
+  const [chosenMode, setMode] = useState<Mode>(ended || initialRound !== currentRound ? 'schedule' : 'live');
+  const [browsedRound, setBrowsedRound] = useState(initialRound);
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const data = commandSchedule(props.matches, currentRound);
-  const ended = voided || status === 'voided' || status === 'completed';
-  const round = mode === 'live' ? currentRound : mode === 'next' ? ended ? null : status === 'draft' ? data.rounds[0] ?? null : data.nextRound
+  const showNext = !ended && status === 'live' && data.nextRound !== null;
+  const mode = chosenMode === 'next' && !showNext ? 'live' : chosenMode;
+  const round = mode === 'live' ? currentRound : mode === 'next' ? data.nextRound
     : data.rounds.includes(browsedRound) ? browsedRound : data.rounds[0] ?? null;
   const roundIndex = round === null ? -1 : data.rounds.indexOf(round);
   const roundMatches = data.matches.filter(match => match.round_no === round);
@@ -84,6 +95,7 @@ function CommandPanel(props: Props & { runAction: (action: () => Promise<void>) 
     return { id, name: team[index] ?? 'Player' };
   });
   const pages = courts.length + (resting.length > 0 ? 1 : 0);
+  const selectedCourt = round === null ? undefined : props.courtsByRound[round];
   const selectedIndex = selectedCourt === 'rest' && resting.length ? courts.length : courts.findIndex(match => match.id === selectedCourt);
   const courtIndex = Math.max(0, selectedIndex);
   const match = courts[courtIndex];
@@ -93,14 +105,23 @@ function CommandPanel(props: Props & { runAction: (action: () => Promise<void>) 
   const result = !!match && countsTowardScore(match);
 
   useEffect(() => {
+    if (tabsRef.current) tabsRef.current.scrollTop = 0;
+  }, [mode, round, courtIndex]);
+
+  useEffect(() => {
     closeRef.current?.focus();
     // Follow the visible area when a mobile score keyboard opens.
     const viewport = window.visualViewport;
     const resize = () => {
       const frame = panelRef.current?.parentElement;
       if (!frame || !viewport) return;
+      const shrinking = viewport.height < frame.clientHeight;
       frame.style.height = `${viewport.height}px`;
       frame.style.top = `${viewport.offsetTop}px`;
+      const focused = document.activeElement;
+      if (shrinking && focused instanceof HTMLInputElement && frame.contains(focused)) {
+        focused.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
     };
     resize();
     viewport?.addEventListener('resize', resize);
@@ -111,8 +132,10 @@ function CommandPanel(props: Props & { runAction: (action: () => Promise<void>) 
     };
   }, []);
 
-  function changeRound(value: number) { setBrowsedRound(value); setSelectedCourt(null); }
-  function changeCourt(index: number) { setSelectedCourt(courts[index]?.id ?? 'rest'); }
+  function changeRound(value: number) { setBrowsedRound(value); }
+  function changeCourt(index: number) {
+    if (round !== null) props.onCourtChange(round, courts[index]?.id ?? 'rest');
+  }
 
   const roundAction = commandRoundAction(data.rounds, currentRound, totalRounds);
   const primaryAction = status === 'draft' ? props.onStart : roundAction === 'advance' ? props.onAdvance : props.onComplete;
@@ -126,7 +149,7 @@ function CommandPanel(props: Props & { runAction: (action: () => Promise<void>) 
         <Dialog.Close asChild><button ref={closeRef} className="rr-command-close" aria-label="Close command center"><X size={20} /><span>Close</span></button></Dialog.Close>
         <Dialog.Description className="sr-only">Browse courts and rounds, enter live scores, and move play forward. Browsing the schedule does not advance the event.</Dialog.Description>
       </header>
-      <Tabs className="rr-command-tabs" value={mode} onValueChange={value => { setMode(value as Mode); setSelectedCourt(null); }}>
+      <Tabs ref={tabsRef} className="rr-command-tabs" value={mode} onValueChange={value => setMode(value as Mode)}>
         <div className="rr-command-roundbar">
           {mode === 'schedule' ? (
             <div className="rr-command-picker">
@@ -163,7 +186,7 @@ function CommandPanel(props: Props & { runAction: (action: () => Promise<void>) 
                   </div>
                   <div className="rr-command-court-action">
                     {canScore ? <Button disabled={waiting || scores[match.id]?.team1_score === undefined || scores[match.id]?.team2_score === undefined} onClick={() => void runAction(() => props.onSaveScore(match.id))}>{savingScore === match.id ? 'Saving…' : 'Save score'}<Check size={16} /></Button>
-                      : <p>{match.abandoned ? 'This court is resolved. Its result is excluded from standings and player totals.' : result ? 'Result recorded. Browse the next court when ready.' : ended ? 'Event closed · schedule kept for reference.' : status === 'draft' ? 'Start the event when your players are ready.' : `Saved assignment · starts when round ${round} goes live.`}</p>}
+                      : <p>{match.abandoned ? 'This court is resolved. Its result is excluded from standings and player totals.' : result ? 'Result recorded. Browse the next court when ready.' : ended ? 'Event closed · schedule kept for reference.' : status === 'draft' ? 'Start the event when your players are ready.' : round != null && round < currentRound ? 'No result recorded for this court.' : `Saved assignment · starts when round ${round} goes live.`}</p>}
                   </div>
                 </article>
               ) : resting.length > 0 ? (
@@ -183,12 +206,16 @@ function CommandPanel(props: Props & { runAction: (action: () => Promise<void>) 
         <footer className="rr-command-footer">
           {!ended && <div className="rr-command-mission">
             <div aria-live="polite"><strong>{status === 'draft' ? props.canStart ? 'Your courts are ready' : 'Confirm at least 4 players' : `${data.progress.resolved} / ${data.progress.total} courts resolved`}</strong><small>{status === 'draft' ? `${totalRounds} rounds planned` : `Live round ${currentRound}`}</small></div>
-            {(status === 'draft' || data.progress.canClose) ? <Button disabled={waiting || !!loadError || !data.rounds.length || (status === 'draft' ? !props.canStart : !roundAction)} onClick={() => void runAction(primaryAction)}>{waiting ? 'Working…' : primaryLabel}<ArrowRight size={16} /></Button>
+            {round !== currentRound ? (
+              <Button variant="outline" onClick={() => setMode('live')}>
+                {status === 'draft' ? 'First round' : 'Back to live'}<Activity size={16} />
+              </Button>
+            ) : (status === 'draft' || data.progress.canClose) ? <Button disabled={waiting || !!loadError || !data.rounds.length || (status === 'draft' ? !props.canStart : !roundAction)} onClick={() => void runAction(primaryAction)}>{waiting ? 'Working…' : primaryLabel}<ArrowRight size={16} /></Button>
               : <span className="rr-command-pending">{data.progress.pending} to go</span>}
           </div>}
           <TabsList className="rr-command-nav" aria-label="Command center views">
             <TabsTrigger value="live"><Activity size={18} /><span>{ended || status === 'draft' ? 'Courts' : 'Live courts'}</span></TabsTrigger>
-            <TabsTrigger value="next"><ArrowRight size={18} /><span>Next up</span></TabsTrigger>
+            {showNext && <TabsTrigger value="next"><ArrowRight size={18} /><span>Next up</span></TabsTrigger>}
             <TabsTrigger value="schedule"><ListOrdered size={18} /><span>Schedule</span></TabsTrigger>
           </TabsList>
         </footer>

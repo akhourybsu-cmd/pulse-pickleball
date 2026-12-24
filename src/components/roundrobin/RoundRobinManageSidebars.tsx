@@ -32,7 +32,6 @@ export interface RRSidebarProps {
   ratingEligible: boolean;
   allowGuests: boolean;
   onAddPlayers: () => void;
-  onGenerateSchedule: () => void;
   onEditEvent: () => void;
   onGoToPlayers: () => void;
 }
@@ -131,16 +130,7 @@ export function RRLeftSidebar(props: RRSidebarProps) {
             className="rr-button rr-pressable w-full h-11 rounded-xl border border-border bg-card text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-muted/50 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none"
           >
             <Pencil className="w-4 h-4" />
-            Edit schedule mode
-          </button>
-          <button
-            type="button"
-            onClick={props.onGenerateSchedule}
-            disabled={eventLocked || props.playerCount < MIN_PLAYERS}
-            className="rr-button rr-pressable w-full h-11 rounded-xl border border-border bg-card text-sm font-medium inline-flex items-center justify-center gap-2 hover:bg-muted/50 active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none"
-          >
-            <Zap className="w-4 h-4" />
-            Generate Schedule
+            Event settings
           </button>
         </div>
       </SidebarCard>

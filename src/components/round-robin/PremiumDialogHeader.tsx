@@ -39,7 +39,7 @@ export function PremiumDialogHeader({
           )}
           <div className="min-w-0">
             {eyebrow && (
-              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary/80">
+              <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
                 {eyebrow}
               </div>
             )}

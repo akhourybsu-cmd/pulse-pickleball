@@ -78,7 +78,7 @@ export function RoundScheduleSummary({
         {summary.games === 1 ? "game" : "games"} scored
       </span>
       {summary.resolved > 0 && <span>{summary.resolved} without a result</span>}
-      <span>{summary.resting} resting</span>
+      {summary.resting > 0 && <span>{summary.resting} resting</span>}
     </div>
   );
 }

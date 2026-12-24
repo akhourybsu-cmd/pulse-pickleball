@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useRoundSelection } from '@/components/round-robin/useRoundSelection';
 import { ScheduleRoundCarousel } from '@/components/round-robin/ScheduleRoundCarousel';
 import { CourtsRoundsDialog } from '@/components/round-robin/CourtsRoundsDialog';
 import { NumericStepper } from '@/components/round-robin/NumericStepper';
@@ -27,10 +28,13 @@ vi.mock('@/components/ui/carousel', () => ({
   CarouselContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   CarouselItem: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => <section {...props}>{children}</section>,
 }));
-vi.mock('framer-motion', () => ({
-  motion: { div: ({ children }: { children: React.ReactNode }) => <div>{children}</div> },
-  useReducedMotion: () => true,
-}));
+vi.mock('framer-motion', async () => {
+  const React = await import('react');
+  return {
+    motion: { div: React.forwardRef<HTMLDivElement, React.PropsWithChildren>(({ children }, ref) => <div ref={ref}>{children}</div>) },
+    useReducedMotion: () => true,
+  };
+});
 vi.mock('@/components/round-robin/ResponsiveSettingsModal', () => ({
   ResponsiveSettingsModal: ({ open, children, footer }: { open: boolean; children: React.ReactNode; footer: React.ReactNode }) => open ? <div>{children}{footer}</div> : null,
   ModalActions: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
@@ -87,6 +91,36 @@ it('navigates actual saved round numbers without creating phantom rounds', () =>
   act(() => root.root.findByProps({ 'aria-label': 'Choose round' }).props.onChange({ target: { value: '7' } }));
   expect(carousel.api.selectedScrollSnap()).toBe(2);
   expect(root.root.findAllByType('section').filter(node => !node.props['aria-hidden'])[0].props['aria-label']).toBe('Round 7');
+});
+
+it('keeps a preview across tabs, returns to live, and follows live again when play catches up', () => {
+  function Schedule({ live, open = true, rounds = [1, 4, 7, 8] }: { live: number; open?: boolean; rounds?: number[] }) {
+    const { viewedRound, viewRound } = useRoundSelection('test-event', live, rounds);
+    return open ? (
+      <ScheduleRoundCarousel totalRounds={rounds.length} roundNumbers={rounds} currentRound={viewedRound}
+        liveRound={live} onViewRound={viewRound} courtsForRound={n => n === 7 ? [2, 5, 8] : [1]}>
+        {n => <span>{n}</span>}
+      </ScheduleRoundCarousel>
+    ) : null;
+  }
+  const picker = () => root.root.findByProps({ 'aria-label': 'Choose round' });
+  act(() => { root = create(<Schedule live={1} />); });
+  act(() => picker().props.onChange({ target: { value: '7' } }));
+  act(() => root.update(<Schedule live={1} open={false} />));
+  act(() => root.update(<Schedule live={4} />));
+  expect(picker().props.value).toBe(7);
+  const courts = root.root.findByProps({ 'aria-label': 'Jump to court' }).findAllByType('option');
+  expect(courts.map(option => option.props.value)).toEqual(['', 2, 5, 8]);
+  act(() => root.root.findByProps({ 'aria-label': 'Back to live round 4' }).props.onClick());
+  expect(picker().props.value).toBe(4);
+  expect(root.root.findAllByProps({ 'aria-label': 'Jump to court' })).toHaveLength(0);
+  act(() => carousel.api.scrollNext());
+  act(() => root.update(<Schedule live={7} />));
+  act(() => root.update(<Schedule live={8} />));
+  expect(picker().props.value).toBe(8);
+  act(() => carousel.api.scrollTo(1));
+  act(() => root.update(<Schedule live={8} rounds={[1, 7, 8]} />));
+  expect(picker().props.value).toBe(8);
 });
 
 it('does no schedule planning for a closed settings menu or unrelated renders, but replans changed settings', () => {

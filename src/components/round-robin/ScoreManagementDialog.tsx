@@ -4,10 +4,7 @@ import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinB
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -21,7 +18,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Edit3, Trash2, Ban, AlertTriangle, ChevronRight, ChevronLeft, ShieldCheck, ClipboardList } from "lucide-react";
 import { PremiumDialogHeader } from "./PremiumDialogHeader";
@@ -60,6 +56,8 @@ interface ScoreManagementDialogProps {
   onOpenChange: (open: boolean) => void;
   schedule: ScheduleMatch[];
   isAdmin: boolean;
+  currentRound?: number;
+  initialRound?: number;
   eventStatus?: "draft" | "live" | "completed" | "voided";
   ratingEligible: boolean;
   getPlayerName: (playerId: string | null) => string;
@@ -74,6 +72,8 @@ export function ScoreManagementDialog({
   open,
   onOpenChange,
   schedule,
+  currentRound,
+  initialRound,
   isAdmin,
   eventStatus = "live",
   getPlayerName,
@@ -82,17 +82,19 @@ export function ScoreManagementDialog({
   onDeleteMatch,
 }: ScoreManagementDialogProps) {
   const [mode, setMode] = useState<ActionMode>(null);
-  const [selectedRound, setSelectedRound] = useState<number>(1);
+  const [selectedRound, setSelectedRound] = useState(initialRound ?? 1);
+  const wasOpen = useRef(false);
   const [selectedMatch, setSelectedMatch] = useState<string>("");
-  const [team1Score, setTeam1Score] = useState<number>(0);
-  const [team2Score, setTeam2Score] = useState<number>(0);
+  const [team1Score, setTeam1Score] = useState<number | "">("");
+  const [team2Score, setTeam2Score] = useState<number | "">("");
   const [loading, setLoading] = useState(false);
   const savingRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const invalidScore = ![team1Score, team2Score].every(value => Number.isInteger(value) && value >= 0 && value <= 99) || Math.abs(team1Score - team2Score) < 2;
+  const invalidScore = team1Score === "" || team2Score === "" || ![team1Score, team2Score].every(value => Number.isInteger(value) && value >= 0 && value <= 99) || Math.abs(team1Score - team2Score) < 2;
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
 
-  const availableMatches = schedule.filter(s => !s.abandoned && !s.voided_at && !s.superseded_by_schedule_id);
+  const availableMatches = schedule.filter(s => !s.abandoned && !s.voided_at && !s.superseded_by_schedule_id &&
+    (eventStatus !== "live" || currentRound == null || s.round_no <= currentRound));
   const scoredMatches = availableMatches.filter(s =>
     !s.is_bye && (s.team1_score !== null || s.team2_score !== null)
   );
@@ -111,13 +113,16 @@ export function ScoreManagementDialog({
   const showingAllMatches = mode === null || mode === 'enter';
   const selectableRounds = (showingAllMatches ? allRounds : roundsWithScores).join(',');
   useEffect(() => {
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
     if (!open || savingRef.current) return;
     const rounds = selectableRounds.split(',').filter(Boolean).map(Number);
-    if (rounds.length && !rounds.includes(selectedRound)) {
-      setSelectedRound(rounds[0]);
+    if (rounds.length && (opening || !rounds.includes(selectedRound))) {
+      const preferred = initialRound ?? selectedRound;
+      setSelectedRound(rounds.includes(preferred) ? preferred : rounds[0]);
       setSelectedMatch('');
     }
-  }, [open, selectableRounds, selectedRound]);
+  }, [open, selectableRounds, selectedRound, initialRound]);
   const roundMatches = (showingAllMatches ? allMatches : scoredMatches).filter(m => m.round_no === selectedRound);
   const selectedMatchData = roundMatches.find(m => m.id === selectedMatch);
 
@@ -126,13 +131,13 @@ export function ScoreManagementDialog({
   const savedTeam2 = selectedMatchData?.team2_score;
   useEffect(() => {
     if (selectedId) {
-      setTeam1Score(savedTeam1 ?? 0);
-      setTeam2Score(savedTeam2 ?? 0);
+      setTeam1Score(savedTeam1 ?? "");
+      setTeam2Score(savedTeam2 ?? "");
     }
   }, [selectedId, savedTeam1, savedTeam2]);
 
   const handleEditScore = async () => {
-    if (!selectedMatchData || invalidScore || savingRef.current) return;
+    if (!selectedMatchData || team1Score === "" || team2Score === "" || invalidScore || savingRef.current) return;
     setSaveError(null);
     
     savingRef.current = true;
@@ -188,8 +193,8 @@ export function ScoreManagementDialog({
     setSaveError(null);
     setMode(null);
     setSelectedMatch("");
-    setTeam1Score(0);
-    setTeam2Score(0);
+    setTeam1Score("");
+    setTeam2Score("");
   };
 
   const handleClose = () => {
@@ -219,7 +224,7 @@ export function ScoreManagementDialog({
               <Alert>
                 <AlertTriangle className="w-4 h-4" />
                 <AlertDescription>
-                  No matches in the schedule yet.
+                  No matches available for score corrections.
                 </AlertDescription>
               </Alert>
             ) : (
@@ -401,11 +406,13 @@ export function ScoreManagementDialog({
                               inputMode="numeric"
                               min="0"
                               max="99"
+                              aria-label="Team A score"
+                              placeholder="—"
                               value={team1Score}
-                              onChange={(e) => setTeam1Score(Number(e.target.value))}
+                              onChange={e => setTeam1Score(e.target.value === "" ? "" : Number(e.target.value))}
                               className="h-12 text-2xl text-center font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-primary"
                             />
-                            <p className="text-xs text-muted-foreground truncate">
+                            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                               {getPlayerName(selectedMatchData.a1_player_id ?? selectedMatchData.a1_guest_id)} &amp; {getPlayerName(selectedMatchData.a2_player_id ?? selectedMatchData.a2_guest_id)}
                             </p>
                           </div>
@@ -416,11 +423,13 @@ export function ScoreManagementDialog({
                               inputMode="numeric"
                               min="0"
                               max="99"
+                              aria-label="Team B score"
+                              placeholder="—"
                               value={team2Score}
-                              onChange={(e) => setTeam2Score(Number(e.target.value))}
+                              onChange={e => setTeam2Score(e.target.value === "" ? "" : Number(e.target.value))}
                               className="h-12 text-2xl text-center font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-primary"
                             />
-                            <p className="text-xs text-muted-foreground truncate">
+                            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                               {getPlayerName(selectedMatchData.b1_player_id ?? selectedMatchData.b1_guest_id)} &amp; {getPlayerName(selectedMatchData.b2_player_id ?? selectedMatchData.b2_guest_id)}
                             </p>
                           </div>
@@ -481,11 +490,13 @@ export function ScoreManagementDialog({
                               inputMode="numeric"
                               min="0"
                               max="99"
+                              aria-label="Team A score"
+                              placeholder="—"
                               value={team1Score}
-                              onChange={(e) => setTeam1Score(Number(e.target.value))}
+                              onChange={e => setTeam1Score(e.target.value === "" ? "" : Number(e.target.value))}
                               className="h-12 text-2xl text-center font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-primary"
                             />
-                            <p className="text-xs text-muted-foreground truncate">
+                            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                               {getPlayerName(selectedMatchData.a1_player_id ?? selectedMatchData.a1_guest_id)} &amp; {getPlayerName(selectedMatchData.a2_player_id ?? selectedMatchData.a2_guest_id)}
                             </p>
                           </div>
@@ -496,11 +507,13 @@ export function ScoreManagementDialog({
                               inputMode="numeric"
                               min="0"
                               max="99"
+                              aria-label="Team B score"
+                              placeholder="—"
                               value={team2Score}
-                              onChange={(e) => setTeam2Score(Number(e.target.value))}
+                              onChange={e => setTeam2Score(e.target.value === "" ? "" : Number(e.target.value))}
                               className="h-12 text-2xl text-center font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-primary"
                             />
-                            <p className="text-xs text-muted-foreground truncate">
+                            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                               {getPlayerName(selectedMatchData.b1_player_id ?? selectedMatchData.b1_guest_id)} &amp; {getPlayerName(selectedMatchData.b2_player_id ?? selectedMatchData.b2_guest_id)}
                             </p>
                           </div>
