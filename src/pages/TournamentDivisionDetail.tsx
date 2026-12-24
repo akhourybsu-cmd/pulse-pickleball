@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { Plus, Loader2, Shuffle, Edit, Trash2, CheckCircle2, Award, ListOrdered, ArrowLeft, Users } from "lucide-react";
@@ -47,6 +48,7 @@ export default function TournamentDivisionDetail() {
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [division, setDivision] = useState<Division | null>(null);
+  const back = useReturnNavigation(division ? `/tournaments/${division.event_id}` : "/tournaments", "Tournament");
   const [isCreateTeamOpen, setIsCreateTeamOpen] = useState(false);
   const [isEditDivisionOpen, setIsEditDivisionOpen] = useState(false);
   const [isBracketDialogOpen, setIsBracketDialogOpen] = useState(false);
@@ -97,7 +99,7 @@ export default function TournamentDivisionDetail() {
         description: error.message,
         variant: "destructive",
       });
-      navigate(-1);
+      navigate('/tournaments', { replace: true });
     } else {
       setDivision(data);
       
@@ -163,7 +165,7 @@ export default function TournamentDivisionDetail() {
     }
 
     toast({ title: "Division deleted successfully" });
-    navigate(`/tournaments/${division?.event_id}`);
+    navigate(`/tournaments/${division?.event_id}`, { replace: true });
   };
 
   const handleActivateDivision = async () => {
@@ -366,11 +368,11 @@ export default function TournamentDivisionDetail() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => navigate(`/tournaments/${division.event_id}`)}
+          onClick={back.goBack}
           className="text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Tournament
+          Back to {back.label}
         </Button>
 
         <div className="space-y-2">

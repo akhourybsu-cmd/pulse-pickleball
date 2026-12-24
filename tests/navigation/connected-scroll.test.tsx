@@ -47,3 +47,14 @@ it('uses the latest reading position on Back after a contextual return', () => {
   act(() => navigate(-1)); frame();
   expect(browser.scrollY).toBe(1200);
 });
+it('restores the correct visit when two history entries have the same URL', () => {
+  browser.scrollY = 410;
+  act(() => navigate('/player/dashboard'));
+  act(() => navigate('/player/social'));
+  browser.scrollY = 820;
+  act(() => navigate('/player/dashboard'));
+  act(() => navigate(-1)); frame();
+  expect(browser.scrollY).toBe(820);
+  act(() => navigate(-2)); frame();
+  expect(browser.scrollY).toBe(410);
+});

@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { publicAppUrl } from "@/lib/share";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -41,6 +42,7 @@ interface Session {
 
 export default function AdminSession() {
   const navigate = useNavigate();
+  const back = useReturnNavigation("/admin", "Admin");
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -298,9 +300,9 @@ export default function AdminSession() {
     <div className="min-h-screen flex flex-col">
       <div className="border-b bg-secondary/30">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Button variant="ghost" onClick={() => navigate("/admin")}>
+          <Button variant="ghost" onClick={back.goBack}>
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Admin
+            Back to {back.label}
           </Button>
           <ThemeToggle />
         </div>
@@ -452,7 +454,7 @@ export default function AdminSession() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => navigate(`/admin/manage?session=${session.id}`)}
+                            onClick={() => navigate(`/admin/manage/${session.id}`)}
                           >
                             <Settings className="mr-2 h-4 w-4" />
                             Manage

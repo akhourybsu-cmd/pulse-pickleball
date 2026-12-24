@@ -28,6 +28,7 @@ export function readReturnContext(state: unknown): ReturnContext | null {
   const value = state.returnContext as Partial<ReturnContext> | null;
   if (!value || typeof value !== 'object' || typeof value.to !== 'string' ||
       !allowedPath.test(value.to) || /[\\\r\n]/.test(value.to) ||
+      /\/(?:\.|%2e){1,2}(?:\/|$)/i.test(value.to.split(/[?#]/)[0]) ||
       typeof value.label !== 'string' || !value.label.trim()) return null;
   return {
     to: value.to,

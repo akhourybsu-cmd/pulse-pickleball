@@ -1,3 +1,4 @@
+import { useParentNavigation } from "@/hooks/useReturnNavigation";
 import { createContext, useContext } from "react";
 import {
   Navigate,
@@ -35,6 +36,7 @@ export default function VenueAdminLayout() {
   const staff = useMyVenueRole(group?.venue_id);
   const privateSample = usePrivateVenueSandbox(group?.venue_id);
   const navigate = useNavigate();
+  const backToVenue = useParentNavigation(`/player/community/group/${groupId}`);
   const location = useLocation();
   const [params] = useSearchParams();
   if (isError || staff.error || modules.isError)
@@ -121,7 +123,7 @@ export default function VenueAdminLayout() {
             privateSample: !!privateSample,
           })}
           onTabChange={(tab) => navigate(venueAdminHref(groupId, tab))}
-          onBack={() => navigate(base)}
+          onBack={backToVenue}
           onViewVenue={() => navigate(base)}
           onOperations={() => navigate(`${base}/ops`)}
           showOperations={operate && active !== "ops"}

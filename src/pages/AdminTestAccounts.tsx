@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { Logo } from "@/components/Logo";
 
 export default function AdminTestAccounts() {
   const navigate = useNavigate();
+  const back = useReturnNavigation("/admin", "Admin");
   const [loading, setLoading] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
 
@@ -194,7 +196,7 @@ export default function AdminTestAccounts() {
     <div className="min-h-screen bg-background">
       <nav className="bg-secondary border-b border-secondary-foreground/10 shadow-sm">
         <div className="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-5 flex items-center justify-between h-[72px]">
-          <Link to="/admin-dashboard">
+          <Link to="/admin">
             <Logo className="h-[52px] sm:h-[65px] w-auto text-secondary-foreground hover:opacity-80 transition-opacity" />
           </Link>
           <div className="flex items-center gap-2">
@@ -202,11 +204,11 @@ export default function AdminTestAccounts() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => navigate("/admin-dashboard")}
+              onClick={back.goBack}
               className="text-white hover:text-white hover:bg-white/10"
             >
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Admin
+              Back to {back.label}
             </Button>
           </div>
         </div>

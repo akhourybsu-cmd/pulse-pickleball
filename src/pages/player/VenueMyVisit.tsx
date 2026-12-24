@@ -1,3 +1,4 @@
+import { useParentNavigation } from "@/hooks/useReturnNavigation";
 import { MyCoachSchedule } from "@/components/venue/MyCoachSchedule";
 import { MyRentalParties } from "@/components/venue/RentalParty";
 import { Link, useParams, useSearchParams } from "react-router-dom";
@@ -9,6 +10,7 @@ import { VenueVisitContent } from "@/pages/VenueVisit";
 import { Button } from "@/components/ui/button";
 export default function VenueMyVisit() {
   const { groupId = "" } = useParams();
+  const backToVenue = useParentNavigation(`/player/community/group/${groupId}`);
   const [params] = useSearchParams();
   const { group } = useGroupDetail(groupId);
   const { user } = useAuthState();
@@ -34,12 +36,10 @@ export default function VenueMyVisit() {
   return (
     <>
       <nav className="mx-auto flex max-w-2xl justify-between gap-3 px-4 pt-5">
-        <Link to={`/player/community/group/${groupId}`}>
-          <Button variant="outline">Back to venue</Button>
-        </Link>
-        <Link to="/player/payments">
-          <Button variant="outline">Payments & purchases</Button>
-        </Link>
+        <Button variant="outline" onClick={backToVenue}>Back to venue</Button>
+        <Button asChild variant="outline">
+          <Link to="/player/payments">Payments & purchases</Link>
+        </Button>
       </nav>
       {q.error ? (
         <p role="alert" className="mx-auto max-w-2xl p-5">

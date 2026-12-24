@@ -1,3 +1,4 @@
+import { useViewState } from "@/hooks/useNavigationTrail";
 import { useId, useRef, useState } from "react";
 import { Building2, Calendar, Eye, Globe, Lock, Mail, ShieldCheck, Store, Trophy, UserPlus, Users } from "lucide-react";
 import { CreationChoices, CreationDialog, CreationRecap } from "@/components/layout/CreationFlow";
@@ -51,8 +52,8 @@ const STEPS = ["Type", "Details", "Access"];
 
 export function CreateGroupDialog({ open, onOpenChange, onSubmit, onCreated, onRequestVenue }: CreateGroupDialogProps) {
   const types = isVenueCommunitiesEnabled() && onRequestVenue ? [...TYPES, VENUE_OPTION] : TYPES;
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState(INITIAL_DRAFT);
+  const [step, setStep] = useViewState("create-community:step", 0);
+  const [draft, setDraft] = useViewState("create-community:draft", INITIAL_DRAFT);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const pending = useRef(false);
@@ -65,7 +66,6 @@ export function CreateGroupDialog({ open, onOpenChange, onSubmit, onCreated, onR
   const close = () => {
     if (pending.current) return;
     onOpenChange(false);
-    setStep(0);
     setFailed(false);
   };
   const submit = async () => {

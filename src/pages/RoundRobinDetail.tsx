@@ -1,3 +1,5 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { useViewState } from "@/hooks/useNavigationTrail";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { VenueRoundRobinContext } from "@/components/venue/VenueRoundRobinContext";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
@@ -258,9 +260,9 @@ export default function RoundRobinDetail() {
   const { user: authUser } = useAuthState();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  // Back-nav lands on the player's own round-robin history page.
   const venueGroup = groupId ?? searchParams.get("venueGroup");
   const backHref = venueGroup ? `/player/community/group/${encodeURIComponent(venueGroup)}/competitions` : "/player/round-robins";
+  const back = useReturnNavigation(backHref, venueGroup ? "Venue competitions" : "Round robins");
   const [loading, setLoading] = useState(true);
   const [event, setEvent] = useState<Event | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
@@ -273,9 +275,10 @@ export default function RoundRobinDetail() {
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   // Controlled tab state — lets the custom strip animate a sliding
   // underline indicator (the uncontrolled shadcn TabsList can't).
-  const [activeTab, setActiveTab] = useState<"schedule" | "players" | "standings">("schedule");
-  const [playerSearch, setPlayerSearch] = useState("");
-  const [scores, setScores] = useState<MatchScore>({});
+  const [activeTab, setActiveTab] = useViewState<"schedule" | "players" | "standings">(`round-robin-tab:${id}`, "schedule");
+  const [playerSearch, setPlayerSearch] = useViewState(`round-robin-search:${id}`, "");
+  // Don't carry a score draft into a regenerated schedule.
+  const [scores, setScores] = useViewState<MatchScore>(`round-robin-scores:${id}:${event?.schedule_version}`, {});
   const [savingScore, setSavingScore] = useState<string | null>(null);
   const scoreActionRef = useRef(false);
   const startingEventRef = useRef(false);
@@ -795,7 +798,7 @@ export default function RoundRobinDetail() {
         // event itself is now read-only and there's nothing more to do
         // on the detail page in the moment.
         setDeleteDialogOpen(false);
-        navigate(backHref);
+        navigate(backHref, { replace: true });
         return;
       } else {
         const { error } = await supabase.rpc('delete_round_robin_event', {
@@ -804,7 +807,7 @@ export default function RoundRobinDetail() {
         if (error) throw error;
         toast.success("Event deleted.");
         setDeleteDialogOpen(false);
-        navigate(backHref);
+        navigate(backHref, { replace: true });
         return;
       }
     } catch (error: unknown) {
@@ -1578,7 +1581,7 @@ export default function RoundRobinDetail() {
 
       toast.success(`You have left ${event.name}`);
       setLeaveDialogOpen(false);
-      navigate(backHref);
+      navigate(backHref, { replace: true });
     } catch (error: unknown) {
       console.error('Leave error:', error);
       toast.error('Failed to leave event');
@@ -1712,8 +1715,8 @@ export default function RoundRobinDetail() {
           <Trophy className="h-16 w-16 mx-auto mb-4 text-muted-foreground/50" />
           <p className="text-muted-foreground mb-4">{loadError || "Event not found"}</p>
           {loadError && <Button onClick={() => void fetchEventDetails()} className="mr-2">Retry</Button>}
-          <Button onClick={() => navigate(backHref)} variant="outline">
-            Go Back
+          <Button onClick={back.goBack} variant="outline">
+            Back to {back.label}
           </Button>
         </motion.div>
       </div>
@@ -1721,7 +1724,7 @@ export default function RoundRobinDetail() {
   }
 
   if (groupId && event.group_id !== groupId) {
-    return <div role="alert" className="space-y-3 p-6"><p>This round robin belongs to a different venue.</p><Button variant="outline" onClick={() => navigate(backHref)}>Back to venue competitions</Button></div>;
+    return <div role="alert" className="space-y-3 p-6"><p>This round robin belongs to a different venue.</p><Button variant="outline" onClick={() => navigate(backHref, { replace: true })}>Back to venue competitions</Button></div>;
   }
 
   // Non-organizers see simplified view

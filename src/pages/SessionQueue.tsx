@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -81,6 +82,7 @@ interface MatchTicket {
 
 export default function SessionQueue() {
   const navigate = useNavigate();
+  const back = useReturnNavigation("/player/dashboard", "Home");
   const [searchParams] = useSearchParams();
   const sessionId = searchParams.get("session");
   const { toast } = useToast();
@@ -544,8 +546,8 @@ export default function SessionQueue() {
               <p className="text-muted-foreground mb-4">
                 There are no active sessions at the moment. Check back later or contact an admin.
               </p>
-              <Button onClick={() => navigate("/player/dashboard")} className="w-full">
-                Back to Dashboard
+              <Button onClick={back.goBack} className="w-full">
+                Back to {back.label}
               </Button>
             </CardContent>
           </Card>

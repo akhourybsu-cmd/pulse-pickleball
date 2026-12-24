@@ -1,5 +1,5 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { backendConfig } from '@/integrations/supabase/config';
-import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { ArrowLeft, AlertTriangle, ExternalLink } from "lucide-react";
@@ -7,7 +7,7 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export default function AdminPasswordReset() {
-  const navigate = useNavigate();
+  const back = useReturnNavigation("/admin", "Admin");
 
   return (
     <div className="min-h-screen bg-background">
@@ -15,11 +15,11 @@ export default function AdminPasswordReset() {
         <div className="flex justify-between items-center">
           <Button
             variant="ghost"
-            onClick={() => navigate("/admin")}
+            onClick={back.goBack}
             className="gap-2"
           >
             <ArrowLeft className="w-4 h-4" />
-            Back to Admin
+            Back to {back.label}
           </Button>
           <ThemeToggle />
         </div>

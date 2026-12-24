@@ -1,3 +1,5 @@
+import { useViewState } from "@/hooks/useNavigationTrail";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { RentalParty } from "@/components/venue/RentalParty";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -49,6 +51,8 @@ import { formatSlotTime } from "@/lib/venues/availability";
  */
 export default function MyBookings() {
   const navigate = useNavigate();
+  const back = useReturnNavigation("/player/profile", "Profile");
+  const [tab, setTab] = useViewState("my-bookings", "upcoming");
   const { upcoming, past, loading, refresh } = useMyBookings();
 
   return (
@@ -58,9 +62,9 @@ export default function MyBookings() {
           <Button
             variant="ghost"
             size="icon"
-            className="-ml-1 h-9 w-9 shrink-0 rounded-full"
-            onClick={() => navigate(-1)}
-            aria-label="Back"
+            className="-ml-1 h-11 w-11 shrink-0 rounded-full"
+            onClick={back.goBack}
+            aria-label={`Back to ${back.label}`}
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
@@ -70,7 +74,7 @@ export default function MyBookings() {
         </div>
       </header>
 
-      <Tabs defaultValue="upcoming" className="w-full">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
         <TabsList className="h-auto w-full justify-start gap-1 rounded-none border-b border-border bg-card p-1">
           <TabsTrigger
             value="upcoming"

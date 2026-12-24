@@ -1,7 +1,7 @@
 import { AccountPageHeader } from "@/components/profile/AccountPageHeader";
 import { withAuthDeadline } from "@/lib/authDeadline";
 import { useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,7 +16,7 @@ import { Download, Shield, AlertCircle, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export default function DataExport() {
-  const navigate = useNavigate();
+  const back = useReturnNavigation("/player/profile", "Profile Settings");
   const lock = useRef(false);
   const [exporting, setExporting] = useState(false);
   const [exported, setExported] = useState(false);
@@ -252,8 +252,8 @@ export default function DataExport() {
         </Card>
 
         <div className="flex justify-center">
-          <Button variant="outline" onClick={() => navigate("/player/profile")}>
-            Back to Profile Settings
+          <Button variant="outline" onClick={back.goBack}>
+            Back to {back.label}
           </Button>
         </div>
       </div>

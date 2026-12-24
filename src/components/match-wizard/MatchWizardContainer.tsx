@@ -1,3 +1,7 @@
+import { useBackAction } from "@/hooks/useBackAction";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { useSetupDraft } from "@/hooks/useSetupDraft";
+import { RestoredSetup } from "@/components/layout/RestoredSetup";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,10 +31,17 @@ export function MatchWizardContainer() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuthState();
-  const [formData, setFormData] = useState(() => getInitialFormData(user?.id));
-  const [editingReview, setEditingReview] = useState(false);
+  const back = useReturnNavigation("/player/matches", "Matches");
+  const draft = useSetupDraft('match', {
+    formData: getInitialFormData(user?.id), stepIndex: 0, editingReview: false,
+  }, ({ stepIndex, formData }) => Number.isInteger(stepIndex) && !!MATCH_STEPS[stepIndex]
+    && [formData?.team1, formData?.team2].every(team => Array.isArray(team)
+      && team.length === 2 && team.every(slot => slot && typeof slot.isGuest === 'boolean')));
+  const { formData, stepIndex, editingReview } = draft.data;
+  const setFormData = draft.setter('formData');
+  const setStepIndex = draft.setter('stepIndex');
+  const setEditingReview = draft.setter('editingReview');
   const filled = [...formData.team1, ...formData.team2].map((slot) => !!slot.playerId || slot.isGuest);
-  const [stepIndex, setStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [hasMoved, setHasMoved] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -49,6 +60,16 @@ export function MatchWizardContainer() {
     setHasMoved(true);
     setStepIndex(index);
   }
+
+  const previousStep = () => {
+    if (submitting.current) return;
+    if (editingReview) {
+      setEditingReview(false);
+      moveTo(MATCH_STEPS.length - 1);
+    } else if (stepIndex > 0) moveTo(stepIndex - 1);
+    else back.goBack();
+  };
+  useBackAction(stepIndex > 0 || editingReview || isSubmitting ? previousStep : undefined);
 
   async function continueToNextStep() {
     if (!isValid || submitting.current) return;
@@ -79,6 +100,7 @@ export function MatchWizardContainer() {
         icon: <CircleCheck aria-hidden="true" className="match-entry-saved-icon h-5 w-5 text-emerald-600 dark:text-emerald-400" />,
         description: match.isParticipant ? undefined : "It will appear in the selected players’ match histories.",
       });
+      draft.clear();
       navigate(match.isParticipant ? matchHistoryPath(match.id) : "/player/matches", { replace: true });
     } catch (error) {
       toast.error(getErrorMessage(error, "Couldn’t save the match. Please try again."), {
@@ -116,18 +138,20 @@ export function MatchWizardContainer() {
               variant="ghost"
               size="icon"
               disabled={isSubmitting}
-              onClick={() => navigate("/player/dashboard")}
+              onClick={previousStep}
               className="h-10 w-10 text-secondary-foreground hover:bg-white/10 hover:text-secondary-foreground"
-              aria-label="Cancel and return home"
+              aria-label={editingReview ? "Return to review" : stepIndex > 0 ? "Previous step" : `Back to ${back.label}`}
             >
               <ArrowLeft aria-hidden="true" className="h-5 w-5" />
             </Button>
             {isSubmitting ? <Logo className="h-11 w-auto" /> : (
-              <Link to="/player/dashboard" className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <Link to="/player/dashboard" aria-label="PULSE home" state={{ startAtTop: true }} className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                 <Logo className="h-11 w-auto" />
               </Link>
             )}
-            <div className="w-10" aria-hidden="true" />
+            {stepIndex > 0 || editingReview ? (
+              <Button variant="ghost" disabled={isSubmitting} onClick={back.goBack} className="h-11 px-2 text-sm">Exit</Button>
+            ) : <div className="w-10" aria-hidden="true" />}
           </div>
         </header>
 
@@ -145,14 +169,12 @@ export function MatchWizardContainer() {
             <MatchWizardProgress
               steps={MATCH_STEPS}
               currentStepIndex={stepIndex}
-              onBack={stepIndex > 0 ? () => {
-                setEditingReview(false);
-                moveTo(stepIndex - 1);
-              } : undefined}
+              onBack={stepIndex > 0 || editingReview ? previousStep : undefined}
               disabled={isSubmitting}
             />
           </div>
 
+          {draft.restored && !isSubmitting && <RestoredSetup onReset={draft.clear} />}
           <MatchWizardCard key={step.id} direction={direction} focusOnMount={hasMoved}>
             {content}
           </MatchWizardCard>

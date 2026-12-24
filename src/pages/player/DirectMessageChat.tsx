@@ -1,3 +1,4 @@
+import { useViewState } from "@/hooks/useNavigationTrail";
 import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useReturnNavigation } from '@/hooks/useReturnNavigation';
@@ -249,7 +250,7 @@ export default function DirectMessageChat() {
   useRegisterActiveContext([conversationId ? `conversation:${conversationId}` : null]);
 
   const { block } = useBlockedUsers();
-  const [newMessage, setNewMessage] = useState('');
+  const [newMessage, setNewMessage] = useViewState(`dm-draft:${currentUserId}:${conversationId}`, '');
   const [muted, setMuted] = useState(false);
   const [leftAt, setLeftAt] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
@@ -279,7 +280,6 @@ export default function DirectMessageChat() {
   // scroll marker, or restriction from one person never flashes in another
   // conversation.
   useLayoutEffect(() => {
-    setNewMessage('');
     setMuted(false);
     setLeftAt(null);
     setReportOpen(false);
@@ -484,7 +484,8 @@ export default function DirectMessageChat() {
       if (error) throw error;
       if (activeScope.current !== scope) return;
       toast.success('You left the conversation');
-      navigate('/player/messages');
+      setNewMessage('');
+      navigate('/player/social', { replace: true });
     } catch {
       if (activeScope.current === scope) toast.error('Failed to leave. Please try again.');
     }
@@ -493,7 +494,10 @@ export default function DirectMessageChat() {
   const doBlock = async () => {
     if (!participant?.id) return;
     const ok = await block(participant.id);
-    if (ok && activeScope.current === scope) navigate('/player/messages');
+    if (ok && activeScope.current === scope) {
+      setNewMessage('');
+      navigate('/player/social', { replace: true });
+    }
   };
 
   const submitReport = async () => {

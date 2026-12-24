@@ -1,6 +1,8 @@
+import { useViewState } from "@/hooks/useNavigationTrail";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { scheduleMatchLabel } from "@/lib/roundRobin/scheduleDisplay";
 import { resolvedMatchLabel } from "@/lib/roundRobin/standings";
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,8 +63,9 @@ type ScheduleMatch = ReturnType<typeof buildPlayerEventSnapshot>['schedule'][num
 
 export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, refreshing, updatedAt, onRefresh }: PlayerRoundRobinViewProps) {
   const navigate = useNavigate();
-  const [playerSearch, setPlayerSearch] = useState("");
-  const [activeView, setActiveView] = useState("court");
+  const back = useReturnNavigation("/player/round-robins", "Round robins");
+  const [playerSearch, setPlayerSearch] = useViewState(`round-robin-player-search:${event.id}`, "");
+  const [activeView, setActiveView] = useViewState(`round-robin-player-tab:${event.id}`, "court");
   const { players, byId, schedule, standings, groupedSchedule, roundNumbers } = useMemo(
     () => buildPlayerEventSnapshot(roster, rows), [roster, rows],
   );
@@ -96,7 +99,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => navigate(-1)}
+              onClick={back.goBack}
               className="text-secondary-foreground hover:bg-secondary-foreground/10 -ml-2"
               aria-label="Go back"
             >
@@ -117,7 +120,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
               } catch { toast.error("Could not share the link. Please try again."); }
             }}><Share2 className="h-5 w-5" /></Button>
             <ThemeToggle />
-            {userId && <NotificationBell unreadCount={0} onOpen={() => navigate('/player/dashboard')} />}
+            {userId && <NotificationBell unreadCount={0} onOpen={() => navigate('/player/dashboard', { state: { openNotifications: true } })} />}
           </div>
         </div>
       </header>

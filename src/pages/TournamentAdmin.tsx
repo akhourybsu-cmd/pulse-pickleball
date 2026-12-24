@@ -133,7 +133,7 @@ export default function TournamentAdmin() {
     <div className="min-h-screen bg-background">
       <nav className="bg-secondary border-b border-secondary-foreground/10 shadow-sm">
         <div className="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-5 flex items-center justify-between h-[72px]">
-          <Link to="/admin-dashboard" className="text-secondary-foreground hover:opacity-80 transition-opacity">
+          <Link to="/admin" className="text-secondary-foreground hover:opacity-80 transition-opacity">
             <Logo className="h-[52px] sm:h-[65px] w-auto" />
           </Link>
           <ThemeToggle />

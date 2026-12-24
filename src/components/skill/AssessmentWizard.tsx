@@ -1,3 +1,4 @@
+import { useBackAction } from '@/hooks/useBackAction';
 import { useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +15,11 @@ export type AssessmentWizardState = Pick<ReturnType<typeof useSkillAssessment>,
 export function AssessmentWizard({ a, onExit }: { a: AssessmentWizardState; onExit: () => void }) {
   const [reviewing, setReviewing] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
+  useBackAction(a.saving || editingKey || reviewing ? () => {
+    if (a.saving) return;
+    setEditingKey(null);
+    setReviewing(!!editingKey);
+  } : undefined);
   const itemKey = editingKey ?? a.nextItemKey;
   const item = a.bank.find(i => i.itemKey === itemKey);
   const answered = a.answeredCount;

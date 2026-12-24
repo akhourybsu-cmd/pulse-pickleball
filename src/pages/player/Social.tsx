@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { useNavigationTrail } from "@/hooks/useNavigationTrail";
 import { useLocation, useNavigate } from "react-router-dom";
 import { MessageCircle, Users } from "lucide-react";
 import Friends from "./Friends";
@@ -23,7 +24,11 @@ export default function Social() {
   const { pendingRequests } = useFriends();
   const view: "chats" | "friends" =
     location.pathname.startsWith("/player/friends") ? "friends" : "chats";
-  const destinations = useRef({ chats: '/player/social', friends: '/player/friends' });
+  const { lists } = useNavigationTrail();
+  const destinations = useRef({
+    chats: lists.get('/player/messages') ?? '/player/social',
+    friends: lists.get('/player/friends') ?? '/player/friends',
+  });
   destinations.current[view] = location.pathname + location.search;
 
   return (

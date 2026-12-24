@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router-dom";
 import { Calendar, ChevronLeft, ChevronRight, MapPin, Plus } from "lucide-react";
@@ -11,6 +12,7 @@ import { useAuthState } from "@/hooks/useAuthState";
 import { loadPlayerEvents } from "@/lib/playerEvents";
 
 export default function Events({ embedded = false }: { embedded?: boolean }) {
+  const back = useReturnNavigation("/player/dashboard", "Home");
   const { user, loading } = useAuthState();
   const { data: events, isLoading, isError, refetch } = useQuery({
     queryKey: ["player-events", user?.id],
@@ -25,8 +27,8 @@ export default function Events({ embedded = false }: { embedded?: boolean }) {
       {!embedded && (
         <nav className="player-toolbar">
           <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-2 sm:px-6">
-            <Button asChild variant="ghost">
-              <Link to="/dashboard"><ChevronLeft aria-hidden /> Back to Dashboard</Link>
+            <Button variant="ghost" onClick={back.goBack}>
+              <ChevronLeft aria-hidden /> Back to {back.label}
             </Button>
             <ThemeToggle />
           </div>

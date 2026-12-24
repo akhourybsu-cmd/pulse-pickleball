@@ -10,6 +10,7 @@ import { useDirectMessages } from '@/hooks/useDirectMessages';
 import { GroupInboxProvider, useGroupInboxUnreadCount } from '@/hooks/useSocialInbox';
 import { PageTransition, SetupLoading } from '@/components/layout/PageTransition';
 import { ACCOUNT_PATHS, accountTabDestination, writeAccountState } from '@/lib/accountSession';
+import { useNavigationTrail } from '@/hooks/useNavigationTrail';
 import { PRIMARY_TABS, primaryTabPath } from '@/lib/navigation/primaryTabs';
 import { routeAnnouncement } from '@/lib/navigation/navClassification';
 import { useLeagueEntitlement } from '@/hooks/useLeagueEntitlement';
@@ -95,7 +96,24 @@ interface PlayerTabsProps {
   socialUnread: number;
 }
 
+function reselectPage(event: React.MouseEvent<HTMLAnchorElement>) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+  const target = event.currentTarget;
+  if (target.pathname !== window.location.pathname || target.search !== window.location.search ||
+      target.hash !== window.location.hash) return;
+  event.preventDefault();
+  window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+
 function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnread }: PlayerTabsProps) {
+  const { lists } = useNavigationTrail();
+  const destination = (to: string, active: boolean) => {
+    if (to === '/player/profile') return profileDestination;
+    if (active && to === '/player/social' && lists.get(to)?.startsWith('/player/friends')) {
+      return lists.get('/player/messages') ?? to;
+    }
+    return lists.get(to) ?? to;
+  };
   return (
     <nav
       aria-label="Primary"
@@ -118,7 +136,9 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
         {items.map(({ to, label, icon: Icon }, index) => (
           <Link
             key={to}
-            to={to === '/player/profile' ? profileDestination : to}
+            to={destination(to, activeIndex === index)}
+            onClick={reselectPage}
+            state={to === '/player/dashboard' ? { startAtTop: true } : undefined}
             aria-label={to === '/player/social' && socialUnread > 0 ? `Social, ${socialUnread} unread` : undefined}
             aria-current={activeIndex === index ? 'page' : undefined}
             className={cn(
@@ -200,6 +220,7 @@ export function PlayerShell() {
 }
 
 function PlayerShellContent() {
+  const { lists } = useNavigationTrail();
   const location = useLocation();
   const navigate = useNavigate();
   const { user: authUser, profile } = useAuthState();
@@ -213,6 +234,13 @@ function PlayerShellContent() {
   // Keep the current rows until the closing sheet has left the screen.
   const [notificationPanel, setNotificationPanel] = useState<'closed' | 'open' | 'closing'>('closed');
   
+  useEffect(() => {
+    if (!location.state?.openNotifications) return;
+    setNotificationPanel('open');
+    // Consume this once so returning from a notification won't reopen the sheet.
+    navigate(location.pathname + location.search + location.hash, { replace: true, state: null });
+  }, [location, navigate]);
+
   // Real-time notifications
   const {
     notifications,
@@ -346,6 +374,8 @@ function PlayerShellContent() {
                 gold for brand recognition. */}
             <Link
               to="/player/dashboard"
+              onClick={reselectPage}
+              state={{ startAtTop: true }}
               className="shrink-0 rounded-sm text-secondary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:col-start-1 lg:row-start-1 lg:justify-self-start"
               aria-label="Go to dashboard"
             >
@@ -356,13 +386,16 @@ function PlayerShellContent() {
 
             <div className="flex shrink-0 items-center justify-self-end sm:gap-1 lg:col-start-3 lg:row-start-1 xl:gap-2">
               <ThemeToggle />
-              <HeaderMessagesButton unreadCount={socialUnread} onOpen={() => navigate('/player/messages')} />
+              <HeaderMessagesButton unreadCount={socialUnread} onOpen={() => {
+                if (location.pathname === '/player/social' || location.pathname === '/player/messages') window.scrollTo(0, 0);
+                else navigate(lists.get('/player/messages') ?? '/player/social');
+              }} />
               <NotificationBell unreadCount={unreadCount} onOpen={() => setNotificationPanel('open')} />
               {/* Avatar → Profile tab (was the public /profile/:id view,
                   which surprised users expecting to land in their own hub). */}
               <button
                 type="button"
-                onClick={() => navigate('/player/profile')}
+                onClick={() => location.pathname === '/player/profile' ? window.scrollTo(0, 0) : navigate('/player/profile')}
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Open profile"
               >

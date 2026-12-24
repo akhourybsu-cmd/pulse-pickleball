@@ -36,6 +36,7 @@ import { supabase } from "@/integrations/supabase/client";
 // import { RoundRobinBanner } from "@/components/RoundRobinBanner";
 import { clearAccountSession } from '@/lib/accountSession';
 import { PageTransition, RouteMotionProvider, SetupLoading } from "@/components/layout/PageTransition";
+import { NavigationTrailProvider } from "@/contexts/NavigationTrail";
 import { ScrollManager } from "@/components/ScrollManager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -330,7 +331,7 @@ const communityRoutes = (
 );
 
 const AppContent = () => {
-  const { isAuthenticated } = useAuthState();
+  const { isAuthenticated, user } = useAuthState();
   const navigate = useNavigate();
   // Ordinary refreshes have no auth payload to exchange, so render routes on
   // the first pass. Previously every page showed a full-screen loader for an
@@ -1176,6 +1177,15 @@ const AppContent = () => {
   );
 };
 
+function AppNavigation() {
+  const { user } = useAuthState();
+  return (
+    <NavigationTrailProvider accountId={user?.id}>
+      <AppContent />
+    </NavigationTrailProvider>
+  );
+}
+
 const appTree = (
   <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false}>
     <TooltipProvider delayDuration={0} skipDelayDuration={0}>
@@ -1187,7 +1197,7 @@ const appTree = (
         <BrowserRouter>
           <AuthStateProvider>
             <ActiveViewProvider>
-              <AppContent />
+              <AppNavigation />
             </ActiveViewProvider>
           </AuthStateProvider>
         </BrowserRouter>

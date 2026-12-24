@@ -1,3 +1,7 @@
+import { useSetupDraft } from "@/hooks/useSetupDraft";
+import { useBackAction } from "@/hooks/useBackAction";
+import { RestoredSetup } from "@/components/layout/RestoredSetup";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,21 +19,16 @@ const NewEvent = () => {
   const [userId, setUserId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   
-  // Form fields
-  const [name, setName] = useState("");
-  const [location, setLocation] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [startTime, setStartTime] = useState("");
-  const [endTime, setEndTime] = useState("");
-  const [numCourts, setNumCourts] = useState<number>(3);
-  const [pointsTo, setPointsTo] = useState<number>(11);
-  const [winBy2, setWinBy2] = useState(true);
-  const [ratingType, setRatingType] = useState("ladder");
-  const [ratingEligible, setRatingEligible] = useState(true);
-  const [visibility, setVisibility] = useState("public");
-  const [otherLocation, setOtherLocation] = useState("");
-  
+  const draft = useSetupDraft("event", {
+    name: "", location: "", eventDate: new Date().toISOString().split("T")[0], startTime: "", endTime: "",
+    numCourts: 3, pointsTo: 11, winBy2: true, ratingType: "ladder", ratingEligible: true,
+    visibility: "public", otherLocation: "",
+  });
+  const { name, location, eventDate, startTime, endTime, numCourts, pointsTo, winBy2,
+    ratingType, ratingEligible, visibility, otherLocation } = draft.data;
+  useBackAction(submitting ? () => {} : undefined);
   const navigate = useNavigate();
+  const back = useReturnNavigation("/events", "Events");
 
   useEffect(() => {
     const checkUser = async () => {
@@ -39,10 +38,6 @@ const NewEvent = () => {
         return;
       }
       setUserId(session.user.id);
-      
-      // Set default date to today
-      const today = new Date().toISOString().split("T")[0];
-      setEventDate(today);
     };
 
     checkUser();
@@ -92,7 +87,8 @@ const NewEvent = () => {
       }
 
       toast.success("Event created successfully!");
-      navigate(`/events/${event.id}`);
+      draft.clear();
+      navigate(`/events/${event.id}`, { replace: true });
     } catch (error) {
       console.error("Unexpected error:", error);
       toast.error("Failed to create event");
@@ -105,9 +101,9 @@ const NewEvent = () => {
     <div className="min-h-screen bg-background">
       <nav className="border-b bg-secondary">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Button variant="ghost" onClick={() => navigate("/events")}>
+          <Button variant="ghost" onClick={back.goBack} disabled={submitting}>
             <ChevronLeft className="w-4 h-4 mr-2" />
-            Back to Events
+            Back to {back.label}
           </Button>
           <ThemeToggle />
         </div>
@@ -121,6 +117,7 @@ const NewEvent = () => {
           </p>
         </div>
 
+        {draft.restored && !submitting && <RestoredSetup onReset={draft.clear} />}
         <form onSubmit={handleSubmit}>
           <Card>
             <CardHeader>
@@ -139,7 +136,7 @@ const NewEvent = () => {
                 <Input
                   id="name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => draft.setter("name")(e.target.value)}
                   placeholder="e.g., Nickerson Open Play - Aug 10"
                   required
                 />
@@ -148,7 +145,7 @@ const NewEvent = () => {
               {/* Location */}
               <div className="space-y-2">
                 <Label htmlFor="location">Location</Label>
-                <Select value={location} onValueChange={setLocation}>
+                <Select value={location} onValueChange={draft.setter("location")}>
                   <SelectTrigger id="location">
                     <SelectValue placeholder="Select or enter location" />
                   </SelectTrigger>
@@ -164,7 +161,7 @@ const NewEvent = () => {
                   <Input
                     id="otherLocation"
                     value={otherLocation}
-                    onChange={(e) => setOtherLocation(e.target.value)}
+                    onChange={(e) => draft.setter("otherLocation")(e.target.value)}
                     placeholder="Enter custom location name"
                     required
                   />
@@ -179,7 +176,7 @@ const NewEvent = () => {
                     id="eventDate"
                     type="date"
                     value={eventDate}
-                    onChange={(e) => setEventDate(e.target.value)}
+                    onChange={(e) => draft.setter("eventDate")(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
@@ -188,7 +185,7 @@ const NewEvent = () => {
                     id="startTime"
                     type="time"
                     value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
+                    onChange={(e) => draft.setter("startTime")(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2">
@@ -197,7 +194,7 @@ const NewEvent = () => {
                     id="endTime"
                     type="time"
                     value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
+                    onChange={(e) => draft.setter("endTime")(e.target.value)}
                   />
                 </div>
               </div>
@@ -211,7 +208,7 @@ const NewEvent = () => {
                   min="1"
                   max="20"
                   value={numCourts}
-                  onChange={(e) => setNumCourts(parseInt(e.target.value) || 1)}
+                  onChange={(e) => draft.setter("numCourts")(parseInt(e.target.value) || 1)}
                 />
               </div>
 
@@ -227,13 +224,13 @@ const NewEvent = () => {
                       type="number"
                       min="1"
                       value={pointsTo}
-                      onChange={(e) => setPointsTo(parseInt(e.target.value) || 11)}
+                      onChange={(e) => draft.setter("pointsTo")(parseInt(e.target.value) || 11)}
                     />
                   </div>
                   
                   <div className="space-y-2">
                     <Label htmlFor="ratingType">Rating Type</Label>
-                    <Select value={ratingType} onValueChange={setRatingType}>
+                    <Select value={ratingType} onValueChange={draft.setter("ratingType")}>
                       <SelectTrigger id="ratingType">
                         <SelectValue />
                       </SelectTrigger>
@@ -257,7 +254,7 @@ const NewEvent = () => {
                   <Switch
                     id="winBy2"
                     checked={winBy2}
-                    onCheckedChange={setWinBy2}
+                    onCheckedChange={draft.setter("winBy2")}
                   />
                 </div>
 
@@ -271,7 +268,7 @@ const NewEvent = () => {
                   <Switch
                     id="ratingEligible"
                     checked={ratingEligible}
-                    onCheckedChange={setRatingEligible}
+                    onCheckedChange={draft.setter("ratingEligible")}
                   />
                 </div>
               </div>
@@ -279,7 +276,7 @@ const NewEvent = () => {
               {/* Visibility */}
               <div className="space-y-2">
                 <Label htmlFor="visibility">Visibility</Label>
-                <Select value={visibility} onValueChange={setVisibility}>
+                <Select value={visibility} onValueChange={draft.setter("visibility")}>
                   <SelectTrigger id="visibility">
                     <SelectValue />
                   </SelectTrigger>

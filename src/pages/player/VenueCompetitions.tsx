@@ -1,3 +1,4 @@
+import { useParentNavigation } from "@/hooks/useReturnNavigation";
 import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
 import { VenueAdminPageHeader } from "@/components/venue/VenueAdminPageHeader";
 import { VenueAdminSubnav } from "@/components/venue/VenueAdminSubnav";
@@ -34,6 +35,7 @@ export default function VenueCompetitions() {
   const { groupId = "" } = useParams();
   const { user } = useAuthState();
   const navigate = useNavigate();
+  const backToManagement = useParentNavigation(`/player/community/group/${groupId}/manage`);
   const [params, setParams] = useSearchParams();
   const leaguesTab = params.get("tab") === "leagues";
   const [search, setSearch] = useState("");
@@ -77,7 +79,7 @@ export default function VenueCompetitions() {
   if (!w || query.isError)
     return (
       <main className="mx-auto max-w-3xl space-y-4 p-6">
-        <Link to={`${base}/manage`}>Back to venue management</Link>
+        <Button variant="ghost" onClick={backToManagement}>Back to venue management</Button>
         <p role="alert">
           {query.error?.message || "Venue management access is required."}
         </p>

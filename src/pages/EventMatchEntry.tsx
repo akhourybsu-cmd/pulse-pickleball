@@ -1,3 +1,6 @@
+import { useBackAction } from "@/hooks/useBackAction";
+import { useViewState } from "@/hooks/useNavigationTrail";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -38,20 +41,22 @@ const EventMatchEntry = () => {
   const [players, setPlayers] = useState<Profile[]>([]);
   const [submitting, setSubmitting] = useState(false);
   
+  useBackAction(submitting ? () => {} : undefined);
   // Form fields
-  const [roundNumber, setRoundNumber] = useState("");
-  const [courtNumber, setCourtNumber] = useState("1");
-  const [team1Player1, setTeam1Player1] = useState("");
-  const [team1Player2, setTeam1Player2] = useState("");
-  const [team2Player1, setTeam2Player1] = useState("");
-  const [team2Player2, setTeam2Player2] = useState("");
-  const [team1Score, setTeam1Score] = useState("");
-  const [team2Score, setTeam2Score] = useState("");
-  const [otherLocation, setOtherLocation] = useState("");
-  const [ratingEligible, setRatingEligible] = useState(true);
-  const [ratingType, setRatingType] = useState("ladder");
+  const [roundNumber, setRoundNumber] = useViewState(`event-match:${eventId}:roundNumber`, "");
+  const [courtNumber, setCourtNumber] = useViewState(`event-match:${eventId}:courtNumber`, "1");
+  const [team1Player1, setTeam1Player1] = useViewState(`event-match:${eventId}:team1Player1`, "");
+  const [team1Player2, setTeam1Player2] = useViewState(`event-match:${eventId}:team1Player2`, "");
+  const [team2Player1, setTeam2Player1] = useViewState(`event-match:${eventId}:team2Player1`, "");
+  const [team2Player2, setTeam2Player2] = useViewState(`event-match:${eventId}:team2Player2`, "");
+  const [team1Score, setTeam1Score] = useViewState(`event-match:${eventId}:team1Score`, "");
+  const [team2Score, setTeam2Score] = useViewState(`event-match:${eventId}:team2Score`, "");
+  const [otherLocation, setOtherLocation] = useViewState(`event-match:${eventId}:otherLocation`, "");
+  const [ratingEligible, setRatingEligible] = useViewState(`event-match:${eventId}:ratingEligible`, event?.rating_eligible ?? true);
+  const [ratingType, setRatingType] = useViewState(`event-match:${eventId}:ratingType`, event?.rating_type ?? "ladder");
   
   const navigate = useNavigate();
+  const back = useReturnNavigation(`/events/${eventId}`, "Event");
 
   useEffect(() => {
     const fetchData = async () => {
@@ -64,7 +69,7 @@ const EventMatchEntry = () => {
       setUserId(session.user.id);
 
       if (!eventId) {
-        navigate("/events");
+        navigate("/events", { replace: true });
         return;
       }
 
@@ -77,20 +82,18 @@ const EventMatchEntry = () => {
 
       if (eventError || !eventData) {
         toast.error("Event not found");
-        navigate("/events");
+        navigate("/events", { replace: true });
         return;
       }
 
       // Check if user is organizer
       if (eventData.organizer_id !== session.user.id) {
         toast.error("Only the event organizer can add matches");
-        navigate(`/events/${eventId}`);
+        navigate(`/events/${eventId}`, { replace: true });
         return;
       }
 
       setEvent(eventData);
-      setRatingEligible(eventData.rating_eligible);
-      setRatingType(eventData.rating_type);
 
       // Fetch players
       const { data: profilesData } = await supabase
@@ -241,9 +244,9 @@ const EventMatchEntry = () => {
     <div className="min-h-screen bg-background">
       <nav className="border-b bg-secondary">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Button variant="ghost" onClick={() => navigate(`/events/${eventId}`)}>
+          <Button variant="ghost" onClick={back.goBack} disabled={submitting}>
             <ChevronLeft className="w-4 h-4 mr-2" />
-            Back to Event
+            Back to {back.label}
           </Button>
           <ThemeToggle />
         </div>

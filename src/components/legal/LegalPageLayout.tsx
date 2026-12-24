@@ -1,5 +1,6 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -17,7 +18,7 @@ export function LegalPageLayout({
   title?: string;
   children: ReactNode;
 }) {
-  const navigate = useNavigate();
+  const back = useReturnNavigation("/", "Home");
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="sticky top-0 z-40 border-b border-secondary-foreground/10 bg-secondary pt-[env(safe-area-inset-top)]">
@@ -25,7 +26,7 @@ export function LegalPageLayout({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => navigate(-1)}
+            onClick={back.goBack}
             className="h-9 w-9 -ml-1 text-secondary-foreground hover:bg-secondary-foreground/10"
             aria-label="Back"
           >

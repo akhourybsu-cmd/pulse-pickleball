@@ -1,3 +1,5 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { useViewState } from "@/hooks/useNavigationTrail";
 import { useDialogSelection } from "@/components/ui/use-dialog-selection";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -87,6 +89,10 @@ export default function MatchHistory() {
     ? history.data?.pendingMatches || emptyMatches
     : emptyMatches;
   const linkedId = params.get('match');
+  const back = useReturnNavigation(ownHistory ? "/player/matches" :
+    `/player/profile/${encodeURIComponent(subjectId ?? "")}`, ownHistory ? "Matches" : "Profile");
+  const fromHistoryList = back.hasSource && back.to.split(/[?#]/)[0] === '/player/matches'
+    && !new URLSearchParams(back.to.split('?')[1]).has('match');
   const linked = linkedHistoryMatch(linkedId, matches, pending);
   const linkForMatch = (id: string) => {
     const path = matchHistoryPath(id);
@@ -97,6 +103,10 @@ export default function MatchHistory() {
   const showAllMatches = () => {
     const next = new URLSearchParams(params);
     next.delete('match');
+    if (fromHistoryList) {
+      back.goBack();
+      return;
+    }
     setParams(next, { replace: true });
   };
   const playerName = history.data?.playerName || "Player";
@@ -104,9 +114,11 @@ export default function MatchHistory() {
   const tab = params.get("tab");
   const activeTab =
     ownHistory && (tab === "pending" || tab === "verified") ? tab : "all";
-  const [search, setSearch] = useState("");
-  const [rankedOnly, setRankedOnly] = useState(false);
-  const [shown, setShown] = useState(15);
+  const [{ search, rankedOnly, shown }, setFilters] = useViewState(
+    `matches:${viewerId}:${subjectId}:${activeTab}`, { search: "", rankedOnly: false, shown: 15 }
+  );
+  const setSearch = (search: string) => setFilters(current => ({ ...current, search, shown: 15 }));
+  const setRankedOnly = (rankedOnly: boolean) => setFilters(current => ({ ...current, rankedOnly, shown: 15 }));
   const { selected: verify, displayed: displayedScore, select: setVerify, afterClose } =
     useDialogSelection<{ id: string; pending: boolean }>();
   const [reportId, setReportId] = useState<string | null>(null);
@@ -125,13 +137,7 @@ export default function MatchHistory() {
     setReportId(null);
     setIssueType("");
     setDetails("");
-    setSearch("");
-    setRankedOnly(false);
-    setShown(15);
   }, [identity, setVerify]);
-  useEffect(() => {
-    setShown(15);
-  }, [activeTab, rankedOnly, search]);
   const query = search.trim().toLocaleLowerCase();
   const filtered = useMemo(() => {
     if (!query) return matches;
@@ -340,13 +346,10 @@ export default function MatchHistory() {
           ) : undefined
         }
       >
-        {!ownHistory && subjectId && (
-          <Link
-            className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-amber-300 hover:underline"
-            to={`/player/profile/${encodeURIComponent(subjectId)}`}
-          >
-            Back to profile
-          </Link>
+        {subjectId && !fromHistoryList && (!ownHistory || (linkedId && back.hasSource)) && (
+          <button type="button" className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-amber-300 hover:underline" onClick={back.goBack}>
+            Back to {back.label}
+          </button>
         )}
         {history.data && !linkedId && (
           <section
@@ -586,7 +589,7 @@ export default function MatchHistory() {
                       <Button
                         variant="outline"
                         className="min-h-11 w-full rounded-xl"
-                        onClick={() => setShown((count) => count + 15)}
+                        onClick={() => setFilters(current => ({ ...current, shown: current.shown + 15 }))}
                       >
                         Show more history ({items.length - shown} remaining)
                       </Button>
