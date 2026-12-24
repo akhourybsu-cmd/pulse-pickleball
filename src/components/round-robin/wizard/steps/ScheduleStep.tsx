@@ -1,8 +1,7 @@
 import { CourtLineup } from "../CourtLineup";
 import { useState } from "react";
-import { Zap, Target, Trophy, Settings, CalendarDays } from "lucide-react";
+import { Settings, CalendarDays } from "lucide-react";
 import { StepHeader } from "../StepHeader";
-import { SelectionTick } from "../SelectionTick";
 import { WizardStepper } from "../WizardStepper";
 import {
   Select,
@@ -35,9 +34,9 @@ interface ScheduleStepProps {
 }
 
 const gamesPresets = [
-  { id: 2, label: "Quick", description: "2 games", icon: Zap },
-  { id: 3, label: "Standard", description: "3 games", icon: Target },
-  { id: 4, label: "Extended", description: "4 games", icon: Trophy },
+  { id: 2, label: "Quick" },
+  { id: 3, label: "Standard" },
+  { id: 4, label: "Extended" },
 ];
 
 /**
@@ -87,7 +86,7 @@ export function ScheduleStep({
       <StepHeader
         icon={CalendarDays}
         title="Schedule setup"
-        description="Every change previews the new rotation instantly."
+        description="Set courts and games, then check the rotation below."
       />
 
       <div className="rr-schedule-grid flex-1">
@@ -116,74 +115,27 @@ export function ScheduleStep({
           <label className="text-sm font-medium mb-3 block">
             Games per player
           </label>
-          <div className="grid grid-cols-2 gap-2.5">
-            {gamesPresets.map((preset) => {
-              const Icon = preset.icon;
-              const active = gamesPerPlayer === preset.id && !showCustomGames;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => handleGamesPreset(preset.id)}
-                  aria-pressed={active}
-                  className={cn(
-                    "relative flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 text-center transition-colors",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
-                    PRESSABLE_CARD,
-                    active
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:border-primary/50"
-                  )}
-                >
-                  <SelectionTick active={active} />
-                  <div
-                    className={cn(
-                      "p-1.5 rounded-lg motion-safe:transition-colors",
-                      active ? "bg-primary text-primary-foreground" : "bg-muted"
-                    )}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-sm leading-tight">
-                      {preset.label}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {preset.description}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-
+          <div className="rr-game-choices" role="group" aria-label="Games per player">
+            {gamesPresets.map(preset => (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={gamesPerPlayer === preset.id && !showCustomGames}
+                className={cn("setup-option", PRESSABLE_CARD)}
+                onClick={() => handleGamesPreset(preset.id)}
+              >
+                <strong className="text-xl tabular-nums">{preset.id}</strong>
+                <span>{preset.label}</span>
+              </button>
+            ))}
             <button
               type="button"
-              onClick={handleCustomClick}
               aria-pressed={showCustomGames}
-              className={cn(
-                "relative flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 text-center transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
-                PRESSABLE_CARD,
-                showCustomGames
-                  ? "border-primary bg-primary/5"
-                  : "border-border hover:border-primary/50"
-              )}
+              className={cn("setup-option", PRESSABLE_CARD)}
+              onClick={handleCustomClick}
             >
-              <SelectionTick active={showCustomGames} />
-              <div
-                className={cn(
-                  "p-1.5 rounded-lg motion-safe:transition-colors",
-                  showCustomGames
-                    ? "bg-primary text-primary-foreground"
-                    : "bg-muted"
-                )}
-              >
-                <Settings className="h-4 w-4" />
-              </div>
-              <div>
-                <p className="font-semibold text-sm leading-tight">Custom</p>
-                <p className="text-xs text-muted-foreground">Choose any</p>
-              </div>
+              <Settings className="h-7 w-5" aria-hidden />
+              <span>Custom</span>
             </button>
           </div>
 
@@ -192,7 +144,7 @@ export function ScheduleStep({
               value={gamesPerPlayer.toString()}
               onValueChange={(v) => onGamesPerPlayerChange(parseInt(v))}
             >
-              <SelectTrigger aria-label="Custom games per player" className="h-12 mt-3">
+              <SelectTrigger aria-label="Custom games per player" className="pulse-panel-in h-12 mt-3">
                 <SelectValue placeholder="Select games per player" />
               </SelectTrigger>
               <SelectContent>

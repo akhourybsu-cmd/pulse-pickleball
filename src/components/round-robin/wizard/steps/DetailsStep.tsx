@@ -1,4 +1,4 @@
-import { FileText, MapPin, Globe, Lock, Check, X, Asterisk } from "lucide-react";
+import { FileText, Globe, Lock, Check, X, Asterisk } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
@@ -60,7 +60,7 @@ export function DetailsStep({
       <StepHeader
         icon={FileText}
         title="Event details"
-        description="Just the essentials — players see these in the invite."
+        description="Players will see these details on their invite."
       />
 
       <div className="rr-field-grid flex-1">
@@ -79,9 +79,6 @@ export function DetailsStep({
             className="text-base h-12"
             maxLength={100}
           />
-          <p className="text-xs text-muted-foreground">
-            Players will see this name in the app.
-          </p>
         </div>
 
         {/* Location Name (free text) */}
@@ -89,30 +86,88 @@ export function DetailsStep({
           <label htmlFor="rr-location" className="text-sm font-medium flex items-center gap-1">
             Location name <Asterisk className="h-3 w-3 text-destructive" />
           </label>
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-lg bg-muted flex-shrink-0">
-              <MapPin className="h-4 w-4" />
-            </div>
-            <Input
-              id="rr-location"
-              required
-              value={locationLabel}
-              onChange={(e) => onLocationLabelChange(e.target.value)}
-              placeholder="e.g., Memorial Park Court 2"
-              className="flex-1 h-12"
-              maxLength={80}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Shown on the match card so players know where to meet.
-          </p>
+          <Input
+            id="rr-location"
+            required
+            value={locationLabel}
+            onChange={(e) => onLocationLabelChange(e.target.value)}
+            placeholder="Memorial Park, Court 2"
+            className="flex-1 h-12"
+            maxLength={80}
+          />
         </div>
+
+        {/* Who can join? — open-registration only */}
+        {eventMode === "open_registration" && (
+          <div className="rr-field-wide space-y-2" role="group" aria-label="Who can join?">
+            <p className="text-sm font-medium">Who can join?</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onIsInviteOnlyChange(false)}
+                aria-pressed={!isInviteOnly}
+                className={cn(
+                  "setup-option flex items-start gap-3 p-3 rounded-2xl border-2 text-left transition-colors",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
+                  PRESSABLE_CARD,
+                  !isInviteOnly
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:border-border/80 hover:bg-muted/30",
+                )}
+              >
+                <div
+                  className={cn(
+                    "rr-choice-icon h-9 w-9 rounded-lg flex items-center justify-center flex-shrink-0",
+                    !isInviteOnly ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  <Globe className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-sm">Open to everyone</div>
+                  <div className="text-xs text-muted-foreground mt-0.5 leading-snug">
+                    Players can register without an invite code.
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onIsInviteOnlyChange(true)}
+                aria-pressed={isInviteOnly}
+                className={cn(
+                  "setup-option flex items-start gap-3 p-3 rounded-2xl border-2 text-left transition-colors",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
+                  PRESSABLE_CARD,
+                  isInviteOnly
+                    ? "border-primary bg-primary/5"
+                    : "border-border hover:border-border/80 hover:bg-muted/30",
+                )}
+              >
+                <div
+                  className={cn(
+                    "rr-choice-icon h-9 w-9 rounded-lg flex items-center justify-center flex-shrink-0",
+                    isInviteOnly ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  <Lock className="h-4 w-4" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-sm">Invite only</div>
+                  <div className="text-xs text-muted-foreground mt-0.5 leading-snug">
+                    Hidden from discovery. Players join with an invite code.
+                  </div>
+                </div>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Verified Town / City */}
         <div className="space-y-2">
-          <label className="text-sm font-medium">Town or city</label>
+          <p className="text-sm font-medium">Town or city <span className="text-xs font-normal text-muted-foreground">Optional</span></p>
           {cityLabel ? (
-            <Card className="p-3 ring-2 ring-primary bg-primary/5">
+            <Card className="pulse-panel-in p-3 ring-2 ring-primary bg-primary/5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Check className="h-4 w-4 text-primary flex-shrink-0" />
@@ -135,98 +190,23 @@ export function DetailsStep({
           ) : (
             <CityAutocomplete onSelect={handleVerifiedCity} />
           )}
-          <p className="text-xs text-muted-foreground">
-            Pick from the verified list — also shown on the match card so
-            spelling stays consistent across players.
-          </p>
         </div>
 
         {/* Notes */}
         <div className="space-y-2">
-          <label htmlFor="rr-notes" className="text-sm font-medium">Notes for players <span className="text-muted-foreground font-normal">· optional</span></label>
-          <div className="flex items-start gap-3">
-            <div className="p-2.5 rounded-lg bg-muted flex-shrink-0">
-              <FileText className="h-4 w-4" />
-            </div>
-            <Textarea
-              id="rr-notes"
-              value={notes}
-              onChange={(e) => onNotesChange(e.target.value)}
-              placeholder="e.g., Bring water bottles, parking info, skill level..."
-              className="flex-1 min-h-[96px] resize-none"
-              maxLength={500}
-            />
-          </div>
+          <label htmlFor="rr-notes" className="text-sm font-medium">Notes for players <span className="text-xs text-muted-foreground font-normal">Optional</span></label>
+          <Textarea
+            id="rr-notes"
+            value={notes}
+            onChange={(e) => onNotesChange(e.target.value)}
+            placeholder="Parking, what to bring or who can play"
+            className="flex-1 min-h-[80px] resize-y"
+            maxLength={500}
+          />
           <p className="text-xs text-muted-foreground text-right">
             {notes.length}/500
           </p>
         </div>
-
-        {/* Who can join? — open-registration only */}
-        {eventMode === "open_registration" && (
-          <div className="rr-field-wide space-y-2">
-            <label className="text-sm font-medium">Who can join?</label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onIsInviteOnlyChange(false)}
-                aria-pressed={!isInviteOnly}
-                className={cn(
-                  "flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
-                  PRESSABLE_CARD,
-                  !isInviteOnly
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-border/80 hover:bg-muted/30",
-                )}
-              >
-                <div
-                  className={cn(
-                    "h-9 w-9 rounded-lg flex items-center justify-center flex-shrink-0",
-                    !isInviteOnly ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  <Globe className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium text-sm">Open to everyone</div>
-                  <div className="text-xs text-muted-foreground mt-0.5 leading-snug">
-                    Players can register without an invite code.
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onIsInviteOnlyChange(true)}
-                aria-pressed={isInviteOnly}
-                className={cn(
-                  "flex items-start gap-3 p-3 rounded-lg border-2 text-left transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
-                  PRESSABLE_CARD,
-                  isInviteOnly
-                    ? "border-primary bg-primary/5"
-                    : "border-border hover:border-border/80 hover:bg-muted/30",
-                )}
-              >
-                <div
-                  className={cn(
-                    "h-9 w-9 rounded-lg flex items-center justify-center flex-shrink-0",
-                    isInviteOnly ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  <Lock className="h-4 w-4" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="font-medium text-sm">Invite only</div>
-                  <div className="text-xs text-muted-foreground mt-0.5 leading-snug">
-                    Hidden from discovery. Players join with an invite code.
-                  </div>
-                </div>
-              </button>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

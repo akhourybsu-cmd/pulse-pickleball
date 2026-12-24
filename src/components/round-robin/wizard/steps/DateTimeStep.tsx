@@ -175,7 +175,7 @@ export function DateTimeStep({
         <div className="space-y-2">
           <Label className="text-sm font-medium flex items-center gap-2">
             <Calendar className="h-4 w-4" />
-            Event Date
+            Event date
           </Label>
           <Popover open={datePickerOpen} onOpenChange={setDatePickerOpen}>
             <PopoverTrigger asChild>
@@ -208,7 +208,7 @@ export function DateTimeStep({
         <div className="space-y-2">
           <Label htmlFor="rr-start-time" className="text-sm font-medium flex items-center gap-2">
             <Clock className="h-4 w-4" />
-            Start Time
+            Start time
           </Label>
           
           {timeChoices}
@@ -224,11 +224,11 @@ export function DateTimeStep({
 
         {/* Registration Deadline */}
         <div className="space-y-2">
-          <Label htmlFor="rr-deadline" className="text-sm font-medium">Registration Deadline</Label>
+          <Label htmlFor="rr-deadline" className="text-sm font-medium">Registration deadline</Label>
           
           {/* Deadline presets - only show if event date is set */}
           {eventDate && startTime && (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="pulse-panel-in grid grid-cols-2 gap-2">
               {DEADLINE_PRESETS.map((preset) => (
                 <Button
                   key={preset.label}
@@ -253,19 +253,18 @@ export function DateTimeStep({
               onDeadlinePresetChange(null);
               onRegistrationDeadlineChange(e.target.value);
             }}
+            aria-invalid={!isDeadlineValid()}
+            aria-describedby={isDeadlineValid() ? undefined : "rr-deadline-error"}
             max={startTime ? eventDate : undefined}
             className={cn("h-11", !isDeadlineValid() && "border-destructive")}
           />
           
           {!isDeadlineValid() && (
-            <p className="text-xs text-destructive">
+            <p role="alert" id="rr-deadline-error" className="text-xs text-destructive">
               Deadline must be before the event starts
             </p>
           )}
-          
-          <p className="text-xs text-muted-foreground">
-            Players can register until this time
-          </p>
+
         </div>
 
         {/* Summary */}

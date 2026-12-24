@@ -5,7 +5,7 @@ import { SelectionTick } from "../SelectionTick";
 import { PRESSABLE_CARD } from "@/lib/motion";
 
 const OPTION_BASE =
-  "rr-mode-choice relative rounded-2xl border-2 text-left transition-colors " +
+  "rr-mode-choice setup-option relative rounded-2xl border-2 text-left transition-colors " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 " +
   PRESSABLE_CARD;
 

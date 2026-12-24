@@ -55,7 +55,7 @@ export function FormatStep({ value, onChange }: FormatStepProps) {
               onClick={() => onChange(format.id)}
               aria-pressed={value === format.id}
               className={cn(
-                "relative flex flex-col items-center justify-center gap-4 py-7 px-3 rounded-2xl border-2 text-center transition-colors",
+                "setup-option relative flex flex-col items-center justify-center gap-4 py-7 px-3 rounded-2xl border-2 text-center transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2",
                 PRESSABLE_CARD,
                 value === format.id
@@ -66,7 +66,7 @@ export function FormatStep({ value, onChange }: FormatStepProps) {
               <SelectionTick active={value === format.id} />
               <div
                 className={cn(
-                  "p-3 rounded-xl motion-safe:transition-colors",
+                  "rr-choice-icon p-3 rounded-xl motion-safe:transition-colors",
                   value === format.id ? "bg-primary text-primary-foreground" : "bg-muted"
                 )}
               >

@@ -3,6 +3,7 @@ import { RoundRobinPendingAction } from "../RoundRobinPendingAction";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
+import { CreationHeader } from "@/components/layout/CreationFlow";
 import { Logo } from "@/components/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
@@ -33,6 +34,7 @@ export function WizardContainer() {
   // group and default to "shared_group" visibility.
   const presetGroupId = searchParams.get("groupId");
   const [loading, setLoading] = useState(false);
+  const [createError, setCreateError] = useState(false);
   const creatingRef = useRef(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [direction, setDirection] = useState(1);
@@ -102,6 +104,7 @@ export function WizardContainer() {
 
   const goToStep = (index: number) => {
     if (loading || index < 0 || index >= totalSteps) return;
+    setCreateError(false);
     setDirection(index > currentStepIndex ? 1 : -1);
     setCurrentStepIndex(index);
     setFurthestStep((previous) => Math.max(previous, index));
@@ -118,15 +121,7 @@ export function WizardContainer() {
   };
 
   const handleSkip = () => {
-    // Skipping an optional step (Ratings / Sharing) jumps past any further
-    // optional steps straight to the next required step — which is Review —
-    // so a host who wants the fast path saves real taps rather than landing
-    // on the next skippable screen.
-    let next = currentStepIndex + 1;
-    while (next < totalSteps - 1 && steps[next].isOptional) {
-      next++;
-    }
-    goToStep(next);
+    goToStep(totalSteps - 1);
   };
 
   const handleCreate = async () => {
@@ -184,6 +179,9 @@ export function WizardContainer() {
 
     creatingRef.current = true;
     setLoading(true);
+    setCreateError(false);
+    let eventId: string | undefined;
+    const unfinished = new Set<string>();
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -237,6 +235,16 @@ export function WizardContainer() {
         .single();
 
       if (eventError) throw eventError;
+      if (!event?.id) throw new Error("Missing event ID");
+      // After the insert, always open the saved event. Retrying the whole
+      // form to fix a roster or community update would create a duplicate.
+      eventId = event.id;
+      const share = formData.groupVisibility === "shared_group" && !!formData.groupId;
+      if (namedRoster) unfinished.add("player list");
+      if (share) {
+        unfinished.add("community post");
+        unfinished.add("calendar entry");
+      }
 
       // Add players for immediate mode with selected players (real + guests).
       // Guests come from PlayerPickerSheet as { id: <guest_player_id>, isGuest: true }
@@ -256,11 +264,12 @@ export function WizardContainer() {
           .insert(playerInserts as never);
 
         if (playersError) throw playersError;
+        unfinished.delete("player list");
       }
       // If shared with a group, post it to the group's feed (unpinned) and
       // add it to the group's calendar so it shows up in one feed slot plus
       // the schedule — no rail duplication.
-      if (formData.groupVisibility === "shared_group" && formData.groupId) {
+      if (share) {
         // Build the actual event start/end for both the post copy and the
         // calendar entry. Immediate mode starts now; scheduled modes use the
         // user-picked date + time.
@@ -286,7 +295,7 @@ export function WizardContainer() {
           pinned: false,
           round_robin_event_id: event.id,
         } as never);
-        if (postError) console.error("Failed to post RR to group:", postError);
+        if (!postError) unfinished.delete("community post");
 
         const { error: calError } = await supabase.from("group_events").insert({
           group_id: formData.groupId,
@@ -300,13 +309,11 @@ export function WizardContainer() {
           custom_location: details.location,
           capacity: formData.eventMode === "open_registration" ? formData.maxPlayers : null,
         } as never);
-        if (calError) console.error("Failed to add RR to group calendar:", calError);
+        if (!calError) unfinished.delete("calendar entry");
       }
 
-
-      // Surface the auto-generated invite code prominently for invite-only
-      // events so the host can immediately share it. For other modes,
-      // keep the existing short toast.
+      // Show a single warning below if any follow-up still needs attention.
+      if (unfinished.size) return;
       if (formData.eventMode === "open_registration" && formData.isInviteOnly && event.invite_code) {
         toast.success(`Invite code: ${event.invite_code}`, {
           description: "Share this code so players can join. The full code is also on the event page.",
@@ -321,13 +328,23 @@ export function WizardContainer() {
         toast.success(successMessage);
       }
       haptic("success");
-      navigate(`/round-robin/${event.id}`);
-    } catch (error: unknown) {
-      toast.error("Failed to create event");
-      console.error(error);
+    } catch {
+      if (!eventId) setCreateError(true);
     } finally {
-      creatingRef.current = false;
-      setLoading(false);
+      if (eventId) {
+        if (unfinished.size) {
+          toast.warning("Round robin created", {
+            description: unfinished.has("player list")
+              ? "Check the player list before starting play." + (unfinished.has("community post") ? " Community sharing was skipped." : "")
+              : `Check the ${[...unfinished].join(" and ")} in your community. We couldn’t confirm sharing.`,
+            duration: 10000,
+          });
+        }
+        navigate(`/round-robin/${eventId}`);
+      } else {
+        creatingRef.current = false;
+        setLoading(false);
+      }
     }
   };
 
@@ -453,12 +470,23 @@ export function WizardContainer() {
 
   const validationHints: Record<string, string> = {
     details: "Add an event name and location to continue.",
-    players: namedRoster && hasGuests && !formData.allowGuests
-      ? "Allow guest players or remove guests from the roster."
-      : "Choose your player setup and add at least 4 eligible players.",
-    schedule: "Choose at least 1 court and 1 game per player.",
+    players: formData.eventMode === "open_registration"
+      ? "Allow at least 4 players to register."
+      : !formData.playerInputMethod
+        ? "Choose a player list or enter a count."
+        : namedRoster && hasGuests && !formData.allowGuests
+          ? "Allow guests or remove them from the roster."
+          : "Add at least 4 eligible players.",
+    schedule: formData.equalGames && formData.format === "mixed" && namedRoster
+      ? "Equal games need the same number of men and women. Adjust the roster or turn off equal games."
+      : "Choose at least 1 court and 1 game per player.",
     datetime: formData.eventMode === "immediate" ? "Choose a start time to continue." : "Set a date, start time, and an earlier registration deadline.",
-    sharing: "Choose a group, or select Just me / friends I add.",
+    sharing: "Choose a community or select No community post.",
+  };
+
+  const menuProps = {
+    steps, current: currentStepIndex, furthest: furthestStep, isStepValid, disabled: loading,
+    onSelect: (index: number) => { setEditingFromReview(false); goToStep(index); },
   };
 
   return (
@@ -474,25 +502,26 @@ export function WizardContainer() {
             <Link to="/player/dashboard" aria-label="PULSE home"><Logo className="h-12 w-auto" /></Link>
             <span className="rr-header-label rr-eyebrow">Event studio</span>
           </div>
-          <Button variant="ghost" disabled={loading} onClick={() => navigate('/player/dashboard')}
-            className={cn("h-11 gap-2 text-secondary-foreground hover:bg-white/10 hover:text-white", PRESSABLE)}>
-            <ArrowLeft className="h-4 w-4" /><span className="text-xs">Exit setup</span>
-          </Button>
+          <div className="flex items-center gap-1">
+            <EventPreviewButton formData={formData} />
+            <Button variant="ghost" disabled={loading} onClick={() => navigate('/player/dashboard')}
+              className={cn("h-11 gap-2 px-2 text-secondary-foreground hover:bg-white/10 hover:text-white", PRESSABLE)}>
+              <ArrowLeft className="h-4 w-4" /><span className="text-xs">Exit setup</span>
+            </Button>
+          </div>
         </div>
       </header>
-      <section className="rr-masthead pulse-setup-body" aria-labelledby="rr-creation-title">
-        <h1 id="rr-creation-title">Create round robin</h1>
-        <EventPreviewButton formData={formData} />
-      </section>
+      <div className="rr-masthead pulse-setup-body">
+        <CreationHeader
+          title="Create round robin"
+          step={currentStepIndex}
+          steps={steps.map(step => step.isOptional ? `${step.label} · Optional` : step.label)}
+          action={<WizardStepMenu {...menuProps} mobile />}
+        />
+      </div>
       <div className="rr-layout pulse-setup-body">
-        <WizardStepMenu steps={steps} current={currentStepIndex} furthest={furthestStep}
-          isStepValid={isStepValid} disabled={loading}
-          onSelect={(index) => { setEditingFromReview(false); goToStep(index); }} />
+        <WizardStepMenu {...menuProps} />
         <main className="rr-main" aria-label="Event setup">
-          <div className="rr-main-topline">
-            <p className="rr-eyebrow" aria-live="polite">Step {String(currentStepIndex + 1).padStart(2, "0")} / {String(totalSteps).padStart(2, "0")} <span className="ml-3 tracking-normal normal-case font-medium">{currentStep.label}</span></p>
-            <span className="text-[11px]">{currentStep.isOptional && "Optional"}</span>
-          </div>
           <fieldset disabled={loading} className="rr-step-viewport min-w-0">
             <legend className="sr-only">{currentStep.label}</legend>
             <WizardCard key={currentStep.id} direction={furthestStep ? direction : undefined}>
@@ -502,8 +531,9 @@ export function WizardContainer() {
         </main>
         <WizardEventPreview formData={formData} />
       </div>
-      <WizardNavigation onContinue={handleContinue} onBack={goBack} canGoBack={currentStepIndex > 0}
-        onSkip={currentStep.isOptional && !editingFromReview ? handleSkip : undefined}
+      <WizardNavigation onContinue={handleContinue} onBack={goBack} canGoBack={currentStepIndex > 0 && !editingFromReview}
+        createError={createError}
+        onSkip={steps[currentStepIndex + 1]?.isOptional && currentStep.isOptional && !editingFromReview ? handleSkip : undefined}
         onReturnToReview={editingFromReview && !isLastStep ? () => { setEditingFromReview(false); goToStep(totalSteps - 1); } : undefined}
         isValid={isValid} isOptional={currentStep.isOptional} isLastStep={isLastStep} isLoading={loading}
         nextLabel={steps[currentStepIndex + 1]?.label} hint={validationHints[currentStep.id]} />
