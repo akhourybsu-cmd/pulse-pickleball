@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -30,6 +31,7 @@ interface Session {
 
 export default function AdminPairing() {
   const navigate = useNavigate();
+  const back = useReturnNavigation("/admin/session", "Sessions");
   const [searchParams] = useSearchParams();
   const sessionId = searchParams.get("session");
   const { toast } = useToast();
@@ -257,9 +259,9 @@ export default function AdminPairing() {
     <div className="min-h-screen flex flex-col">
       <div className="border-b bg-secondary/30">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Button variant="ghost" onClick={() => navigate("/admin/session")}>
+          <Button variant="ghost" onClick={back.goBack}>
             <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Sessions
+            Back to {back.label}
           </Button>
           <ThemeToggle />
         </div>

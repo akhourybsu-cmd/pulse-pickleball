@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -65,6 +66,7 @@ export default function Friends({
 }: { embedded?: boolean } = {}) {
   const navigate = useNavigate();
   const location = useLocation();
+  const back = useReturnNavigation('/player/social', 'Social');
   const [searchParams, setSearchParams] = useSearchParams();
   const [connectOpen, setConnectOpen] = useState(false);
   const [connectStart, setConnectStart] = useState<ConnectStart>("search");
@@ -198,8 +200,8 @@ export default function Friends({
               variant="ghost"
               size="icon"
               className="h-11 w-11 rounded-xl"
-              onClick={() => navigate("/player/social")}
-              aria-label="Back to Social"
+              onClick={back.goBack}
+              aria-label={`Back to ${back.label}`}
             >
               <ArrowLeft className="h-5 w-5" />
             </Button>

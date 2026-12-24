@@ -1,6 +1,8 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { publicAppUrl, shareLink, copyText } from "@/lib/share";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { matchHistoryPath } from "@/lib/navigation/matchLink";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -48,6 +50,7 @@ const EventDetail = () => {
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const navigate = useNavigate();
+  const back = useReturnNavigation("/events", "Events");
 
   const matchUrl = `https://pulsepb.com/events/${eventId}/add-match`;
 
@@ -162,9 +165,9 @@ const EventDetail = () => {
     <div className="min-h-screen bg-background">
       <nav className="border-b bg-secondary">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <Button variant="ghost" onClick={() => navigate("/events")}>
+          <Button variant="ghost" onClick={back.goBack}>
             <ChevronLeft className="w-4 h-4 mr-2" />
-            Back to Events
+            Back to {back.label}
           </Button>
           <ThemeToggle />
         </div>
@@ -265,10 +268,10 @@ const EventDetail = () => {
             ) : (
               <div className="space-y-2">
                 {matches.map((match) => (
-                  <div
+                  <Link
                     key={match.id}
-                    className="flex items-center justify-between p-4 border rounded-lg hover:bg-accent cursor-pointer"
-                    onClick={() => navigate(`/match/history#${match.id}`)}
+                    className="flex items-center justify-between p-4 border rounded-lg hover:bg-accent"
+                    to={matchHistoryPath(match.id)}
                   >
                     <div className="flex items-center gap-4">
                       {match.round_number && (
@@ -290,7 +293,7 @@ const EventDetail = () => {
                         {formatDate(match.match_date)}
                       </span>
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}

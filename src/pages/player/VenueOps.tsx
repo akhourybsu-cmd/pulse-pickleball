@@ -1,3 +1,4 @@
+import { useParentNavigation } from "@/hooks/useReturnNavigation";
 import { VenueAdminPageContext } from "@/components/venue/VenueAdminPageHeader";
 import VenuePlayers from "./VenuePlayers";
 import VenueWalkins from "./VenueWalkins";
@@ -55,6 +56,7 @@ import { availableBookingEnd } from "@/lib/venues/experience";
 export default function VenueOps() {
   const { groupId } = useParams<{ groupId: string }>();
   const navigate = useNavigate();
+  const backToVenue = useParentNavigation(`/player/community/group/${groupId}`);
   const { user } = useAuthState();
 
   const {
@@ -378,7 +380,7 @@ export default function VenueOps() {
             canManage={canManageVenue(venueRole) || isOwner}
             canCreateProgram={canCreateProgram}
             canScheduleSlot={modules.booking || canCreateProgram}
-            onBack={() => navigate(`/player/community/group/${groupId}`)}
+            onBack={backToVenue}
             onSettings={() =>
               navigate(`/player/community/group/${groupId}/manage`)
             }

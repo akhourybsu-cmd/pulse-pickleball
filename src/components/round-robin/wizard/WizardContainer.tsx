@@ -1,3 +1,7 @@
+import { useBackAction } from "@/hooks/useBackAction";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { useSetupDraft } from "@/hooks/useSetupDraft";
+import { RestoredSetup } from "@/components/layout/RestoredSetup";
 import { useState, useRef } from "react";
 import { RoundRobinPendingAction } from "../RoundRobinPendingAction";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -36,13 +40,9 @@ export function WizardContainer() {
   const [loading, setLoading] = useState(false);
   const [createError, setCreateError] = useState(false);
   const creatingRef = useRef(false);
-  const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const back = useReturnNavigation("/player/round-robins", "Round robins");
   const [direction, setDirection] = useState(1);
-  const [deadlinePreset, setDeadlinePreset] = useState<DeadlinePreset | null>(DEFAULT_DEADLINE);
-  const [furthestStep, setFurthestStep] = useState(0);
-  const [editingFromReview, setEditingFromReview] = useState(false);
-
-  const [formData, setFormData] = useState<WizardFormData>({
+  const initial: WizardFormData = {
     eventMode: "immediate",
     eventName: "",
     locationId: "",
@@ -69,9 +69,22 @@ export function WizardContainer() {
     groupVisibility: presetGroupId ? "shared_group" : "personal",
     groupId: presetGroupId,
     allowGuests: false,
-  });
+  };
+  const draft = useSetupDraft('round-robin:' + (presetGroupId ?? 'personal'), {
+    formData: initial, currentStepIndex: 0, furthestStep: 0, editingFromReview: false,
+    deadlinePreset: DEFAULT_DEADLINE as DeadlinePreset | null,
+  }, ({ currentStepIndex, formData }) => Number.isInteger(currentStepIndex) && currentStepIndex >= 0
+    && Array.isArray(formData?.selectedPlayers) && formData.selectedPlayers.every(player => typeof player?.id === 'string')
+    && typeof formData.eventName === 'string' && typeof formData.eventDate === 'string');
+  const { currentStepIndex: savedStep, furthestStep, editingFromReview, deadlinePreset, formData } = draft.data;
+  const setFormData = draft.setter('formData');
+  const setCurrentStepIndex = draft.setter('currentStepIndex');
+  const setFurthestStep = draft.setter('furthestStep');
+  const setEditingFromReview = draft.setter('editingFromReview');
+  const setDeadlinePreset = draft.setter('deadlinePreset');
 
   const { steps, totalSteps, isStepValid } = useWizardSteps(formData);
+  const currentStepIndex = savedStep < totalSteps ? savedStep : 0;
   const currentStep = steps[currentStepIndex];
   const isValid = isStepValid(currentStep.id);
   const isLastStep = currentStepIndex === totalSteps - 1;
@@ -110,6 +123,14 @@ export function WizardContainer() {
     setFurthestStep((previous) => Math.max(previous, index));
     window.scrollTo({ top: 0, behavior: "instant" });
   };
+
+  useBackAction(loading || currentStepIndex > 0 || editingFromReview ? () => {
+    if (loading) return;
+    if (editingFromReview) {
+      setEditingFromReview(false);
+      goToStep(totalSteps - 1);
+    } else goBack();
+  } : undefined);
 
   const handleContinue = async () => {
     if (loading || !isValid) return;
@@ -340,7 +361,8 @@ export function WizardContainer() {
             duration: 10000,
           });
         }
-        navigate(`/round-robin/${eventId}`);
+        draft.clear();
+        navigate(`/round-robin/${eventId}`, { replace: true });
       } else {
         creatingRef.current = false;
         setLoading(false);
@@ -496,14 +518,14 @@ export function WizardContainer() {
       <header className="rr-wizard-header">
         <div className="rr-header-inner">
           <div className="flex min-w-0 items-center">
-            <Link to="/player/dashboard" aria-label="PULSE home" className="min-w-0">
+            <Link to="/player/dashboard" state={{ startAtTop: true }} aria-label="PULSE home" className="min-w-0">
               <Logo className="h-12 w-auto max-w-full" />
             </Link>
             <span className="rr-header-label rr-eyebrow">Event studio</span>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             <EventPreviewButton formData={formData} />
-            <Button variant="ghost" disabled={loading} onClick={() => navigate('/player/dashboard')}
+            <Button variant="ghost" disabled={loading} onClick={back.goBack}
               className={cn("h-11 gap-2 px-2 text-secondary-foreground hover:bg-white/10 hover:text-white", PRESSABLE)}>
               <ArrowLeft className="h-4 w-4" /><span className="text-xs">Exit setup</span>
             </Button>
@@ -521,6 +543,7 @@ export function WizardContainer() {
       <div className="rr-layout pulse-setup-body">
         <WizardStepMenu {...menuProps} />
         <main className="rr-main" aria-label="Event setup">
+          {draft.restored && <RestoredSetup onReset={() => { setCreateError(false); draft.clear(); }} />}
           <fieldset disabled={loading} className="rr-step-viewport min-w-0">
             <legend className="sr-only">{currentStep.label}</legend>
             <WizardCard key={currentStep.id} direction={furthestStep ? direction : undefined}>

@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useAuthState } from "@/hooks/useAuthState";
 import { clearPostAuthRedirect, stashPostAuthRedirect } from "@/lib/authRedirect";
 import { communityAuthUrl } from "@/lib/communityAccess";
@@ -84,6 +85,7 @@ const ViewProfile = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const auth = useAuthState();
+  const back = useReturnNavigation(auth.isAuthenticated ? "/player/social" : "/", auth.isAuthenticated ? "Social" : "Home");
   const returnTo = `${location.pathname}${location.search}${location.hash}`;
   useEffect(() => { if (auth.isAuthenticated) clearPostAuthRedirect(returnTo); }, [auth.isAuthenticated, returnTo]);
   const signInToConnect = () => {
@@ -369,7 +371,11 @@ const ViewProfile = () => {
       }).abortSignal(signal));
       if (error) throw error;
       if (!data || typeof data !== "string") throw new Error("Could not open this conversation. Please try again.");
-      if (activeProfile.current === userId) navigate(`/player/messages/${data}`);
+      if (activeProfile.current === userId) {
+        const thread = `/player/messages/${data}`;
+        if (back.to.split(/[?#]/)[0] === thread) back.goBack();
+        else navigate(thread);
+      }
     } catch (error) {
       toast.error(interpretDmError(error));
     } finally { openingRef.current = false; setOpeningMessage(false); }
@@ -419,8 +425,8 @@ const ViewProfile = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate(-1)}
-            className="h-9 text-muted-foreground -ml-2 z-10"
+            onClick={back.goBack}
+            className="h-11 text-secondary-foreground -ml-2 z-10"
           >
             <ArrowLeft className="h-4 w-4 mr-1" />
             Back

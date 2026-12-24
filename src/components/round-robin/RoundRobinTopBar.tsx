@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { ChevronLeft, Share2 } from "lucide-react";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Logo } from "@/components/Logo";
@@ -37,12 +37,7 @@ export function RoundRobinTopBar({
   overflow,
   className,
 }: RoundRobinTopBarProps) {
-  const navigate = useNavigate();
-
-  const handleBack = () => {
-    if (backHref) navigate(backHref);
-    else navigate(-1);
-  };
+  const back = useReturnNavigation(backHref ?? "/player/round-robins", "Round robins");
 
   return (
     <nav
@@ -56,8 +51,8 @@ export function RoundRobinTopBar({
         <Button
           variant="ghost"
           size="icon"
-          onClick={handleBack}
-          aria-label="Back"
+          onClick={back.goBack}
+          aria-label={`Back to ${back.label}`}
           className="h-11 w-11 rounded-full text-secondary-foreground hover:bg-secondary-foreground/10 flex-shrink-0"
         >
           <ChevronLeft className="h-5 w-5" />

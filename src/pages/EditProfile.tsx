@@ -6,7 +6,8 @@ import { useAuthState } from "@/hooks/useAuthState";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { saveProfileChange } from "@/lib/saveProfileChange";
 import { useState, useRef, useEffect } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -113,11 +114,11 @@ const EditProfile = () => {
 const ProfileEditor = () => {
   const { user, refresh: refreshAuthProfile } = useAuthState();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnUrl = searchParams.get("return")
     ? sanitizeRedirectPath(searchParams.get("return"))
     : null;
+  const back = useReturnNavigation(returnUrl || "/player/profile", "Profile");
   const focusSection = focusToSection(searchParams.get("focus"));
   const [openSections, setOpenSections] = useAccountSessionState<string[]>(
     user!.id,
@@ -827,9 +828,9 @@ const ProfileEditor = () => {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => navigate(returnUrl || "/player/profile")}
+            onClick={back.goBack}
           >
-            Back to profile
+            Back to {back.label}
           </Button>
         </div>
       </div>

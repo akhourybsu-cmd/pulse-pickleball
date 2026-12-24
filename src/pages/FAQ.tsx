@@ -1,4 +1,5 @@
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { Link, NavLink } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   HelpCircle,
@@ -128,7 +129,7 @@ const SECTIONS = [
 ];
 
 const FAQ = () => {
-  const navigate = useNavigate();
+  const back = useReturnNavigation("/player/dashboard", "Home");
 
   return (
     <div className="min-h-screen bg-background">
@@ -145,7 +146,7 @@ const FAQ = () => {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => navigate(-1)}
+              onClick={back.goBack}
               className="text-secondary-foreground hover:bg-secondary-foreground/10 -ml-2"
               aria-label="Go back"
             >

@@ -1,3 +1,6 @@
+import { localBackAction } from '@/lib/navigation/backActions';
+import { useBackAction } from "@/hooks/useBackAction";
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
@@ -24,6 +27,7 @@ const AssessmentShareDialog = lazy(() => import('@/components/skill/AssessmentSh
  */
 export default function SelfAssessment() {
   const navigate = useNavigate();
+  const back = useReturnNavigation("/player/profile", "Profile");
   const a = useSkillAssessment();
   const { profile } = useAuthState();
   const playerName = profile?.display_name || profile?.full_name || '';
@@ -35,6 +39,9 @@ export default function SelfAssessment() {
   const [params] = useSearchParams();
   const initialMode = params.get("mode") === "retake" ? "retake" : params.get("mode") === "view" ? "view" : null;
   const [mode, setMode] = useState<"view" | "retake" | null>(initialMode);
+  const historyVisible = showHistory && (a.phase !== "in_progress" || mode === 'view');
+  const closeHistory = () => selectedHistory ? setSelectedHistory(null) : setShowHistory(false);
+  useBackAction(historyVisible ? closeHistory : undefined);
   const intentApplied = useRef(false);
   const { phase: assessmentPhase, showIntro } = a;
   useEffect(() => {
@@ -79,7 +86,7 @@ export default function SelfAssessment() {
       {shareAttempt?.scoring_snapshot && <Suspense fallback={<p role="status" className="skill-help">Opening your share card…</p>}><AssessmentShareDialog key={shareAttempt.id} snapshot={shareAttempt.scoring_snapshot} completedAt={shareAttempt.completed_at} playerName={playerName} onClose={() => setShareAttempt(null)} /></Suspense>}
       {/* In-page top row (global header/bottom nav are untouched). */}
       <div className="flex items-center justify-between gap-2 mb-4">
-        <Button variant="ghost" size="sm" className="-ml-2 group min-h-11" onClick={() => navigate(-1)}>
+        <Button variant="ghost" size="sm" className="-ml-2 group min-h-11" onClick={() => (localBackAction() ?? back.goBack)()}>
           <ArrowLeft className="w-4 h-4 mr-1.5 motion-safe:transition-transform motion-safe:group-hover:-translate-x-0.5" />
           Back
         </Button>
@@ -90,7 +97,7 @@ export default function SelfAssessment() {
         )}
       </div>
 
-      {showHistory && (a.phase !== "in_progress" || mode === 'view') ? (
+      {historyVisible ? (
         selectedHistory?.scoring_snapshot ? <div className="space-y-4">
           <Button variant="outline" onClick={() => setSelectedHistory(null)}><ArrowLeft className="mr-2 h-4 w-4" /> Back to history</Button>
           <SkillFingerprint snapshot={selectedHistory.scoring_snapshot} completedAt={selectedHistory.completed_at} onShare={() => setShareAttempt(selectedHistory)} />
@@ -132,7 +139,7 @@ export default function SelfAssessment() {
           />
         </div>
       ) : a.phase === "in_progress" && mode !== 'view' ? (
-        <AssessmentWizard a={a} onExit={() => navigate("/player/profile")} />
+        <AssessmentWizard a={a} onExit={back.goBack} />
       ) : (
         <div className="space-y-3">
           <SkillIntro

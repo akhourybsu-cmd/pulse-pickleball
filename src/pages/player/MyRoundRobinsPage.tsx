@@ -1,3 +1,4 @@
+import { useViewState } from "@/hooks/useNavigationTrail";
 import { lazy, Suspense, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -42,7 +43,7 @@ function RoundRobins({ userId }: { userId: string }) {
   const client = useQueryClient();
   const { data, isLoading, isError, refetch } = usePlayerRoundRobins(userId);
   const { active = [], past = [], liveCount = 0, hostingCount = 0 } = data ?? {};
-  const [tab, setTab] = useState<"active" | "past" | "browse">("active");
+  const [tab, setTab] = useViewState<"active" | "past" | "browse">("my-round-robins", "active");
   const [selected, setSelected] = useState<RoundRobinUserEvent | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState(false);
@@ -152,7 +153,7 @@ function Registrations({ entries, past, onLeave }: {
   past: boolean;
   onLeave: (event: RoundRobinUserEvent) => void;
 }) {
-  const [role, setRole] = useState<RoundRobinUserRole | "all">("all");
+  const [role, setRole] = useViewState<RoundRobinUserRole | "all">(`round-robins-role:${past}`, "all");
   const mixed = entries.some(row => row.role === "host") && entries.some(row => row.role === "player");
   if (!entries.length) {
     return (

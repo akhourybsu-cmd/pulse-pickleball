@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
@@ -59,6 +60,7 @@ export default function TournamentDetail() {
   const { id } = useParams<{ id: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const back = useReturnNavigation("/tournaments", "Tournaments");
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -310,11 +312,11 @@ export default function TournamentDetail() {
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => navigate("/tournaments")}
+          onClick={back.goBack}
           className="text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Tournaments
+          Back to {back.label}
         </Button>
 
         {/* Locked Banner */}

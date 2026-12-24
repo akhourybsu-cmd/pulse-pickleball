@@ -28,7 +28,7 @@ import { useGroupSettings } from '@/hooks/useGroupSettings';
 import { useGroupMembers } from '@/hooks/useGroupMembers';
 import { useGroupRealtime } from '@/hooks/useGroupRealtime';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { useReturnNavigation } from '@/hooks/useReturnNavigation';
+import { useParentNavigation, useReturnNavigation } from '@/hooks/useReturnNavigation';
 import { usePlayerCommunityInvite } from '@/hooks/usePlayerCommunityInvite';
 import { communityAbilities } from '@/lib/community/navigation';
 import { withAuthDeadline } from '@/lib/authDeadline';
@@ -92,6 +92,7 @@ export default function GroupManage() {
   const requestSequence = useRef(0);
   const groupPath = `/player/community/group/${groupId}`;
   const communityReturn = useReturnNavigation(groupPath, 'Community');
+  const backToVenue = useParentNavigation(groupPath);
   const setActiveTab = (tab: string) => {
     if(tab==='competitions'){navigate(`/player/community/group/${groupId}/competitions`);return;}
     if(tab==='events'){navigate(`/player/community/group/${groupId}/events/manage`);return;}
@@ -704,7 +705,7 @@ export default function GroupManage() {
         activeTab={activeTab}
         items={venueItems}
         onTabChange={setActiveTab}
-        onBack={() => navigate(`/player/community/group/${groupId}`)}
+        onBack={backToVenue}
         onViewVenue={() => navigate(`/player/community/group/${groupId}`)}
         onOperations={() => navigate(`/player/community/group/${groupId}/ops`)}
         showOperations={canManageFacility && modules.facility}

@@ -1,3 +1,4 @@
+import { useParentNavigation } from "@/hooks/useReturnNavigation";
 import { useVenueAdminLayout } from "@/components/venue/VenueAdminLayout";
 import { VenueAdminPageHeader } from "@/components/venue/VenueAdminPageHeader";
 import { useEffect, useState } from "react";
@@ -43,6 +44,7 @@ export default function VenueEventManagement() {
   const inVenueConsole = useVenueAdminLayout();
   const { groupId } = useParams();
   const navigate = useNavigate();
+  const backToVenue = useParentNavigation(`/player/community/group/${groupId}`);
   const [params, setParams] = useSearchParams();
   const { user } = useAuthState();
   const client = useQueryClient();
@@ -216,11 +218,9 @@ export default function VenueEventManagement() {
   if (query.isError || !w)
     return (
       <main className="mx-auto max-w-3xl space-y-4 p-6">
-        <Button asChild variant="ghost">
-          <Link to={base}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to venue
-          </Link>
+        <Button onClick={backToVenue} variant="ghost">
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to venue
         </Button>
         <h1 className="text-2xl font-semibold">Event management unavailable</h1>
         <p role="alert">

@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +26,7 @@ const COLORS = ['#ef4444', '#f97316', '#eab308', '#84cc16', '#22c55e', '#06b6d4'
 
 export default function AdminBiometrics() {
   const navigate = useNavigate();
+  const back = useReturnNavigation("/admin", "Admin");
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
@@ -178,11 +180,11 @@ export default function AdminBiometrics() {
       <div className="container mx-auto p-6 space-y-6">
         <Button
           variant="ghost"
-          onClick={() => navigate('/admin')}
+          onClick={back.goBack}
           className="mb-4"
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Admin Dashboard
+          Back to {back.label}
         </Button>
 
         {!analytics && (

@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -27,6 +28,7 @@ const AdminMarketing = () => {
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const navigate = useNavigate();
+  const back = useReturnNavigation("/admin", "Admin");
 
   useEffect(() => {
     const checkAdminAccess = async () => {
@@ -142,10 +144,10 @@ const AdminMarketing = () => {
             <Button 
               variant="outline" 
               size="sm" 
-              onClick={() => navigate("/admin")}
+              onClick={back.goBack}
             >
               <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Admin
+              Back to {back.label}
             </Button>
             <ThemeToggle />
           </div>

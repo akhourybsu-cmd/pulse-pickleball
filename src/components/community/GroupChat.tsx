@@ -1,3 +1,4 @@
+import { useViewState } from "@/hooks/useNavigationTrail";
 import { useState, useRef, useEffect, useLayoutEffect, memo, useMemo, useCallback } from 'react';
 import { useRegisterActiveContext } from '@/contexts/ActiveViewContext';
 
@@ -96,7 +97,7 @@ function GroupThread({
   useRegisterActiveContext([isActive && groupId ? `group:${groupId}` : null]);
 
 
-  const [newMessage, setNewMessage] = useState('');
+  const [newMessage, setNewMessage] = useViewState(`group-draft:${currentUserId}:${groupId}`, '');
   const [pendingImage, setPendingImage] = useState<File | null>(null);
   const [pendingImagePreview, setPendingImagePreview] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);

@@ -1,3 +1,4 @@
+import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import {
   Component,
   lazy,
@@ -69,6 +70,7 @@ const deltaTint = (delta: number | null) =>
 
 export default function PlayerPulse() {
   const { user, loading: authLoading } = useAuthState();
+  const back = useReturnNavigation("/player/dashboard", "Home");
   const query = usePlayerPulse(user?.id);
   return (
     <div className="pulse-page min-h-screen bg-background pb-12">
@@ -79,12 +81,12 @@ export default function PlayerPulse() {
       />
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="pulse-toolbar pulse-band flex flex-wrap items-center justify-between gap-2 py-2 text-white">
-          <Link
-            to="/player/dashboard"
+          <button type="button"
+            onClick={back.goBack}
             className="pulse-press inline-flex min-h-11 min-w-11 items-center gap-2 max-[359px]:justify-center rounded-full text-sm font-medium text-white/90 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
-            <ArrowLeft className="h-4 w-4" /> <span className="max-[359px]:sr-only">Player home</span>
-          </Link>
+            <ArrowLeft className="h-4 w-4" /> <span className="max-[359px]:sr-only">Back to {back.label}</span>
+          </button>
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="ghost"

@@ -76,6 +76,10 @@ export function CreationDialog({
       <DialogContent
         ref={content}
         aria-busy={busy}
+        onEscapeKeyDown={event => {
+          if (busy || onBack) event.preventDefault();
+          if (!busy) onBack?.();
+        }}
         className="setup-dialog flex flex-col gap-0 overflow-hidden p-0"
         onOpenAutoFocus={event => { event.preventDefault(); focusHeader(); }}
       >

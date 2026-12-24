@@ -1,3 +1,4 @@
+import { useViewState } from "@/hooks/useNavigationTrail";
 import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -38,12 +39,12 @@ export function CreateLeagueDialog({ open, onOpenChange }: {
   const source = useLocation();
   const client = useQueryClient();
   const { capacity, refetch } = useLeagueCreationCapacity();
-  const [step, setStep] = useState(0);
-  const [format, setFormat] = useState<typeof FORMATS[number]["value"]>("ladder");
+  const [step, setStep] = useViewState("create-league:step", 0);
+  const [format, setFormat] = useViewState<typeof FORMATS[number]["value"]>("create-league:format", "ladder");
   const selected = FORMATS.find(option => option.value === format)!;
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [location, setLocation] = useState("");
+  const [name, setName] = useViewState("create-league:name", "");
+  const [description, setDescription] = useViewState("create-league:description", "");
+  const [location, setLocation] = useViewState("create-league:location", "");
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -116,7 +117,7 @@ export function CreateLeagueDialog({ open, onOpenChange }: {
         if (pending.current) return;
         onOpenChange(false);
         setQuotaExceeded(false);
-        changeStep(0);
+        setError("");
       }}
       title={quotaExceeded ? "Add another league" : "Create a league"}
       steps={quotaExceeded ? ["League limit"] : STEPS}

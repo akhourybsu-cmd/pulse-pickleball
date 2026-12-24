@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigationType } from "react-router-dom";
+import { useNavigationTrail } from "@/hooks/useNavigationTrail";
 import { isPrimaryTabPath } from "@/lib/navigation/primaryTabs";
 import { shouldStopRestore } from "@/lib/navigation/scrollRestore";
 
@@ -24,7 +25,11 @@ import { shouldStopRestore } from "@/lib/navigation/scrollRestore";
  *   - cancels its pending frame when the route changes again or on unmount.
  */
 
-const positions = new Map<string, number>();
+function remember(positions: Map<string, number>, key: string, y: number) {
+  positions.delete(key);
+  positions.set(key, y);
+  if (positions.size > 300) positions.delete(positions.keys().next().value!);
+}
 
 function keyFor(pathname: string, search: string): string {
   return `${pathname}${search}`;
@@ -32,6 +37,15 @@ function keyFor(pathname: string, search: string): string {
 
 export function ScrollManager() {
   const location = useLocation();
+  // The same URL can be opened several times at different reading positions.
+  const { positions } = useNavigationTrail();
+  const entry = location.key;
+  useLayoutEffect(() => {
+    if (!window.history || !('scrollRestoration' in window.history)) return;
+    const original = window.history.scrollRestoration;
+    window.history.scrollRestoration = 'manual';
+    return () => { window.history.scrollRestoration = original; };
+  }, []);
   const navType = useNavigationType(); // "PUSH" | "POP" | "REPLACE"
   const key = keyFor(location.pathname, location.search);
 
@@ -47,9 +61,14 @@ export function ScrollManager() {
     }
   };
 
+  const previous = useRef<{ key: string; hash: string }>();
   // Decide where to land whenever the route changes.
   useLayoutEffect(() => {
     cancelRestore(); // never let a previous route's restore bleed into this one
+
+    const last = previous.current;
+    previous.current = { key, hash: location.hash };
+    if (last?.key === key && last.hash !== location.hash) return cancelRestore;
 
     // Expanding an existing list changes its URL without moving the reader.
     if (navType === 'REPLACE' && location.state?.preserveScroll === true) return cancelRestore;
@@ -60,12 +79,12 @@ export function ScrollManager() {
     // A fallback return leaves its initial position in history.state. On a
     // later Back/Forward, prefer where the reader most recently scrolled.
     const saved = navType === 'POP'
-      ? positions.get(key) ?? (explicitRestore ? requested : undefined)
+      ? positions.get(entry) ?? positions.get(key) ?? (explicitRestore ? requested : undefined)
       : explicitRestore ? requested : positions.get(key);
     const shouldRestore =
       explicitRestore || navType === "POP" || (saved != null && isPrimaryTabPath(location.pathname));
 
-    if (!shouldRestore || saved == null || saved <= 0) {
+    if (!shouldRestore || saved == null || saved <= 0 || (navType !== 'POP' && location.state?.startAtTop)) {
       window.scrollTo(0, 0);
       return cancelRestore;
     }
@@ -116,7 +135,7 @@ export function ScrollManager() {
 
     return cancelRestore;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, navType]);
+  }, [key, entry, navType, positions]);
 
   // Continuously record the live scroll position under the current key so it
   // is available if the user comes back. rAF-throttled; also flushed on the
@@ -126,16 +145,18 @@ export function ScrollManager() {
     const onScroll = () => {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = requestAnimationFrame(() => {
-        positions.set(key, window.scrollY);
+        remember(positions, key, window.scrollY);
+        remember(positions, entry, window.scrollY);
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(rafRef.current);
-      positions.set(key, window.scrollY);
+      remember(positions, key, window.scrollY);
+      remember(positions, entry, window.scrollY);
     };
-  }, [key]);
+  }, [entry, key, positions]);
 
   return null;
 }

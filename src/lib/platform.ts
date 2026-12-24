@@ -1,3 +1,5 @@
+import { localBackAction } from './navigation/backActions';
+
 interface CapacitorBridge {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
@@ -52,12 +54,23 @@ export async function initNativeApp(): Promise<void> {
 async function initBackButton(): Promise<void> {
   try {
     const { App } = await import("@capacitor/app");
-    let lastBackAt = 0;
+    let lastBackAt = -Infinity;
     const EXIT_WINDOW_MS = 2000;
 
     App.addListener("backButton", ({ canGoBack }) => {
-      if (canGoBack) {
+      const action = localBackAction();
+      if (action) {
+        lastBackAt = -Infinity;
+        action();
+        return;
+      }
+      if (canGoBack && window.history.state?.idx > 0) {
+        lastBackAt = -Infinity;
         window.history.back();
+        return;
+      }
+      if (!window.dispatchEvent(new Event('pulse:root-back', { cancelable: true }))) {
+        lastBackAt = -Infinity;
         return;
       }
       // At a root route: confirm exit on a second quick press.
