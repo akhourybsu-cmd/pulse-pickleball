@@ -1,6 +1,8 @@
 /* Keep the same top edge, gutters and section spacing when switching destinations. */
 :where(.player-page) {
   --section-gap: 1rem;
+  /* Gold player actions need dark ink even on the light surface. */
+  --primary-foreground: 220 10% 10%;
   width: 100%;
   min-width: 0;
   max-width: 1400px;

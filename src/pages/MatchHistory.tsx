@@ -398,7 +398,7 @@ export default function MatchHistory() {
             </div>
             {linked ? <>
               {renderMatch(linked.match, linked.pending)}
-              {linked.match.rr_event_id && <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4" to={`/round-robin/${encodeURIComponent(linked.match.rr_event_id)}`}>View round robin</Link>}
+              {linked.match.rr_event_id && <Link className="inline-flex min-h-11 items-center text-sm font-medium text-amber-900 underline underline-offset-4 dark:text-primary" to={`/round-robin/${encodeURIComponent(linked.match.rr_event_id)}`}>View round robin</Link>}
             </> : history.isFetching ? (
               <div role="status" className="rounded-2xl border border-border/60 bg-card p-5 text-sm text-muted-foreground">
                 Loading match…
@@ -609,7 +609,7 @@ export default function MatchHistory() {
                   {ownHistory && (
                     <Link
                       to="/player/pulse"
-                      className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline"
+                      className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-amber-900 hover:underline dark:text-primary"
                     >
                       View your PULSE progress
                     </Link>
