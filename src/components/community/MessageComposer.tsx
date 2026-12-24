@@ -3,12 +3,12 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
-  useLayoutEffect,
   useRef,
 } from 'react';
 import { Send, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useChatComposerSize } from '@/hooks/useChatViewport';
 import { cn } from '@/lib/utils';
 
 export interface MessageComposerHandle {
@@ -88,30 +88,12 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
       requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
     }, []);
 
-    const resizeTextarea = useCallback(() => {
-      const textarea = textareaRef.current;
-      if (!textarea) return;
-
-      // Reset first so deleting text can shrink the field as readily as typing
-      // can grow it. The 128px ceiling is roughly five message lines; after
-      // that the draft scrolls internally without pushing history off-screen.
-      textarea.style.height = 'auto';
-      const height = textarea.scrollHeight;
-      const nextHeight = Math.min(height, 128);
-      textarea.style.height = `${Math.max(nextHeight, 40)}px`;
-      textarea.style.overflowY = height > 128 ? 'auto' : 'hidden';
-    }, []);
+    useChatComposerSize(textareaRef, value);
 
     useImperativeHandle(ref, () => ({
       focus: focusComposer,
       clear: () => onChange(''),
     }), [focusComposer, onChange]);
-
-    // Controlled values can change without an input event (send, restored
-    // draft, reply cancellation), so size from the rendered value before paint.
-    useLayoutEffect(() => {
-      resizeTextarea();
-    }, [resizeTextarea, value]);
 
     // Autofocus when the reply target changes so the user can type immediately.
     useEffect(() => {

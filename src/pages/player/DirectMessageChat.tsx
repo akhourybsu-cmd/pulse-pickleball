@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { useConversation, useDirectMessages, type DirectMessage, type ConversationParticipant } from '@/hooks/useDirectMessages';
+import { useChatViewport } from '@/hooks/useChatViewport';
 import { useChatReadReceipt } from '@/hooks/useChatReadReceipt';
 import { useTypingIndicator } from '@/hooks/useTypingIndicator';
 import { compareChatTime } from '@/lib/chat/history';
@@ -37,7 +38,6 @@ import { useVisualViewportPane } from '@/hooks/useVisualViewportPane';
 import {
   anchoredScrollTop,
   isChatNearBottom,
-  viewportResizeAnchoredScrollTop,
 } from '@/lib/chat/scroll';
 
 
@@ -396,48 +396,7 @@ export default function DirectMessageChat() {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [atBottom, markNewestRead]);
 
-  // Keep the same bottom-anchored bubble in view when the visual viewport or
-  // composer changes height. This is the key keyboard-open/close behavior in
-  // iOS, Android, and their Capacitor webviews.
-  useLayoutEffect(() => {
-    const container = scrollContainerRef.current;
-    if (!showThread || !container || typeof ResizeObserver === 'undefined') return;
-
-    let previousHeight = container.clientHeight;
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      const nextHeight = container.clientHeight;
-      if (nextHeight === previousHeight) return;
-      if (!didInitialScrollRef.current) {
-        previousHeight = nextHeight;
-        return;
-      }
-
-      const previousTop = container.scrollTop;
-      const previousClientHeight = previousHeight;
-      previousHeight = nextHeight;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const current = scrollContainerRef.current;
-        if (!current) return;
-        current.scrollTop = viewportResizeAnchoredScrollTop(
-          previousTop,
-          previousClientHeight,
-          current.clientHeight,
-          current.scrollHeight,
-        );
-        const nearBottom = isChatNearBottom(current, 96);
-        setAtBottom(nearBottom);
-        if (nearBottom) setNewBelowCount(0);
-      });
-    });
-
-    observer.observe(container);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, [conversationId, showThread]);
+  useChatViewport(scrollContainerRef, showThread && messages.length > 0, atBottom);
 
   // Open at the unread boundary. Keep positioning inside the pane, including
   // when the first unread is near the end of a long conversation.

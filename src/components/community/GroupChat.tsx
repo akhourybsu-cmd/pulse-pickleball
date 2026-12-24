@@ -13,6 +13,7 @@ import { useGroupChat } from '@/hooks/useGroupChat';
 import type { ChatConnection } from '@/lib/chat/liveSync';
 import { compareChatTime } from '@/lib/chat/history';
 import { groupMessageKey } from '@/lib/chat/groupMessageState';
+import { useChatViewport, useChatComposerSize } from '@/hooks/useChatViewport';
 import { useChatReadReceipt } from '@/hooks/useChatReadReceipt';
 import { useTypingIndicator } from '@/hooks/useTypingIndicator';
 import { useImageUpload } from '@/hooks/useImageUpload';
@@ -24,7 +25,6 @@ import { cn } from '@/lib/utils';
 import {
   anchoredScrollTop,
   isChatNearBottom,
-  viewportResizeAnchoredScrollTop,
 } from '@/lib/chat/scroll';
 import { isSameSenderRun } from '@/lib/chat/grouping';
 import { useAuthState } from '@/hooks/useAuthState';
@@ -193,49 +193,8 @@ function GroupThread({
     markChatRead();
   }, [markChatRead, reduceMotion]);
 
-  // Preserve the exact distance from the bottom whenever the conversation
-  // viewport changes height. This covers keyboard open/close, textarea
-  // auto-growth, typing indicators, and pinned-message banners. Without this,
-  // the focused composer moves but the bubbles remain at their old scrollTop,
-  // so the message a person was reading disappears beneath the keyboard.
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!isActive || loading || !element || typeof ResizeObserver === 'undefined') return;
-
-    let previousHeight = element.clientHeight;
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      const nextHeight = element.clientHeight;
-      if (nextHeight === previousHeight) return;
-
-      if (initialPositionedFor.current !== groupId) {
-        previousHeight = nextHeight;
-        return;
-      }
-
-      const previousTop = element.scrollTop;
-      const previousClientHeight = previousHeight;
-      previousHeight = nextHeight;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const current = scrollRef.current;
-        if (!current) return;
-        current.scrollTop = viewportResizeAnchoredScrollTop(
-          previousTop,
-          previousClientHeight,
-          current.clientHeight,
-          current.scrollHeight,
-        );
-        setAtBottom(isNearBottom(current));
-      });
-    });
-
-    observer.observe(element);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, [groupId, isNearBottom, isActive, loading]);
+  useChatViewport(scrollRef, isActive && !loading && messages.length > 0, atBottom);
+  useChatComposerSize(textareaRef, newMessage, 120);
 
   const loadOlderAnchored = useCallback(async () => {
     const element = scrollRef.current;
@@ -319,9 +278,6 @@ function GroupThread({
     const content = trimmed;
     setNewMessage('');
     stopTyping();
-    requestAnimationFrame(() => {
-      if (textareaRef.current) textareaRef.current.style.height = '40px';
-    });
 
     let imageUrl: string | undefined;
     if (stagedImage) {
@@ -331,12 +287,6 @@ function GroupThread({
         // the image again. Restore the complete draft for a one-tap retry.
         setNewMessage(content);
         setPendingImage(stagedImage);
-        requestAnimationFrame(() => {
-          const composer = textareaRef.current;
-          if (!composer) return;
-          composer.style.height = 'auto';
-          composer.style.height = `${Math.min(composer.scrollHeight, 120)}px`;
-        });
         return; // toast surfaced inside hook
       }
       imageUrl = result.url;
@@ -351,10 +301,6 @@ function GroupThread({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setNewMessage(e.target.value);
-    e.target.style.height = 'auto';
-    const height = e.target.scrollHeight;
-    e.target.style.height = `${Math.min(height, 120)}px`;
-    e.target.style.overflowY = height > 120 ? 'auto' : 'hidden';
     if (e.target.value.trim()) {
       startTyping(userDisplayName);
     } else {
