@@ -80,6 +80,20 @@ it('keeps a failed courts/games change visible for retry without an unhandled re
   expect(close).toHaveBeenCalledWith(false);
 });
 const matches = [1, 2].map(court => ({ id: `match-${court}`, round_no: 2, court_no: court, a1_player_id: `a${court}`, a2_player_id: `b${court}`, b1_player_id: `c${court}`, b2_player_id: `d${court}`, is_bye: false, team1_score: null, team2_score: null }));
+it('opens the selected schedule round while keeping the actual live round locked', async () => {
+  const onManageScores = vi.fn();
+  const schedule = [{ ...matches[0], id: 'live', round_no: 1 }, ...matches];
+  await act(async () => { root = create(<ScheduleEditorDialog open onOpenChange={vi.fn()}
+    schedule={schedule} currentRound={1} initialRound={2} eventStatus="live" numCourts={2}
+    getPlayerName={id => id ?? ''} onRotatePartners={vi.fn()} onSwapOpponents={vi.fn()}
+    onMoveCourt={vi.fn()} onManageScores={onManageScores} />); });
+  expect(button('Round 2').props['aria-pressed']).toBe(true);
+  await act(async () => button('Round 1').props.onClick());
+  expect(text(root.root)).toContain('The live round is locked');
+  await act(async () => button('Manage scores').props.onClick());
+  expect(onManageScores).toHaveBeenCalledWith(1);
+});
+
 it('preserves manual schedule selection on equivalent refresh, exposes failures, and retries', async () => {
   const rotate = vi.fn().mockRejectedValueOnce(new Error('Refresh and review this schedule')).mockResolvedValue(undefined);
   const props = { open: true, onOpenChange: vi.fn(), schedule: matches, currentRound: 1, eventStatus: 'live' as const, numCourts: 2, getPlayerName: (id: string | null) => id ?? '', onRotatePartners: rotate, onSwapOpponents: vi.fn(), onMoveCourt: vi.fn() };
@@ -121,7 +135,10 @@ it('preserves the chosen round and blocks stale schedule edits until the host re
 });
 it('explains resolved courts to players without telling them to play a removed result', async () => {
   const label = resolvedMatchLabel({ abandoned: true, abandoned_reason: 'Result voided by host' });
-  await act(async () => { root = create(<PlayerEventBriefing status="live" round={1} totalRounds={3} court={2} resolvedLabel={label} next={{ round: 2, court: 1 }} onExplore={vi.fn()} />); });
+  const explore = vi.fn();
+  await act(async () => { root = create(<PlayerEventBriefing status="live" round={1} totalRounds={3} court={2} resolvedLabel={label} next={{ round: 2, court: 1 }} onExplore={explore} />); });
+  await act(async () => root.root.findByProps({ 'aria-label': 'View round 2, court 1' }).props.onClick());
+  expect(explore).toHaveBeenCalledWith('schedule', 2);
   expect(text(root.root)).toContain('Result voided');
   expect(text(root.root)).toContain('Round 2 · Court 1');
   expect(text(root.root)).not.toContain('Head to your court');

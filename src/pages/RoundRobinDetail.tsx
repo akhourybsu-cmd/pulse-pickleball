@@ -27,27 +27,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Play, Trophy, AlertCircle, Settings, Trash2, Ban, CheckCircle, Edit, Edit3, Bell, Monitor, ExternalLink, Share2, Users, UserMinus, Calendar, MapPin, Zap, RefreshCw, Clock, ShieldCheck, ChevronRight } from "lucide-react";
+import { Trophy, AlertCircle, Trash2, Ban, CheckCircle, Edit, Users, UserMinus, Zap, RefreshCw, ShieldCheck, ChevronRight, Send } from "lucide-react";
 import { motion, MotionConfig } from "framer-motion";
 import { ScheduleRoundCarousel } from "@/components/round-robin/ScheduleRoundCarousel";
 import { TeamNamesStack } from "@/components/round-robin/TeamNamesStack";
 
 import { toast } from "sonner";
 
-import { format, parseISO } from "date-fns";
 import { EditEventDialog } from "@/components/round-robin/EditEventDialog";
-import { EditModeBanner } from "@/components/round-robin/EditModeBanner";
-import { InviteCodeCard } from "@/components/round-robin/InviteCodeCard";
+import { useRoundSelection } from "@/components/round-robin/useRoundSelection";
+import { RoundIndex } from "@/components/round-robin/RoundIndex";
 import { shareRoundRobin } from "@/lib/roundRobin/sharing";
 import { GuestInviteDialog } from "@/components/round-robin/GuestInviteDialog";
-import { Send } from "lucide-react";
 import { WhatsNextBanner } from "@/components/round-robin/WhatsNextBanner";
 import { RoundRobinTopBar } from "@/components/round-robin/RoundRobinTopBar";
 import { RoundRobinHostHero } from "@/components/round-robin/RoundRobinHostHero";
@@ -81,7 +72,6 @@ import { suggestRounds } from "@/lib/roundRobinFairness";
 import { isPlatformAdmin } from "@/lib/permissions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { resolvePlayerInitials } from "@/lib/matchDisplay";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { startPulseActivity } from "@/components/ui/pulse-activity";
 import {
@@ -224,8 +214,8 @@ interface ScheduleMatch {
 
 interface MatchScore {
   [matchId: string]: {
-    team1_score: number;
-    team2_score: number;
+    team1_score?: number;
+    team2_score?: number;
   };
 }
 
@@ -241,7 +231,7 @@ function SeatAvatars({
   seats: { name: string; avatarUrl: string | null }[];
 }) {
   return (
-    <div className="flex -space-x-1.5 shrink-0" aria-hidden>
+    <div className="flex -space-x-1.5 shrink-0 max-[375px]:hidden" aria-hidden>
       {seats.map((s, i) => (
         <Avatar key={i} className="h-6 w-6 ring-2 ring-card">
           {s.avatarUrl && <AvatarImage src={s.avatarUrl} alt="" />}
@@ -275,7 +265,19 @@ export default function RoundRobinDetail() {
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   // Controlled tab state — lets the custom strip animate a sliding
   // underline indicator (the uncontrolled shadcn TabsList can't).
-  const [activeTab, setActiveTab] = useViewState<"schedule" | "players" | "standings">(`round-robin-tab:${id}`, "schedule");
+  const [selectedTab, setActiveTab] = useViewState<"schedule" | "players" | "standings" | null>(`round-robin-tab:${id}`, null);
+  const activeTab = selectedTab ?? (event?.status === "completed" ? "standings" : "schedule");
+  const panels = useRef<HTMLDivElement>(null);
+  const openTab = (tab: typeof activeTab) => {
+    setActiveTab(tab);
+    const section = panels.current;
+    if (!section) return;
+    const top = section.getBoundingClientRect().top;
+    const barHeight = section.closest(".rr-event-page")?.querySelector(".rr-event-topbar")?.getBoundingClientRect().bottom ?? 0;
+    if (top < barHeight || top > window.innerHeight * .6) {
+      section.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  };
   const [playerSearch, setPlayerSearch] = useViewState(`round-robin-search:${id}`, "");
   // Don't carry a score draft into a regenerated schedule.
   const [scores, setScores] = useViewState<MatchScore>(`round-robin-scores:${id}:${event?.schedule_version}`, {});
@@ -295,13 +297,11 @@ export default function RoundRobinDetail() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [regenConfirmOpen, setRegenConfirmOpen] = useState(false);
   const [deleteMode, setDeleteMode] = useState<'void' | 'hard'>('void');
-  const [isEditMode, setIsEditMode] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [playerManagementOpen, setPlayerManagementOpen] = useState(false);
   const [courtsRoundsOpen, setCourtsRoundsOpen] = useState(false);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
-  const [scoreManagementOpen, setScoreManagementOpen] = useState(false);
+  const [scoreManagementRound, setScoreManagementRound] = useState<number | null>(null);
   const [auditHistoryOpen, setAuditHistoryOpen] = useState(false);
   const [repairingSchedule, setRepairingSchedule] = useState(false);
   const [scheduleRepairError, setScheduleRepairError] = useState<string | null>(null);
@@ -673,7 +673,7 @@ export default function RoundRobinDetail() {
   };
 
   const handleScoreChange = (matchId: string, team: 'team1' | 'team2', value: string) => {
-    const numValue = Number(value);
+    const numValue = value.trim() === '' ? undefined : Number(value);
     setScores(prev => ({
       ...prev,
       [matchId]: {
@@ -686,6 +686,8 @@ export default function RoundRobinDetail() {
   const eventSnapshot = useMemo(() => buildPlayerEventSnapshot(
     isOrganizer || isAdmin ? players : [], isOrganizer || isAdmin ? schedule : [],
   ), [players, schedule, isOrganizer, isAdmin]);
+
+  const { viewedRound, viewRound } = useRoundSelection(id ?? "", event?.current_round || 1, eventSnapshot.roundNumbers);
 
   const showCommittedScore = (scheduleId: string, team1: number, team2: number, matchId: string) => {
     // The RPC has committed. Show that result immediately, before any refresh,
@@ -709,7 +711,7 @@ export default function RoundRobinDetail() {
     if (!event || !userId || scoreActionRef.current || closingRoundRef.current || completingEventRef.current) return;
 
     const score = scores[match.id];
-    if (!score) {
+    if (score?.team1_score == null || score.team2_score == null) {
       toast.error("Enter scores for both teams");
       return;
     }
@@ -833,18 +835,7 @@ export default function RoundRobinDetail() {
     if (data !== true) throw new Error("Settings were not confirmed. Please retry.");
     toast.success("Event settings updated");
     await Promise.all([fetchEventDetails(), fetchAuditHistory()]);
-    setHasUnsavedChanges(false);
   });
-
-  const handleToggleEditMode = () => {
-    if (hasUnsavedChanges) {
-      if (!confirm("You have unsaved changes. Discard them?")) {
-        return;
-      }
-      setHasUnsavedChanges(false);
-    }
-    setIsEditMode(!isEditMode);
-  };
 
   const regenerateScheduleFromRound = async (
     fromRound: number,
@@ -1729,7 +1720,7 @@ export default function RoundRobinDetail() {
 
   // Non-organizers see simplified view
   if (!isOrganizer && !isAdmin) {
-    return <PlayerRoundRobinView key={`${id}:${userId}`} event={event} roster={players} rows={schedule} userId={userId} loadError={loadError} refreshing={refreshing} updatedAt={updatedAt} onRefresh={() => void fetchEventDetails()} />;
+    return <PlayerRoundRobinView backHref={backHref} key={`${id}:${userId}`} event={event} roster={players} rows={schedule} userId={userId} loadError={loadError} refreshing={refreshing} updatedAt={updatedAt} onRefresh={() => void fetchEventDetails()} />;
   }
 
   // Organizers and admins see full view
@@ -1784,16 +1775,7 @@ export default function RoundRobinDetail() {
     unequalGameTotals
   );
 
-  // Calculate progress step
-  const getCurrentStep = () => {
-    if (activeRoster.length < 4) return 1;
-    if (!hasSchedule) return 2;
-    if (event.status === 'live' || hasScores) return 3;
-    if (event.status === 'completed') return 4;
-    return 2;
-  };
-
-  const currentStep = getCurrentStep();
+  const workspaceRound = activeTab === "schedule" ? viewedRound : currentRound;
 
   // Estimate rounds and time
   const estimatedRounds = hasSchedule ? event.num_rounds : suggestRounds(activeRoster.length, event.num_courts, event.games_per_player || 3, event.equal_games);
@@ -1878,10 +1860,6 @@ export default function RoundRobinDetail() {
     <MotionConfig reducedMotion="user">
     <RoundRobinPendingAction label={activeMatchPrompt && !resolvingActiveMatch ? null : eventAction.label} />
     <div className="rr-event-page" aria-busy={!!eventAction.label} {...(eventAction.label ? { inert: "" } : {})}>
-      {/* Slim top bar — back · "Round Robin" · share · overflow.
-          Replaces the global PULSE/Bell/Profile/Theme/Sign-out toolbar
-          on this route so the host has a focused command-center surface
-          and prime mobile real estate isn't eaten by app-wide chrome. */}
       <RoundRobinTopBar
         backHref={backHref}
         onShare={isOrganizer || isParticipant ? handleShareEvent : undefined}
@@ -1890,18 +1868,18 @@ export default function RoundRobinDetail() {
             <HostControlsMenu
               status={event.status}
               hasSchedule={hasSchedule}
-              isEditMode={isEditMode}
               canDestroy={isOrganizer && !event.venue_id}
               onSettings={() => setEditDialogOpen(true)}
               onCourtsAndGames={() => setCourtsRoundsOpen(true)}
               onRegenerateSchedule={handleRegenerateSchedule}
               onEditSchedule={() => setScheduleEditorOpen(true)}
-              onScoreCorrections={() => setScoreManagementOpen(true)}
+              onScoreCorrections={() => setScoreManagementRound(event.status === "live" ? Math.min(workspaceRound, currentRound) : workspaceRound)}
               onActivityLog={() => setAuditHistoryOpen(true)}
               onOpenKiosk={() => {
                 const kioskUrl = `/round-robin/${event.id}/kiosk`;
                 window.open(kioskUrl, "_blank", "width=1920,height=1080");
               }}
+              onFinishEarly={hasSchedule && (!progress.canClose || currentRound < event.num_rounds) ? handleCompleteEvent : undefined}
               onDeleteOrVoid={() => setDeleteDialogOpen(true)}
             />
           ) : undefined
@@ -1910,20 +1888,7 @@ export default function RoundRobinDetail() {
 
       {isOrganizer && event.venue_id && event.group_id && <VenueRoundRobinContext groupId={event.group_id} roundRobinId={event.id} onPrepared={() => void fetchEventDetails()} />}
 
-      {isEditMode && (
-        <div className="bg-warning/20 border-b border-warning">
-          <div className="container mx-auto px-4 py-2">
-            <p className="text-sm text-warning-foreground font-medium text-center">
-              Edit Mode Active — Make changes to {event.name}
-            </p>
-          </div>
-        </div>
-      )}
-
-      <div className="pb-20">
-        {/* Consolidated host hero — title, status, metadata, invite code.
-            No action row here; primary action lives in WhatsNextBanner
-            below, secondary actions live in the top-bar overflow menu. */}
+      <div className="rr-host-body">
         <RoundRobinHostHero
           name={event.name}
           date={event.date}
@@ -1932,7 +1897,6 @@ export default function RoundRobinDetail() {
           voided={event.voided}
           ratingEligible={event.rating_eligible}
           allowGuests={event.allow_guests}
-
           format={event.format}
           numRounds={event.num_rounds}
           numCourts={event.num_courts}
@@ -1945,37 +1909,6 @@ export default function RoundRobinDetail() {
           canEditLocation={isOrganizer}
           onUpdateLocation={location => handleSaveEventSettings({ location })}
         />
-
-        {isOrganizer && hasSchedule && (
-          <div className="rr-event-width">
-            <OrganizerCommandCenter
-              name={event.name}
-              status={event.status}
-              voided={event.voided}
-              currentRound={currentRound}
-              totalRounds={event.num_rounds}
-              canStart={canGenerate}
-              matches={schedule.map(match => ({
-                ...match,
-                team1: (['a1', 'a2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
-                team2: (['b1', 'b2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
-              }))}
-              scores={scores}
-              savingScore={savingScore}
-              busy={!!eventAction.label}
-              loadError={loadError}
-              onRefresh={fetchEventDetails}
-              onScoreChange={handleScoreChange}
-              onSaveScore={async matchId => {
-                const match = schedule.find(row => row.id === matchId);
-                if (match) await handleSaveScore(match);
-              }}
-              onStart={handleStartEvent}
-              onAdvance={() => handleCloseRound(currentRound)}
-              onComplete={handleCompleteEvent}
-            />
-          </div>
-        )}
 
         {/* Leave button for participants — kept here, just out of the hero.
             Compact, only shown when relevant. */}
@@ -2002,10 +1935,22 @@ export default function RoundRobinDetail() {
             are display:none, and the center column renders exactly the
             existing single-column flow — mobile is unchanged. */}
         <div className={cn("rr-host-layout", isOrganizer && "has-sidebars")}>
-          {/* LEFT — setup progress, quick actions, status (desktop only) */}
+          {/* Setup shortcuts give way to direct round navigation once scheduled. */}
           {isOrganizer && (
-            <aside className="rr-host-aside rr-host-aside-left" aria-label="Event setup and quick actions">
-              <RRLeftSidebar
+            <aside className="rr-host-aside rr-host-aside-left" aria-label={hasSchedule ? "Schedule navigation" : "Event setup and quick actions"}>
+              {hasSchedule ? (
+                <RoundIndex
+                  rounds={eventSnapshot.roundNumbers}
+                  rows={eventSnapshot.schedule}
+                  viewed={viewedRound}
+                  live={event.status === "live" && !event.voided ? currentRound : undefined}
+                  onSelect={round => {
+                    viewRound(round);
+                    openTab("schedule");
+                    panels.current?.scrollIntoView({ block: "start", behavior: "instant" });
+                  }}
+                />
+              ) : <RRLeftSidebar
                 playerCount={activeRoster.length}
                 hasSchedule={hasSchedule}
                 status={event.status}
@@ -2016,33 +1961,14 @@ export default function RoundRobinDetail() {
                 ratingEligible={event.rating_eligible}
                 allowGuests={event.allow_guests}
                 onAddPlayers={() => setPlayerManagementOpen(true)}
-                onGenerateSchedule={handleGenerateSchedule}
-                onEditEvent={handleToggleEditMode}
-                onGoToPlayers={() => setActiveTab('players')}
-              />
+                onEditEvent={() => setEditDialogOpen(true)}
+                onGoToPlayers={() => openTab("players")}
+              />}
             </aside>
           )}
 
           {/* Primary event workspace */}
           <div className="rr-host-workspace">
-        {isOrganizer && isEditMode && (
-          <div className="mb-6">
-            <EditModeBanner
-              isEditMode={isEditMode}
-              eventName={event.name}
-              hasUnsavedChanges={hasUnsavedChanges}
-              onToggleEdit={handleToggleEditMode}
-            />
-          </div>
-        )}
-
-        {/* Removed: the redundant "Add or confirm players" Alert
-            (duplicate of WhatsNextBanner's prompt) and the four-dot
-            lifecycle stepper (also a duplicate). The InviteCodeCard
-            is folded inline into the new RoundRobinHostHero. The host
-            now sees exactly one primary action surface — the
-            WhatsNextBanner — below the hero. */}
-
         {(isOrganizer || isAdmin) && (needsScheduleRepair || scheduleRepairError) && !event.voided && event.status !== "completed" && (
           <Alert className="mb-4 overflow-hidden border-amber-500/35 bg-gradient-to-r from-amber-500/[0.11] via-card to-card shadow-sm">
             <AlertCircle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
@@ -2084,13 +2010,8 @@ export default function RoundRobinDetail() {
             </AlertDescription>
           </Alert>
         )}
-        {/* What's next — the single host action surface.
-            All earlier duplicates (lifecycle stepper, Alert,
-            standalone InviteCodeCard) have been removed in favor of
-            this. The hero answers "what IS this event?", this banner
-            answers "what should I do right now?" */}
         {isOrganizer && (
-          <div className="mb-4 max-w-2xl lg:max-w-none mx-auto">
+          <div className="rr-host-actions">
             <WhatsNextBanner
               status={event.status}
               voided={event.voided}
@@ -2102,26 +2023,56 @@ export default function RoundRobinDetail() {
               totalRounds={event.num_rounds}
               currentRoundScoredCount={progress.resolved}
               currentRoundTotalCount={progress.total}
-              busy={startingEvent || closingRound || completingEvent || !!savingScore}
+              busy={startingEvent || closingRound || completingEvent || !!savingScore || !!loadError}
+              previewing={activeTab === "schedule" && viewedRound !== currentRound}
               isOrganizer={isOrganizer}
               onAddPlayers={() => setPlayerManagementOpen(true)}
               onGenerateSchedule={handleGenerateSchedule}
               onStartEvent={handleStartEvent}
               onCloseRound={() => event.current_round && handleCloseRound(event.current_round)}
               onCompleteEvent={handleCompleteEvent}
-              onManageRound={() => setScoreManagementOpen(true)}
             />
+            {hasSchedule && (
+              <OrganizerCommandCenter
+                key={id}
+                name={event.name}
+                viewedRound={workspaceRound}
+                status={event.status}
+                voided={event.voided}
+                currentRound={currentRound}
+                totalRounds={event.num_rounds}
+                canStart={canGenerate}
+                matches={schedule.map(match => ({
+                  ...match,
+                  team1: (['a1', 'a2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
+                  team2: (['b1', 'b2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
+                }))}
+                scores={scores}
+                savingScore={savingScore}
+                busy={!!eventAction.label}
+                loadError={loadError}
+                onRefresh={fetchEventDetails}
+                onScoreChange={handleScoreChange}
+                onSaveScore={async matchId => {
+                  const match = schedule.find(row => row.id === matchId);
+                  if (match) await handleSaveScore(match);
+                }}
+                onStart={handleStartEvent}
+                onAdvance={() => handleCloseRound(currentRound)}
+                onComplete={handleCompleteEvent}
+              />
+            )}
           </div>
         )}
 
-        <div>
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="detail-panels w-full">
+        <div ref={panels} className="rr-host-panels">
+        <Tabs value={activeTab} onValueChange={(v) => openTab(v as typeof activeTab)} className="detail-panels w-full">
           <EventTabs value={activeTab} playerCount={eventSnapshot.players.filter(p => p.rosterStatus === "active").length} />
 
           <TabsContent value="schedule" className="mt-4 space-y-4">
             {!hasSchedule ? (
               <Card className="border-dashed border-2 bg-gradient-to-br from-card to-muted/30">
-                <CardContent className="flex flex-col items-center justify-center py-16 space-y-4">
+                <CardContent className="flex flex-col items-center justify-center py-8 space-y-4">
                   <div className="p-4 rounded-full bg-primary/10 border border-primary/20">
                     <Zap className="h-12 w-12 text-primary" />
                   </div>
@@ -2137,242 +2088,152 @@ export default function RoundRobinDetail() {
                     )}
                   </div>
                   {isOrganizer && (
-                    <div className="flex flex-col items-center gap-3 mt-4">
-                      <Button 
-                        onClick={handleGenerateSchedule} 
-                        disabled={!canGenerate}
-                        size="lg"
-                        className="bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/20"
-                      >
-                        <Zap className="h-4 w-4 mr-2" />
-                        Generate Schedule
-                      </Button>
-                      {activeRoster.length < 4 && (
-                        <Button 
-                          variant="link" 
-                          size="sm"
-                          onClick={() => {
-                            setActiveTab('players');
-                          }}
-                        >
-                          Review players
-                        </Button>
-                      )}
-                    </div>
+                    <Button variant="outline" onClick={() => openTab("players")}>
+                      <Users className="h-4 w-4" />Review players
+                    </Button>
                   )}
                 </CardContent>
               </Card>
             ) : (
-              <>
-                <ScheduleRoundCarousel 
-                  totalRounds={eventSnapshot.roundNumbers.length}
-                  roundNumbers={eventSnapshot.roundNumbers}
-                  currentRound={event.current_round || 1}
-                  liveRound={event.status === 'live' && !event.voided ? event.current_round || 1 : undefined}
-                  rightAction={
-                    isOrganizer && !event.voided && event.status !== 'completed' ? (
-                      <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setScheduleEditorOpen(true)}
-                          className="text-primary hover:text-primary hover:bg-primary/10 gap-1.5 h-9 px-2.5"
-                        >
-                          <Edit className="h-4 w-4" />
-                          <span className="text-sm font-medium">Edit schedule</span>
-                        </Button>
-                        {hasScores && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setScoreManagementOpen(true)}
-                            className="text-muted-foreground hover:text-foreground h-9 w-9 p-0"
-                            aria-label="Manage scores"
-                          >
-                            <Edit3 className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-                    ) : undefined
-                  }
-                >
-                  {(roundNo, isActiveSlide) => {
-                    const allMatches = getRoundMatches(roundNo);
-                    const courtMatches = allMatches.filter(m => !m.is_bye);
-                    const isCurrentRound = roundNo === currentRound;
-                    const isFutureRound = roundNo > currentRound;
-                    const allRoundScored = roundProgress(courtMatches).canClose;
-                    
-                    return (
-                      <div className="space-y-3">
-                        <RoundScheduleSummary matches={allMatches} round={roundNo} currentRound={currentRound} status={event.voided ? "voided" : event.status} />
-                        {/* Section label + optional close-round action */}
-                        <div className="flex items-center justify-between pt-1">
-                          <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                            Court Assignments
-                            {isCurrentRound && event.status === 'live' && (
-                              <span className="ml-2 inline-flex items-center gap-1 text-primary normal-case font-bold tracking-normal">
-                                <span className="relative flex h-1.5 w-1.5">
-                                  <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-60" />
-                                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-primary" />
-                                </span>
-                                Active
-                              </span>
-                            )}
-                          </div>
-                          {isOrganizer && event.status === "live" && isCurrentRound && allRoundScored && roundNo < event.num_rounds && (
-                            <Button 
-                              size="sm" 
-                              onClick={() => handleCloseRound(roundNo)}
-                              disabled={closingRound || !!savingScore}
-                              className="bg-secondary text-secondary-foreground hover:bg-secondary/90 h-8"
+              <ScheduleRoundCarousel
+                totalRounds={eventSnapshot.roundNumbers.length}
+                roundNumbers={eventSnapshot.roundNumbers}
+                currentRound={viewedRound}
+                onViewRound={viewRound}
+                courtsForRound={round => getRoundMatches(round).filter(m => !m.is_bye).map(m => m.court_no)}
+                liveRound={event.status === 'live' && !event.voided ? currentRound : undefined}
+              >
+                {roundNo => {
+                  const allMatches = getRoundMatches(roundNo);
+                  const courtMatches = allMatches.filter(m => !m.is_bye);
+                  const isCurrentRound = roundNo === currentRound;
+
+                  return (
+                    <div className="space-y-3">
+                      <RoundScheduleSummary matches={allMatches} round={roundNo} currentRound={currentRound} status={event.voided ? "voided" : event.status} />
+                      <div className="rr-court-grid">
+                        {courtMatches.map((match, idx) => {
+                          const isCompleted = countsTowardScore(match);
+                          const team1Won = isCompleted && match.team1_score! > match.team2_score!;
+                          const team2Won = isCompleted && match.team2_score! > match.team1_score!;
+
+                          return (
+                            <motion.div
+                              key={match.id}
+                              data-court={match.court_no}
+                              role="group"
+                              aria-label={`Court ${match.court_no}`}
+                              tabIndex={-1}
+                              initial={{ opacity: 0, y: 8 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              transition={{ delay: Math.min(idx * 0.03, 0.15) }}
                             >
-                              <CheckCircle className="h-4 w-4 mr-1.5" />
-                              {closingRound ? "Closing…" : `Close Round ${roundNo}`}
-                            </Button>
-                          )}
-                        </div>
+                              <Card className="rr-court-card overflow-hidden">
+                                <CardContent className="p-4 space-y-3">
+                                  <div className="flex items-center justify-between">
+                                    <Badge variant="outline" className="font-bold text-sm">Court {match.court_no}</Badge>
+                                    <Badge variant="secondary" className="text-xs">
+                                      {isCompleted && <CheckCircle className="h-3 w-3 mr-1" />}
+                                      {scheduleMatchLabel(match, roundNo, currentRound, event.voided ? "voided" : event.status)}
+                                    </Badge>
+                                  </div>
 
-                        
-                        {/* grid-cols-1 is load-bearing on mobile: without an
-                            explicit track the implicit column sizes to its
-                            content (min-content), so a long doubles pairing
-                            blows the card ~20px past the carousel slide and
-                            gets clipped. minmax(0,1fr) (what grid-cols-1
-                            compiles to) pins the track to the container so the
-                            name truncation below can actually kick in. */}
-                        <div className="rr-court-grid">
-                          {courtMatches.map((match, idx) => {
-                            const isCompleted = countsTowardScore(match);
-                            const team1Won = isCompleted && match.team1_score! > match.team2_score!;
-                            const team2Won = isCompleted && match.team2_score! > match.team1_score!;
-
-                            return (
-                              <motion.div
-                                key={match.id}
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                transition={{ delay: idx * 0.05 }}
-                              >
-                                <Card className={`overflow-hidden transition-all hover:shadow-md ${
-                                  isFutureRound ? 'pointer-events-none' : ''
-                                } ${isCompleted ? 'bg-gradient-to-r from-card to-muted/30' : ''}`}>
-                                  <CardContent className="p-4 space-y-3">
-                                    <div className="flex items-center justify-between">
-                                      <Badge variant="outline" className="font-mono bg-muted/50">Court {match.court_no}</Badge>
-                                      <Badge variant="secondary" className="text-xs">
-                                        {isCompleted && <CheckCircle className="h-3 w-3 mr-1" />}
-                                        {scheduleMatchLabel(match, roundNo, currentRound, event.voided ? "voided" : event.status)}
-                                      </Badge>
-                                    </div>
-                                    
-                                    <div className="space-y-2">
-                                      <div className={`flex items-center gap-2 p-3 rounded-xl transition-colors ${
-                                        team1Won 
-                                          ? 'bg-primary/15 border border-primary/30' 
-                                          : 'bg-muted/50'
-                                      }`}>
-                                        {team1Won && <Trophy className="h-3.5 w-3.5 text-primary flex-shrink-0" />}
-                                        <SeatAvatars seats={[
-                                          { name: getSeatName(match, 'a1'), avatarUrl: getSeatAvatar(match, 'a1') },
-                                          { name: getSeatName(match, 'a2'), avatarUrl: getSeatAvatar(match, 'a2') },
-                                        ]} />
-                                        <TeamNamesStack
-                                          className="flex-1"
-                                          isWinner={team1Won}
-                                          player1={getSeatName(match, 'a1')}
-                                          player2={getSeatName(match, 'a2')}
+                                  <div className="space-y-2">
+                                    <div className={`flex items-center gap-2 p-3 rounded-xl transition-colors ${
+                                      team1Won
+                                        ? 'bg-primary/15 border border-primary/30'
+                                        : 'bg-muted/50'
+                                    }`}>
+                                      {team1Won && <Trophy className="h-3.5 w-3.5 text-primary flex-shrink-0" />}
+                                      <SeatAvatars seats={[
+                                        { name: getSeatName(match, 'a1'), avatarUrl: getSeatAvatar(match, 'a1') },
+                                        { name: getSeatName(match, 'a2'), avatarUrl: getSeatAvatar(match, 'a2') },
+                                      ]} />
+                                      <TeamNamesStack
+                                        className="flex-1"
+                                        isWinner={team1Won}
+                                        player1={getSeatName(match, 'a1')}
+                                        player2={getSeatName(match, 'a2')}
+                                      />
+                                      {match.abandoned ? <span className="text-muted-foreground">—</span> : match.team1_score !== null ? (
+                                        <div className={`text-xl font-bold font-mono ml-1 flex-shrink-0 ${team1Won ? 'text-primary' : ''}`}>{match.team1_score}</div>
+                                      ) : isOrganizer && event.status === "live" && isCurrentRound ? (
+                                        <Input
+                                          type="number"
+                                          min="0"
+                                          max="99"
+                                          inputMode="numeric"
+                                          className="w-16 h-11 text-center text-lg font-bold tabular-nums ml-1 flex-shrink-0 focus-visible:ring-2 focus-visible:ring-primary"
+                                          placeholder="—"
+                                          aria-label={`Court ${match.court_no}, team one score`}
+                                          value={scores[match.id]?.team1_score ?? ''}
+                                          onChange={(e) => handleScoreChange(match.id, 'team1', e.target.value)}
                                         />
-                                        {match.abandoned ? <span className="text-muted-foreground">—</span> : match.team1_score !== null ? (
-                                          <div className={`text-xl font-bold font-mono ml-1 flex-shrink-0 ${team1Won ? 'text-primary' : ''}`}>{match.team1_score}</div>
-                                        ) : isOrganizer && event.status === "live" && isCurrentRound ? (
-                                          <Input
-                                            type="number"
-                                            min="0"
-                                            max="99"
-                                            inputMode="numeric"
-                                            className="w-16 h-11 text-center text-lg font-bold tabular-nums ml-1 flex-shrink-0 focus-visible:ring-2 focus-visible:ring-primary"
-                                            placeholder="0"
-                                            aria-label={`Court ${match.court_no}, team one score`}
-                                            value={scores[match.id]?.team1_score ?? ''}
-                                            onChange={(e) => handleScoreChange(match.id, 'team1', e.target.value)}
-                                          />
-                                        ) : (
-                                          <div className="text-muted-foreground ml-1 flex-shrink-0">—</div>
-                                        )}
-                                      </div>
-                                      
-                                      <div className={`flex items-center gap-2 p-3 rounded-xl transition-colors ${
-                                        team2Won 
-                                          ? 'bg-primary/15 border border-primary/30' 
-                                          : 'bg-muted/50'
-                                      }`}>
-                                        {team2Won && <Trophy className="h-3.5 w-3.5 text-primary flex-shrink-0" />}
-                                        <SeatAvatars seats={[
-                                          { name: getSeatName(match, 'b1'), avatarUrl: getSeatAvatar(match, 'b1') },
-                                          { name: getSeatName(match, 'b2'), avatarUrl: getSeatAvatar(match, 'b2') },
-                                        ]} />
-                                        <TeamNamesStack
-                                          className="flex-1"
-                                          isWinner={team2Won}
-                                          player1={getSeatName(match, 'b1')}
-                                          player2={getSeatName(match, 'b2')}
-                                        />
-                                        {match.abandoned ? <span className="text-muted-foreground">—</span> : match.team2_score !== null ? (
-                                          <div className={`text-xl font-bold font-mono ml-1 flex-shrink-0 ${team2Won ? 'text-primary' : ''}`}>{match.team2_score}</div>
-                                        ) : isOrganizer && event.status === "live" && isCurrentRound ? (
-                                          <Input
-                                            type="number"
-                                            min="0"
-                                            max="99"
-                                            inputMode="numeric"
-                                            className="w-16 h-11 text-center text-lg font-bold tabular-nums ml-1 flex-shrink-0 focus-visible:ring-2 focus-visible:ring-primary"
-                                            placeholder="0"
-                                            aria-label={`Court ${match.court_no}, team two score`}
-                                            value={scores[match.id]?.team2_score ?? ''}
-                                            onChange={(e) => handleScoreChange(match.id, 'team2', e.target.value)}
-                                          />
-                                        ) : (
-                                          <div className="text-muted-foreground ml-1 flex-shrink-0">—</div>
-                                        )}
-                                      </div>
+                                      ) : (
+                                        <div className="text-muted-foreground ml-1 flex-shrink-0">—</div>
+                                      )}
                                     </div>
 
-                                    
-                                    {isOrganizer && event.status === "live" && isCurrentRound && !match.abandoned && match.team1_score === null && (
-                                      <Button
-                                        onClick={() => handleSaveScore(match)}
-                                        disabled={!!savingScore || closingRound || completingEvent}
-                                        size="sm"
-                                        className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-                                      >
-                                        {savingScore === match.id ? "Saving..." : "Save Score"}
-                                      </Button>
-                                    )}
-                                  </CardContent>
-                                </Card>
-                              </motion.div>
-                            );
-                          })}
-                        </div>
+                                    <div className={`flex items-center gap-2 p-3 rounded-xl transition-colors ${
+                                      team2Won
+                                        ? 'bg-primary/15 border border-primary/30'
+                                        : 'bg-muted/50'
+                                    }`}>
+                                      {team2Won && <Trophy className="h-3.5 w-3.5 text-primary flex-shrink-0" />}
+                                      <SeatAvatars seats={[
+                                        { name: getSeatName(match, 'b1'), avatarUrl: getSeatAvatar(match, 'b1') },
+                                        { name: getSeatName(match, 'b2'), avatarUrl: getSeatAvatar(match, 'b2') },
+                                      ]} />
+                                      <TeamNamesStack
+                                        className="flex-1"
+                                        isWinner={team2Won}
+                                        player1={getSeatName(match, 'b1')}
+                                        player2={getSeatName(match, 'b2')}
+                                      />
+                                      {match.abandoned ? <span className="text-muted-foreground">—</span> : match.team2_score !== null ? (
+                                        <div className={`text-xl font-bold font-mono ml-1 flex-shrink-0 ${team2Won ? 'text-primary' : ''}`}>{match.team2_score}</div>
+                                      ) : isOrganizer && event.status === "live" && isCurrentRound ? (
+                                        <Input
+                                          type="number"
+                                          min="0"
+                                          max="99"
+                                          inputMode="numeric"
+                                          className="w-16 h-11 text-center text-lg font-bold tabular-nums ml-1 flex-shrink-0 focus-visible:ring-2 focus-visible:ring-primary"
+                                          placeholder="—"
+                                          aria-label={`Court ${match.court_no}, team two score`}
+                                          value={scores[match.id]?.team2_score ?? ''}
+                                          onChange={(e) => handleScoreChange(match.id, 'team2', e.target.value)}
+                                        />
+                                      ) : (
+                                        <div className="text-muted-foreground ml-1 flex-shrink-0">—</div>
+                                      )}
+                                    </div>
+                                  </div>
 
-                        <RestingPlayers matches={allMatches} seatName={getSeatName} />
+
+                                  {isOrganizer && event.status === "live" && isCurrentRound && !match.abandoned && match.team1_score === null && (
+                                    <Button
+                                      onClick={() => handleSaveScore(match)}
+                                      disabled={!!savingScore || closingRound || completingEvent || !!loadError ||
+                                        scores[match.id]?.team1_score == null || scores[match.id]?.team2_score == null}
+                                      size="sm"
+                                      className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
+                                    >
+                                      {savingScore === match.id ? "Saving..." : "Save Score"}
+                                    </Button>
+                                  )}
+                                </CardContent>
+                              </Card>
+                            </motion.div>
+                          );
+                        })}
                       </div>
-                    );
-                  }}
-                </ScheduleRoundCarousel>
-                {isOrganizer && event.status === "live" && (
-                  <Button
-                    onClick={handleCompleteEvent}
-                disabled={completingEvent || !!savingScore}
-                    variant="outline"
-                    className="w-full min-h-11 mt-4 whitespace-normal text-left sm:text-center"
-                  >
-                    <CheckCircle className="h-4 w-4 mr-2" />
-                    Complete Event & Submit to Match History
-                  </Button>
-                )}
-              </>
+
+                      <RestingPlayers matches={allMatches} seatName={getSeatName} />
+                    </div>
+                  );
+                }}
+              </ScheduleRoundCarousel>
             )}
           </TabsContent>
 
@@ -2419,9 +2280,8 @@ export default function RoundRobinDetail() {
                 ratingEligible={event.rating_eligible}
                 allowGuests={event.allow_guests}
                 onAddPlayers={() => setPlayerManagementOpen(true)}
-                onGenerateSchedule={handleGenerateSchedule}
-                onEditEvent={handleToggleEditMode}
-                onGoToPlayers={() => setActiveTab('players')}
+                onEditEvent={() => setEditDialogOpen(true)}
+                onGoToPlayers={() => openTab("players")}
               />
             </aside>
           )}
@@ -2653,12 +2513,13 @@ export default function RoundRobinDetail() {
 
           <ScheduleEditorDialog
             open={scheduleEditorOpen}
+            initialRound={workspaceRound}
             onOpenChange={setScheduleEditorOpen}
             schedule={schedule}
             scheduleVersion={event.schedule_version ?? 0}
             onRefresh={refreshForEdit}
             onManagePlayers={() => { setScheduleEditorOpen(false); setPlayerManagementOpen(true); }}
-            onManageScores={() => { setScheduleEditorOpen(false); setScoreManagementOpen(true); }}
+            onManageScores={round => { setScheduleEditorOpen(false); setScoreManagementRound(round); }}
             currentRound={event.current_round}
             eventStatus={event.status}
             eventFormat={event.format}
@@ -2671,8 +2532,10 @@ export default function RoundRobinDetail() {
 
           <ScoreManagementDialog
             eventStatus={event.status}
-            open={scoreManagementOpen}
-            onOpenChange={setScoreManagementOpen}
+            open={scoreManagementRound !== null}
+            currentRound={currentRound}
+            initialRound={scoreManagementRound ?? undefined}
+            onOpenChange={open => { if (!open) setScoreManagementRound(null); }}
             schedule={schedule}
             isAdmin={isAdmin}
             ratingEligible={event.rating_eligible}

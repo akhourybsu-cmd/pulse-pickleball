@@ -59,7 +59,7 @@ export function ResponsiveSettingsModal({
   const heading = (
     <>
       {eyebrow && (
-        <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary/80">
+        <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
           {eyebrow}
         </div>
       )}

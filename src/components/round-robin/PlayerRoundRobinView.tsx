@@ -1,21 +1,20 @@
 import { useViewState } from "@/hooks/useNavigationTrail";
-import { useReturnNavigation } from "@/hooks/useReturnNavigation";
+import { useRoundSelection } from "./useRoundSelection";
+import { RoundRobinTopBar } from "./RoundRobinTopBar";
 import { scheduleMatchLabel } from "@/lib/roundRobin/scheduleDisplay";
 import { resolvedMatchLabel } from "@/lib/roundRobin/standings";
 import { useMemo } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, ArrowLeft, Share2, RefreshCw } from "lucide-react";
+import { Calendar, RefreshCw } from "lucide-react";
 import { shareRoundRobin } from "@/lib/roundRobin/sharing";
 import { ScheduleRoundCarousel } from "@/components/round-robin/ScheduleRoundCarousel";
 import { TeamNamesStack } from "@/components/round-robin/TeamNamesStack";
 
 import { toast } from "sonner";
-import { Logo } from "@/components/Logo";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { NotificationBell } from "@/components/NotificationBell";
 import { motion, MotionConfig } from "framer-motion";
 import { EventTabs } from "./EventTabs";
@@ -32,6 +31,7 @@ interface PlayerRoundRobinViewProps {
   roster: HydratedEventPlayer[];
   rows: HydratedEventMatch[];
   userId: string | null;
+  backHref?: string;
   loadError?: string | null;
   refreshing: boolean;
   updatedAt: Date | null;
@@ -61,9 +61,8 @@ interface Event {
 
 type ScheduleMatch = ReturnType<typeof buildPlayerEventSnapshot>['schedule'][number];
 
-export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, refreshing, updatedAt, onRefresh }: PlayerRoundRobinViewProps) {
+export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, loadError, refreshing, updatedAt, onRefresh }: PlayerRoundRobinViewProps) {
   const navigate = useNavigate();
-  const back = useReturnNavigation("/player/round-robins", "Round robins");
   const [playerSearch, setPlayerSearch] = useViewState(`round-robin-player-search:${event.id}`, "");
   const [activeView, setActiveView] = useViewState(`round-robin-player-tab:${event.id}`, "court");
   const { players, byId, schedule, standings, groupedSchedule, roundNumbers } = useMemo(
@@ -87,43 +86,21 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
 
   const myIds = new Set(userId ? [userId, ...players.filter(p => p.guest_linked_user_id === userId).map(p => p.player_id)] : []);
   const { current: myMatch, next: nextMatch, onTeamA, resting } = playerRoundFocus(schedule, myIds, event.current_round || 1);
+  const { viewedRound, viewRound } = useRoundSelection(event.id, event.current_round || 1, roundNumbers);
   const myStats = standings.find(row => myIds.has(row.playerId));
 
   return (
     <MotionConfig reducedMotion="user">
     <div className="rr-event-page rr-player-page">
-      {/* PULSE Player Header — matches the sticky top bar used across player pages */}
-      <header className="player-toolbar sticky top-0 z-50">
-        <div className="rr-event-width rr-player-topbar flex items-center justify-between h-[64px] sm:h-[72px]">
-          <div className="flex items-center gap-2 min-w-0">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={back.goBack}
-              className="text-secondary-foreground hover:bg-secondary-foreground/10 -ml-2"
-              aria-label="Go back"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </Button>
-            <NavLink
-              to="/player/dashboard"
-              className="text-secondary-foreground hover:opacity-90 transition-opacity"
-              aria-label="Go to dashboard"
-            >
-              <Logo className="h-[52px] sm:h-[65px] w-auto" />
-            </NavLink>
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <Button variant="ghost" size="icon" aria-label="Share Event" className="text-secondary-foreground hover:bg-secondary-foreground/10" onClick={async () => {
-              try {
-                if (await shareRoundRobin(event.id, event.name, event.registration_mode !== "open_registration" ? event.invite_code : null) === "copied") toast.success("Event link copied");
-              } catch { toast.error("Could not share the link. Please try again."); }
-            }}><Share2 className="h-5 w-5" /></Button>
-            <ThemeToggle />
-            {userId && <NotificationBell unreadCount={0} onOpen={() => navigate('/player/dashboard', { state: { openNotifications: true } })} />}
-          </div>
-        </div>
-      </header>
+      <RoundRobinTopBar
+        backHref={backHref}
+        onShare={async () => {
+          try {
+            if (await shareRoundRobin(event.id, event.name, event.registration_mode !== "open_registration" ? event.invite_code : null) === "copied") toast.success("Event link copied");
+          } catch { toast.error("Could not share the link. Please try again."); }
+        }}
+        overflow={userId && <NotificationBell unreadCount={0} onOpen={() => navigate('/player/dashboard', { state: { openNotifications: true } })} />}
+      />
 
 
       <RoundRobinHostHero
@@ -140,10 +117,10 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
       <main className="rr-event-width rr-event-main rr-player-main" aria-label="Player event view">
         <div className="rr-host-workspace rr-player-workspace pulse-panel-in">
           <Tabs value={activeView} onValueChange={setActiveView} className="detail-panels rr-player-view-tabs">
-            <div className="flex shrink-0 items-center justify-between gap-3 pb-2">
-              <div className="min-w-0 text-xs text-muted-foreground">
-                <p>{loadError ? "Unable to update" : "Updates automatically"}</p>
-                {updatedAt && <p className="mt-0.5 text-[11px]">Last checked <time dateTime={updatedAt.toISOString()}>{updatedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></p>}
+            <div className="rr-refresh-row flex shrink-0 items-center justify-between gap-3">
+              <div className="min-w-0 text-xs text-muted-foreground" role="status">
+                {loadError ? "Unable to update" : "Auto-updates on"}
+                {updatedAt && <span className="inline-block">&nbsp;· Checked <time className="whitespace-nowrap" dateTime={updatedAt.toISOString()}>{updatedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></span>}
               </div>
               <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-2" busy={refreshing} onClick={onRefresh} aria-label="Refresh scores and court assignments">
                 <RefreshCw aria-hidden="true" className={`h-4 w-4 ${refreshing ? "animate-spin motion-reduce:animate-none" : ""}`} />
@@ -162,7 +139,10 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
                 opponents={myMatch ? (onTeamA ? [seatName(myMatch, 'b1'), seatName(myMatch, 'b2')] : [seatName(myMatch, 'a1'), seatName(myMatch, 'a2')]) : undefined}
                 score={myMatch ? (onTeamA ? [myMatch.team_a_score, myMatch.team_b_score] : [myMatch.team_b_score, myMatch.team_a_score]) : undefined}
                 next={nextMatch ? { round: nextMatch.round_no, court: nextMatch.court_no } : undefined}
-                onExplore={setActiveView}
+                onExplore={(view, round) => {
+                  if (round != null) viewRound(round);
+                  setActiveView(view);
+                }}
               />
               {event.notes && <details className="rr-host-note"><summary>From your host</summary><p>{event.notes}</p></details>}
             </TabsContent>
@@ -182,29 +162,23 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
                 <ScheduleRoundCarousel
                   totalRounds={roundNumbers.length}
                   roundNumbers={roundNumbers}
-                  currentRound={event.current_round || 1}
+                  currentRound={viewedRound}
+                  onViewRound={viewRound}
+                  courtsForRound={round => (groupedSchedule[round] ?? []).filter(m => !m.is_bye).map(m => m.court_no)}
                   liveRound={event.status === 'live' && !event.voided ? event.current_round || 1 : undefined}
                 >
                   {(roundNo) => {
                     const matches = groupedSchedule[roundNo] || [];
-                    const isCurrentRound = (event.current_round || 1) === roundNo;
-                    
+                    const { current: assignment, resting: onBreak } = playerRoundFocus(matches, myIds, roundNo);
+                    const myCourt = !onBreak && assignment?.id;
+                    const games = matches.filter(match => !match.is_bye);
+                    // Lead with this player's assignment, including while previewing a later round.
+                    if (myCourt) games.sort((a, b) => Number(b.id === myCourt) - Number(a.id === myCourt));
                     return (
-                      <Card className={`transition-all duration-300 ${isCurrentRound ? "border-primary shadow-[0_0_20px_hsl(var(--primary)/0.15)]" : "border-border/50"}`}>
-                        <CardHeader className="pb-4">
-                          <CardTitle className="flex items-center justify-between">
-                            <span className="text-xl">Round {roundNo}</span>
-                            {isCurrentRound && event.status === "live" && (
-                              <Badge className="bg-primary text-primary-foreground shadow-[0_0_8px_hsl(var(--primary)/0.4)]">
-                                Current Round
-                              </Badge>
-                            )}
-                          </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
+                      <div className="space-y-3">
                           <RoundScheduleSummary matches={matches} round={roundNo} currentRound={event.current_round || 1} status={event.voided ? "voided" : event.status} />
                           <div className="rr-court-grid">
-                            {matches.filter(match => !match.is_bye).map((match, idx) => {
+                            {games.map((match, idx) => {
                               const teamAScore = match.abandoned ? null : match.team_a_score ?? match.team1_score ?? null;
                               const teamBScore = match.abandoned ? null : match.team_b_score ?? match.team2_score ?? null;
                               const teamAWon = match.completed && teamAScore !== null && teamBScore !== null && teamAScore > teamBScore;
@@ -213,24 +187,24 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
                               return (
                                 <motion.div
                                   key={match.id}
+                                  data-court={match.court_no}
+                                  tabIndex={-1}
+                                  role="group"
+                                  aria-label={`Court ${match.court_no}${match.id === myCourt ? ", your match" : ""}`}
                                   initial={{ opacity: 0, y: 10 }}
                                   animate={{ opacity: 1, y: 0 }}
                                   transition={{ delay: Math.min(idx * 0.03, 0.15) }}
-                                  className={`p-4 rounded-xl border transition-all ${match.id === myMatch?.id ? "rr-your-match" : ""} ${
-                                    match.completed 
-                                      ? "bg-gradient-to-r from-card to-muted/30 border-border" 
-                                      : "bg-card border-border/50 hover:border-border"
-                                  }`}
+                                  className={`rr-court-card p-4 rounded-xl border bg-card ${match.id === myCourt ? "rr-your-match" : ""}`}
                                 >
                                     <div className="space-y-2">
                                       <div className="flex items-center justify-between gap-2">
                                         <Badge
                                           variant="outline"
-                                          className="justify-center font-mono text-[11px] bg-muted/50"
+                                          className="justify-center text-sm font-bold"
                                         >
-                                          Court {match.court_no}
+                                          Court {match.court_no}{match.id === myCourt && " · You"}
                                         </Badge>
-                                        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                        <span className="text-xs font-semibold text-muted-foreground">
                                             {scheduleMatchLabel(match, roundNo, event.current_round || 1, event.voided ? "voided" : event.status)}
                                         </span>
                                       </div>
@@ -264,8 +238,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
                             })}
                           </div>
                           <RestingPlayers matches={matches} seatName={seatName} />
-                        </CardContent>
-                      </Card>
+                      </div>
                     );
                   }}
                 </ScheduleRoundCarousel>

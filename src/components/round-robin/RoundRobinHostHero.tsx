@@ -15,8 +15,8 @@ function formatStartTime(raw: string): string {
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return min === "00" ? `${h12} ${period}` : `${h12}:${min} ${period}`;
 }
-import { Calendar, Users, Trophy, Lock, Copy, Check, Share2, MapPin, Pencil, Grid3X3, Info, Repeat2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { Calendar, Users, Trophy, Lock, Copy, Check, Share2, MapPin, Pencil, Grid3X3, Info, Repeat2, ChevronDown } from "lucide-react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { shareRoundRobin } from "@/lib/roundRobin/sharing";
@@ -82,6 +82,9 @@ export function RoundRobinHostHero({
   className,
   compact = false,
 }: RoundRobinHostHeroProps) {
+  const detailsId = useId();
+  const [showDetails, setShowDetails] = useState<boolean | null>(null);
+  const expanded = showDetails ?? (status === "draft" && !voided);
   const [copied, setCopied] = useState(false);
   const locationSavingRef = useRef(false);
   const [editingLocation, setEditingLocation] = useState(false);
@@ -170,14 +173,16 @@ export function RoundRobinHostHero({
               {state === "completed" && <Trophy className="h-3 w-3" aria-hidden />}
               {state}
             </span>
-            {rated ? <span>Rating eligible</span> : allowGuests && (
-              <span title="Guest players are allowed, so results don't count toward PULSE Ratings.">
-                Not rating eligible · Guests enabled
-              </span>
-            )}
+            <p className="detail-kicker">Round robin · {formatLabel}</p>
           </div>
-          <p className="detail-kicker mb-1">Round robin · {formatLabel}</p>
           <h1 className="detail-title font-display">{name}</h1>
+        </div>
+        <Button variant="ghost" className="rr-info-trigger rr-host-details"
+          aria-expanded={expanded} aria-controls={detailsId} onClick={() => setShowDetails(!expanded)}>
+          {expanded ? "Less" : showInviteCode && state !== "completed" && state !== "voided" ? "Info & code" : "Event info"}
+          <ChevronDown aria-hidden />
+        </Button>
+        <div id={detailsId} className="rr-host-info" hidden={!expanded}>
           <div className="rr-event-meta">
             <span><Calendar aria-hidden />{when}</span>
             {(resolvedLocation || canEditLocation) && (
@@ -211,8 +216,8 @@ export function RoundRobinHostHero({
                 )}
               </span>
             )}
+            <span>{rated ? "Rating eligible" : allowGuests ? "Guests enabled · Not rated" : "Not rated"}</span>
           </div>
-        </div>
         <div className="rr-event-metrics">
           <PlayerStatTile icon={Users} label="Players" value={String(playerCount)} accent />
           <PlayerStatTile icon={Grid3X3} label="Courts" value={numCourts > 0 ? String(numCourts) : "—"} />
@@ -234,6 +239,7 @@ export function RoundRobinHostHero({
             <Button size="icon" className="play-action h-11 w-11 shrink-0 rounded-xl" onClick={handleShareCode} aria-label="Share code"><Share2 /></Button>
           </div>
         )}
+        </div>
       </div>
     </section>
   );

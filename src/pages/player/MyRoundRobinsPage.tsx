@@ -1,10 +1,10 @@
 import { useViewState } from "@/hooks/useNavigationTrail";
 import { lazy, Suspense, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { Compass, History, ListChecks, Plus, Repeat, Trophy } from "lucide-react";
+import { Compass, History, ListChecks, Repeat, Trophy } from "lucide-react";
 import { toast } from "sonner";
-import { PlayerPageHeader, PlayerStatTile } from "@/components/layout/PlayerPageHeader";
+import { JoinCreateActions, PlayerPageHeader, PlayerStatTile } from "@/components/layout/PlayerPageHeader";
 import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,6 +15,7 @@ import {
 import { useAuthState } from "@/hooks/useAuthState";
 import { usePlayerRoundRobins } from "@/hooks/usePlayerRoundRobins";
 import { EventListError, PlayerEventList } from "@/components/round-robin/PlayerEventList";
+import { JoinByInviteCodeDialog } from "@/components/round-robin/JoinByInviteCodeDialog";
 import { RoundRobinGuide } from "@/components/round-robin/RoundRobinGuide";
 import { supabase } from "@/integrations/supabase/client";
 import type { RoundRobinUserEvent, RoundRobinUserEventEntry, RoundRobinUserRole } from "@/lib/roundRobin/userEvents";
@@ -40,6 +41,8 @@ function Loading() {
 }
 
 function RoundRobins({ userId }: { userId: string }) {
+  const navigate = useNavigate();
+  const [joining, setJoining] = useState(false);
   const client = useQueryClient();
   const { data, isLoading, isError, refetch } = usePlayerRoundRobins(userId);
   const { active = [], past = [], liveCount = 0, hostingCount = 0 } = data ?? {};
@@ -80,11 +83,11 @@ function RoundRobins({ userId }: { userId: string }) {
         title="My Round Robins"
         icon={Repeat}
         action={
-          <Button asChild size="sm" className="play-action">
-            <Link to="/round-robin/create" aria-label="Host a Round Robin">
-              <Plus aria-hidden /> Host
-            </Link>
-          </Button>
+          <JoinCreateActions
+            onJoin={() => setJoining(true)}
+            onCreate={() => navigate("/round-robin/create")}
+            createLabel="Host a round robin"
+          />
         }
       >
         <div className="mt-3 grid grid-cols-3 gap-2">
@@ -93,6 +96,7 @@ function RoundRobins({ userId }: { userId: string }) {
           <PlayerStatTile icon={Trophy} label="Hosting" value={String(hostingCount)} />
         </div>
       </PlayerPageHeader>
+      <JoinByInviteCodeDialog open={joining} onOpenChange={setJoining} />
       <PlayerSegmentedControl<typeof tab>
         value={tab}
         onValueChange={setTab}
@@ -109,7 +113,7 @@ function RoundRobins({ userId }: { userId: string }) {
           <>
             {isError && <EventListError retry={refetch} />}
             {isLoading ? <Loading /> : data && (
-              <Registrations key={tab} entries={tab === "active" ? active : past} past={tab === "past"} onLeave={setSelected} />
+              <Registrations key={tab} entries={tab === "active" ? active : past} past={tab === "past"} onLeave={setSelected} onBrowse={() => setTab("browse")} />
             )}
           </>
         )}
@@ -148,10 +152,11 @@ function RoundRobins({ userId }: { userId: string }) {
   );
 }
 
-function Registrations({ entries, past, onLeave }: {
+function Registrations({ entries, past, onLeave, onBrowse }: {
   entries: RoundRobinUserEventEntry[];
   past: boolean;
   onLeave: (event: RoundRobinUserEvent) => void;
+  onBrowse: () => void;
 }) {
   const [role, setRole] = useViewState<RoundRobinUserRole | "all">(`round-robins-role:${past}`, "all");
   const mixed = entries.some(row => row.role === "host") && entries.some(row => row.role === "player");
@@ -162,6 +167,7 @@ function Registrations({ entries, past, onLeave }: {
         <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
           {past ? "Completed and cancelled events will appear here." : "Browse open events, use an invite from your organizer or host your own."}
         </p>
+        {!past && <Button className="mt-4" variant="outline" onClick={onBrowse}><Compass aria-hidden />Browse open events</Button>}
       </div>
     );
   }

@@ -24,8 +24,31 @@ it('allows entering the first score in a completely unscored event',async()=>{
   expect(button('Enter Scores')).toBeDefined();
   await act(async()=>button('Enter Scores').props.onClick());
   await act(async()=>root.root.findAllByType('select')[1].props.onChange({target:{value:match.id}}));
-  expect(root.root.findAllByType('input').map(n=>n.props.value)).toEqual([0,0]);
+  const fields = root.root.findAllByType('input');
+  expect(fields.map(n => n.props.value)).toEqual(['', '']);
+  await act(async () => fields[0].props.onChange({ target: { value: '11' } }));
+  expect(button('Save').props.disabled).toBe(true);
+  await act(async () => fields[1].props.onChange({ target: { value: '0' } }));
+  expect(button('Save').props.disabled).toBe(false);
+  await act(async () => fields[1].props.onChange({ target: { value: '' } }));
+  expect(button('Save').props.disabled).toBe(true);
 });
+it('opens the requested eligible round without exposing future courts or overriding an in-progress selection', async () => {
+  const schedule = [1, 2, 3].map(n => ({ ...match, id: 'game-' + n, round_no: n }));
+  const render = (open: boolean, initialRound: number) =>
+    <ScoreManagementDialog {...props} open={open} currentRound={2} initialRound={initialRound} schedule={schedule} />;
+  await act(async () => { root = create(render(true, 2)); });
+  const selector = () => root.root.findAllByType('select')[0];
+  expect(selector().props.value).toBe('2');
+  expect(selector().findAllByType('option').map(node => node.props.value)).toEqual(['1', '2']);
+  await act(async () => selector().props.onChange({ target: { value: '1' } }));
+  await act(async () => root.update(render(true, 2)));
+  expect(selector().props.value).toBe('1');
+  await act(async () => root.update(render(false, 2)));
+  await act(async () => root.update(render(true, 2)));
+  expect(selector().props.value).toBe('2');
+});
+
 it('keeps typed scores through a roster/schedule refresh with unchanged results',async()=>{
   const save=vi.fn().mockResolvedValue(undefined);
   await act(async()=>{root=create(<ScoreManagementDialog {...props} onEditScore={save} schedule={[match]} />);});
@@ -92,5 +115,6 @@ it('does not silently round fractional scores into a valid result',async()=>{
   await act(async()=>button('Enter Scores').props.onClick());
   await act(async()=>root.root.findAllByType('select')[1].props.onChange({target:{value:match.id}}));
   await act(async()=>root.root.findAllByType('input')[0].props.onChange({target:{value:'11.5'}}));
+  await act(async()=>root.root.findAllByType('input')[1].props.onChange({target:{value:'7'}}));
   expect(button('Save').props.disabled).toBe(true);
 });

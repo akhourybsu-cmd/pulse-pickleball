@@ -1,6 +1,6 @@
 import {
   SlidersHorizontal, X, Settings, Grid3X3, RefreshCw, Monitor, Trash2, ChevronRight,
-  ArrowLeftRight, ClipboardList, History,
+  ArrowLeftRight, ClipboardList, History, Flag,
 } from "lucide-react";
 import { useState } from "react";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
@@ -35,6 +35,7 @@ interface HostControlsMenuProps {
   onActivityLog?: () => void;
   onOpenKiosk?: () => void;
   onDeleteOrVoid?: () => void;
+  onFinishEarly?: () => void;
 
   /** Whether the viewer can perform destructive actions (organizer or admin). */
   canDestroy?: boolean;
@@ -87,6 +88,7 @@ export function HostControlsMenu({
   onActivityLog,
   onOpenKiosk,
   onDeleteOrVoid,
+  onFinishEarly,
   canDestroy = false,
 }: HostControlsMenuProps) {
   const isMobile = useIsMobile();
@@ -143,7 +145,7 @@ export function HostControlsMenu({
     });
   }
 
-  if (hasSchedule && onEditSchedule) {
+  if ((status === "draft" || status === "live") && hasSchedule && onEditSchedule) {
     entries.push({
       key: "edit-schedule",
       group: "matches",
@@ -154,7 +156,7 @@ export function HostControlsMenu({
     });
   }
 
-  if (hasSchedule && onScoreCorrections) {
+  if ((status === "live" || status === "completed") && hasSchedule && onScoreCorrections) {
     entries.push({
       key: "scores",
       group: "matches",
@@ -173,6 +175,17 @@ export function HostControlsMenu({
       hint: "Every host change, newest first",
       icon: History,
       onSelect: onActivityLog,
+    });
+  }
+
+  if (status === "live" && onFinishEarly) {
+    entries.push({
+      key: "finish",
+      group: "matches",
+      label: "Finish event early",
+      hint: "Review unscored games before submitting results",
+      icon: Flag,
+      onSelect: onFinishEarly,
     });
   }
 
@@ -204,7 +217,7 @@ export function HostControlsMenu({
   );
 
   const groupLabel = (key: GroupKey) => (
-    <div className="px-1 pt-3 pb-1.5 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground/80">
+    <div className="px-1 pt-3 pb-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
       {GROUP_LABELS[key]}
     </div>
   );
@@ -213,14 +226,14 @@ export function HostControlsMenu({
     return (
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent className="rr-event-modal max-h-[calc(100dvh-env(safe-area-inset-top)-16px)] border-t border-border/60">
+        <DrawerContent className="rr-event-modal rr-host-menu max-h-[calc(100dvh-env(safe-area-inset-top)-16px)] border-t border-border/60">
           {/* Ambient wash so the sheet feels designed, not stock */}
           <div
             aria-hidden
             className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-primary/[0.10] to-transparent"
           />
           <DrawerHeader className="relative shrink-0 text-left pb-4 pt-3 pr-16">
-            <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary/80">
+            <div className="text-[11px] font-bold uppercase tracking-[0.22em] text-primary">
               Round Robin
             </div>
             <DrawerTitle className="text-[20px] font-extrabold tracking-[-0.01em]">
@@ -288,13 +301,13 @@ export function HostControlsMenu({
         sideOffset={8}
         className="rr-control-menu border-border/70 bg-popover/95 backdrop-blur-md shadow-[0_20px_50px_-20px_hsl(var(--foreground)/0.35)]"
       >
-        <DropdownMenuLabel className="px-2 pt-1.5 pb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-primary/80">
+        <DropdownMenuLabel className="px-2 pt-1.5 pb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
           Event controls
         </DropdownMenuLabel>
 
         {groups.map((group) => (
           <div key={group.key}>
-            <div className="px-2 pt-2 pb-1 text-[9.5px] font-bold uppercase tracking-[0.18em] text-muted-foreground/70">
+            <div className="px-2 pt-2 pb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
               {GROUP_LABELS[group.key]}
             </div>
             <div className="rounded-lg border border-border/50 bg-card/50 overflow-hidden divide-y divide-border/40">
@@ -307,7 +320,7 @@ export function HostControlsMenu({
                     disabled={e.disabled}
                     className={cn(
                       "gap-3 cursor-pointer rounded-none px-2 py-2 items-start focus:bg-muted/70",
-                      e.destructive && "text-destructive focus:text-destructive focus:bg-destructive/10",
+                      e.destructive && "text-destructive focus:text-[var(--rr-danger)] focus:bg-destructive/10",
                     )}
                   >
                     <span className={cn(
@@ -320,7 +333,7 @@ export function HostControlsMenu({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-semibold leading-tight">{e.label}</span>
-                      <span className="block mt-0.5 text-[11px] text-muted-foreground leading-snug">
+                      <span className="block mt-0.5 text-xs text-muted-foreground leading-snug">
                         {e.hint}
                       </span>
                     </span>

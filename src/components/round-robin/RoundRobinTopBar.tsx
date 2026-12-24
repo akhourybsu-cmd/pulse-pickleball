@@ -1,3 +1,5 @@
+import { Link } from "react-router-dom";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { ReactNode } from "react";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { ChevronLeft, Share2 } from "lucide-react";
@@ -17,36 +19,22 @@ interface RoundRobinTopBarProps {
   className?: string;
 }
 
-/**
- * Branded top bar for the Round Robin detail page.
- *
- * Replaces the standard PageHeader on this route because the host page
- * has its own action surfaces (the WhatsNextBanner + overflow menu) —
- * the global PULSE/Bell/Profile/Theme/Sign-out toolbar takes up valuable
- * mobile real estate that the host doesn't need while running an event.
- *
- * Anatomy (mobile-first):
- *   [back]  [  Round Robin by:   ]  [share] [overflow]
- *                  [  LOGO  ]
- *
- * Sticky to top so the back/share are always reachable during play.
- */
 export function RoundRobinTopBar({
   backHref,
   onShare,
   overflow,
   className,
 }: RoundRobinTopBarProps) {
-  const back = useReturnNavigation(backHref ?? "/player/round-robins", "Round robins");
+  const back = useReturnNavigation(backHref ?? "/player/round-robins", backHref?.endsWith("/competitions") ? "Venue competitions" : backHref === "/play" ? "Play" : "Round robins");
 
   return (
-    <nav
+    <nav aria-label="Round robin navigation"
       className={cn(
         "rr-event-topbar sticky top-0 z-40 bg-[var(--pulse-ink)] text-white",
         className,
       )}
     >
-      <div className="rr-event-width rr-event-topbar-inner h-[72px] flex items-center gap-1.5 relative">
+      <div className="rr-event-width rr-event-topbar-inner flex items-center gap-1.5 relative">
         {/* Back button — left */}
         <Button
           variant="ghost"
@@ -58,8 +46,10 @@ export function RoundRobinTopBar({
           <ChevronLeft className="h-5 w-5" />
         </Button>
 
-        <div className="flex flex-1 min-w-0 items-center pointer-events-none">
-          <Logo className="h-auto w-full max-w-[116px] text-secondary-foreground" />
+        <div className="flex flex-1 min-w-0 items-center">
+          <Link aria-label="PULSE home" to={backHref === "/play" ? "/" : "/player/dashboard"} state={{ startAtTop: true }} className="inline-flex min-h-11 min-w-0 items-center rounded-lg">
+            <Logo className="h-auto w-full max-w-[116px] text-white" />
+          </Link>
         </div>
 
         {/* Right actions */}
@@ -75,6 +65,7 @@ export function RoundRobinTopBar({
           </Button>
         )}
 
+        <ThemeToggle />
         {overflow}
       </div>
     </nav>

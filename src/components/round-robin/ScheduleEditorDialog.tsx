@@ -44,13 +44,14 @@ interface ScheduleEditorDialogProps {
   onOpenChange: (open: boolean) => void;
   schedule: ScheduleMatch[];
   currentRound: number | null;
+  initialRound?: number;
   eventStatus: "draft" | "live" | "completed" | "voided";
   eventFormat?: "open" | "mixed" | "male" | "female";
   numCourts: number;
   scheduleVersion?: number;
   onRefresh?: () => Promise<number>;
   onManagePlayers?: () => void;
-  onManageScores?: () => void;
+  onManageScores?: (round: number) => void;
   getPlayerName: (playerId: string | null) => string;
   /** Cross-rotate A1+A2 vs B1+B2 to A1+B1 vs A2+B2. */
   onRotatePartners: (matchId: string, expectedVersion?: number) => Promise<void>;
@@ -70,6 +71,7 @@ export function ScheduleEditorDialog({
   onOpenChange,
   schedule,
   currentRound,
+  initialRound,
   eventStatus,
   eventFormat = "open",
   numCourts,
@@ -83,11 +85,13 @@ export function ScheduleEditorDialog({
   onMoveCourt,
 }: ScheduleEditorDialogProps) {
   const rounds = useMemo(
-    () => Array.from(new Set(schedule.map((match) => match.round_no))).sort((a, b) => a - b),
+    () => Array.from(new Set(schedule.filter(isCanonical).map((match) => match.round_no))).sort((a, b) => a - b),
     [schedule],
   );
   const [mode, setMode] = useState<ActionMode>(null);
-  const [selectedRound, setSelectedRound] = useState<number>(currentRound || rounds[0] || 1);
+  const requestedRound = initialRound ?? currentRound;
+  const openingRound = requestedRound && rounds.includes(requestedRound) ? requestedRound : rounds[0] ?? 1;
+  const [selectedRound, setSelectedRound] = useState(openingRound);
   const [selectedMatch, setSelectedMatch] = useState("");
   const [selectedMatch2, setSelectedMatch2] = useState("");
   const [newCourtNo, setNewCourtNo] = useState(1);
@@ -97,13 +101,16 @@ export function ScheduleEditorDialog({
   const review = useRoundRobinEditReview(open, mode !== null, scheduleVersion, onRefresh);
   const actionBlocked = loading || review.reviewing || review.needsReview || !!saveError;
   const wasOpen = useRef(false);
+  const selectedChip = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open) selectedChip.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [open, selectedRound]);
 
-  const roundsKey = rounds.join(",");
   useEffect(() => {
     const opening = open && !wasOpen.current;
     wasOpen.current = open;
     if (!opening) return;
-    setSelectedRound(currentRound || Number(roundsKey.split(",")[0]) || 1);
+    setSelectedRound(openingRound);
     setSaveError(null);
     setMode(null);
     setSelectedMatch("");
@@ -111,7 +118,7 @@ export function ScheduleEditorDialog({
     setNewCourtNo(1);
     // Background updates must not silently discard the host's selection.
     // A changed version is reviewed explicitly before the next save.
-  }, [open, currentRound, roundsKey]);
+  }, [open, openingRound]);
 
   const allRoundRows = schedule.filter((match) => match.round_no === selectedRound);
   const roundMatches = allRoundRows.filter((match) => !match.is_bye && isCanonical(match));
@@ -285,6 +292,7 @@ export function ScheduleEditorDialog({
               return (
                 <button
                   key={round}
+                  ref={active ? selectedChip : undefined}
                   type="button"
                   onClick={() => chooseRound(round)}
                   aria-pressed={active}
@@ -311,7 +319,7 @@ export function ScheduleEditorDialog({
               {selectedRoundLockReasons.join(" · ")}. Choose an unplayed future round to edit teams or courts. For a live player replacement, use Manage players. For a score correction, use Manage scores.
               <div className="mt-2 flex flex-wrap gap-2">
                 {onManagePlayers && <Button size="sm" variant="outline" onClick={onManagePlayers}>Manage players</Button>}
-                {onManageScores && <Button size="sm" variant="outline" onClick={onManageScores}>Manage scores</Button>}
+                {onManageScores && <Button size="sm" variant="outline" onClick={() => onManageScores(selectedRound)}>Manage scores</Button>}
               </div>
             </AlertDescription>
           </Alert>

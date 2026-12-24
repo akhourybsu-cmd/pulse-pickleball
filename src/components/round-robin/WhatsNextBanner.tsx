@@ -28,6 +28,7 @@ interface WhatsNextBannerProps {
   /** Whether the viewer is the host/organizer. Players see no banner. */
   isOrganizer: boolean;
   busy?: boolean;
+  previewing?: boolean;
 
   /** Host-action callbacks the banner invokes when its primary CTA fires. */
   onAddPlayers?: () => void;
@@ -36,7 +37,6 @@ interface WhatsNextBannerProps {
   onCloseRound?: () => void;
   onCompleteEvent?: () => void;
   /** Opens score management for the active round. */
-  onManageRound?: () => void;
 }
 
 type Prompt = {
@@ -79,31 +79,23 @@ export function WhatsNextBanner({
   totalRounds,
   isOrganizer,
   busy = false,
+  previewing = false,
   onAddPlayers,
   onGenerateSchedule,
   onStartEvent,
   onCloseRound,
   onCompleteEvent,
-  onManageRound,
 }: WhatsNextBannerProps) {
   // Players don't see a host-coaching banner.
   if (!isOrganizer) return null;
-
-  // NOTE: the old live "Active Round" control card lived here. It
-  // duplicated the round picker + scoring surface already rendered by
-  // the schedule carousel below, so it was removed. Live states now
-  // fall through to the compact prompt below (score / close round /
-  // complete event).
-
 
   const prompt = pickPrompt();
   if (!prompt) return null;
 
   const Icon = prompt.icon;
 
-
   return (
-    <div className="rr-host-mission overflow-hidden border-b border-border/75">
+    <div className="rr-host-mission overflow-hidden" data-actionable={!prompt.informational}>
       <div className="rr-host-mission-inner py-4 sm:py-5 flex items-start gap-4">
         {/* Icon tile */}
         <div
@@ -223,6 +215,16 @@ export function WhatsNextBanner({
     }
 
     // status === "live"
+    if (previewing && currentRoundTotalCount > 0) {
+      return {
+        icon: ClipboardCheck,
+        pill: "LIVE",
+        title: `Live round ${currentRound}`,
+        hint: `${currentRoundScoredCount} of ${currentRoundTotalCount} courts resolved`,
+        cta: "",
+        informational: true,
+      };
+    }
     if (currentRoundTotalCount > 0 && currentRoundScoredCount >= currentRoundTotalCount) {
       // Every match in the current round has a score.
       if (currentRound != null && currentRound >= totalRounds) {
@@ -240,9 +242,9 @@ export function WhatsNextBanner({
       return {
         icon: ArrowRight,
         pill: "ACTION",
-        title: `Round ${currentRound} is done — advance to Round ${(currentRound ?? 0) + 1}`,
-        hint: "Saved scores and abandoned games are resolved. Advance to activate the next round; score corrections remain available.",
-        cta: `Close Round ${currentRound}`,
+        title: `Round ${currentRound} complete`,
+        hint: "Start the next round when everyone is ready.",
+        cta: `Start round ${(currentRound ?? 1) + 1}`,
         onClick: onCloseRound,
       };
     }
@@ -257,7 +259,7 @@ export function WhatsNextBanner({
           left === currentRoundTotalCount
             ? `Score Round ${currentRound}`
             : `${left} ${left === 1 ? "match" : "matches"} left in Round ${currentRound}`,
-        hint: "Tap any match below to enter scores. Matches sync to player history immediately.",
+        hint: `${currentRoundScoredCount} of ${currentRoundTotalCount} courts resolved`,
         cta: "",
         informational: true,
       };

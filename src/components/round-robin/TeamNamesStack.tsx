@@ -41,8 +41,8 @@ export function TeamNamesStack({
         <span
           key={`${name}-${i}`}
           className={cn(
-            "w-full break-words text-[13px] sm:text-sm",
-            isWinner ? "font-semibold text-foreground" : "text-foreground/90",
+            "w-full break-words text-sm leading-snug text-foreground sm:text-[15px]",
+            isWinner && "font-semibold",
           )}
           title={name}
         >

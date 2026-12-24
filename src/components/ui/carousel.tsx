@@ -69,6 +69,9 @@ const Carousel = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivEl
 
     const handleKeyDown = React.useCallback(
       (event: React.KeyboardEvent<HTMLDivElement>) => {
+        // Score fields and other editable controls own their cursor keys.
+        if (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.closest("input, textarea, select, [role=combobox]"))) return;
         if (event.key === "ArrowLeft") {
           event.preventDefault();
           scrollPrev();

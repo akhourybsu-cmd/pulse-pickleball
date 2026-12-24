@@ -15,7 +15,7 @@ interface PlayerEventBriefingProps {
   next?: { round: number; court: number };
   wins?: number;
   gamesPlayed?: number;
-  onExplore: (view: string) => void;
+  onExplore: (view: string, round?: number) => void;
 }
 
 /** A glanceable courtside summary, derived only from the saved event and schedule. */
@@ -71,14 +71,19 @@ export function PlayerEventBriefing({ status, round, totalRounds, court, resting
         )}
         <div className="rr-mission-next">
           <span className="rr-mission-next-icon"><StateIcon size={18} aria-hidden="true" /></span>
-          <div><span>{finished ? "Your event" : voided ? "Event record" : "Up next"}</span>
+          <div className="min-w-0 flex-1"><span>{finished ? "Your event" : voided ? "Event record" : "Up next"}</span>
             <p>{finished ? `${wins} ${wins === 1 ? "win" : "wins"} · ${gamesPlayed} ${gamesPlayed === 1 ? "game" : "games"} played`
               : voided ? "Schedule and results remain available."
               : next ? `Round ${next.round} · Court ${next.court}`
               : completedMatch ? "Wait for your host's next update."
               : "Follow your host's round announcements."}</p>
-            {next && !finished && !voided && <small>After your host advances the round</small>}
           </div>
+          {next && !finished && !voided && (
+            <button type="button" aria-label={`View round ${next.round}, court ${next.court}`}
+              className="rr-open-next" onClick={() => onExplore("schedule", next.round)}>
+              <ArrowRight size={18} aria-hidden />
+            </button>
+          )}
         </div>
       </div>
       <div className="rr-mission-footer">
