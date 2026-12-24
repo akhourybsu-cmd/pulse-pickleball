@@ -1,3 +1,5 @@
+import { compareMessages } from './history';
+
 export interface ReconciliableDirectMessage {
   id: string;
   sender_id: string;
@@ -14,10 +16,7 @@ function asDelivered<T extends ReconciliableDirectMessage>(message: T): T {
 }
 
 function chronological<T extends ReconciliableDirectMessage>(messages: T[]): T[] {
-  return messages.sort((a, b) => {
-    const byTime = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-    return byTime || a.id.localeCompare(b.id);
-  });
+  return messages.sort(compareMessages);
 }
 
 /**
@@ -32,7 +31,7 @@ export function reconcileDirectMessageAck<T extends ReconciliableDirectMessage>(
 ): T[] {
   const delivered = asDelivered(incoming);
   const withoutDuplicates = current.filter(
-    (message) => message.id !== incoming.id && message._clientId !== clientId,
+    (message) => message.id !== incoming.id && !(message.sender_id === incoming.sender_id && message._clientId === clientId),
   );
   return chronological([...withoutDuplicates, delivered]);
 }
@@ -53,12 +52,12 @@ export function mergeDirectMessageRealtime<T extends ReconciliableDirectMessage>
   if (incoming.client_id) {
     const hasServerRow = current.some((message) => message.id === incoming.id);
     const hasOptimisticRow = current.some(
-      (message) => message._clientId === incoming.client_id,
+      (message) => message.sender_id === incoming.sender_id && message._clientId === incoming.client_id,
     );
     if (hasServerRow && !hasOptimisticRow) return current;
     const withoutDuplicates = current.filter(
       (message) =>
-        message.id !== incoming.id && message._clientId !== incoming.client_id,
+        message.id !== incoming.id && !(message.sender_id === incoming.sender_id && message._clientId === incoming.client_id),
     );
     return chronological([...withoutDuplicates, delivered]);
   }
@@ -92,12 +91,12 @@ export function mergeDirectMessageSnapshot<T extends ReconciliableDirectMessage>
 ): T[] {
   const incomingIds = new Set(incoming.map((message) => message.id));
   const incomingClientIds = new Set(
-    incoming.flatMap((message) => message.client_id ? [message.client_id] : []),
+    incoming.flatMap((message) => message.client_id ? [message.sender_id + ":" + message.client_id] : []),
   );
   const extras = current.filter(
     (message) =>
       !incomingIds.has(message.id) &&
-      !(message._clientId && incomingClientIds.has(message._clientId)),
+      !(message._clientId && incomingClientIds.has(message.sender_id + ":" + message._clientId)),
   );
   return chronological([
     ...incoming.map((message) => asDelivered(message)),

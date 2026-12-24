@@ -3,12 +3,12 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
-  useLayoutEffect,
   useRef,
 } from 'react';
 import { Send, Loader2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useChatComposerSize } from '@/hooks/useChatViewport';
 import { cn } from '@/lib/utils';
 
 export interface MessageComposerHandle {
@@ -88,29 +88,12 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
       requestAnimationFrame(() => textareaRef.current?.focus({ preventScroll: true }));
     }, []);
 
-    const resizeTextarea = useCallback(() => {
-      const textarea = textareaRef.current;
-      if (!textarea) return;
-
-      // Reset first so deleting text can shrink the field as readily as typing
-      // can grow it. The 128px ceiling is roughly five message lines; after
-      // that the draft scrolls internally without pushing history off-screen.
-      textarea.style.height = 'auto';
-      const nextHeight = Math.min(textarea.scrollHeight, 128);
-      textarea.style.height = `${Math.max(nextHeight, 40)}px`;
-      textarea.style.overflowY = textarea.scrollHeight > 128 ? 'auto' : 'hidden';
-    }, []);
+    useChatComposerSize(textareaRef, value);
 
     useImperativeHandle(ref, () => ({
       focus: focusComposer,
       clear: () => onChange(''),
     }), [focusComposer, onChange]);
-
-    // Controlled values can change without an input event (send, restored
-    // draft, reply cancellation), so size from the rendered value before paint.
-    useLayoutEffect(() => {
-      resizeTextarea();
-    }, [resizeTextarea, value]);
 
     // Autofocus when the reply target changes so the user can type immediately.
     useEffect(() => {
@@ -134,7 +117,7 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
 
       if (submitOnEnter && e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        if (canSubmit) onSubmit();
+        if (canSubmit && !e.repeat) onSubmit();
       } else if (e.key === 'Escape' && replyToLabel && onCancelReply) {
         e.preventDefault();
         onCancelReply();
@@ -189,6 +172,7 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
           <Button
             size="icon"
             className={cn('h-10 w-10 shrink-0', sendButtonClassName)}
+            onMouseDown={event => event.preventDefault()}
             onClick={onSubmit}
             disabled={!canSubmit}
             aria-label={sendLabel}

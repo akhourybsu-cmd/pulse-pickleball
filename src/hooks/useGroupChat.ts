@@ -4,6 +4,9 @@ import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { getErrorMessage } from '@/lib/getErrorMessage';
 import { toggleOwnReaction, type ReactionSummary } from '@/lib/chat/reactions';
+import { withAuthDeadline } from '@/lib/authDeadline';
+import { beforeMessage, compareMessages, readChatWindow, type ChatCursor } from '@/lib/chat/history';
+import { deliverGroupMessage, groupChatKey, mergeGroupWindow } from '@/lib/chat/groupMessageState';
 import { useAuthState } from '@/hooks/useAuthState';
 
 export interface GroupMessage {
@@ -38,8 +41,9 @@ const MESSAGE_PAGE_SIZE = 100;
 
 async function fetchGroupMessagesPage(
   groupId: string,
-  before?: string,
-  currentUserId?: string | null,
+  currentUserId: string | null,
+  signal: AbortSignal,
+  before?: ChatCursor,
 ): Promise<GroupMessage[]> {
   // Fetch the NEWEST page (descending + limit), then reverse to chronological
   // for display. Ordering ascending + limit(100) returned the OLDEST 100
@@ -49,30 +53,30 @@ async function fetchGroupMessagesPage(
     .from('group_messages')
     .select('*')
     .eq('group_id', groupId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false }).order('id', { ascending: false });
 
-  if (before) query = query.lt('created_at', before);
+  if (before) query = query.or(beforeMessage(before));
 
-  const { data: messagesData, error } = await query.limit(MESSAGE_PAGE_SIZE);
+  const { data: messagesData, error } = await query.limit(MESSAGE_PAGE_SIZE).abortSignal(signal);
 
   if (error) throw error;
 
-  const ordered = (messagesData || []).slice().reverse();
+  const rows = messagesData ?? [];
 
-  const userIds = [...new Set(ordered.map(m => m.user_id))];
-  const messageIds = ordered.map((m) => m.id);
+  const userIds = [...new Set(rows.map(m => m.user_id))];
+  const messageIds = rows.map((m) => m.id);
   const [{ data: profilesData }, reactionsResult] = await Promise.all([
     userIds.length
       ? supabase
           .from('profiles_public')
           .select('id, display_name, full_name, avatar_url')
-          .in('id', userIds)
+          .in('id', userIds).abortSignal(signal)
       : Promise.resolve({ data: [] as NonNullable<GroupMessage['profile']>[] }),
     messageIds.length
       ? supabase
           .from('group_message_reactions')
           .select('message_id, user_id, emoji')
-          .in('message_id', messageIds)
+          .in('message_id', messageIds).abortSignal(signal)
       : Promise.resolve({ data: [] }),
   ]);
 
@@ -96,7 +100,7 @@ async function fetchGroupMessagesPage(
     reactionsByMessage.set(row.message_id, byEmoji);
   }
 
-  return ordered.map(m => ({
+  return rows.map(m => ({
     ...m,
     profile: profilesMap.get(m.user_id),
     reactions: [...(reactionsByMessage.get(m.id)?.values() ?? [])],
@@ -109,18 +113,33 @@ export function useGroupChat(groupId: string | undefined) {
   const currentUserId = user?.id ?? null;
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const queryKey = useMemo(() => ['group-messages', groupId] as const, [groupId]);
+  const queryKey = useMemo(() => groupChatKey(groupId, currentUserId), [groupId, currentUserId]);
   const [hasOlder, setHasOlder] = useState(true);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const initializedForGroup = useRef<string | undefined>();
+  const synced = useRef<{ key: typeof queryKey; cursor?: GroupMessage }>();
 
   const { data: messages = [], isLoading: loading, isError, refetch } = useQuery({
     queryKey,
-    queryFn: () => fetchGroupMessagesPage(groupId!, undefined, currentUserId),
+    queryFn: async ({ signal: querySignal }) => {
+      const before = queryClient.getQueryData<GroupMessage[]>(queryKey) ?? [];
+      // A live row may beat the reconnect fetch. It cannot prove that the
+      // interval between that row and the last completed page was delivered.
+      const anchor = synced.current?.key === queryKey
+        ? synced.current.cursor
+        : before.slice().reverse().find(row => !row._clientId);
+      const page = await withAuthDeadline(signal => readChatWindow(
+        cursor => fetchGroupMessagesPage(groupId!, currentUserId, signal, cursor),
+        MESSAGE_PAGE_SIZE, anchor,
+      ));
+      if (!querySignal.aborted) synced.current = { key: queryKey, cursor: page.at(-1) ?? anchor };
+      const current = queryClient.getQueryData<GroupMessage[]>(queryKey) ?? [];
+      return mergeGroupWindow(before, current, page, MESSAGE_PAGE_SIZE);
+    },
     // Realtime keeps an open chat fresh. Refetch on mount also closes the gap
     // for messages sent while this screen was not subscribed.
     staleTime: 15_000,
-    gcTime: 10 * 60 * 1000,
+    gcTime: 2 * 60 * 1000,
     refetchOnMount: 'always',
     enabled: !!groupId && !!currentUserId,
   });
@@ -129,12 +148,12 @@ export function useGroupChat(groupId: string | undefined) {
     initializedForGroup.current = undefined;
     setHasOlder(true);
     setLoadingOlder(false);
-  }, [groupId]);
+  }, [queryKey]);
 
   useEffect(() => {
     if (initializedForGroup.current === groupId || loading) return;
     initializedForGroup.current = groupId;
-    setHasOlder(messages.length === MESSAGE_PAGE_SIZE);
+    setHasOlder(messages.length >= MESSAGE_PAGE_SIZE);
   }, [groupId, loading, messages.length]);
 
   const loadOlder = useCallback(async () => {
@@ -148,7 +167,7 @@ export function useGroupChat(groupId: string | undefined) {
 
     setLoadingOlder(true);
     try {
-      const page = await fetchGroupMessagesPage(groupId, oldest.created_at, currentUserId);
+      const page = (await withAuthDeadline(signal => fetchGroupMessagesPage(groupId, currentUserId, signal, oldest))).reverse();
       queryClient.setQueryData<GroupMessage[]>(queryKey, (current = []) => {
         const known = new Set(current.map((message) => message.id));
         return [...page.filter((message) => !known.has(message.id)), ...current];
@@ -165,92 +184,55 @@ export function useGroupChat(groupId: string | undefined) {
     }
   }, [currentUserId, groupId, hasOlder, loadingOlder, queryClient, queryKey, toast]);
 
-  const sendMessageMutation = useMutation({
-    mutationFn: async (input: { content: string; imageUrl?: string; clientId: string }) => {
-      if (!currentUserId) throw new Error('Not authenticated');
+  const sendMessage = useCallback(async (content: string, imageUrl?: string, clientId: string = crypto.randomUUID()) => {
+    if (!groupId || !currentUserId || (!content.trim() && !imageUrl)) return;
+    const cached = queryClient.getQueryData<GroupMessage[]>(queryKey) ?? [];
+    const original = cached.find(row => row.user_id === currentUserId && row.client_id === clientId);
+    if (original && original._status !== 'failed') return;
+    const payload = {
+      group_id: groupId, user_id: currentUserId, content: content.trim(), client_id: clientId,
+      ...(imageUrl ? { image_url: imageUrl } : {}),
+    };
+    const now = new Date().toISOString();
+    const optimistic: GroupMessage = {
+      ...payload, id: 'temp-' + clientId, created_at: now, updated_at: now,
+      profile: cached.find(row => row.user_id === currentUserId)?.profile,
+      _clientId: clientId, _status: 'sending',
+    };
+    queryClient.setQueryData<GroupMessage[]>(queryKey, rows => original
+      ? rows?.map(row => row === original ? { ...row, _status: 'sending' as const } : row)
+      : [...(rows ?? []), optimistic]);
 
-      const payload = {
-        group_id: groupId!,
-        user_id: currentUserId,
-        content: input.content.trim(),
-        client_id: input.clientId,
-        ...(input.imageUrl ? { image_url: input.imageUrl } : {}),
-      };
-      let { data, error } = await supabase
-        .from('group_messages')
-        .insert(payload)
-        .select()
-        .single();
-
-      // A retry after an ambiguous network response may encounter the unique
-      // sender/client id constraint. Recover the already-committed row and
-      // treat it as the acknowledgement instead of creating a duplicate.
-      if (error?.code === '23505') {
-        const existing = await supabase
-          .from('group_messages')
-          .select('*')
-          .eq('user_id', currentUserId)
-          .eq('client_id', input.clientId)
-          .single();
-        data = existing.data;
-        error = existing.error;
-      }
+    const pending = () => queryClient.getQueryData<GroupMessage[]>(queryKey)
+      ?.some(row => row._clientId === clientId && row._status === 'sending');
+    const confirm = (row: GroupMessage) => queryClient.setQueryData<GroupMessage[]>(queryKey,
+      rows => rows && deliverGroupMessage(rows, row));
+    try {
+      const { data, error } = await withAuthDeadline(signal => supabase.from('group_messages')
+        .insert(payload).select().abortSignal(signal).single());
       if (error || !data) throw error ?? new Error('Message acknowledgement missing');
-      return { row: data, clientId: input.clientId, userId: currentUserId };
-    },
-    onMutate: ({ content, imageUrl, clientId }) => {
-      if (!currentUserId) return;
-      // Pull author profile from cache if we have it
-      const cachedAuthor = (queryClient.getQueryData<GroupMessage[]>(queryKey) || [])
-        .find((m) => m.user_id === currentUserId)?.profile;
-      const now = new Date().toISOString();
-      const optimistic: GroupMessage = {
-        id: `temp-${clientId}`,
-        _clientId: clientId,
-        _status: 'sending',
-        group_id: groupId!,
-        user_id: currentUserId,
-        content: content.trim(),
-        image_url: imageUrl ?? null,
-        created_at: now,
-        updated_at: now,
-        profile: cachedAuthor,
-      };
-      queryClient.setQueryData<GroupMessage[]>(queryKey, (prev = []) => [...prev, optimistic]);
-    },
-    onSuccess: ({ row, clientId, userId }) => {
-      queryClient.setQueryData<GroupMessage[]>(queryKey, (prev = []) => {
-        const author = prev.find((m) => m.user_id === userId)?.profile;
-        // If realtime already replaced the temp row, do nothing
-        if (prev.some((m) => m.id === row.id)) {
-          return prev.filter((m) => m._clientId !== clientId || m.id === row.id);
-        }
-        return prev.map((m) =>
-          m._clientId === clientId
-            ? {
-                ...row,
-                created_at: row.created_at ?? new Date().toISOString(),
-                updated_at: row.updated_at ?? new Date().toISOString(),
-                profile: author,
-                reactions: [],
-                _status: 'sent' as const,
-              }
-            : m,
-        );
-      });
-    },
-    onError: (error: unknown, { clientId }) => {
-      queryClient.setQueryData<GroupMessage[]>(queryKey, (prev = []) =>
-        prev.map((m) => (m._clientId === clientId ? { ...m, _status: 'failed' as const } : m)),
-      );
-      console.error('Error sending message:', error);
-      toast({
-        title: 'Message failed',
-        description: getErrorMessage(error, 'Tap to retry'),
-        variant: 'destructive',
-      });
-    },
-  });
+      if (pending()) confirm(data as GroupMessage);
+    } catch {
+      if (!pending()) return;
+      // A lost response or a unique-key conflict may still mean it was saved.
+      const existing = await withAuthDeadline(signal => supabase.from('group_messages')
+        .select('*').eq('group_id', groupId).eq('user_id', currentUserId)
+        .eq('client_id', clientId).abortSignal(signal).maybeSingle()).catch(() => null);
+      if (!pending()) return;
+      if (existing?.data) {
+        confirm(existing.data as GroupMessage);
+        return;
+      }
+      queryClient.setQueryData<GroupMessage[]>(queryKey, rows =>
+        rows?.map(row => row._clientId === clientId ? { ...row, _status: 'failed' as const } : row));
+    }
+  }, [groupId, currentUserId, queryClient, queryKey]);
+
+  const retryMessage = useCallback(async (clientId: string) => {
+    const row = queryClient.getQueryData<GroupMessage[]>(queryKey)
+      ?.find(message => message._clientId === clientId && message._status === 'failed');
+    if (row && row.user_id === currentUserId) await sendMessage(row.content, row.image_url ?? undefined, clientId);
+  }, [currentUserId, queryClient, queryKey, sendMessage]);
 
   const deleteMessageMutation = useMutation({
     mutationFn: async (messageId: string) => {
@@ -268,7 +250,9 @@ export function useGroupChat(groupId: string | undefined) {
       return { prev };
     },
     onError: (error: unknown, _id, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(queryKey, ctx.prev);
+      const removed = ctx?.prev?.find(row => row.id === _id);
+      if (removed) queryClient.setQueryData<GroupMessage[]>(queryKey, rows =>
+        !rows || rows.some(row => row.id === _id) ? rows : [...rows, removed].sort(compareMessages));
       toast({ title: 'Error', description: getErrorMessage(error, 'Failed to delete'), variant: 'destructive' });
     },
   });
@@ -293,7 +277,10 @@ export function useGroupChat(groupId: string | undefined) {
       return { prev };
     },
     onError: (error: unknown, _v, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(queryKey, ctx.prev);
+      const prior = ctx?.prev?.find(row => row.id === _v.messageId);
+      if (prior) queryClient.setQueryData<GroupMessage[]>(queryKey, rows => rows?.map(row =>
+        row.id === _v.messageId && row.content === _v.content.trim()
+          ? { ...row, content: prior.content, edited_at: prior.edited_at } : row));
       toast({ title: 'Error', description: getErrorMessage(error, 'Failed to update message'), variant: 'destructive' });
     },
   });
@@ -325,13 +312,14 @@ export function useGroupChat(groupId: string | undefined) {
       toast({ title: pinned ? 'Pinned' : 'Unpinned' });
     },
     onError: (error: unknown, _v, ctx) => {
-      if (ctx?.prev) queryClient.setQueryData(queryKey, ctx.prev);
+      if (ctx?.prev) queryClient.setQueryData<GroupMessage[]>(queryKey, rows => rows?.map(row => {
+        const prior = ctx.prev?.find(item => item.id === row.id);
+        return prior && (row.id === _v.messageId || (_v.pinned && prior.is_pinned))
+          ? { ...row, is_pinned: prior.is_pinned } : row;
+      }));
       toast({ title: 'Error', description: getErrorMessage(error, 'Failed to update pin'), variant: 'destructive' });
     },
   });
-
-  const togglePinMessage = (messageId: string, pinned: boolean) =>
-    togglePinMessageMutation.mutate({ messageId, pinned });
 
   const toggleReactionMutation = useMutation({
     mutationFn: async ({ messageId, emoji }: { messageId: string; emoji: string }) => {
@@ -352,7 +340,9 @@ export function useGroupChat(groupId: string | undefined) {
       return { previous };
     },
     onError: (error: unknown, _variables, context) => {
-      if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
+      const prior = context?.previous?.find(row => row.id === _variables.messageId);
+      if (prior) queryClient.setQueryData<GroupMessage[]>(queryKey, rows => rows?.map(row =>
+        row.id === prior.id ? { ...row, reactions: toggleOwnReaction(row.reactions ?? [], _variables.emoji) } : row));
       toast({
         title: 'Reaction failed',
         description: getErrorMessage(error, 'Please try again'),
@@ -361,72 +351,16 @@ export function useGroupChat(groupId: string | undefined) {
     },
   });
 
-  // Retry a failed group message send. Mirrors the DM retry pattern in
-  // useDirectMessages — flip the existing temp row's _status back to
-  // 'sending' so the bubble re-pulses, then re-fire the insert. The
-  // realtime INSERT handler in useGroupRealtime swaps the temp row for
-  // the server row by clientId match on success; on error we flip the
-  // _status back to 'failed' so the retry button reappears.
-  const retryMessage = async (clientId: string): Promise<void> => {
-    const cached = queryClient.getQueryData<GroupMessage[]>(queryKey) || [];
-    const target = cached.find((m) => m._clientId === clientId && m._status === 'failed');
-    if (!target) return;
-    if (!currentUserId) return;
-
-    queryClient.setQueryData<GroupMessage[]>(queryKey, (prev = []) =>
-      prev.map((m) => (m._clientId === clientId ? { ...m, _status: 'sending' as const } : m)),
-    );
-
-    try {
-      const payload = {
-        group_id: groupId!,
-        user_id: currentUserId,
-        content: target.content.trim(),
-        client_id: clientId,
-        ...(target.image_url ? { image_url: target.image_url } : {}),
-      };
-      let { data: row, error } = await supabase
-        .from('group_messages')
-        .insert(payload)
-        .select()
-        .single();
-      if (error?.code === '23505') {
-        const existing = await supabase
-          .from('group_messages')
-          .select('*')
-          .eq('user_id', currentUserId)
-          .eq('client_id', clientId)
-          .single();
-        row = existing.data;
-        error = existing.error;
-      }
-      if (error || !row) throw error ?? new Error('Message acknowledgement missing');
-
-      queryClient.setQueryData<GroupMessage[]>(queryKey, (previous = []) => {
-        if (previous.some((message) => message.id === row.id)) {
-          return previous.filter((message) => message._clientId !== clientId || message.id === row.id);
-        }
-        return previous.map((message) =>
-          message._clientId === clientId
-            ? {
-                ...row,
-                created_at: row.created_at ?? new Date().toISOString(),
-                updated_at: row.updated_at ?? new Date().toISOString(),
-                profile: message.profile,
-                reactions: [],
-                _status: 'sent' as const,
-              }
-            : message,
-        );
-      });
-    } catch (error: unknown) {
-      queryClient.setQueryData<GroupMessage[]>(queryKey, (prev = []) =>
-        prev.map((m) => (m._clientId === clientId ? { ...m, _status: 'failed' as const } : m)),
-      );
-      console.error('Error retrying message:', error);
-      toast({ title: 'Message failed', description: getErrorMessage(error, 'Tap to retry'), variant: 'destructive' });
-    }
-  };
+  // Stable actions let a long thread skip renders while the composer changes.
+  const { mutateAsync: edit } = editMessageMutation;
+  const { mutate: pin } = togglePinMessageMutation;
+  const { mutate: react } = toggleReactionMutation;
+  const editMessage = useCallback((messageId: string, content: string) =>
+    edit({ messageId, content }), [edit]);
+  const togglePinMessage = useCallback((messageId: string, pinned: boolean) =>
+    pin({ messageId, pinned }), [pin]);
+  const toggleReaction = useCallback((messageId: string, emoji: string) =>
+    react({ messageId, emoji }), [react]);
 
   return {
     messages,
@@ -435,20 +369,13 @@ export function useGroupChat(groupId: string | undefined) {
     hasOlder,
     loadingOlder,
     loadOlder,
-    sending: sendMessageMutation.isPending,
-    sendMessage: (content: string, imageUrl?: string, clientId?: string) =>
-      sendMessageMutation.mutateAsync({
-        content,
-        imageUrl,
-        clientId: clientId || crypto.randomUUID(),
-      }),
+    sending: messages.some(row => row._status === 'sending'),
+    sendMessage,
     retryMessage,
     deleteMessage: deleteMessageMutation.mutateAsync,
-    editMessage: (messageId: string, content: string) =>
-      editMessageMutation.mutateAsync({ messageId, content }),
+    editMessage,
     togglePinMessage,
-    toggleReaction: (messageId: string, emoji: string) =>
-      toggleReactionMutation.mutate({ messageId, emoji }),
+    toggleReaction,
     refetch,
   };
 }

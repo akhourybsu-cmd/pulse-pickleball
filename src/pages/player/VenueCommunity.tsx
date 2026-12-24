@@ -141,7 +141,7 @@ export default function VenueCommunity() {
   // One presence subscription for the page, shared with chat. Two would
   // double-count who is online.
   const { onlineCount, isConnected, isOnline } = useGroupPresence(groupId);
-  useGroupRealtime(groupId);
+  const chatConnection = useGroupRealtime(groupId);
 
   // The feed's composer. Without this the venue feed rendered its post CTAs
   // and none of them did anything — a community you cannot post in.
@@ -222,7 +222,7 @@ export default function VenueCommunity() {
     const next = new URLSearchParams(searchParams);
     next.delete('tab');
     setSearchParams(next, { replace: true, state: location.state });
-  }, [activeTab, chatEnabled, hasCourts, modules.booking, modules.loading, modules.isError, dayLoading, dayError, searchParams, setSearchParams, loading, group]);
+  }, [activeTab, chatEnabled, hasCourts, modules.booking, modules.loading, modules.isError, dayLoading, dayError, searchParams, setSearchParams, loading, group, location.state]);
 
   if (!loading && (isError || !group)) return <VenueLoadState fullPage onRetry={() => void refetchGroup()} />;
 
@@ -446,6 +446,7 @@ export default function VenueCommunity() {
                     <div className="venue-chat-frame h-[min(720px,calc(100dvh-8rem))] min-h-0 overflow-hidden rounded-[20px] border border-border/80 bg-card shadow-[0_16px_45px_-30px_hsl(var(--foreground)/0.42)]">
                       <GroupChat
                         groupId={groupId!}
+                        connection={chatConnection}
                         currentUserId={membership?.user_id ?? null}
                         onlineCount={onlineCount}
                         isConnected={isConnected}

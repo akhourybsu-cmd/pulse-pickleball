@@ -19,22 +19,22 @@ export function TypingIndicator({ typingUsers, className }: TypingIndicatorProps
   };
 
   return (
-    <div className={cn('flex items-center gap-2 px-3 py-1.5', className)}>
+    <div role="status" className={cn('flex min-w-0 items-center gap-2', className)}>
       <div className="flex items-center gap-0.5">
-        <span 
-          className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-bounce" 
+        <span
+          className="w-1.5 h-1.5 bg-current rounded-full motion-safe:animate-bounce"
           style={{ animationDelay: '0ms', animationDuration: '600ms' }}
         />
-        <span 
-          className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-bounce" 
+        <span
+          className="w-1.5 h-1.5 bg-current rounded-full motion-safe:animate-bounce"
           style={{ animationDelay: '150ms', animationDuration: '600ms' }}
         />
-        <span 
-          className="w-1.5 h-1.5 bg-muted-foreground/60 rounded-full animate-bounce" 
+        <span
+          className="w-1.5 h-1.5 bg-current rounded-full motion-safe:animate-bounce"
           style={{ animationDelay: '300ms', animationDuration: '600ms' }}
         />
       </div>
-      <span className="text-xs text-muted-foreground">{getText()}</span>
+      <span className="truncate text-xs font-medium">{getText()}</span>
     </div>
   );
 }

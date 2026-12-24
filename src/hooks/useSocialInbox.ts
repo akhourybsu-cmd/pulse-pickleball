@@ -7,11 +7,13 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { useLocation } from "react-router-dom";
+import { compareChatTime } from '@/lib/chat/history';
+import { watchChatConnection } from '@/lib/chat/liveSync';
+import type { GroupMessage } from '@/hooks/useGroupChat';
 import { supabase } from "@/integrations/supabase/client";
 import { useDirectMessages } from "@/hooks/useDirectMessages";
 import { useAuthState } from "@/hooks/useAuthState";
@@ -53,7 +55,7 @@ export interface SocialInboxState {
 }
 
 const GroupInboxContext = createContext<GroupInboxState | null>(null);
-const GROUP_REFRESH_DEBOUNCE_MS = 160;
+type GroupInboxRow = GroupSource & { last_message: GroupLatestMessage | null; unread_count: number };
 
 function useGroupInboxState(enabled: boolean): GroupInboxState {
   const { user } = useAuthState();
@@ -65,31 +67,35 @@ function useGroupInboxState(enabled: boolean): GroupInboxState {
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase.rpc('social_group_inbox' as never).abortSignal(signal);
       if (error) throw error;
-      return (data ?? []) as unknown as Array<GroupSource & { last_message: GroupLatestMessage | null; unread_count: number }>;
+      return (data ?? []) as unknown as GroupInboxRow[];
     },
   });
-  const refetch = useCallback(() => { void client.invalidateQueries({ queryKey: key }); }, [client, key]);
+  const refetch = useCallback(() => client.invalidateQueries({ queryKey: key }), [client, key]);
   const conversations = useMemo(() => userId ? (query.data ?? []).map(row => groupToConversation(row, row.last_message, row.unread_count)) : [], [query.data, userId]);
-  const groupIdsRef = useRef(new Set<string>());
-  groupIdsRef.current = new Set(conversations.map(row => row.id));
   useEffect(() => {
     if (!enabled || !userId) return;
-    let timer: ReturnType<typeof setTimeout>;
-    const schedule = () => { clearTimeout(timer); timer = setTimeout(refetch, GROUP_REFRESH_DEBOUNCE_MS); };
-    const visible = () => { if (document.visibilityState === 'visible') schedule(); };
-    let connected = false;
+    const live = watchChatConnection(refetch);
+    let active = true;
     const channel = supabase.channel('social-group-inbox-' + userId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'group_messages' }, payload => {
-        const groupId = (payload.new as { group_id?: string }).group_id ?? (payload.old as { group_id?: string }).group_id;
-        if (!groupId || groupIdsRef.current.has(groupId)) schedule();
+        if (!active) return;
+        if (payload.eventType === 'INSERT') {
+          const incoming = payload.new as GroupMessage;
+          const own = incoming.user_id === userId;
+          client.setQueryData<GroupInboxRow[]>(key, rows => rows?.map(row => {
+            if (row.id !== incoming.group_id || (row.last_message &&
+              compareChatTime(incoming.created_at, row.last_message.created_at) <= 0)) return row;
+            return { ...row, unread_count: own ? row.unread_count : Math.min(100, row.unread_count + 1),
+              last_message: { content: incoming.content, created_at: incoming.created_at, senderName: null,
+                senderIsMe: own, image_url: incoming.image_url ?? null } };
+          }));
+        }
+        live.schedule();
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members', filter: 'user_id=eq.' + userId }, schedule)
-      .subscribe(status => { if (status === 'SUBSCRIBED') { if (connected) schedule(); connected = true; } });
-    window.addEventListener('online', schedule);
-    document.addEventListener('visibilitychange', visible);
-    return () => { clearTimeout(timer); window.removeEventListener('online', schedule);
-      document.removeEventListener('visibilitychange', visible); void supabase.removeChannel(channel); };
-  }, [enabled, userId, refetch]);
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members', filter: 'user_id=eq.' + userId }, live.schedule)
+      .subscribe(live.status);
+    return () => { active = false; live.close(); void supabase.removeChannel(channel); };
+  }, [enabled, userId, refetch, key, client]);
   return { conversations, loading: enabled && !!userId && query.isPending,
     refreshing: query.isFetching && !query.isPending,
     error: query.error ? getErrorMessage(query.error, 'Could not refresh community chats.') : null,

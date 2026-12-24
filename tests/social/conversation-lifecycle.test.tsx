@@ -31,7 +31,7 @@ beforeEach(() => {
   mocks.from.mockImplementation((table: string) => {
     const request: Request = { table, filters: {} };
     const q = { select: () => q, order: () => q, limit: () => q, maybeSingle: () => q, single: () => q,
-      eq: (key: string, value: string) => { request.filters[key] = value; return q; }, lt: () => q,
+      eq: (key: string, value: string) => { request.filters[key] = value; return q; }, or: () => q,
       insert: (value: Request['insert']) => { request.insert = value; return q; },
       abortSignal: (signal: AbortSignal) => { request.signal = signal; return q; },
       then: (resolve: (value: Result) => unknown, reject: (reason: unknown) => unknown) => mocks.read(request).then(resolve, reject) };
@@ -106,4 +106,42 @@ it('ignores a send acknowledgement after an account switch', async () => {
 it('distinguishes an invalid conversation from a temporary network failure', async () => {
   mocks.read.mockResolvedValueOnce({ data: null, error: { code: '22P02' } });
   await render(); expect(state.notFound).toBe(true); expect(state.loadError).toBe(false); expect(state.loading).toBe(false);
+});
+
+it('starts history and membership together and ignores a different conversation on the socket', async () => {
+  let finish!: (result: Result) => void;
+  mocks.read.mockImplementation((request: Request) => request.table === 'direct_messages'
+    ? new Promise(resolve => { finish = resolve; }) : Promise.resolve(result(request)));
+  await render();
+  expect(mocks.read.mock.calls.map(([request]) => request.table)).toContain('profiles_public');
+  expect(state.loading).toBe(true);
+  await act(async () => { finish({ data: [message()], error: null }); });
+  act(() => channels[0].incoming?.({ new: message('wrong conversation', 'chat-b', 'friend') }));
+  expect(state.messages.map(row => row.content)).toEqual(['hello']);
+});
+
+it('lets a realtime echo confirm a pending send even if the original request fails', async () => {
+  await render();
+  let finish!: (result: Result) => void;
+  mocks.read.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await act(async () => { await state.sendMessage('Court 3'); });
+  const clientId = state.messages.find(row => row._status === 'sending')!._clientId;
+  expect(clientId).toBeTruthy();
+  act(() => channels[0].incoming?.({ new: { ...message('server'), content: 'Court 3', client_id: clientId } }));
+  await act(async () => { finish({ data: null, error: new Error('Connection lost') }); });
+  expect(state.messages.filter(row => row.content === 'Court 3')).toMatchObject([{ id: 'server', _status: 'sent' }]);
+});
+
+it('bounds a stalled send and reuses the original client id on one-tap retry', async () => {
+  await render();
+  vi.useFakeTimers();
+  mocks.read.mockImplementationOnce(() => new Promise(() => {})).mockResolvedValueOnce({ data: null, error: null });
+  await act(async () => { await state.sendMessage('Ready'); });
+  const clientId = state.messages.find(row => row.content === 'Ready')!._clientId!;
+  await act(async () => { await vi.advanceTimersByTimeAsync(15001); });
+  expect(state.messages.find(row => row.content === 'Ready')?._status).toBe('failed');
+  await act(async () => { await Promise.all([state.retryMessage(clientId), state.retryMessage(clientId)]); });
+  const inserts = mocks.read.mock.calls.flatMap(([request]) => request.insert ? [request.insert.client_id] : []);
+  expect(inserts).toEqual([clientId, clientId]);
+  expect(state.messages.filter(row => row.content === 'Ready')).toMatchObject([{ _status: 'sent' }]);
 });

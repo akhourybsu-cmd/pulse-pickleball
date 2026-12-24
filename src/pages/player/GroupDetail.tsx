@@ -100,7 +100,7 @@ export default function GroupDetail() {
   const { onlineCount, isConnected, isOnline } = presence;
   
   // Single realtime subscription for all group data
-  useGroupRealtime(memberGroupId);
+  const chatConnection = useGroupRealtime(memberGroupId);
 
   const openQuickPost = useCallback((type: PostType) => {
     if (!abilities.post || (type === 'lfg' && !abilities.lfg)) return;
@@ -566,6 +566,7 @@ export default function GroupDetail() {
             {visitedTabs.has('chat') && abilities.chat && (
               <GroupChat
                 groupId={groupId!}
+                connection={chatConnection}
                 currentUserId={currentUserId}
                 onlineCount={onlineCount}
                 isConnected={isConnected}

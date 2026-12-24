@@ -10,6 +10,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { Progress } from '@/components/ui/progress';
 import { useGroupChat } from '@/hooks/useGroupChat';
+import type { ChatConnection } from '@/lib/chat/liveSync';
+import { compareChatTime } from '@/lib/chat/history';
+import { groupMessageKey } from '@/lib/chat/groupMessageState';
+import { useChatViewport, useChatComposerSize } from '@/hooks/useChatViewport';
+import { useChatReadReceipt } from '@/hooks/useChatReadReceipt';
 import { useTypingIndicator } from '@/hooks/useTypingIndicator';
 import { useImageUpload } from '@/hooks/useImageUpload';
 import { ChatMessage } from './ChatMessage';
@@ -20,7 +25,6 @@ import { cn } from '@/lib/utils';
 import {
   anchoredScrollTop,
   isChatNearBottom,
-  viewportResizeAnchoredScrollTop,
 } from '@/lib/chat/scroll';
 import { isSameSenderRun } from '@/lib/chat/grouping';
 import { useAuthState } from '@/hooks/useAuthState';
@@ -33,6 +37,7 @@ interface GroupChatProps {
   // Presence props passed from parent to avoid duplicate subscriptions
   onlineCount?: number;
   isConnected?: boolean;
+  connection?: ChatConnection;
   /** Whether the viewer is owner/moderator — unlocks Pin in the message menu. */
   isAdmin?: boolean;
   /**
@@ -57,11 +62,17 @@ interface GroupChatProps {
   communityLayout?: boolean;
 }
 
-export const GroupChat = memo(function GroupChat({
+export const GroupChat = memo(function GroupChat(props: GroupChatProps) {
+  // Keep drafts, attachments, read markers and scroll state local to each viewer.
+  return <GroupThread key={`${props.groupId}:${props.currentUserId}`} {...props} />;
+});
+
+function GroupThread({
   groupId,
   currentUserId,
   onlineCount = 0,
   isConnected = false,
+  connection = 'ready',
   isAdmin = false,
   lastReadAt = null,
   isActive = true,
@@ -75,10 +86,10 @@ export const GroupChat = memo(function GroupChat({
   communityLayout = false,
 }: GroupChatProps) {
   const {
-    messages, loading, isError, refetch, sending, hasOlder, loadingOlder, loadOlder,
+    messages, loading, isError, refetch, hasOlder, loadingOlder, loadOlder,
     sendMessage, retryMessage, deleteMessage, editMessage, togglePinMessage, toggleReaction,
   } = useGroupChat(groupId);
-  const { typingUsers, startTyping, stopTyping } = useTypingIndicator(groupId);
+  const { typingUsers, startTyping, stopTyping } = useTypingIndicator(isActive ? groupId : undefined);
   const { profile: authProfile } = useAuthState();
   // Force-mounted tabs stay in the DOM to preserve scroll position, so only
   // suppress notifications while the chat is actually the visible tab.
@@ -108,20 +119,6 @@ export const GroupChat = memo(function GroupChat({
   });
   const userDisplayName = authProfile?.display_name || authProfile?.full_name || 'Member';
 
-  // React Router can reuse the same component while moving between groups.
-  // Never leak a draft, attachment, lightbox, or scroll bookkeeping into the
-  // next venue conversation.
-  useEffect(() => {
-    setNewMessage('');
-    setPendingImage(null);
-    setLightboxImage(null);
-    setAtBottom(true);
-    setNewBelowCount(0);
-    initialPositionedFor.current = null;
-    previousLastMessageId.current = null;
-    lastMarkedMessageId.current = null;
-  }, [groupId]);
-
   // Build a preview URL when an image is staged.
   useEffect(() => {
     if (!pendingImage) {
@@ -144,38 +141,48 @@ export const GroupChat = memo(function GroupChat({
     setPinnedDismissed(false);
   }, [pinnedMessage?.id]);
 
+  const [openingReadAt] = useState(lastReadAt);
   const firstUnreadIndex = useMemo(() => {
-    if (!lastReadAt) return -1;
+    if (!openingReadAt) return -1;
     return messages.findIndex(
-      (m) => m.created_at > lastReadAt && m.user_id !== currentUserId,
+      (m) => compareChatTime(m.created_at, openingReadAt) > 0 && m.user_id !== currentUserId,
     );
-  }, [messages, lastReadAt, currentUserId]);
+  }, [messages, openingReadAt, currentUserId]);
   const isNearBottom = useCallback((element: HTMLDivElement) => isChatNearBottom(element), []);
 
+  const newest = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].user_id !== currentUserId && !messages[i]._clientId) return messages[i];
+    }
+  }, [messages, currentUserId]);
+
+  const queueRead = useChatReadReceipt(groupId, currentUserId);
   const markChatRead = useCallback(() => {
     if (
       !currentUserId ||
       !isActive ||
       (typeof document !== 'undefined' && document.visibilityState !== 'visible')
     ) return;
-    const newest = [...messages].reverse().find(
-      (message) => !message.id.startsWith('temp-') && message._status !== 'sending',
-    );
-    if (!newest || newest.id === lastMarkedMessageId.current) return;
+    if (!newest || newest.id === lastMarkedMessageId.current ||
+        !scrollRef.current || !isNearBottom(scrollRef.current) ||
+        (lastReadAt && compareChatTime(newest.created_at, lastReadAt) <= 0)) return;
     lastMarkedMessageId.current = newest.id;
 
-    void supabase
-      .from('group_members')
-      .update({ last_chat_read_at: newest.created_at })
-      .eq('group_id', groupId)
-      .eq('user_id', currentUserId)
-      .then(({ error }) => {
-        if (error) {
-          lastMarkedMessageId.current = null;
-          console.error('Could not update chat read position:', error);
-        }
-      });
-  }, [currentUserId, groupId, isActive, messages]);
+    queueRead(() => {
+      void supabase
+        .from('group_members')
+        .update({ last_chat_read_at: newest.created_at })
+        .eq('group_id', groupId)
+        .eq('user_id', currentUserId)
+        .or(`last_chat_read_at.is.null,last_chat_read_at.lt.${newest.created_at}`)
+        .then(({ error }) => {
+          if (error) {
+            if (newest.id === lastMarkedMessageId.current) lastMarkedMessageId.current = null;
+            console.error('Could not update chat read position:', error);
+          }
+        });
+    });
+  }, [currentUserId, groupId, isActive, isNearBottom, lastReadAt, newest, queueRead]);
 
   const scrollToLatest = useCallback((behavior: ScrollBehavior = 'smooth') => {
     const element = scrollRef.current;
@@ -186,49 +193,8 @@ export const GroupChat = memo(function GroupChat({
     markChatRead();
   }, [markChatRead, reduceMotion]);
 
-  // Preserve the exact distance from the bottom whenever the conversation
-  // viewport changes height. This covers keyboard open/close, textarea
-  // auto-growth, typing indicators, and pinned-message banners. Without this,
-  // the focused composer moves but the bubbles remain at their old scrollTop,
-  // so the message a person was reading disappears beneath the keyboard.
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
-
-    let previousHeight = element.clientHeight;
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      const nextHeight = element.clientHeight;
-      if (nextHeight === previousHeight) return;
-
-      if (initialPositionedFor.current !== groupId) {
-        previousHeight = nextHeight;
-        return;
-      }
-
-      const previousTop = element.scrollTop;
-      const previousClientHeight = previousHeight;
-      previousHeight = nextHeight;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const current = scrollRef.current;
-        if (!current) return;
-        current.scrollTop = viewportResizeAnchoredScrollTop(
-          previousTop,
-          previousClientHeight,
-          current.clientHeight,
-          current.scrollHeight,
-        );
-        setAtBottom(isNearBottom(current));
-      });
-    });
-
-    observer.observe(element);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, [groupId, isNearBottom]);
+  useChatViewport(scrollRef, isActive && !loading && messages.length > 0, atBottom);
+  useChatComposerSize(textareaRef, newMessage, 120);
 
   const loadOlderAnchored = useCallback(async () => {
     const element = scrollRef.current;
@@ -254,7 +220,7 @@ export const GroupChat = memo(function GroupChat({
     if (!element) return;
     const nearBottom = isNearBottom(element);
     if (nearBottom) {
-      if (!atBottom) markChatRead();
+      markChatRead();
       setNewBelowCount(0);
     }
     setAtBottom(nearBottom);
@@ -262,50 +228,43 @@ export const GroupChat = memo(function GroupChat({
     if (element.scrollTop < 72 && hasOlder && !loadingOlder) {
       void loadOlderAnchored();
     }
-  }, [atBottom, hasOlder, isNearBottom, loadOlderAnchored, loadingOlder, markChatRead]);
+  }, [hasOlder, isNearBottom, loadOlderAnchored, loadingOlder, markChatRead]);
 
-  // A premium chat opens at the first unread message, or at the latest message
-  // when there is nothing unread. The previous implementation often opened at
-  // the top because its "near bottom" check ran before any initial positioning.
   useLayoutEffect(() => {
-    if (loading || !isActive || initialPositionedFor.current === groupId) return;
+    const container = scrollRef.current;
+    if (!container || loading || !isActive || initialPositionedFor.current === groupId) return;
     initialPositionedFor.current = groupId;
+    const unread = container.querySelector<HTMLElement>('[data-chat-unread]');
+    container.scrollTop = unread
+      ? container.scrollTop + unread.getBoundingClientRect().top - container.getBoundingClientRect().top - 12
+      : container.scrollHeight;
+    setAtBottom(isNearBottom(container));
+    previousLastMessageId.current = messages.length ? groupMessageKey(messages[messages.length - 1]) : null;
+  }, [groupId, isActive, isNearBottom, loading, messages]);
 
-    requestAnimationFrame(() => {
-      const container = scrollRef.current;
-      if (!container) return;
-      const unreadMarker = container.querySelector<HTMLElement>('#chat-first-unread');
-      if (unreadMarker) {
-        unreadMarker.scrollIntoView({ block: 'start' });
-        setAtBottom(isNearBottom(container));
-      } else {
-        container.scrollTop = container.scrollHeight;
-        setAtBottom(true);
-        markChatRead();
-      }
-      previousLastMessageId.current = messages[messages.length - 1]?.id ?? null;
-    });
-  }, [groupId, isActive, isNearBottom, loading, markChatRead, messages]);
-
-  // Keep following the conversation only when the viewer was already at the
-  // bottom (or sent the message). Otherwise preserve their reading position and
-  // surface a jump-to-latest control with the number of messages waiting below.
-  useEffect(() => {
-    const newest = messages[messages.length - 1];
-    if (!newest || initialPositionedFor.current !== groupId) return;
+  // A confirmation, prepend or deletion must not steal focus or increment
+  // the count of new messages below the reader.
+  useLayoutEffect(() => {
+    const tail = messages.at(-1);
+    if (!tail || !isActive || initialPositionedFor.current !== groupId) return;
     const previousId = previousLastMessageId.current;
-    previousLastMessageId.current = newest.id;
-    if (!previousId || previousId === newest.id || !isActive) return;
-
-    if (newest.user_id === currentUserId || atBottom) {
-      requestAnimationFrame(() => scrollToLatest('smooth'));
-    } else {
-      setNewBelowCount((count) => count + 1);
+    previousLastMessageId.current = groupMessageKey(tail);
+    if (previousId === previousLastMessageId.current) return;
+    const index = messages.findIndex(row => groupMessageKey(row) === previousId);
+    if (previousId && index < 0) return;
+    if (tail.user_id === currentUserId || atBottom) {
+      // Pin in this commit. A fast echo can supersede a queued animation frame.
+      scrollToLatest('auto');
+      return;
     }
+    setNewBelowCount(count => count + messages.length - index - 1);
   }, [atBottom, currentUserId, groupId, isActive, messages, scrollToLatest]);
 
   useEffect(() => {
-    if (isActive && atBottom) markChatRead();
+    if (!isActive || !atBottom) return;
+    markChatRead();
+    document.addEventListener('visibilitychange', markChatRead);
+    return () => document.removeEventListener('visibilitychange', markChatRead);
   }, [atBottom, isActive, markChatRead]);
 
   const handleSend = async () => {
@@ -319,9 +278,6 @@ export const GroupChat = memo(function GroupChat({
     const content = trimmed;
     setNewMessage('');
     stopTyping();
-    requestAnimationFrame(() => {
-      if (textareaRef.current) textareaRef.current.style.height = '40px';
-    });
 
     let imageUrl: string | undefined;
     if (stagedImage) {
@@ -331,12 +287,6 @@ export const GroupChat = memo(function GroupChat({
         // the image again. Restore the complete draft for a one-tap retry.
         setNewMessage(content);
         setPendingImage(stagedImage);
-        requestAnimationFrame(() => {
-          const composer = textareaRef.current;
-          if (!composer) return;
-          composer.style.height = 'auto';
-          composer.style.height = `${Math.min(composer.scrollHeight, 120)}px`;
-        });
         return; // toast surfaced inside hook
       }
       imageUrl = result.url;
@@ -351,9 +301,6 @@ export const GroupChat = memo(function GroupChat({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setNewMessage(e.target.value);
-    e.target.style.height = 'auto';
-    e.target.style.height = `${Math.min(e.target.scrollHeight, 120)}px`;
-    e.target.style.overflowY = e.target.scrollHeight > 120 ? 'auto' : 'hidden';
     if (e.target.value.trim()) {
       startTyping(userDisplayName);
     } else {
@@ -362,9 +309,9 @@ export const GroupChat = memo(function GroupChat({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault();
-      handleSend();
+      if (!e.repeat) void handleSend();
     }
   };
 
@@ -384,6 +331,37 @@ export const GroupChat = memo(function GroupChat({
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const messageRows = useMemo(() => messages.map((message, index) => {
+    const isOwn = message.user_id === currentUserId;
+    const isFirstInGroup = index === firstUnreadIndex || !isSameSenderRun(messages[index - 1], message);
+    const isLastInGroup = index + 1 === firstUnreadIndex || !isSameSenderRun(message, messages[index + 1]);
+    const previousMessageDate = index > 0 ? messages[index - 1].created_at : undefined;
+    return (
+      <ChatMessage
+        key={groupMessageKey(message)}
+        message={message}
+        isOwn={isOwn}
+        animateEntry={index === messages.length - 1}
+        showAvatar={!isOwn && isLastInGroup}
+        showHeader={isFirstInGroup}
+        isLastInGroup={isLastInGroup}
+        showDateSeparator={index === 0}
+        previousMessageDate={previousMessageDate}
+        canPin={isAdmin || isOwn}
+        isFirstUnread={index === firstUnreadIndex}
+        onEdit={editMessage}
+        onDelete={deleteMessage}
+        onTogglePin={togglePinMessage}
+        onImageClick={setLightboxImage}
+        onRetry={retryMessage}
+        onReactionAdd={toggleReaction}
+      />
+    );
+  }), [
+    messages, currentUserId, firstUnreadIndex, isAdmin, editMessage, deleteMessage,
+    togglePinMessage, retryMessage, toggleReaction,
+  ]);
+
   if (isError && messages.length === 0) return <div className="p-4"><CommunityLoadError subject="the conversation" onRetry={refetch} /></div>;
 
   if (loading) {
@@ -394,6 +372,8 @@ export const GroupChat = memo(function GroupChat({
       </div>
     );
   }
+
+  const status = connection === 'offline' ? 'Offline' : connection === 'reconnecting' ? 'Reconnecting…' : null;
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
@@ -412,7 +392,7 @@ export const GroupChat = memo(function GroupChat({
             variant="ghost"
             size="icon"
             onClick={onBack}
-            className="h-9 w-9 shrink-0 rounded-full"
+            className="h-11 w-11 shrink-0 rounded-full"
             aria-label="Back from chat"
           >
             <ArrowLeft className="h-[18px] w-[18px]" />
@@ -431,25 +411,31 @@ export const GroupChat = memo(function GroupChat({
         )}
 
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold tracking-tight">
-            {title || 'Community chat'}
-          </p>
-          {title && (
-            <p className="truncate text-[11px] text-muted-foreground">
-              {subtitle || 'Group chat'} · {onlineCount > 0 ? `${onlineCount} online` : 'Connecting…'}
+          {(title || (!typingUsers.length && !status)) && (
+            <p className="truncate text-sm font-semibold tracking-tight">
+              {title || 'Community chat'}
+            </p>
+          )}
+          {status ? (
+            <p className="truncate text-xs font-medium" role="status">{status}</p>
+          ) : typingUsers.length > 0 ? (
+            <TypingIndicator typingUsers={typingUsers} />
+          ) : title && (
+            <p className="truncate text-xs text-muted-foreground">
+              {subtitle || 'Group chat'} · {isConnected ? `${onlineCount} online` : 'Connecting…'}
             </p>
           )}
         </div>
 
-        {!title && (
+        {!title && !status && (
           <div className="ml-auto flex items-center gap-1.5">
             <OnlineIndicator isOnline={isConnected} size="sm" showPulse={false} />
             <span className="text-xs text-muted-foreground">
-              {onlineCount > 0 || (communityLayout && isConnected) ? `${onlineCount} online` : 'Connecting...'}
+              {isConnected ? `${onlineCount} online` : 'Connecting...'}
             </span>
           </div>
         )}
-        {title && (
+        {title && !status && (
           <OnlineIndicator isOnline={isConnected} size="sm" showPulse={false} />
         )}
       </div>
@@ -498,7 +484,7 @@ export const GroupChat = memo(function GroupChat({
           aria-relevant="additions text"
           aria-label={`${title || 'Community chat'} messages`}
           tabIndex={0}
-          className="venue-chat-messages h-full touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain bg-background px-3 py-4 [overflow-anchor:none] sm:px-5"
+          className="venue-chat-messages chat-canvas h-full touch-pan-y overflow-x-hidden overflow-y-auto overscroll-contain bg-background px-3 py-4 [overflow-anchor:none] sm:px-5"
         >
           {messages.length > 0 && (
             <div className="flex min-h-7 items-center justify-center pb-3">
@@ -529,38 +515,13 @@ export const GroupChat = memo(function GroupChat({
             </div>
               <h3 className="mb-1 text-sm font-semibold">Start the conversation</h3>
             <p className="text-xs text-muted-foreground max-w-[200px]">
-                Share an update or say hello to the venue community.
+                Share an update or say hello to the group.
             </p>
           </motion.div>
         ) : (
-            <div className="pulse-thread">
+          <div className="pulse-thread">
             <AnimatePresence initial={false}>
-              {messages.map((message, index) => {
-                const isOwn = message.user_id === currentUserId;
-                const isFirstInGroup = !isSameSenderRun(messages[index - 1], message);
-                const isLastInGroup = !isSameSenderRun(message, messages[index + 1]);
-                const previousMessageDate = index > 0 ? new Date(messages[index - 1].created_at) : undefined;
-                return (
-                  <ChatMessage
-                    key={message.id}
-                    message={message}
-                    isOwn={isOwn}
-                      showAvatar={!isOwn && isLastInGroup}
-                    showHeader={isFirstInGroup}
-                    isLastInGroup={isLastInGroup}
-                    showDateSeparator={index === 0}
-                    previousMessageDate={previousMessageDate}
-                    canPin={isAdmin || isOwn}
-                    isFirstUnread={index === firstUnreadIndex}
-                    onEdit={editMessage}
-                    onDelete={deleteMessage}
-                    onTogglePin={togglePinMessage}
-                    onImageClick={setLightboxImage}
-                    onRetry={retryMessage}
-                      onReactionAdd={toggleReaction}
-                  />
-                );
-              })}
+              {messageRows}
             </AnimatePresence>
           </div>
         )}
@@ -571,12 +532,12 @@ export const GroupChat = memo(function GroupChat({
           {!atBottom && (
             <motion.button
               type="button"
-                initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
+              exit={{ opacity: 0, y: reduceMotion ? 0 : 8 }}
               transition={{ duration: reduceMotion ? 0 : 0.18 }}
-                onClick={() => scrollToLatest()}
-                className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-background/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur transition-colors hover:bg-muted"
+              onClick={() => scrollToLatest()}
+              className="absolute bottom-3 left-1/2 z-10 flex min-h-11 -translate-x-1/2 items-center gap-1.5 rounded-full border border-border/60 bg-background/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-lg backdrop-blur transition-colors hover:bg-muted"
             >
                 <ArrowDown className="h-3.5 w-3.5 text-primary" />
                 {newBelowCount > 0 ? `${newBelowCount} new` : 'Latest'}
@@ -584,9 +545,6 @@ export const GroupChat = memo(function GroupChat({
           )}
         </AnimatePresence>
       </div>
-
-      {/* Typing Indicator */}
-      <TypingIndicator typingUsers={typingUsers} className="border-t border-border/10" />
 
       {canSendMessages ? (
       <div className="relative z-20 shrink-0 border-t border-border/60 bg-background/95 px-3 pb-[calc(8px+env(safe-area-inset-bottom,0px))] pt-2 shadow-[0_-8px_24px_-20px_hsl(var(--foreground)/0.45)] backdrop-blur-sm">
@@ -637,9 +595,9 @@ export const GroupChat = memo(function GroupChat({
             variant="ghost"
             size="icon"
             onClick={handlePickImage}
-            disabled={sending || uploading}
+            disabled={uploading}
             aria-label="Attach an image"
-            className={cn('h-10 w-10 shrink-0 rounded-full text-muted-foreground hover:text-foreground', communityLayout && 'h-11 w-11')}
+            className="h-11 w-11 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
           >
             <ImageIcon className="h-4 w-4" />
           </Button>
@@ -659,7 +617,7 @@ export const GroupChat = memo(function GroupChat({
               enterKeyHint="send"
               autoCapitalize="sentences"
               spellCheck
-              className={cn('min-h-10 max-h-[120px] resize-none overflow-hidden rounded-[20px] border-border/70 bg-muted/35 px-3 py-2.5 text-sm leading-5 shadow-none focus-visible:ring-1 focus-visible:ring-primary/30', communityLayout && 'min-h-11 text-base sm:text-sm')}
+              className="min-h-11 max-h-[120px] resize-none overflow-hidden rounded-[22px] border-border/75 bg-muted/40 px-4 py-2.5 text-base leading-5 shadow-none focus-visible:ring-2 focus-visible:ring-primary/40"
             />
           </div>
 
@@ -667,21 +625,16 @@ export const GroupChat = memo(function GroupChat({
             <Button
               type="button"
               size="icon"
+              onMouseDown={event => event.preventDefault()}
               onClick={handleSend}
               disabled={(!newMessage.trim() && !pendingImage) || uploading}
               aria-label="Send message"
-              className={cn(
-                "h-10 w-10 shrink-0 rounded-full transition-all",
-                communityLayout && 'h-11 w-11',
-                (newMessage.trim() || pendingImage)
-                  ? "bg-primary shadow-sm hover:bg-primary/90"
-                  : "bg-muted text-muted-foreground"
-              )}
+              className="chat-send h-11 w-11 shrink-0 rounded-full"
             >
               {uploading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Send className="h-4 w-4" />
+                <Send className="h-[18px] w-[18px]" />
               )}
             </Button>
           </motion.div>
@@ -697,4 +650,4 @@ export const GroupChat = memo(function GroupChat({
       <ImageLightbox src={lightboxImage} onClose={() => setLightboxImage(null)} />
     </div>
   );
-});
+}

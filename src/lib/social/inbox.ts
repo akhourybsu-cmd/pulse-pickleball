@@ -1,3 +1,5 @@
+import { compareChatTime } from '../chat/history';
+
 /**
  * Presentation-layer view model for the unified Social inbox.
  *
@@ -120,7 +122,7 @@ export function groupToConversation(
 /** Newest activity first; stable on ties by id so ordering never jitters. */
 export function sortConversations(list: SocialConversation[]): SocialConversation[] {
   return [...list].sort((a, b) => {
-    const t = new Date(b.lastActivityAt).getTime() - new Date(a.lastActivityAt).getTime();
+    const t = compareChatTime(b.lastActivityAt, a.lastActivityAt);
     return t !== 0 ? t : a.id.localeCompare(b.id);
   });
 }

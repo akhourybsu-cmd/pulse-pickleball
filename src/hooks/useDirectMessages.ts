@@ -12,6 +12,8 @@ import {
 } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { getErrorCode } from '@/lib/getErrorMessage';
+import { watchChatConnection, type ChatConnection } from '@/lib/chat/liveSync';
+import { beforeMessage, readChatWindow, type ChatCursor } from '@/lib/chat/history';
 import { withAuthDeadline } from '@/lib/authDeadline';
 import { toast } from 'sonner';
 import type { RealtimeChannel } from '@supabase/supabase-js';
@@ -107,8 +109,41 @@ export function useDirectMessages(): DirectMessagesValue {
 // and pulls older messages on demand (no more fetching an entire history).
 const DM_PAGE_SIZE = 40;
 
+async function readMessages(id: string, signal: AbortSignal, before?: ChatCursor) {
+  let page = supabase.from('direct_messages').select('*').eq('conversation_id', id)
+    .order('created_at', { ascending: false }).order('id', { ascending: false });
+  if (before) page = page.or(beforeMessage(before));
+  const { data, error } = await page.limit(DM_PAGE_SIZE).abortSignal(signal);
+  if (error) throw error;
+  return (data ?? []) as DirectMessage[];
+}
+
+async function readMembership(id: string, userId: string, signal: AbortSignal) {
+  const { data, error } = await supabase.from('conversation_participants')
+    .select('user_id, is_muted, left_at, last_read_at').eq('conversation_id', id).abortSignal(signal);
+  if (error) throw error;
+  const viewer = data?.find(member => member.user_id === userId);
+  const other = data?.find(member => member.user_id !== userId);
+  if (!viewer || !other || signal.aborted) return null;
+
+  const { data: profile, error: profileError } = await supabase.from('profiles_public')
+    .select('id, display_name, full_name, avatar_url, current_rating')
+    .eq('id', other.user_id).abortSignal(signal).maybeSingle();
+  if (profileError) throw profileError;
+  return {
+    viewer: { isMuted: !!viewer.is_muted, leftAt: viewer.left_at, lastReadAt: viewer.last_read_at },
+    participant: {
+      id: other.user_id, user_id: other.user_id,
+      display_name: profile?.display_name ?? null,
+      full_name: profile?.full_name ?? null,
+      avatar_url: profile?.avatar_url ?? null,
+      current_rating: profile?.current_rating ?? null,
+    },
+  };
+}
+
 export function useConversation(conversationId: string | null) {
-  const { user } = useAuthState();
+  const { user, profile } = useAuthState();
   const userId = user?.id ?? null;
   // Token refreshes replace the User object. Only a different account or
   // conversation should reset the thread, its scroll position, and subscription.
@@ -123,6 +158,7 @@ export function useConversation(conversationId: string | null) {
   const [viewerMembership, setViewerMembership] = useState<{
     isMuted: boolean;
     leftAt: string | null;
+    lastReadAt: string | null;
   } | null>(null);
   // True when the conversation has no other participant visible to this
   // user — an invalid id, or a conversation they're not part of (RLS
@@ -136,92 +172,39 @@ export function useConversation(conversationId: string | null) {
   const [resolvedParticipantScope, setResolvedParticipantScope] = useState<string | null>(null);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const fetchSequenceRef = useRef(0);
+  const [connection, setConnection] = useState<ChatConnection>('ready');
+  const latest = useRef<DirectMessage>();
+  const reads = useRef<Promise<void> | null>(null);
+  const pendingSends = useRef(new Set<string>());
 
   const fetchMessages = useCallback(async () => {
     if (!conversationId || !userId || activeScopeRef.current !== scope) return;
-    const requestedConversationId = conversationId;
     const requestSequence = ++fetchSequenceRef.current;
+    const anchor = latest.current;
     setRefreshing(true);
     try {
-      await withAuthDeadline(async (signal) => {
-
-        // Newest page (descending + limit), reversed to chronological order for
-        // display. Older messages are pulled in via loadOlder().
-        const { data, error } = await supabase
-          .from('direct_messages')
-          .select('*')
-          .eq('conversation_id', conversationId)
-          .order('created_at', { ascending: false })
-          .limit(DM_PAGE_SIZE).abortSignal(signal);
-        if (error) throw error;
-        if (
-          signal.aborted || activeScopeRef.current !== scope ||
-          fetchSequenceRef.current !== requestSequence
-        ) return;
-
-        const serverMessages = ((data || []).slice().reverse()) as DirectMessage[];
-        setMessages((previous) => mergeDirectMessageSnapshot(
-          previous.filter(
-            (message) => message.conversation_id === requestedConversationId,
-          ),
-          serverMessages,
-        ));
-        setLoadedScopeKey(scope.key);
-        setHasMore((data || []).length === DM_PAGE_SIZE);
-
-        const { data: participants, error: participantsError } = await supabase
-          .from('conversation_participants')
-          .select('user_id, is_muted, left_at')
-          .eq('conversation_id', conversationId).abortSignal(signal);
-        if (participantsError) throw participantsError;
-        if (signal.aborted || activeScopeRef.current !== scope || fetchSequenceRef.current !== requestSequence) return;
-
-        // A departed viewer is still allowed to read the retained history, and
-        // the thread UI renders that state with a disabled composer. Confirm the
-        // viewer's membership explicitly (instead of relying only on RLS), then
-        // keep the other participant lookup independent of either person's
-        // left_at value so historical threads retain the correct identity.
-        const viewer = participants?.find((entry) => entry.user_id === userId);
-        const other = participants?.find((entry) => entry.user_id !== userId);
-
-        if (viewer && other) {
-          const otherId = other.user_id;
-          const { data: profile, error: profileError } = await supabase
-            .from('profiles_public')
-            .select('id, display_name, full_name, avatar_url, current_rating')
-            .eq('id', otherId)
-            .abortSignal(signal).maybeSingle();
-          if (profileError) throw profileError;
-          if (
-            signal.aborted || activeScopeRef.current !== scope ||
-            fetchSequenceRef.current !== requestSequence
-          ) return;
-          setParticipant({
-            id: otherId,
-            user_id: otherId,
-            display_name: profile?.display_name ?? null,
-            full_name: profile?.full_name ?? null,
-            avatar_url: profile?.avatar_url ?? null,
-            current_rating: profile?.current_rating ?? null,
-          });
-          setViewerMembership({
-            isMuted: !!viewer.is_muted,
-            leftAt: viewer.left_at,
-          });
-          setResolvedParticipantScope(scope.key);
-          setNotFound(false);
-          setLoadError(false);
-        } else {
-          if (
-            activeScopeRef.current === scope &&
-            fetchSequenceRef.current === requestSequence
-          ) {
-            setResolvedParticipantScope(scope.key);
-            setNotFound(true);
-            setLoadError(false);
-          }
-        }
-      });
+      // Resolve access in parallel with history. Release the thread only when
+      // both the viewer and the other participant have been verified.
+      const [page, membership] = await withAuthDeadline(signal => Promise.all([
+        readChatWindow(before => readMessages(conversationId, signal, before), DM_PAGE_SIZE, anchor),
+        readMembership(conversationId, userId, signal),
+      ]));
+      if (activeScopeRef.current !== scope || fetchSequenceRef.current !== requestSequence) return;
+      setLoadedScopeKey(scope.key);
+      setResolvedParticipantScope(scope.key);
+      setParticipant(membership?.participant ?? null);
+      setViewerMembership(membership?.viewer ?? null);
+      setNotFound(!membership);
+      setLoadError(false);
+      if (!membership) {
+        latest.current = undefined;
+        setMessages([]);
+        setHasMore(false);
+        return;
+      }
+      if (!anchor) setHasMore(page.length === DM_PAGE_SIZE);
+      latest.current = page.at(-1) ?? anchor;
+      setMessages(previous => mergeDirectMessageSnapshot(previous, page));
     } catch (error: unknown) {
       console.error('Error fetching messages:', error);
       // Malformed id in the URL (not a uuid) errors before the
@@ -265,7 +248,15 @@ export function useConversation(conversationId: string | null) {
       return;
     }
 
-    void fetchMessages();
+    latest.current = undefined;
+    setConnection('ready');
+    const pending = pendingSends.current;
+    reads.current = fetchMessages();
+    const live = watchChatConnection(async () => {
+      // An early subscription must not cancel the initial read or leave a gap.
+      await reads.current;
+      if (activeScopeRef.current === scope) await fetchMessages();
+    }, setConnection);
 
     const channel = supabase
       .channel(`dm-${conversationId}`)
@@ -279,22 +270,20 @@ export function useConversation(conversationId: string | null) {
         },
         (payload) => {
           const incoming = payload.new as DirectMessage;
-          if (activeScopeRef.current !== scope) return;
+          if (activeScopeRef.current !== scope || incoming.conversation_id !== conversationId) return;
+          if (incoming.sender_id === userId && incoming.client_id) pendingSends.current.delete(incoming.client_id);
           setMessages((previous) => mergeDirectMessageRealtime(previous, incoming));
         }
       )
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED' && activeScopeRef.current === scope) {
-          // Close the fetch/subscription race and catch anything the socket
-          // could not replay while reconnecting.
-          void fetchMessages();
-        }
-      });
+      .subscribe(live.status);
     channelRef.current = channel;
 
     return () => {
       if (activeScopeRef.current === scope) activeScopeRef.current = null;
       fetchSequenceRef.current += 1;
+      live.close();
+      pending.clear();
+      reads.current = null;
       if (channelRef.current === channel) channelRef.current = null;
       void supabase.removeChannel(channel);
     };
@@ -320,16 +309,29 @@ export function useConversation(conversationId: string | null) {
     }
   }, [conversationId, userId, scope]);
 
-  // Optimistic send — matches the useGroupChat pattern so DMs feel as
-  // snappy as group messages. Pre-conversion the caller awaited the
-  // server round-trip while the input was disabled and a spinner spun
-  // on the send button; now we insert the message into local state
-  // synchronously with _status='sending', return immediately so the
-  // composer can clear, and let the network INSERT happen in the
-  // background. The realtime INSERT handler (see useEffect above)
-  // swaps the temp row for the server row on confirmation. On error
-  // the temp row flips to _status='failed' so the bubble can show a
-  // "tap to retry" affordance.
+  // The original send and a retry share one durable client id. A realtime echo
+  // can win the race with the HTTP response, including a lost response.
+  const deliver = useCallback(async (content: string, clientId: string) => {
+    if (!conversationId || !userId || pendingSends.current.has(clientId)) return;
+    pendingSends.current.add(clientId);
+    try {
+      const { data, error } = await withAuthDeadline(signal => supabase.from('direct_messages')
+        .insert({ conversation_id: conversationId, sender_id: userId, content, client_id: clientId })
+        .select('*').abortSignal(signal).single());
+      if (error || !data) throw error ?? new Error('No acknowledgement');
+      if (activeScopeRef.current === scope) {
+        setMessages(previous => reconcileDirectMessageAck(previous, data as DirectMessage, clientId));
+      }
+    } catch {
+      if (activeScopeRef.current !== scope || !pendingSends.current.has(clientId)) return;
+      if (await recoverAcknowledgedMessage(clientId)) return;
+      if (activeScopeRef.current !== scope || !pendingSends.current.has(clientId)) return;
+      setMessages(previous => previous.map(row => row._clientId === clientId ? { ...row, _status: 'failed' as const } : row));
+    } finally {
+      pendingSends.current.delete(clientId);
+    }
+  }, [conversationId, userId, scope, recoverAcknowledgedMessage]);
+
   const sendMessage = useCallback(async (content: string): Promise<boolean> => {
     const trimmed = content.trim();
     if (!conversationId || !trimmed || activeScopeRef.current !== scope) return false;
@@ -351,101 +353,26 @@ export function useConversation(conversationId: string | null) {
     };
     setMessages(prev => [...prev, optimistic]);
 
-    // Fire-and-await the network in the background. We don't block the
-    // caller — sendMessage resolves "true" once the optimistic row is
-    // on screen, which is what the composer needs to clear its input.
-    (async () => {
-      try {
-        const { data, error } = await supabase
-          .from('direct_messages')
-          .insert({
-            conversation_id: conversationId,
-            sender_id: userId,
-            content: trimmed,
-            client_id: clientId,
-          })
-          .select('*')
-          .single();
-        if (error) throw error;
-        if (activeScopeRef.current !== scope) return;
-        setMessages((previous) =>
-          reconcileDirectMessageAck(previous, data as DirectMessage, clientId),
-        );
-      } catch (error) {
-        if (activeScopeRef.current !== scope) return;
-        // The request can lose its response after Postgres committed the row.
-        // Resolve by the idempotency key before presenting a false failure.
-        if (await recoverAcknowledgedMessage(clientId)) return;
-        console.error('Error sending message:', error);
-        // Mark the optimistic row failed so the UI can offer a retry.
-        if (activeScopeRef.current === scope) {
-          setMessages(prev =>
-            prev.map(m => (m._clientId === clientId ? { ...m, _status: 'failed' as const } : m)),
-          );
-        }
-        toast.error('Failed to send message');
-      }
-    })();
-
+    void deliver(trimmed, clientId);
     return true;
-  }, [conversationId, recoverAcknowledgedMessage, userId, scope]);
+  }, [conversationId, deliver, userId, scope]);
 
-  // Retry a failed send by re-firing the network insert for an existing
-  // optimistic row. Same dedupe rules apply — realtime swap finishes
-  // the job once the server confirms.
-  const retryMessage = useCallback(async (clientId: string): Promise<void> => {
-    if (!conversationId || activeScopeRef.current !== scope) return;
-    const target = messages.find((m) => m._clientId === clientId && m._status === 'failed');
-    if (!target) return;
-    if (!userId) return;
-    // Flip back to 'sending' for the spinner / pulse.
-    setMessages(prev => prev.map(m => (m._clientId === clientId ? { ...m, _status: 'sending' as const } : m)));
-    try {
-      const { data, error } = await supabase
-        .from('direct_messages')
-        .insert({
-          conversation_id: conversationId,
-          sender_id: userId,
-          content: target.content,
-          client_id: clientId,
-        })
-        .select('*')
-        .single();
-      if (error) throw error;
-      if (activeScopeRef.current !== scope) return;
-      setMessages((previous) =>
-        reconcileDirectMessageAck(previous, data as DirectMessage, clientId),
-      );
-    } catch (error) {
-      if (activeScopeRef.current !== scope) return;
-      // Retrying the same client id may hit the unique constraint when the
-      // original request committed but its response was lost. In that case,
-      // recover the existing row and treat it as delivered.
-      if (await recoverAcknowledgedMessage(clientId)) return;
-      console.error('Error retrying message:', error);
-      if (activeScopeRef.current === scope) {
-        setMessages(prev => prev.map(m => (m._clientId === clientId ? { ...m, _status: 'failed' as const } : m)));
-      }
-      toast.error('Failed to send message');
-    }
-  }, [conversationId, messages, recoverAcknowledgedMessage, userId, scope]);
+  const retryMessage = useCallback(async (clientId: string) => {
+    const target = messages.find(row => row._clientId === clientId && row._status === 'failed');
+    if (!target || activeScopeRef.current !== scope || !userId || target.sender_id !== userId) return;
+    setMessages(previous => previous.map(row => row._clientId === clientId ? { ...row, _status: 'sending' as const } : row));
+    await deliver(target.content, clientId);
+  }, [deliver, messages, userId, scope]);
 
   // Pull the previous page of (older) messages and prepend them. Keyed on the
   // oldest currently-loaded real message's timestamp; dedupes by id defensively.
   const loadOlder = useCallback(async () => {
     if (!conversationId || !userId || activeScopeRef.current !== scope) return;
-    const oldest = messages.find((m) => !m._clientId) ?? messages[0];
+    const oldest = messages.find((m) => !m._clientId);
     if (!oldest) return;
     setLoadingOlder(true);
     try {
-      const { data, error } = await withAuthDeadline(signal => supabase
-        .from('direct_messages')
-        .select('*')
-        .eq('conversation_id', conversationId)
-        .lt('created_at', oldest.created_at)
-        .order('created_at', { ascending: false })
-        .limit(DM_PAGE_SIZE).abortSignal(signal));
-      if (error) throw error;
+      const data = await withAuthDeadline(signal => readMessages(conversationId, signal, oldest));
       if (activeScopeRef.current !== scope) return;
       const older = (data || []).slice().reverse();
       if (older.length) {
@@ -477,12 +404,14 @@ export function useConversation(conversationId: string | null) {
       loadedScopeKey !== scope.key || resolvedParticipantScope !== scope.key),
     loadError: resolvedParticipantScope === scope.key && loadError,
     refreshing,
+    connection,
     hasMore,
     loadingOlder,
     loadOlder,
     participant: resolvedParticipantScope === scope.key ? participant : null,
     viewerMembership: resolvedParticipantScope === scope.key ? viewerMembership : null,
     currentUserId: userId,
+    currentUserDisplayName: profile?.display_name || profile?.full_name || 'Someone',
     notFound: resolvedParticipantScope === scope.key && notFound,
     sendMessage,
     retryMessage,

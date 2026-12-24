@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useAuthState } from '@/hooks/useAuthState';
 import { supabase } from '@/integrations/supabase/client';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
@@ -12,7 +13,8 @@ const TYPING_HEARTBEAT_MS = 1_500;
 const TYPING_IDLE_MS = 3_000;
 const TYPING_STALE_MS = 5_000;
 
-export function useTypingIndicator(groupId: string | undefined) {
+export function useTypingIndicator(groupId: string | undefined, peerId?: string) {
+  const viewerId = useAuthState().user?.id;
   const [typingUsers, setTypingUsers] = useState<TypingUser[]>([]);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const currentUserIdRef = useRef<string | null>(null);
@@ -24,13 +26,17 @@ export function useTypingIndicator(groupId: string | undefined) {
   // receiver window than the sender's idle timer so latency cannot make the
   // indicator flicker between keystrokes.
   useEffect(() => {
+    if (typingUsers.length === 0) return;
     const interval = setInterval(() => {
       const now = Date.now();
-      setTypingUsers(prev => prev.filter(u => now - u.timestamp < TYPING_STALE_MS));
+      setTypingUsers(prev => {
+        const fresh = prev.filter(u => now - u.timestamp < TYPING_STALE_MS);
+        return fresh.length === prev.length ? prev : fresh;
+      });
     }, 1000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [typingUsers.length]);
 
   useEffect(() => {
     setTypingUsers([]);
@@ -38,51 +44,40 @@ export function useTypingIndicator(groupId: string | undefined) {
     channelRef.current = null;
     isTypingRef.current = false;
     lastTypingBroadcastAtRef.current = 0;
-    if (!groupId) return;
-
+    if (!groupId || !viewerId) return;
     let disposed = false;
-    let activeChannel: RealtimeChannel | null = null;
+    currentUserIdRef.current = viewerId;
+    const channel = supabase.channel(`group-typing-${groupId}`);
 
-    const initTyping = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user || disposed) return;
+    channel
+      .on('broadcast', { event: 'typing' }, ({ payload }) => {
+        if (disposed || !payload || typeof payload.user_id !== 'string' ||
+            typeof payload.display_name !== 'string' || payload.user_id === viewerId ||
+            (peerId && payload.user_id !== peerId)) return;
 
-      currentUserIdRef.current = user.id;
+        setTypingUsers(prev => {
+          const existing = prev.findIndex(u => u.user_id === payload.user_id);
+          const newUser: TypingUser = {
+            user_id: payload.user_id,
+            display_name: payload.display_name.slice(0, 100),
+            timestamp: Date.now(),
+          };
 
-      const channel = supabase.channel(`group-typing-${groupId}`);
-      activeChannel = channel;
+          if (existing >= 0) {
+            const updated = [...prev];
+            updated[existing] = newUser;
+            return updated;
+          }
+          return [...prev, newUser];
+        });
+      })
+      .on('broadcast', { event: 'stop_typing' }, ({ payload }) => {
+        if (disposed || !payload || typeof payload.user_id !== 'string') return;
+        setTypingUsers(prev => prev.filter(u => u.user_id !== payload.user_id));
+      })
+      .subscribe();
 
-      channel
-        .on('broadcast', { event: 'typing' }, ({ payload }) => {
-          if (disposed) return;
-          if (payload.user_id === user.id) return; // Ignore own typing
-
-          setTypingUsers(prev => {
-            const existing = prev.findIndex(u => u.user_id === payload.user_id);
-            const newUser: TypingUser = {
-              user_id: payload.user_id,
-              display_name: payload.display_name,
-              timestamp: Date.now(),
-            };
-
-            if (existing >= 0) {
-              const updated = [...prev];
-              updated[existing] = newUser;
-              return updated;
-            }
-            return [...prev, newUser];
-          });
-        })
-        .on('broadcast', { event: 'stop_typing' }, ({ payload }) => {
-          if (disposed) return;
-          setTypingUsers(prev => prev.filter(u => u.user_id !== payload.user_id));
-        })
-        .subscribe();
-
-      channelRef.current = channel;
-    };
-
-    void initTyping();
+    channelRef.current = channel;
 
     return () => {
       disposed = true;
@@ -91,7 +86,6 @@ export function useTypingIndicator(groupId: string | undefined) {
         typingTimeoutRef.current = null;
       }
 
-      const channel = activeChannel;
       const userId = currentUserIdRef.current;
       const shouldStop = isTypingRef.current && !!channel && !!userId;
 
@@ -116,7 +110,7 @@ export function useTypingIndicator(groupId: string | undefined) {
         }
       }
     };
-  }, [groupId]);
+  }, [groupId, peerId, viewerId]);
 
   const stopTyping = useCallback(async () => {
     if (typingTimeoutRef.current) {

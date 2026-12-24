@@ -20,7 +20,7 @@
 }
 .venue-theme .text-primary { color: hsl(var(--venue-link)); }
 /* Only the conversation pane consumes chat colors. Bubble-local tokens also
-   keep the existing tails and shadows matched to their message surface. */
+   keep the text and shadows matched to their message surface. */
 .venue-theme .venue-chat-messages {
   --background: var(--venue-chat-background);
   --foreground: var(--venue-chat-foreground);
