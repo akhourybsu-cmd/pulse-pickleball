@@ -296,6 +296,7 @@ export const supabase = {
     for (const key of [
       "select",
       "eq",
+      "or",
       "in",
       "order",
       "limit",
