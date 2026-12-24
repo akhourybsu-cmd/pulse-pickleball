@@ -8,6 +8,7 @@
 @import './styles/navigation.css';
 @import './styles/interactions.css';
 @import './styles/player-pages.css';
+@import './styles/player-details.css';
 
 @tailwind base;
 @tailwind components;

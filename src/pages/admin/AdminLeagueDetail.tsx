@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, ReactNode } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useState, ReactNode } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { readReturnContext, returnContextState } from "@/lib/navigation/returnContext";
@@ -11,7 +10,7 @@ import {
   CalendarDays, Users, UsersRound, CalendarClock,
   ArrowLeft, ArrowUpRight, MapPin, Trophy, UserCircle2,
 } from "lucide-react";
-import { LeagueBrandMark, LeagueCover } from "@/components/leagues/LeagueIdentity";
+import { LeagueBrandMark, LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
 import { BrandingTab } from "@/components/admin/leagues/BrandingTab";
 import { OverviewTab } from "@/components/admin/leagues/OverviewTab";
 import { SeasonsTab } from "@/components/admin/leagues/SeasonsTab";
@@ -28,7 +27,6 @@ import { LeagueManageNav } from "@/components/admin/leagues/LeagueManageNav";
 import { type ManageTab, MANAGE_TABS, visibleManageTabs } from "@/components/admin/leagues/leagueManageTabs";
 import { HeroStat, LeaguePageSkeleton, LeagueScope, LeagueStatusPill, LeagueTypeChip } from "@/components/leagues/_leagueScope";
 import { playerLeaguePath, type PlayerLeagueTab } from '@/lib/leagues/playerNavigation';
-import { DUR, EASE_OUT, contentVariants } from "@/lib/leagues/motion";
 import { useLeagueLiveRefresh } from '@/hooks/useLeagueLiveRefresh';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -103,21 +101,6 @@ export default function AdminLeagueDetail() {
   const setActiveTab = useCallback((t: ManageTab) => {
     if (t !== activeTab) navigateToTab(t);
   }, [activeTab, navigateToTab]);
-
-  // Direction for the tab-content transition: forward (right) when moving
-  // to a later tab in canonical order, backward (left) otherwise. Tracked
-  // on a ref so computing it never triggers a re-render.
-  const reducedMotion = useReducedMotion();
-  const activeIndex = MANAGE_TABS.findIndex((t) => t.key === activeTab);
-  const prevIndexRef = useRef(activeIndex);
-  const tabDir = reducedMotion
-    ? 0
-    : activeIndex > prevIndexRef.current ? 1
-    : activeIndex < prevIndexRef.current ? -1
-    : 0;
-  useEffect(() => {
-    prevIndexRef.current = activeIndex;
-  }, [activeIndex]);
 
   // Only the tabs that make sense for this league's setup (ladder vs manual).
   const visibleTabs = useMemo(
@@ -312,18 +295,14 @@ export default function AdminLeagueDetail() {
             Player view <ArrowUpRight className="h-4 w-4" aria-hidden />
           </Button>
         </div>
-        <header className="lg-hero-gradient relative isolate overflow-hidden rounded-2xl border border-[color:var(--lg-border)] text-[color:var(--lg-hero-text)]">
-          <div className="absolute inset-0 hidden lg:block">
-            <LeagueCover branding={league.branding} />
-          </div>
-          <div className="lg-court-lines pointer-events-none absolute inset-0" aria-hidden />
-          <div className="relative flex min-w-0 flex-wrap items-center justify-between gap-x-10 gap-y-3 p-3.5 sm:p-4 lg:px-6 lg:py-5">
+        <LeagueDetailBanner branding={league.branding}>
+          <div className="relative flex min-w-0 flex-wrap items-center justify-between gap-x-10 gap-y-3 p-4 pr-12 lg:py-5 lg:pl-6 lg:pr-20">
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-3">
                 <LeagueBrandMark name={league.name} branding={league.branding} className="h-10 w-10 shrink-0 text-[40px] ring-1 ring-white/15 lg:h-14 lg:w-14 lg:text-[56px]" />
                 <div className="min-w-0">
-                  <p className="text-xs text-[color:var(--lg-hero-text-dim)] lg:text-sm">League management</p>
-                  <h1 className="mt-0.5 font-display text-lg font-semibold leading-tight [overflow-wrap:anywhere] sm:text-xl lg:text-3xl">{league.name}</h1>
+                  <p className="detail-kicker">League management</p>
+                  <h1 className="mt-1 detail-title font-display">{league.name}</h1>
                 </div>
               </div>
               <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2 lg:mt-3">
@@ -345,7 +324,7 @@ export default function AdminLeagueDetail() {
               <HeroStat icon={<CalendarClock className="h-3.5 w-3.5" aria-hidden />} label="Sessions" value={counts.sessions} />
             </div>}
           </div>
-        </header>
+        </LeagueDetailBanner>
 
         <div className="grid gap-3 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[15rem_minmax(0,1fr)]">
           <LeagueManageNav active={activeTab} onChange={setActiveTab} tabs={visibleTabs} actionCount={actions.error ? undefined : actions.data?.total} />
@@ -360,61 +339,48 @@ export default function AdminLeagueDetail() {
               </div>
             )}
 
-            <AnimatePresence mode="wait" initial={false} custom={tabDir}>
-              <motion.div
-                key={activeTab}
-                custom={tabDir}
-                variants={contentVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                // mode="wait" runs exit then enter serially, so each half is
-                // kept short to keep the whole switch within the ~200-320ms
-                // perceived-content budget.
-                transition={{ duration: DUR.hover, ease: EASE_OUT }}
-              >
-                {activeTab === "branding" && <BrandingTab key={league.id} league={league} onRefresh={async () => { await refresh(); onDataMutated(); }} />}
-                {activeTab === "actions" && <div className="space-y-3">
-                  <ActionsTab query={actions} onMutated={onDataMutated} onNavigate={(tab, seasonId) => navigateToTab(tab, { seasonId, review: tab === 'matches' })} />
-                  {league.league_type === 'ladder' && counts && <LeagueSetupChecklist
-                    leagueId={league.id}
-                    seasons={counts.seasons}
-                    members={counts.members}
-                    onGoToTab={setActiveTab}
-                  />}
-                </div>}
-                {activeTab === "overview" && (
-                  <OverviewTab league={league} onRefresh={refresh} onMutated={onDataMutated} />
-                )}
-                {activeTab === "seasons" && (
-                  <SeasonsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
-                )}
-                {activeTab === "members" && (
-                  <MembersTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
-                )}
-                {activeTab === "teams" && (
-                  <TeamsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
-                )}
-                {activeTab === "subs" && (
-                  <SubstitutesTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
-                )}
-                {activeTab === "ladder" && (
-                  <LadderTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
-                )}
-                {activeTab === "sessions" && (
-                  <SessionsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
-                )}
-                {activeTab === "matches" && (
-                  <MatchesTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
-                )}
-                {activeTab === "standings" && (
-                  <StandingsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
-                )}
-                {activeTab === "audit" && (
-                  <AuditLogTab league={league} dataVersion={dataVersion} />
-                )}
-              </motion.div>
-            </AnimatePresence>
+            <div key={activeTab} className="pulse-panel-in">
+              {activeTab === "branding" && <BrandingTab key={league.id} league={league} onRefresh={async () => { await refresh(); onDataMutated(); }} />}
+              {activeTab === "actions" && <div className="space-y-3">
+                <ActionsTab query={actions} onMutated={onDataMutated} onNavigate={(tab, seasonId) => navigateToTab(tab, { seasonId, review: tab === 'matches' })} />
+                {league.league_type === 'ladder' && counts && <LeagueSetupChecklist
+                  leagueId={league.id}
+                  seasons={counts.seasons}
+                  members={counts.members}
+                  onGoToTab={setActiveTab}
+                />}
+              </div>}
+              {activeTab === "overview" && (
+                <OverviewTab league={league} onRefresh={refresh} onMutated={onDataMutated} />
+              )}
+              {activeTab === "seasons" && (
+                <SeasonsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
+              )}
+              {activeTab === "members" && (
+                <MembersTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
+              )}
+              {activeTab === "teams" && (
+                <TeamsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
+              )}
+              {activeTab === "subs" && (
+                <SubstitutesTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
+              )}
+              {activeTab === "ladder" && (
+                <LadderTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
+              )}
+              {activeTab === "sessions" && (
+                <SessionsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
+              )}
+              {activeTab === "matches" && (
+                <MatchesTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
+              )}
+              {activeTab === "standings" && (
+                <StandingsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
+              )}
+              {activeTab === "audit" && (
+                <AuditLogTab league={league} dataVersion={dataVersion} />
+              )}
+            </div>
           </section>
         </div>
       </div>

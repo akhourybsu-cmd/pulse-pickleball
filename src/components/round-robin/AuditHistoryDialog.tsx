@@ -4,19 +4,11 @@ import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { Clock, User, FileEdit } from "lucide-react";
 import { PremiumDialogHeader } from "./PremiumDialogHeader";
+import type { Tables } from "@/integrations/supabase/types";
 
-interface AuditEntry {
-  id: string;
-  change_type: string;
-  editor_id: string;
-  editor_name?: string;
-  changes: {
-    before?: any;
-    after?: any;
-  };
-  created_at: string;
-  reason?: string;
-}
+export type AuditEntry = Pick<Tables<"round_robin_audit">,
+  "id" | "change_type" | "editor_id" | "created_at" | "reason" | "changes"
+> & { editor_name?: string };
 
 interface AuditHistoryDialogProps {
   open: boolean;
@@ -55,10 +47,10 @@ export function AuditHistoryDialog({
     return "secondary";
   };
 
-  const formatChanges = (changes: any): { before: string; after: string } => {
-    if (!changes) return { before: "N/A", after: "N/A" };
+  const formatChanges = (changes: AuditEntry["changes"]): { before: string; after: string } => {
+    if (!changes || typeof changes !== "object" || Array.isArray(changes)) return { before: "N/A", after: "N/A" };
     
-    const formatValue = (value: any): string => {
+    const formatValue = (value: unknown): string => {
       if (!value) return "N/A";
       if (typeof value === "object") {
         return JSON.stringify(value, null, 2);

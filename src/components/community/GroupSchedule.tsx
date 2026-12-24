@@ -129,11 +129,18 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent,
     }));
   }, [visibleEvents, selectedDay]);
 
-  if (isError) return <CommunityLoadError subject="events" onRetry={refetch} />;
+  const heading = communityLayout && <h2>Events</h2>;
+  if (isError) return (
+    <>
+      {heading && <div className="club-panel-heading">{heading}</div>}
+      <CommunityLoadError subject="events" onRetry={refetch} />
+    </>
+  );
 
   if (loading) {
     return (
       <div className="space-y-3">
+        {heading && <div className="club-panel-heading">{heading}</div>}
         <Skeleton className="h-12 w-full rounded-2xl" />
         <Skeleton className="h-9 w-48 rounded-full" />
         <Skeleton className="h-32 w-full rounded-2xl" />
@@ -142,16 +149,21 @@ export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent,
     );
   }
 
+  const createEvent = canCreate && (
+    <GroupEventDialog groupId={groupId} open={wizardOpen} onOpenChange={setWizardOpen}>
+      <Button className={communityLayout
+        ? 'play-action min-h-11 gap-1.5 rounded-xl'
+        : 'h-12 w-full gap-2 rounded-2xl font-bold tracking-wide shadow-[0_10px_30px_-16px_hsl(var(--primary)/0.9)]'}
+      >
+        <Plus className="h-4 w-4" />
+        {communityLayout ? 'Create event' : 'Create Event'}
+      </Button>
+    </GroupEventDialog>
+  );
+
   return (
     <div className="space-y-4">
-      {canCreate && <GroupEventDialog groupId={groupId} open={wizardOpen} onOpenChange={setWizardOpen}>
-        <Button
-          className={cn('h-12 w-full gap-2 rounded-2xl font-bold tracking-wide shadow-[0_10px_30px_-16px_hsl(var(--primary)/0.9)]', communityLayout && 'sm:w-auto')}
-        >
-          <Plus className="h-4 w-4" />
-          Create Event
-        </Button>
-      </GroupEventDialog>}
+      {heading ? <div className="club-panel-heading play-controls">{heading}{createEvent}</div> : createEvent}
 
       {/* Sticky toolbar — view switch + live count. Stays reachable while
           scrolling a long schedule. */}

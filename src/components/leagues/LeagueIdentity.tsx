@@ -1,6 +1,17 @@
+import type { ReactNode } from "react";
+import { DetailArtwork } from "@/components/layout/PlayerPageHeader";
 import { VenueBrandMark } from "@/components/venue/VenueBrandMark";
 import { VenueCoverImage } from "@/components/venue/VenueCoverImage";
 import type { LeagueBrand } from "@/lib/leagues/branding";
+
+export function LeagueDetailBanner({ branding, children }: { branding?: LeagueBrand | null; children: ReactNode }) {
+  return (
+    <header className={`player-detail-hero league-player-banner ${branding?.secondary_color ? "lg-hero-gradient" : ""}`}>
+      <DetailArtwork>{branding?.cover_url ? <LeagueCover branding={branding} /> : null}</DetailArtwork>
+      {children}
+    </header>
+  );
+}
 
 export function LeagueBrandMark({
   name,

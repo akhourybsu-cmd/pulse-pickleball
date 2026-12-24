@@ -57,7 +57,7 @@ import { CourtsRoundsDialog } from "@/components/round-robin/CourtsRoundsDialog"
 import { ScheduleImpactPreview } from "@/components/round-robin/ScheduleImpactPreview";
 import { ScheduleEditorDialog } from "@/components/round-robin/ScheduleEditorDialog";
 import { ScoreManagementDialog } from "@/components/round-robin/ScoreManagementDialog";
-import { AuditHistoryDialog } from "@/components/round-robin/AuditHistoryDialog";
+import { AuditHistoryDialog, type AuditEntry } from "@/components/round-robin/AuditHistoryDialog";
 import { EditNotifications } from "@/components/round-robin/EditNotifications";
 import { PlayerRoundRobinView } from "@/components/round-robin/PlayerRoundRobinView";
 import { PageHeader } from "@/components/PageHeader";
@@ -302,7 +302,7 @@ export default function RoundRobinDetail() {
   const [auditHistoryOpen, setAuditHistoryOpen] = useState(false);
   const [repairingSchedule, setRepairingSchedule] = useState(false);
   const [scheduleRepairError, setScheduleRepairError] = useState<string | null>(null);
-  const [auditEntries, setAuditEntries] = useState<any[]>([]);
+  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [inviteGuest, setInviteGuest] = useState<{ id: string; name: string; email: string | null } | null>(null);
   // When an organizer pulls a player who is currently ON COURT in the live
   // round, we collect an explicit decision about that in-progress game before
@@ -389,7 +389,7 @@ export default function RoundRobinDetail() {
             .select("*")
             .eq("event_id", id).abortSignal(signal),
           fetchCanonicalRoundRobinSchedule(supabase, id!, signal),
-          (supabase as any).rpc("can_manage_round_robin", { p_event: id }).abortSignal(signal),
+          supabase.rpc("can_manage_round_robin", { p_event: id }).abortSignal(signal),
         ]);
 
         const { data: eventData, error: eventError } = eventResult;
@@ -604,7 +604,7 @@ export default function RoundRobinDetail() {
     }
   });
 
-  const getPlayerName = (playerId: string | null, matchData?: any) => {
+  const getPlayerName = (playerId: string | null, matchData?: ScheduleMatch) => {
     if (!playerId) return "—";
 
     // Prefer joined data on the match row (handles both profiles and guests).
@@ -621,13 +621,13 @@ export default function RoundRobinDetail() {
         if (profile?.display_name || profile?.full_name) {
           return profile.display_name || profile.full_name;
         }
-        if (guest?.display_name) return (guest as { linked_user_id?: string | null }).linked_user_id ? guest.display_name : `${guest.display_name} (G)`;
+        if (guest?.display_name) return guest.linked_user_id ? guest.display_name : `${guest.display_name} (G)`;
       }
     }
 
     // Fallback to players array — id may be either a registered player_id or a guest_player_id.
     const player = players.find(
-      (p) => p.player_id === playerId || (p as any).guest_player_id === playerId,
+      (p) => p.player_id === playerId || p.guest_player_id === playerId,
     );
     if (player?.profiles?.display_name || player?.profiles?.full_name) {
       return player.profiles.display_name || player.profiles.full_name;
@@ -644,7 +644,7 @@ export default function RoundRobinDetail() {
   // Resolve a seat's display name regardless of whether it's filled by a
   // registered player or a guest. Use this in render paths where we'd
   // previously have hard-coded `match.<seat>_player_id`.
-  const getSeatName = (match: any, seat: 'a1' | 'a2' | 'b1' | 'b2') => {
+  const getSeatName = (match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2') => {
     const id = match?.[`${seat}_player_id`] ?? match?.[`${seat}_guest_id`] ?? null;
     return getPlayerName(id, match);
   };
@@ -653,13 +653,13 @@ export default function RoundRobinDetail() {
   // the joined profile; guests have none (initials fallback handles it).
   // Falls back to the players array by player_id when the schedule join
   // didn't include the profile (edge cases / stale rows).
-  const getSeatAvatar = (match: any, seat: 'a1' | 'a2' | 'b1' | 'b2'): string | null => {
+  const getSeatAvatar = (match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2'): string | null => {
     const joined = match?.[`${seat}_profile`]?.avatar_url;
     if (joined) return joined;
     const pid = match?.[`${seat}_player_id`] ?? null;
     if (pid) {
       const p = players.find((pl) => pl.player_id === pid);
-      const url = (p?.profiles as { avatar_url?: string | null } | null)?.avatar_url;
+      const url = p?.profiles?.avatar_url;
       if (url) return url;
     }
     return null;
@@ -1804,17 +1804,6 @@ export default function RoundRobinDetail() {
     } catch { toast.error("Could not share the link. Please try again."); }
   };
 
-  // Get player initials
-  const getPlayerInitials = (player: Player) => {
-    const name =
-      player.profiles?.display_name ||
-      player.profiles?.full_name ||
-      (player as any).guest_players?.display_name ||
-      (player as any).guest_name ||
-      "Guest";
-    return name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-  };
-
   // Handler for the overflow menu "Regenerate schedule" action.
   // Wraps the existing regenerateScheduleFromRound helper with a
   // confirm + toast envelope, matching what the old inline button did.
@@ -1918,7 +1907,7 @@ export default function RoundRobinDetail() {
 
       {isOrganizer && event.venue_id && event.group_id && <VenueRoundRobinContext groupId={event.group_id} roundRobinId={event.id} onPrepared={() => void fetchEventDetails()} />}
       {isOrganizer && hasSchedule && (
-        <div className="rr-event-width py-3">
+        <div className="rr-event-width pt-3">
           <OrganizerCommandCenter
             name={event.name}
             status={event.status}
@@ -1958,7 +1947,7 @@ export default function RoundRobinDetail() {
         </div>
       )}
 
-      <div className="pb-20">
+      <div className="pb-20 pt-3">
         {/* Consolidated host hero — title, status, metadata, invite code.
             No action row here; primary action lives in WhatsNextBanner
             below, secondary actions live in the top-bar overflow menu. */}
@@ -1991,7 +1980,7 @@ export default function RoundRobinDetail() {
           !event.voided &&
           event.status === "draft" &&
           (!event.registration_deadline || new Date() < new Date(event.registration_deadline)) && (
-            <div className="container max-w-2xl mx-auto px-4 -mt-2 mb-4">
+            <div className="container max-w-2xl mx-auto px-4 mt-3 mb-4">
               <Button
                 variant="outline"
                 size="sm"
@@ -2122,8 +2111,8 @@ export default function RoundRobinDetail() {
         )}
 
         <div>
-        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="w-full">
-          <EventTabs playerCount={eventSnapshot.players.filter(p => p.rosterStatus === "active").length} />
+        <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="detail-panels w-full">
+          <EventTabs value={activeTab} playerCount={eventSnapshot.players.filter(p => p.rosterStatus === "active").length} />
 
           <TabsContent value="schedule" className="mt-4 space-y-4">
             {!hasSchedule ? (

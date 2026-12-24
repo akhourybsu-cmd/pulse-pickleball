@@ -26,6 +26,8 @@
   isolation: isolate;
   overflow: hidden;
   padding: var(--inset);
+}
+.player-hero, .player-detail-hero {
   color: white;
   background:
     radial-gradient(ellipse at 100% 0%, #285783 0%, transparent 66%),

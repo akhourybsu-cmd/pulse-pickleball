@@ -48,7 +48,7 @@ function SectionButton({ tab, active, onSelect, compact = false, count }: { tab:
       title={tab.hint}
       onClick={onSelect}
       className={cn(
-        "flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
+        "pulse-press flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         active ? "border-primary/40 bg-primary/10 text-foreground shadow-[inset_3px_0_0_hsl(var(--primary))]" : "border-transparent text-foreground hover:border-border hover:bg-muted/60 active:bg-muted",
       )}
@@ -82,7 +82,7 @@ function MobileSectionPicker({ active, onChange, tabs, actionCount }: {
           <button
             type="button"
             aria-label={`League sections: ${activeDef.label}`}
-            className="flex min-h-[3.25rem] min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50 active:bg-muted sm:gap-3 sm:px-3"
+            className="pulse-press flex min-h-[3.25rem] min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50 active:bg-muted sm:gap-3 sm:px-3"
           >
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-[color:var(--lg-accent-gold)]">
               <ActiveIcon className="h-[17px] w-[17px]" aria-hidden />
@@ -121,7 +121,7 @@ function MobileSectionPicker({ active, onChange, tabs, actionCount }: {
       {showActions && (
         <button type="button" onClick={() => onChange('actions')}
           aria-label={pending ? `Actions, ${pending} pending ${pending === 1 ? 'item' : 'items'}` : undefined}
-          className={cn('inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border bg-card px-2.5 text-sm font-semibold transition-colors hover:bg-muted/50 active:bg-muted', pending ? 'border-primary/40 bg-primary/10' : 'border-border')}>
+          className={cn('pulse-press inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border bg-card px-2.5 text-sm font-semibold transition-colors hover:bg-muted/50 active:bg-muted', pending ? 'border-primary/40 bg-primary/10' : 'border-border')}>
           <ClipboardList className="hidden h-4 w-4 shrink-0 text-[color:var(--lg-accent-gold)] min-[375px]:block" aria-hidden />
           Actions
           {pending && <span className="lg-count" aria-hidden>{pending > 99 ? '99+' : pending}</span>}

@@ -1,15 +1,23 @@
 import { CalendarDays, Trophy, Users, Activity } from "lucide-react";
-import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PlayerTabList } from "@/components/layout/PlayerSegmentedControl";
 import "./event.css";
 
-/** Keep the visible navigation in Radix so arrows, focus and panels stay linked. */
-export function EventTabs({ playerCount, playerHome = false }: { playerCount?: number; playerHome?: boolean }) {
+export function EventTabs({ value, playerCount, playerHome = false }: {
+  value: string;
+  playerCount?: number;
+  playerHome?: boolean;
+}) {
   return (
-    <TabsList className={`rr-event-tabs ${playerHome ? "rr-player-tabs" : ""}`} aria-label="Event views">
-      {playerHome && <TabsTrigger value="court"><Activity aria-hidden="true" />Your court</TabsTrigger>}
-      <TabsTrigger value="schedule"><CalendarDays aria-hidden="true" />Schedule</TabsTrigger>
-      <TabsTrigger value="players"><Users aria-hidden="true" />Players{playerCount != null && <span className="rr-tab-count">{playerCount}</span>}</TabsTrigger>
-      <TabsTrigger value="standings"><Trophy aria-hidden="true" />Standings</TabsTrigger>
-    </TabsList>
+    <PlayerTabList
+      value={value}
+      ariaLabel="Event views"
+      className="detail-tabs rr-event-tabs"
+      options={[
+        ...(playerHome ? [{ value: "court", label: "Your court", icon: Activity }] : []),
+        { value: "schedule", label: "Schedule", icon: CalendarDays },
+        { value: "players", label: "Players", icon: Users, count: playerCount, showZero: true },
+        { value: "standings", label: "Standings", icon: Trophy },
+      ]}
+    />
   );
 }

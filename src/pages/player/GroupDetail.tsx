@@ -245,6 +245,11 @@ export default function GroupDetail() {
             <span className="truncate">{communityReturn.label}</span>
           </Button>
           <div className="flex shrink-0 items-center gap-1">
+            {abilities.manage && !mobile && (
+              <Button variant="outline" className="gap-2" onClick={manageCommunity}>
+                <Settings className="h-4 w-4" aria-hidden />Manage community
+              </Button>
+            )}
             {canShare && <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Share ${group.name}`} onClick={shareCommunity}><Share2 className="h-4 w-4" aria-hidden /></Button>}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -252,12 +257,18 @@ export default function GroupDetail() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuItem className="min-h-11" onClick={() => setNotifSettingsOpen(true)}><Bell className="mr-2 h-4 w-4" aria-hidden />Notification preferences</DropdownMenuItem>
-                {abilities.manage && <DropdownMenuItem className="min-h-11" onClick={manageCommunity}><Settings className="mr-2 h-4 w-4" aria-hidden />Manage community</DropdownMenuItem>}
+                {abilities.manage && mobile && <DropdownMenuItem className="min-h-11" onClick={manageCommunity}><Settings className="mr-2 h-4 w-4" aria-hidden />Manage community</DropdownMenuItem>}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </header>
-        <CommunityIdentity group={group} label={typeLabel} compact={activeTab === 'chat'} />
+        <CommunityIdentity
+          clubhouse
+          group={group}
+          label={`${visibilityLabel} ${typeLabel}`}
+          compact={activeTab === 'chat'}
+          onlineCount={mobile && isConnected ? onlineCount : undefined}
+        />
       </div>}
       {isVenueGroup && group.venue?.cover_image_url && activeTab !== 'chat' && <div className="hidden relative h-[clamp(7rem,20vw,12rem)] w-full shrink-0 overflow-hidden bg-[#171a1f] lg:block lg:h-24 xl:h-28">
         <VenueCoverImage src={group.venue.cover_image_url} fit={group.venue.cover_image_fit} crop={group.venue.cover_crop} focalPoint={group.venue.cover_focal_point} alt={`${group.name} banner`} />
@@ -416,17 +427,17 @@ export default function GroupDetail() {
         </div>
       </div>}
 
-      {/* Tab strip — sliding-underline pattern (matches MatchHistory,
-          RoundRobinDetail, Community.tsx). Pre-overhaul each TabsTrigger
-          had its own per-tab border-bottom which read as five disjoint
-          underline states; the single sliding bar reads as one nav
-          element with continuous motion. The radix TabsList stays
-          mounted as sr-only so keyboard/screen-reader semantics are
-          preserved — clicks still flow through the underlying Tabs
-          value to drive TabsContent visibility. Venue-branded groups
-          override the underline color to the venue accent inline. */}
+      {/* Member communities use responsive tabs. Venue communities retain their branded navigation. */}
       <Tabs value={activeTab} onValueChange={handleTabChange} activationMode={isVenueGroup ? 'automatic' : 'manual'} orientation={!isVenueGroup && !mobile ? 'vertical' : 'horizontal'} className={isVenueGroup ? 'flex-1 flex flex-col overflow-hidden' : 'club-body'}>
-        {!isVenueGroup && <ClubhouseNavigation chatEnabled={groupSettings.chat_enabled} subtitle={subtitle} onlineCount={onlineCount} connected={isConnected} />}
+        {!isVenueGroup && (
+          <ClubhouseNavigation
+            activeTab={activeTab}
+            chatEnabled={groupSettings.chat_enabled}
+            description={group.description}
+            onlineCount={onlineCount}
+            connected={isConnected}
+          />
+        )}
         {isVenueGroup && <div
           className="venue-community-nav border-b border-border/30 bg-background shrink-0 relative"
           style={
@@ -482,7 +493,7 @@ export default function GroupDetail() {
         </div>}
 
         {/* Content Area - Lazy mounted tabs */}
-        <div className={cn('min-h-0 min-w-0 flex-1 overflow-hidden', !isVenueGroup && 'club-content')}>
+        <div className={cn('min-h-0 min-w-0 flex-1 overflow-hidden', !isVenueGroup && 'club-content detail-panels')}>
           {/* Feed Tab - Always mounted first */}
           <TabsContent 
             value="feed" 
@@ -495,9 +506,9 @@ export default function GroupDetail() {
           >
             {visitedTabs.has('feed') && (
               <div className="space-y-4">
-                {!isVenueGroup && <div className="club-panel-heading">
+                {!isVenueGroup && <div className="club-panel-heading play-controls">
                   <h2>Updates</h2>
-                  {abilities.post && <Button className="club-post-button min-h-11 gap-1.5 rounded-xl" onClick={() => openQuickPost('post')}><Plus className="h-4 w-4" aria-hidden />New post</Button>}
+                  {abilities.post && <Button className="play-action min-h-11 gap-1.5 rounded-xl" onClick={() => openQuickPost('post')}><Plus className="h-4 w-4" aria-hidden />New post</Button>}
                 </div>}
                 {isVenueGroup && group.venue?.cover_image_url && <div className="relative h-[6.25rem] overflow-hidden rounded-xl bg-[#171a1f] lg:hidden"><VenueCoverImage src={group.venue.cover_image_url} fit={group.venue.cover_image_fit} crop={group.venue.cover_crop} focalPoint={group.venue.cover_focal_point} alt={`${group.name} banner`} /></div>}
                 {membership && (
@@ -538,7 +549,6 @@ export default function GroupDetail() {
           >
             {visitedTabs.has('schedule') && (
               <div>
-                {!isVenueGroup && <div className="club-panel-heading"><h2>Events</h2></div>}
                 <GroupSchedule groupId={groupId!} isAdmin={isAdmin} currentUserId={currentUserId} canCreateEvent={abilities.event} communityLayout={isPlayerCommunity} />
               </div>
             )}

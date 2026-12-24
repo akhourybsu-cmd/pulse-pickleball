@@ -135,13 +135,8 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
 
       {/* Main Content Area */}
       <main className="rr-event-width rr-event-main rr-player-main" aria-label="Player event view">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.26 }}
-          className="rr-host-workspace rr-player-workspace"
-        >
-          <Tabs value={activeView} onValueChange={setActiveView} className="rr-player-view-tabs">
+        <div className="rr-host-workspace rr-player-workspace pulse-panel-in">
+          <Tabs value={activeView} onValueChange={setActiveView} className="detail-panels rr-player-view-tabs">
             <div className="flex shrink-0 items-center justify-between gap-3 pb-2">
               <div className="min-w-0 text-xs text-muted-foreground">
                 <p>{loadError ? "Unable to update" : "Updates automatically"}</p>
@@ -153,7 +148,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
               </Button>
             </div>
             {loadError && <div role="alert" className="mb-2 shrink-0 rounded-xl border border-destructive/30 p-3 text-sm">Could not update. Showing the last saved scores and assignments. <button className="min-h-11 px-2 font-semibold underline disabled:opacity-50" disabled={refreshing} onClick={onRefresh}>Retry</button></div>}
-            <EventTabs playerHome playerCount={players.filter(p => p.rosterStatus === "active").length} />
+            <EventTabs value={activeView} playerHome playerCount={players.filter(p => p.rosterStatus === "active").length} />
 
             <TabsContent value="court" className="rr-courtside-panel">
               <PlayerEventBriefing status={event.voided ? "voided" : event.status} round={event.current_round || 1} totalRounds={event.num_rounds}
@@ -281,7 +276,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, loadError, r
               <EventStandings rows={standings} completed={event.status === 'completed'} voided={event.voided || event.status === 'voided'} myIds={myIds} />
             </TabsContent>
           </Tabs>
-        </motion.div>
+        </div>
       </main>
     </div>
     </MotionConfig>

@@ -15,12 +15,17 @@ function formatStartTime(raw: string): string {
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
   return min === "00" ? `${h12} ${period}` : `${h12}:${min} ${period}`;
 }
-import { Calendar, Users, Trophy, Lock, Copy, Check, Share2, MapPin, Pencil, Grid3X3 } from "lucide-react";
+import { Calendar, Users, Trophy, Lock, Copy, Check, Share2, MapPin, Pencil, Grid3X3, Info, Repeat2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { shareRoundRobin } from "@/lib/roundRobin/sharing";
 import { useCourtName } from "@/hooks/useCourtName";
+import { DetailArtwork, PlayerStatTile } from "@/components/layout/PlayerPageHeader";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import "./event.css";
 
 interface RoundRobinHostHeroProps {
@@ -52,28 +57,7 @@ interface RoundRobinHostHeroProps {
   compact?: boolean;
 }
 
-/**
- * Premium host-facing hero card for the Round Robin detail page.
- *
- * Replaces the previous three-row hero (status + title + share row,
- * metadata row, action-button row) with a single coherent identity
- * card. The action row has moved into the new RoundRobinTopBar's
- * overflow menu, and the primary action lives in the WhatsNextBanner
- * below — so the hero is purely about answering "what is this event?"
- *
- * Layout (mobile-first):
- *
- *   Monday Nickerson Advanced League
- *   ──
- *   DRAFT  ·  Rating eligible
- *
- *   Jun 22  ·  9:00 AM  ·  Doubles
- *   0 confirmed players  ·  Schedule not generated
- *
- *   ─────────────────────────────────
- *   🔒 Invite code · XYZ-ABCD     [copy] [share]
- *   ─────────────────────────────────
- */
+/** Keep the player's assignment in view. Hosts also need roster and invitation controls. */
 export function RoundRobinHostHero({
   name,
   date,
@@ -100,26 +84,29 @@ export function RoundRobinHostHero({
 }: RoundRobinHostHeroProps) {
   const [copied, setCopied] = useState(false);
   const locationSavingRef = useRef(false);
+  const [editingLocation, setEditingLocation] = useState(false);
+  const [savingLocation, setSavingLocation] = useState(false);
+  const [locationError, setLocationError] = useState("");
   // Resolve UUIDs (legacy: location used to hold a court_id) to a readable
   // name. Free-text values pass through unchanged.
   const resolvedLocation = useCourtName(location || null);
 
-  const handleEditLocation = async () => {
+  const saveLocation = async (form: HTMLFormElement) => {
     if (locationSavingRef.current || !onUpdateLocation) return;
-    const next = window.prompt(
-      "Where is this Round Robin? (town, city, or venue name)",
-      resolvedLocation || ""
-    );
-    if (next === null) return;
-    const trimmed = next.trim();
+    const next = String(new FormData(form).get("location") ?? "").trim();
     locationSavingRef.current = true;
+    setSavingLocation(true);
+    setLocationError("");
     try {
-      await onUpdateLocation(trimmed || null);
+      await onUpdateLocation(next || null);
+      setEditingLocation(false);
       onLocationUpdated?.();
     } catch (error) {
-      toast.error((error as { message?: string })?.message || "Could not update location");
-    } finally { locationSavingRef.current = false; }
-
+      setLocationError((error as { message?: string })?.message || "Could not update location");
+    } finally {
+      locationSavingRef.current = false;
+      setSavingLocation(false);
+    }
   };
 
   const showInviteCode = !!inviteCode && (registrationMode === "invite_only" || registrationMode === "immediate");
@@ -143,213 +130,111 @@ export function RoundRobinHostHero({
     } catch { toast.error("Could not share the link. Please try again."); }
   };
 
-  // Status language — "Schedule not generated" reads better than "Schedule TBD".
-  const scheduleStatus = hasSchedule
-    ? `${numRounds} ${numRounds === 1 ? "round" : "rounds"} · ${numCourts} ${numCourts === 1 ? "court" : "courts"}`
-    : "Schedule not generated";
-
   const formatLabel = ({ open: "Open", mixed: "Mixed", male: "Men's", female: "Women's" }[eventFormat || ""] || "Doubles");
+  const when = format(parseISO(date + "T00:00:00"), "MMM d") + (startTime ? ` · ${formatStartTime(startTime)}` : "");
+  const state = voided ? "voided" : status;
+  const rated = ratingEligible && state !== "voided";
 
   if (compact) return (
-    <section className={cn("rr-player-event-header rr-event-width", className)} aria-label="Event information">
-      <div className="min-w-0">
-        <p className="rr-player-event-eyebrow">Round Robin <span>{voided ? "voided" : status}</span></p>
-        <h1>{name}</h1>
-      </div>
-      <details className="rr-player-event-details">
-        <summary>Event info</summary>
-        <div>
-          <p>{format(parseISO(date + "T00:00:00"), "MMM d")}{startTime ? ` · ${formatStartTime(startTime)}` : ""}</p>
-          {resolvedLocation && <p>{resolvedLocation}</p>}
-          <p>{playerCount} players · {numCourts} courts · {formatLabel}</p>
-          <p>{ratingEligible && !voided && status !== "voided" ? "PULSE rating eligible" : "Not rating eligible"}</p>
+    <section className={cn("rr-event-width shrink-0", className)} aria-label="Event information">
+      <div className="player-detail-hero rr-player-event-header">
+        <DetailArtwork />
+        <div className="min-w-0">
+          <p className="detail-kicker">Round robin <span className="ml-1 border-l border-white/40 pl-2 text-white">{state}</span></p>
+          <h1 className="detail-title font-display">{name}</h1>
         </div>
-      </details>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" className="rr-info-trigger" aria-label="Event info">
+              <Info aria-hidden="true" /><span>Event info</span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" collisionPadding={12} aria-label="Event info" className="space-y-2 text-sm [overflow-wrap:anywhere]">
+            <p className="flex items-center gap-2 font-semibold"><Calendar className="h-4 w-4" aria-hidden />{when}</p>
+            {resolvedLocation && <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0" aria-hidden />{resolvedLocation}</p>}
+            <p>{playerCount} {playerCount === 1 ? "player" : "players"} · {numCourts} {numCourts === 1 ? "court" : "courts"} · {formatLabel}</p>
+            <p className="border-t pt-2 text-xs text-muted-foreground">{rated ? "PULSE rating eligible" : "Not rating eligible"}</p>
+          </PopoverContent>
+        </Popover>
+      </div>
     </section>
   );
 
   return (
-    <section
-      className={cn(
-        "rr-event-hero",
-        className,
-      )}
-    >
-      <div className="rr-event-width rr-event-identity">
-        {/* Status chips first — small, restrained */}
-        <div className="rr-event-status flex items-center gap-1.5 flex-wrap mb-2.5">
-          {voided || status === "voided" ? (
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-bold tracking-[0.14em] uppercase">Voided</span>
-          ) : status === "live" ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold tracking-[0.14em] uppercase shadow-[0_2px_10px_-2px_hsl(var(--primary)/0.55)]">
-              <span className="relative flex h-1.5 w-1.5">
-                <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-current opacity-60" />
-                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-current" />
+    <section className={cn("rr-event-width", className)} aria-label="Event information">
+      <div className="player-detail-hero rr-event-identity">
+        <DetailArtwork />
+        <div className="rr-event-summary min-w-0">
+          <div className="rr-event-status">
+            <span data-status={state}>
+              {state === "completed" && <Trophy className="h-3 w-3" aria-hidden />}
+              {state}
+            </span>
+            {rated ? <span>Rating eligible</span> : allowGuests && (
+              <span title="Guest players are allowed, so results don't count toward PULSE Ratings.">
+                Not rating eligible · Guests enabled
               </span>
-              Live
-            </span>
-          ) : status === "completed" ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-foreground/90 text-background text-[10px] font-bold tracking-[0.14em] uppercase">
-              <Trophy className="h-2.5 w-2.5" />
-              Completed
-            </span>
-          ) : (
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-border/70 bg-background/60 text-muted-foreground text-[10px] font-bold tracking-[0.14em] uppercase backdrop-blur-sm">
-              Draft
-            </span>
-          )}
-          {ratingEligible && !voided && status !== "voided" ? (
-            <span className="inline-flex items-center px-2.5 py-1 rounded-full border border-primary/25 bg-primary/12 text-primary text-[10px] font-bold tracking-[0.14em] uppercase">
-              Rating eligible
-            </span>
-          ) : allowGuests ? (
-            <span
-              title="Guest players are allowed, so results don't count toward PULSE Ratings."
-              className="inline-flex items-center px-2.5 py-1 rounded-full border border-border/70 bg-background/60 text-muted-foreground text-[10px] font-bold tracking-[0.14em] uppercase backdrop-blur-sm"
-            >
-              Not rating eligible · Guests enabled
-            </span>
-          ) : null}
-
-        </div>
-
-        {/* Eyebrow + title — editorial, with an accent rule for weight */}
-        <div className="rr-event-title relative pl-3.5 mb-3.5">
-          <span
-            aria-hidden
-            className="absolute left-0 top-1 bottom-1 w-[3px] rounded-full bg-gradient-to-b from-primary to-primary/25"
-          />
-          <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary/80 mb-1">
-            Round Robin
+            )}
           </div>
-          <h1 className="text-[24px] sm:text-[28px] md:text-[32px] font-extrabold tracking-[-0.02em] text-foreground leading-[1.05] text-balance">
-            {name}
-          </h1>
+          <p className="detail-kicker mb-1">Round robin · {formatLabel}</p>
+          <h1 className="detail-title font-display">{name}</h1>
+          <div className="rr-event-meta">
+            <span><Calendar aria-hidden />{when}</span>
+            {(resolvedLocation || canEditLocation) && (
+              <span>
+                <MapPin aria-hidden />
+                {resolvedLocation || "Add a location"}
+                {canEditLocation && onUpdateLocation && (
+                  <Dialog open={editingLocation} onOpenChange={(open) => {
+                    if (locationSavingRef.current) return;
+                    setLocationError("");
+                    setEditingLocation(open);
+                  }}>
+                    <DialogTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-xl hover:bg-white/10 hover:text-white" aria-label="Edit location">
+                        <Pencil />
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent className="max-w-sm">
+                      <DialogTitle>Edit location</DialogTitle>
+                      <DialogDescription>Enter a city or venue, or clear the field to remove the location.</DialogDescription>
+                      <form className="space-y-4" onSubmit={e => { e.preventDefault(); void saveLocation(e.currentTarget); }}>
+                        <Input name="location" aria-label="Event location" defaultValue={resolvedLocation ?? ""} className="h-11" disabled={savingLocation} />
+                        {locationError && <p role="alert" className="text-sm text-destructive">{locationError}</p>}
+                        <div className="play-controls flex justify-end gap-2">
+                          <Button type="button" variant="ghost" className="h-11" disabled={savingLocation} onClick={() => setEditingLocation(false)}>Cancel</Button>
+                          <Button type="submit" className="play-action h-11 rounded-xl" disabled={savingLocation}>{savingLocation ? "Saving…" : "Save location"}</Button>
+                        </div>
+                      </form>
+                    </DialogContent>
+                  </Dialog>
+                )}
+              </span>
+            )}
+          </div>
         </div>
-
-        {/* Metadata — stat strip reads like a scoreboard instead of icon soup */}
-        <div className="rr-event-metrics grid grid-cols-2 sm:grid-cols-4">
-          <StatTile
-            icon={Calendar}
-            label="When"
-            value={`${format(parseISO(date + "T00:00:00"), "MMM d")}${startTime ? ` · ${formatStartTime(startTime)}` : ""}`}
-          />
-          <StatTile
-            icon={Users}
-            label="Players"
-            value={String(playerCount)}
-          />
-          <StatTile
-            icon={Grid3X3}
-            label="Courts"
-            value={hasSchedule ? String(numCourts) : "—"}
-          />
-          <StatTile
-            icon={Trophy}
-            label="Format"
-            value={formatLabel}
-          />
+        <div className="rr-event-metrics">
+          <PlayerStatTile icon={Users} label="Players" value={String(playerCount)} accent />
+          <PlayerStatTile icon={Grid3X3} label="Courts" value={numCourts > 0 ? String(numCourts) : "—"} />
+          <PlayerStatTile icon={Repeat2} label="Rounds" value={hasSchedule ? String(numRounds) : "—"} />
+          {!hasSchedule && <p className="col-span-full text-xs text-white/80">Schedule not generated</p>}
         </div>
-
-
-        {/* Secondary line — schedule state + location, quiet by design */}
-        <div className="rr-event-meta mt-2.5 flex items-center gap-x-2 gap-y-1 flex-wrap text-[12px] sm:text-[13px] text-muted-foreground">
-          <span className="font-medium text-foreground/80">{scheduleStatus}</span>
-          {(resolvedLocation || canEditLocation) && (
-            <>
-              <span className="text-muted-foreground/40">·</span>
-              <MapPin className="h-3.5 w-3.5 text-primary/80 flex-shrink-0" />
-              <span>{resolvedLocation || "Add a location"}</span>
-              {canEditLocation && (
-                <button
-                  type="button"
-                  onClick={handleEditLocation}
-                  className="inline-flex items-center justify-center h-5 w-5 rounded hover:bg-muted text-muted-foreground/70 hover:text-foreground transition-colors"
-                  aria-label="Edit location"
-                >
-                  <Pencil className="h-3 w-3" />
-                </button>
-              )}
-            </>
-          )}
-        </div>
-
-
-        {/* Invite-code row — compact, inline. Only when invite-only. */}
         {showInviteCode && (
-          <div className="rr-event-invite mt-3 pt-3 border-t border-border/60">
-            <div className="flex items-center gap-3">
-              <div className="flex-shrink-0 h-9 w-9 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
-                <Lock className="h-4 w-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Invite code
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="font-mono text-lg sm:text-xl font-bold tracking-[0.25em] tabular-nums text-foreground hover:text-primary transition-colors text-left"
-                  aria-label={`Invite code ${inviteCode} — tap to copy`}
-                >
-                  {inviteCode}
-                </button>
-              </div>
-              <div className="flex items-center gap-1 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="h-9 w-9 rounded-lg border border-border bg-card hover:bg-muted active:scale-95 transition-all flex items-center justify-center"
-                  aria-label="Copy code"
-                >
-                  {copied ? (
-                    <Check className="h-4 w-4 text-primary" />
-                  ) : (
-                    <Copy className="h-4 w-4 text-muted-foreground" />
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleShareCode}
-                  className="h-9 w-9 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 active:scale-95 transition-all flex items-center justify-center shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.4)]"
-                  aria-label="Share code"
-                >
-                  <Share2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
+          <div className="rr-event-invite play-controls">
+            <Button variant="ghost" onClick={handleCopyCode} className="rr-code-trigger" aria-label={`Invite code ${inviteCode} — tap to copy`}>
+              <Lock aria-hidden />
+              <span className="min-w-0 text-left">
+                <span className="detail-kicker block">Invite code</span>
+                <span className="block whitespace-normal font-mono text-base font-bold tracking-[.18em] [overflow-wrap:anywhere]">{inviteCode}</span>
+              </span>
+            </Button>
+            <Button size="icon" variant="ghost" className="rr-info-trigger" onClick={handleCopyCode} aria-label="Copy code">
+              {copied ? <Check className="play-pop text-amber-300" /> : <Copy />}
+            </Button>
+            <Button size="icon" className="play-action h-11 w-11 shrink-0 rounded-xl" onClick={handleShareCode} aria-label="Share code"><Share2 /></Button>
           </div>
         )}
       </div>
-      <svg className="rr-event-signal" viewBox="0 0 1200 18" preserveAspectRatio="none" fill="none" aria-hidden="true">
-        <path pathLength="1" d="M0 9h550l12-5 10 9 12-12 14 16 12-8h590" stroke="currentColor" strokeWidth="1.5" />
-      </svg>
     </section>
-  );
-}
-
-/**
- * Small scoreboard-style metric tile used in the hero stat strip.
- * Glassy card on the hero wash — label above, tabular value below.
- */
-function StatTile({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof Calendar;
-  label: string;
-  value: string;
-}) {
-  return (
-    <div className="rr-event-stat">
-      <div className="flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-        <Icon className="h-3 w-3 text-primary/80" />
-        {label}
-      </div>
-      <div className="rr-event-stat-value mt-0.5 font-semibold tracking-tight text-foreground tabular-nums">
-        {value}
-      </div>
-    </div>
   );
 }
