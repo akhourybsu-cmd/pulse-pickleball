@@ -96,12 +96,12 @@ export function PlayerStatTile({ icon: Icon, label, value, accent }: {
   accent?: boolean;
 }) {
   return (
-    <div className="min-w-0 rounded-xl border border-white/15 bg-black/25 px-2 py-2 text-white sm:px-3">
+    <div className="player-stat min-w-0 px-2 text-white sm:px-4">
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-white/80 sm:text-[10px] sm:tracking-[0.14em]">
         <Icon aria-hidden="true" className="h-3 w-3 shrink-0 text-amber-300 max-[359px]:hidden" />
         <span className="min-w-0 break-words">{label}</span>
       </div>
-      <div className={cn("mt-0.5 break-words text-base font-bold tabular-nums tracking-tight", accent && "text-amber-300")}>
+      <div className={cn("mt-0.5 break-words text-xl font-bold tabular-nums tracking-tight", accent && "text-amber-300")}>
         <span className="play-pop inline-block" key={value}>{value}</span>
       </div>
     </div>

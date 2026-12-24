@@ -1,10 +1,35 @@
-.rr-command-launch { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 12px 16px; text-align: left; background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); border: 1px solid hsl(var(--primary) / .35); border-radius: 16px; transition: border-color .2s, box-shadow .2s; }
-.rr-command-launch:hover { border-color: hsl(var(--primary)); box-shadow: 0 0 22px -12px hsl(var(--primary)); }
-.rr-command-launch > span:nth-child(2) { flex: 1; }
-.rr-command-launch strong, .rr-command-launch small { display: block; }
-.rr-command-launch strong { font-size: 14px; }
-.rr-command-launch small { font-size: 11px; opacity: .65; margin-top: 3px; }
-.rr-command-launch-icon { color: hsl(var(--primary)); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: hsl(var(--primary) / .12); }
+.rr-command-launch {
+  display: flex;
+  align-items: center;
+  gap: .625rem;
+  width: 100%;
+  min-height: 54px;
+  text-align: left;
+  color: hsl(var(--foreground));
+  border-bottom: 1px solid hsl(var(--border) / .8);
+  transition: background-color .16s;
+}
+.rr-command-launch:hover { background-color: hsl(var(--muted) / .6); }
+.rr-command-launch > span:nth-child(2) {
+  display: flex;
+  align-items: baseline;
+  gap: .5rem;
+  flex: 1;
+}
+.rr-command-launch strong { font-size: .875rem; }
+.rr-command-launch small { font-size: .75rem; color: hsl(var(--muted-foreground)); }
+.rr-command-launch-icon {
+  color: hsl(var(--foreground));
+  display: grid;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 50%;
+  background: hsl(var(--primary) / .2);
+}
+@media (max-width: 480px) {
+  .rr-command-launch small { display: none; }
+}
 .rr-command-overlay { position: fixed; inset: 0; z-index: 50; background: hsl(var(--background)); }
 .rr-command { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100dvh; overflow: hidden; background: hsl(var(--background)); color: hsl(var(--foreground)); outline: none; animation: rr-command-enter .22s ease-out; }
 .rr-command-frame { height: 100%; display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }

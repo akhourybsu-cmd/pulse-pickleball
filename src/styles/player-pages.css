@@ -19,13 +19,41 @@
   .player-page:not(.player-page--narrow) { padding-inline: 2rem; }
 }
 
+/* The title and toolbar share an edge. Keep text aligned with the page
+   gutter, including on narrow desktop routes. PageTransition clips the
+   viewport bleed without creating a vertical scroll container. */
+:root { --pulse-ink: #132433; }
+.player-toolbar { background: var(--pulse-ink); color: white; }
+.player-toolbar .theme-toggle { background: transparent; border: 0; color: inherit; }
+.player-toolbar .theme-toggle:hover { background: rgb(255 255 255 / .1); }
+.player-toolbar .theme-toggle svg { width: 1.125rem; height: 1.125rem; }
+.player-shell .player-page:has(> .player-hero),
+.player-shell .player-page:has(> .dashboard-player) { padding-top: 0; }
+.pulse-band,
+.player-shell .player-page > :is(.player-hero,.dashboard-player) {
+  margin-inline: calc(50% - 50vw);
+  padding-inline: calc(50vw - 50%);
+  border-radius: 0;
+  box-shadow: none;
+}
+.pulse-band,
+.player-shell .player-page > .player-hero {
+  background:
+    radial-gradient(ellipse 75% 100% at 97% 112%, #295778, transparent),
+    linear-gradient(180deg, var(--pulse-ink), #162d40);
+}
+.player-page > .player-hero:has(+ [data-orientation="horizontal"]),
+.player-page > .player-hero:has(+ div > [data-orientation="horizontal"]:first-child) { margin-bottom: 0; }
+.player-stat + .player-stat { border-left: 1px solid rgb(255 255 255 / .16); }
+.player-stat:first-child { padding-left: 0; }
+
 /* The court is purely decorative. Bound the art to the title, clear of the scores. */
 .player-hero {
   --inset: 1rem;
   container-type: inline-size;
   isolation: isolate;
   overflow: hidden;
-  padding: var(--inset);
+  padding: .75rem var(--inset) 1.25rem;
 }
 .player-hero, .player-detail-hero {
   color: white;
@@ -44,7 +72,7 @@
 .player-hero-row { position: relative; justify-content: space-between; }
 .player-hero-row:not([data-action]) .player-hero-title { padding-right: 2.5rem; }
 .player-hero-title h1 {
-  font-size: 1.5rem;
+  font-size: clamp(1.5rem, 6.8vw, 1.8125rem);
   font-weight: 700;
   letter-spacing: -.04em;
   line-height: 1.12;
@@ -55,18 +83,15 @@
   display: grid;
   place-items: center;
   flex-shrink: 0;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: .9rem;
-  background: linear-gradient(145deg, rgb(253 208 94 / .18), rgb(251 195 69 / .06));
-  box-shadow: inset 0 0 0 1px rgb(253 208 94 / .32);
+  width: 1.625rem;
+  height: 2.5rem;
   color: #ffda6a;
 }
-.player-hero-icon svg { width: 1.375rem; height: 1.375rem; }
+.player-hero-icon svg { width: 1.5rem; height: 1.5rem; stroke-width: 1.8; }
 .player-hero-actions { display: flex; gap: .625rem; }
 .player-hero-row .pulse-button {
   flex-shrink: 0;
-  border-radius: .8125rem;
+  border-radius: 2rem;
   min-width: 2.75rem;
   min-height: 2.75rem;
   height: auto;
@@ -75,9 +100,9 @@
   line-height: 1.2;
 }
 .player-hero-row .pulse-button:not(.play-action) {
-  border: 1px solid rgb(255 255 255 / .35);
+  border: 1px solid rgb(255 255 255 / .23);
   color: white;
-  background: rgb(16 32 51 / .68);
+  background: rgb(255 255 255 / .085);
 }
 .player-hero-row .pulse-button:not(.play-action):hover { background: #294661; }
 .player-court {
@@ -107,13 +132,13 @@
 @container (max-width: 18rem) {
   .player-hero-title h1 { font-size: 1.3125rem; }
   .player-hero-title, .player-hero-row { gap: .5rem; }
-  .player-hero-icon { width: 2.375rem; height: 2.375rem; }
+  .player-hero-icon { width: 1.5rem; height: 2.25rem; }
   .player-hero-actions .pulse-button { font-size: .75rem; }
   .player-hero-actions .pulse-button svg { display: none; }
 }
 @media (min-width: 640px) {
   .player-hero { --inset: 1.25rem; border-radius: 1.6rem; }
-  .player-hero-icon { width: 3rem; height: 3rem; }
+  .player-hero-icon, .player-hero-icon svg { width: 1.875rem; height: 1.875rem; }
   .player-hero-title h1 { font-size: 1.875rem; }
   .player-court { width: 21.25rem; }
 }
@@ -136,14 +161,11 @@
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(var(--segments), minmax(0, 1fr));
-  padding: .25rem;
-  border-radius: 1.125rem;
-  background: hsl(var(--muted) / .55);
-  border: 1px solid hsl(var(--border) / .7);
+  border-bottom: 1px solid hsl(var(--border) / .75);
 }
 .player-segment-track {
   position: absolute;
-  inset: .25rem;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
 }
@@ -153,9 +175,7 @@
   height: 100%;
   width: calc(100% / var(--segments));
   transform: translateX(calc(100% * var(--selected)));
-  border-radius: .875rem;
-  background: linear-gradient(115deg, hsl(var(--primary) / .23), hsl(var(--primary) / .1)), hsl(var(--card));
-  box-shadow: inset 0 0 0 1px hsl(var(--primary) / .55), 0 2px 5px hsl(220 30% 5% / .09);
+  border-bottom: 3px solid hsl(var(--primary));
 }
 .player-segment {
   display: inline-flex;
@@ -164,7 +184,7 @@
   justify-content: center;
   gap: .375rem;
   min-width: 0;
-  min-height: 2.75rem;
+  min-height: 3.125rem;
   padding: .25rem;
   border-radius: .875rem;
   font-size: .875rem;
@@ -175,6 +195,9 @@
   -webkit-tap-highlight-color: transparent;
 }
 .player-segment[aria-selected="true"], .player-segment:hover { color: hsl(var(--foreground)); }
+.player-segment[aria-selected="true"] { font-weight: 750; }
+.player-segment[aria-selected="true"] > svg { color: #955d07; }
+.dark .player-segment[aria-selected="true"] > svg { color: #ffcf66; }
 .player-segment:focus-visible, .player-tab-panel:focus-visible {
   outline: 2px solid hsl(var(--ring));
   outline-offset: 2px;
@@ -197,6 +220,7 @@
 .player-segments[data-orientation="vertical"] {
   grid-template-columns: 1fr;
   grid-template-rows: repeat(var(--segments), 1fr);
+  border-bottom: none;
 }
 .player-segments[data-orientation="vertical"] .player-segment { justify-content: flex-start; padding-inline: .875rem; }
 .player-segments[data-orientation="vertical"] .player-segment-count { margin-left: auto; }
@@ -204,6 +228,9 @@
   width: 100%;
   height: calc(100% / var(--segments));
   transform: translateY(calc(100% * var(--selected)));
+  border: 0;
+  background: hsl(var(--primary) / .14);
+  border-radius: .875rem;
 }
 .player-tab-panel { margin-top: var(--section-gap, 1rem); min-width: 0; }
 @media (max-width: 420px) {
@@ -228,7 +255,7 @@
 }
 @keyframes pulse-record-fill { from { transform: scaleX(0); } }
 @media (prefers-reduced-motion: no-preference) {
-  .player-court-ball { animation: pulse-court-shot 510ms linear backwards; }
+  .player-court-ball { animation: pulse-court-shot 400ms linear backwards; }
   .player-hero-icon svg, .player-segment[aria-selected="true"] svg {
     animation: pulse-icon-in 285ms var(--pulse-settle) backwards;
   }

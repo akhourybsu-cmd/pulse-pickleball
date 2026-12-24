@@ -103,18 +103,12 @@ export function WhatsNextBanner({
 
 
   return (
-    <div
-      className={cn(
-        "rr-host-mission rounded-2xl border border-primary/20 overflow-hidden",
-        "bg-gradient-to-br from-primary/[0.07] via-card to-primary/[0.03]",
-        "shadow-[0_2px_12px_-4px_hsl(var(--primary)/0.18)]",
-      )}
-    >
-      <div className="rr-host-mission-inner p-4 sm:p-5 flex items-start gap-4">
+    <div className="rr-host-mission overflow-hidden border-b border-border/75">
+      <div className="rr-host-mission-inner py-4 sm:py-5 flex items-start gap-4">
         {/* Icon tile */}
         <div
           className={cn(
-            "h-11 w-11 rounded-xl flex items-center justify-center flex-shrink-0",
+            "h-11 w-11 rounded-full flex items-center justify-center flex-shrink-0",
             "bg-primary/15 text-primary",
           )}
         >

@@ -7,25 +7,25 @@
   filter: brightness(.92);
 }
 .play-controls .play-action, .pulse-button.play-action, .play-action {
-  color: hsl(220 17% 10%);
-  background: linear-gradient(168deg, hsl(43 89% 66%), hsl(40 76% 56%));
-  border: 1px solid hsl(41 86% 66% / .5);
-  box-shadow: inset 0 1px hsl(45 100% 93% / .45), 0 3px 0 hsl(37 69% 36%), 0 8px 20px -10px hsl(39 82% 44% / .55);
+  color: hsl(220 25% 11%);
+  background: linear-gradient(120deg, #ffd66b, #f6b83e);
+  border-color: transparent;
+  box-shadow: 0 3px 10px -6px rgb(137 82 0 / .45);
   font-weight: 700;
 }
 .play-action:disabled { box-shadow: none; }
-.play-controls .play-action:enabled:active, a.play-action:active {
-  box-shadow: inset 0 2px 3px hsl(31 72% 22% / .25);
+.play-action:enabled:active, a.play-action:active {
+  box-shadow: none;
 }
 @media (hover: hover) {
-  .play-controls .play-action:enabled:hover, a.play-action:hover { filter: brightness(1.07); }
+  .play-action:enabled:hover, a.play-action:hover { filter: brightness(1.04); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .play-controls :where(button:enabled, a[href]), a.play-action {
+  .play-controls :where(button:enabled, a[href]), .play-action:enabled, a.play-action {
     transition: transform .17s cubic-bezier(.2,.85,.25,1.22), background-color .15s, color .15s, border-color .15s, box-shadow .15s, filter .12s;
   }
   .play-controls :where(button:enabled, a[href]):active { transform: scale(.975); transition-duration: 70ms; transition-timing-function: ease-out; }
-  .play-controls .play-action:enabled:active, a.play-action:active { transform: translateY(2px) scale(.99); transition-duration: 70ms; transition-timing-function: ease-out; }
+  .play-action:enabled:active, a.play-action:active { transform: translateY(1px) scale(.982); transition-duration: 70ms; transition-timing-function: ease-out; }
   .play-pop { animation: play-pop .28s cubic-bezier(.2,.85,.3,1.24); }
 }
 @keyframes play-pop {

@@ -47,17 +47,10 @@ export function RoundRobinTopBar({
   return (
     <nav
       className={cn(
-        "rr-event-topbar sticky top-0 z-40 bg-secondary text-secondary-foreground",
-        "border-b border-secondary-foreground/10 shadow-[0_4px_20px_-8px_hsl(var(--foreground)/0.35)]",
-        "backdrop-blur supports-[backdrop-filter]:bg-secondary/95",
+        "rr-event-topbar sticky top-0 z-40 bg-[var(--pulse-ink)] text-white",
         className,
       )}
     >
-      {/* Primary hairline accent — subtle broadcast-style top edge */}
-      <div
-        aria-hidden
-        className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/50 to-transparent"
-      />
       <div className="rr-event-width rr-event-topbar-inner h-[72px] flex items-center gap-1.5 relative">
         {/* Back button — left */}
         <Button

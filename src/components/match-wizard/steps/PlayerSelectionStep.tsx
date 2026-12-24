@@ -279,9 +279,9 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
       {!emptySlot && (
         <p id="guest-replace-hint" className="text-sm text-muted-foreground">Both teams are full. Select a player to replace them.</p>
       )}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
         {teamKeys.map((team) => (
-          <div key={team} className="min-w-0 space-y-2.5 rounded-2xl border border-border bg-card p-3.5">
+          <div key={team} className="min-w-0 space-y-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", team === "team1" ? "bg-amber-400" : "bg-teal-500 dark:bg-teal-200")} />
               {TEAM_LABEL[team]}
@@ -438,9 +438,9 @@ function SlotButton({ slot, label, confirmed, isSelf, player, setButton, onOpen,
         type="button"
         aria-label={"Add player to " + label}
         onClick={onOpen}
-        className="flex min-h-[3.5rem] w-full items-center gap-2.5 rounded-xl border border-dashed border-border bg-background/50 px-3 text-left text-sm font-medium hover:border-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition-colors"
+        className="flex min-h-[3.5rem] w-full items-center gap-2.5 rounded-xl bg-muted/70 px-3 text-left text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition-colors"
       >
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-muted">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-card">
           <UserPlus aria-hidden="true" className="h-4 w-4" />
         </span>
         <span className="flex-1">Add player</span>
@@ -450,7 +450,7 @@ function SlotButton({ slot, label, confirmed, isSelf, player, setButton, onOpen,
   }
   return (
     <div
-      className={cn(confirmed && "pulse-lineup-confirm", "flex min-h-[3.5rem] min-w-0 items-center gap-1 rounded-xl border bg-background/65 p-1.5",
+      className={cn(confirmed && "pulse-lineup-confirm", "flex min-h-[3.5rem] min-w-0 items-center gap-1 rounded-xl border bg-card p-1.5",
         slot.isGuest ? "border-dashed border-primary/50" : "border-border")}
     >
       <button

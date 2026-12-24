@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, Suspense, lazy, type SyntheticEvent } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Home, Trophy, Swords, Users, User, MessageSquare, MessageCircle } from 'lucide-react';
+import { createRoutePreloader, playerRouteTemplate } from '@/lib/navigation/routeWarmup';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { NotificationBell } from '@/components/NotificationBell';
@@ -41,10 +42,13 @@ const TAB_ICONS: Record<string, typeof Home> = {
   '/player/profile': User,
 };
 
-const prefetchMap: Record<string, () => Promise<unknown>> = {
+const prefetchPage = createRoutePreloader({
   '/player/dashboard': () => import('@/pages/player/PlayerDashboard'),
   '/player/matches': () => import('@/pages/MatchHistory'),
   '/player/matches/new': () => import('@/pages/NewMatch'),
+  '/player/round-robins': () => import('@/pages/player/MyRoundRobinsPage'),
+  '/round-robin/:id': () => import('@/pages/RoundRobinDetail'),
+  '/player/leagues/:leagueId': () => import('@/pages/player/PlayerLeagueDetail'),
   '/round-robin/create': () => import('@/pages/CreateRoundRobin'),
   '/player/leagues': () => import('@/pages/player/PlayerLeagues'),
   '/player/social': () => import('@/pages/player/Social'),
@@ -60,21 +64,14 @@ const prefetchMap: Record<string, () => Promise<unknown>> = {
   '/player/profile': () => import('@/pages/player/PlayerProfile'),
   '/player/play': () => import('@/pages/play/PlayHub'),
   '/player/payments': () => import('@/pages/player/Payments'),
-};
+});
 
 function canPrefetch() {
+  if (document.visibilityState === 'hidden' || navigator.onLine === false) return false;
   const connection = (navigator as Navigator & {
     connection?: { saveData?: boolean; effectiveType?: string };
   }).connection;
   return !connection?.saveData && !connection?.effectiveType?.includes('2g');
-}
-
-async function prefetchPage(path: string) {
-  try {
-    await prefetchMap[path]?.();
-  } catch {
-    // An offline hover must not prevent retrying on actual navigation.
-  }
 }
 
 // A tap gets a head start on the click, as do keyboard focus and mouse hover.
@@ -87,8 +84,7 @@ function prefetchLink(event: SyntheticEvent) {
   }
   const link = event.target.closest<HTMLAnchorElement>('a[href]');
   if (!link || link.origin !== window.location.origin || !canPrefetch()) return;
-  const path = link.pathname;
-  void prefetchPage(path === '/player/friends' || path === '/player/messages' ? '/player/social' : path);
+  void prefetchPage(playerRouteTemplate(link.pathname));
 }
 
 interface PlayerTabsProps {
@@ -104,8 +100,8 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
     <nav
       aria-label="Primary"
       className={mobile
-        ? 'fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-card/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-10px_30px_-26px_hsl(var(--foreground)/0.55)] backdrop-blur-xl lg:hidden'
-        : 'hidden rounded-2xl border border-secondary-foreground/10 bg-secondary-foreground/[0.045] p-1 lg:col-start-2 lg:row-start-1 lg:block lg:justify-self-center'}
+        ? 'fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-card px-1 pb-[env(safe-area-inset-bottom)] lg:hidden'
+        : 'hidden p-1 lg:col-start-2 lg:row-start-1 lg:block lg:justify-self-center'}
     >
       <div className="relative flex">
         {activeIndex >= 0 && (
@@ -114,14 +110,9 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
             className="player-tab-cursor pointer-events-none absolute inset-y-0 left-0 flex justify-center"
             style={{ width: `${100 / items.length}%`, transform: `translate3d(${activeIndex * 100}%,0,0)` }}
           >
-            {mobile ? (
-              <>
-                <span className="absolute top-0 h-[3px] w-1/2 max-w-12 rounded-full bg-primary" />
-                <span className="mt-2 h-9 w-11 rounded-xl bg-primary/15 ring-1 ring-inset ring-primary/20" />
-              </>
-            ) : (
-              <span className="mx-0.5 flex-1 rounded-xl bg-primary/15 shadow-sm ring-1 ring-inset ring-primary/30" />
-            )}
+            <span className={mobile
+              ? 'absolute top-0 h-[3px] w-2/5 max-w-9 rounded-full bg-primary'
+              : 'mx-0.5 flex-1 rounded-full bg-white/10'} />
           </span>
         )}
         {items.map(({ to, label, icon: Icon }, index) => (
@@ -133,14 +124,14 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
             className={cn(
               'player-tab relative flex items-center justify-center rounded-xl font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
               mobile
-                ? 'min-w-0 flex-1 flex-col gap-1 px-0.5 py-2 text-muted-foreground'
+                ? 'min-w-0 flex-1 flex-col gap-0.5 px-0.5 pb-2 pt-1.5 text-muted-foreground'
                 : 'h-11 w-[5.875rem] text-sm text-secondary-foreground/80 xl:w-32',
               activeIndex === index
                 ? mobile ? 'text-amber-900 dark:text-amber-300' : 'text-amber-200'
                 : mobile ? 'hover:text-foreground' : 'hover:bg-secondary-foreground/5 hover:text-secondary-foreground',
             )}
           >
-            <span className={cn('relative', mobile ? 'grid h-9 w-11 place-items-center' : 'xl:mr-2')}>
+            <span className={cn('relative', mobile ? 'grid h-8 w-11 place-items-center' : 'xl:mr-2')}>
               <Icon aria-hidden className={cn(mobile ? 'h-[22px] w-[22px]' : 'hidden h-[17px] w-[17px] xl:block', activeIndex !== index && 'stroke-[1.65]')} />
               {to === '/player/social' && socialUnread > 0 && (
                 <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-bold tabular-nums text-neutral-950 lg:right-0 lg:-top-4 xl:-right-2 xl:-top-2">
@@ -148,7 +139,7 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
                 </span>
               )}
             </span>
-            <span className={mobile ? 'block max-w-full truncate text-[clamp(8px,2.55vw,11px)] font-semibold tracking-[-0.035em]' : undefined}>{label}</span>
+            <span className={mobile ? 'block max-w-[calc(100%+0.75rem)] truncate text-[clamp(9px,2.75vw,11px)] font-semibold tracking-[-0.035em]' : undefined}>{label}</span>
           </Link>
         ))}
       </div>
@@ -186,7 +177,7 @@ function HeaderMessagesButton({
       type="button"
       onClick={onOpen}
       aria-label={unreadCount > 0 ? `Messages, ${unreadCount} unread` : 'Messages'}
-      className="relative inline-flex h-10 w-10 items-center justify-center rounded-full text-secondary-foreground transition-[transform,background-color] hover:bg-secondary-foreground/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="relative inline-flex h-11 w-11 items-center justify-center rounded-full text-secondary-foreground transition-[transform,background-color] hover:bg-secondary-foreground/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <MessageSquare className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
       {unreadCount > 0 && (
@@ -324,7 +315,7 @@ function PlayerShellContent() {
       }
       paths.push(...navItems.map(({ to }) => to).filter((path) => path !== activeRootPath));
       for (const path of paths) {
-        if (cancelled) return;
+        if (cancelled || !canPrefetch()) return;
         await prefetchPage(path);
         await new Promise((resolve) => window.setTimeout(resolve, 200));
       }
@@ -341,14 +332,14 @@ function PlayerShellContent() {
       onFocusCapture={prefetchLink}
       onPointerOverCapture={prefetchLink}
       onPointerDownCapture={prefetchLink}
-      className="player-shell flex min-h-screen flex-col bg-background [--player-shell-header-height:calc(69px+env(safe-area-inset-top))] sm:[--player-shell-header-height:calc(73px+env(safe-area-inset-top))]">
+      className="player-shell flex min-h-screen flex-col bg-background [--player-shell-header-height:calc(60px+env(safe-area-inset-top))] sm:[--player-shell-header-height:calc(72px+env(safe-area-inset-top))]">
       {/* Top Header — single source of top chrome across all player tabs.
           Previously hidden on /player/dashboard which rendered its own ProfileHero
           nav strip; that's been removed so this header now owns the top on every
           non-immersive player route. */}
       {!isImmersiveRoute && (
-        <header className="sticky top-0 z-50 border-b border-secondary-foreground/10 bg-secondary shadow-sm pt-[env(safe-area-inset-top)]">
-          <div className="mx-auto flex h-[68px] w-full max-w-[1400px] items-center justify-between gap-2 px-4 sm:h-[72px] sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-5 lg:px-8">
+        <header className="player-toolbar sticky top-0 z-50 pt-[env(safe-area-inset-top)]">
+          <div className="mx-auto flex h-[60px] w-full max-w-[1400px] items-center justify-between gap-2 px-4 sm:h-[72px] sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-5 lg:px-8">
             {/* Logo now inherits color from text-secondary-foreground (cream)
                 so the wordmark + flat lines render cream on the ink top bar
                 instead of a pasted cream rectangle. Gold pulse beat stays
@@ -375,7 +366,7 @@ function PlayerShellContent() {
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Open profile"
               >
-                <Avatar className="h-9 w-9 cursor-pointer border-2 border-primary/40 transition-all hover:scale-105 hover:border-primary/60">
+                <Avatar className="h-9 w-9 cursor-pointer border border-primary/40 transition-[transform,border-color] hover:scale-105 hover:border-primary/60">
                   <AvatarImage src={user?.avatarUrl} alt={user?.displayName} />
                   <AvatarFallback className="bg-primary/20 text-[10px] font-bold text-primary sm:text-xs">
                     {initials}

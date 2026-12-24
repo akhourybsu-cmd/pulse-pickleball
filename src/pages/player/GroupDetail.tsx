@@ -238,8 +238,8 @@ export default function GroupDetail() {
         '--venue-pane-top': viewport.top ?? 0,
       } as React.CSSProperties : viewport}
     >
-      {!isVenueGroup && <div className="club-header">
-        <header className="club-toolbar">
+      {!isVenueGroup && <div className="club-header pulse-band detail-masthead">
+        <header className="club-toolbar detail-toolbar">
           <Button variant="ghost" className="min-w-0 gap-2 px-2 text-sm" onClick={communityReturn.goBack}>
             <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
             <span className="truncate">{communityReturn.label}</span>

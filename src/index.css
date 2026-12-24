@@ -20,40 +20,33 @@ All colors MUST be HSL.
 
 @layer base {
   :root {
-    /* PULSE Premium identity — cream + ink + rich honeyed gold.
-       Bumped from the original muted gold to a richer honeyed gold
-       (#CC9332) for more brand presence. Borders moved up in contrast
-       so cards actually separate from the cream background.
-       Muted-foreground deepened so secondary text reads confidently
-       on cream. The logo SVG, favicon SVG, and OG image were updated
-       in lockstep — every "gold" surface on the app hits the same
-       exact hex now. */
-    --background: 44 33% 93%;       /* #F4F1E9 cream parchment */
+    /* Warm paper, ink and Pulse gold. Keep separators quieter than form edges. */
+    --background: 43 35% 96%;
     --foreground: 220 10% 12%;      /* #1B1D21 ink */
 
-    --card: 44 32% 97%;             /* lifted cream — sits clearly above bg */
+    --card: 44 35% 99%;
     --card-foreground: 220 10% 12%;
 
     --popover: 44 32% 97%;
     --popover-foreground: 220 10% 12%;
 
     --primary: 41 60% 50%;          /* #CC9332 honeyed gold — punchier */
-    --primary-foreground: 44 33% 97%;
+    --primary-foreground: 220 15% 10%;
 
     --secondary: 220 9% 20%;        /* ink chrome — slightly darker for punch */
     --secondary-foreground: 44 33% 96%;
 
-    --muted: 44 20% 89%;
+    --muted: 40 17% 91%;
     --muted-foreground: 220 8% 32%; /* deeper ink so subtle text reads */
 
     --accent: 41 60% 50%;
-    --accent-foreground: 44 33% 97%;
+    --accent-foreground: 220 15% 10%;
 
     --destructive: 0 65% 48%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 41 20% 76%;           /* warm + visible against cream */
-    --input: 41 20% 76%;
+    --border: 36 13% 84%;
+    --input: 36 13% 74%;
     --ring: 41 60% 50%;
 
     /* Pulse Accent Bar for Interactive Cards */
@@ -72,7 +65,7 @@ All colors MUST be HSL.
        --accent-lime keeps its name for backwards-compat but now points at
        the new richer gold so existing consumers re-color automatically. */
     --accent-lime: 41 60% 50%;
-    --page-bg: 44 33% 93%;
+    --page-bg: var(--background);
     --tile-card-bg: 44 32% 97%;
     --tile-card-border: 41 20% 78%;
     --ink-900: 220 10% 12%;
@@ -115,14 +108,13 @@ All colors MUST be HSL.
        brighter saturated tone (#E4B048) so it pops against the dark
        ink background while reading as the same family as the
        light-mode gold (#CC9332). */
-    --page-bg: 220 10% 9%;
-    --background: 220 10% 9%;
+    --background: 217 17% 9%;
     --foreground: 44 25% 92%;
 
-    --card: 220 10% 13%;
+    --card: 216 15% 13%;
     --card-foreground: 44 25% 92%;
 
-    --popover: 220 10% 13%;
+    --popover: 216 15% 13%;
     --popover-foreground: 44 25% 92%;
 
     --primary: 41 72% 58%;          /* #E4B048 — lifted honeyed gold */
@@ -131,7 +123,7 @@ All colors MUST be HSL.
     --secondary: 220 10% 6%;
     --secondary-foreground: 44 25% 92%;
 
-    --muted: 220 8% 16%;
+    --muted: 216 12% 17%;
     --muted-foreground: 44 10% 75%;
 
     --accent: 41 72% 58%;
@@ -140,8 +132,8 @@ All colors MUST be HSL.
     --destructive: 0 65% 52%;
     --destructive-foreground: 44 25% 92%;
 
-    --border: 41 18% 26%;           /* warm dark border, not white-alpha */
-    --input: 41 18% 26%;
+    --border: 216 7% 24%;
+    --input: 216 7% 33%;
     --ring: 41 72% 58%;
 
     /* Dark mode gradients (warm ink) */
@@ -153,7 +145,7 @@ All colors MUST be HSL.
 
     /* Premium Dashboard Tiles - Dark Mode */
     --accent-lime: 41 72% 58%;
-    --page-bg: 220 10% 9%;
+    --page-bg: var(--background);
     --tile-card-bg: 220 10% 13%;
     --tile-card-border: 41 18% 26%;
     --ink-900: 44 25% 92%;
@@ -905,9 +897,7 @@ All colors MUST be HSL.
   border-bottom-right-radius: 11px;
 }
 
-/* Gold message bubbles use ink in both light and dark app themes. The global
-   light-mode primary-foreground is cream, which is only ~2.6:1 on PULSE gold
-   and makes normal-size chat copy unnecessarily difficult to read. */
+/* Keep the ink contrast when gold bubbles appear inside a custom theme. */
 .chat-outgoing-bubble {
   color: hsl(220 10% 10%);
 }

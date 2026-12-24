@@ -4,7 +4,9 @@ import { format, isToday, isTomorrow } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useUpcomingPlay } from '@/hooks/useUpcomingPlay';
 
-function whenLabel(d: Date): string {
+function whenLabel(d: Date, dateOnly: boolean): string {
+  // The round robin list gives us a local calendar day, without a start time.
+  if (dateOnly) return isToday(d) ? "Today" : isTomorrow(d) ? "Tomorrow" : format(d, "EEE, MMM d");
   if (isToday(d)) return `Today · ${format(d, 'h:mm a')}`;
   if (isTomorrow(d)) return `Tomorrow · ${format(d, 'h:mm a')}`;
   return format(d, 'EEE, MMM d · h:mm a');
@@ -43,22 +45,22 @@ export function UpcomingPlaySection() {
         <span className="text-xs text-muted-foreground">{items.length}</span>
       </div>
 
-      <div className="space-y-2">
+      <div className="divide-y divide-border/70">
         {shown.map((it) => {
           const Icon = it.kind === 'round_robin' ? Users : Calendar;
           return (
             <button
               key={it.key}
               onClick={() => navigate(it.href)}
-              className="pulse-press w-full flex items-center gap-3 p-3 rounded-2xl bg-card border border-border/70 hover:bg-muted/30 text-left"
+              className="pulse-press w-full flex items-center gap-3 py-3 rounded-xl hover:bg-muted/40 text-left"
             >
-              <div className="h-9 w-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <div className="h-10 w-10 rounded-full bg-primary/15 text-amber-900 dark:text-amber-300 flex items-center justify-center shrink-0">
                 <Icon className="h-4 w-4" />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{it.title}</p>
                 <p className="text-xs text-muted-foreground truncate">
-                  <span className="capitalize">{whenLabel(it.date)}</span> · {it.subtitle}
+                  <span className="capitalize">{whenLabel(it.date, it.kind === 'round_robin')}</span> · {it.subtitle}
                   {it.role === 'host' ? ' · Hosting' : ''}
                 </p>
               </div>

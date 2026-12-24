@@ -75,16 +75,16 @@ export default function SelfAssessment() {
     hasResult && (a.phase === "result" || mode === "view");
 
   return (
-    <div className="skill-studio skill-account container mx-auto max-w-4xl px-4 py-5 pb-24">
+    <div className="skill-studio skill-account pb-24 pt-1">
       {shareAttempt?.scoring_snapshot && <Suspense fallback={<p role="status" className="skill-help">Opening your share card…</p>}><AssessmentShareDialog key={shareAttempt.id} snapshot={shareAttempt.scoring_snapshot} completedAt={shareAttempt.completed_at} playerName={playerName} onClose={() => setShareAttempt(null)} /></Suspense>}
       {/* In-page top row (global header/bottom nav are untouched). */}
       <div className="flex items-center justify-between gap-2 mb-4">
-        <Button variant="ghost" size="sm" className="-ml-2 group" onClick={() => navigate(-1)}>
+        <Button variant="ghost" size="sm" className="-ml-2 group min-h-11" onClick={() => navigate(-1)}>
           <ArrowLeft className="w-4 h-4 mr-1.5 motion-safe:transition-transform motion-safe:group-hover:-translate-x-0.5" />
           Back
         </Button>
         {a.history.length > 0 && (a.phase !== "in_progress" || mode === 'view') && (
-          <Button variant="ghost" size="sm" onClick={() => { setSelectedHistory(null); setShowHistory((v) => !v); }}>
+          <Button variant="ghost" size="sm" className="min-h-11" onClick={() => { setSelectedHistory(null); setShowHistory((v) => !v); }}>
             <History className="w-4 h-4 mr-1.5" /> {showHistory ? "Hide history" : "History"}
           </Button>
         )}

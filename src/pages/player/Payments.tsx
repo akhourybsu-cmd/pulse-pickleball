@@ -1,12 +1,13 @@
+import type { Tables } from "@/integrations/supabase/types";
 import { useAccountSessionState } from '@/lib/accountSession';
 import { VenuePaymentHandoff } from '@/components/venue/VenuePaymentHandoff';
 import { VenueAdminPageHeader } from "@/components/venue/VenueAdminPageHeader";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { AccountPageHeader } from "@/components/profile/AccountPageHeader";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { refreshPaymentWorkspace } from '@/lib/venues/paymentRefresh';
 import {
-  ArrowLeft,
   CreditCard,
   LockKeyhole,
   ReceiptText,
@@ -83,8 +84,8 @@ function PaymentWorkspace({ venueId: scopedVenueId }: { venueId?: string } = {})
       paymentApi<{
         orders: PaymentOrder[];
         has_more: boolean;
-        legacy_leagues: any[];
-        legacy_tournaments: any[];
+        legacy_leagues: Pick<Tables<"league_slot_purchases">, "id" | "amount_cents" | "currency" | "status">[];
+        legacy_tournaments: Pick<Tables<"tournaments_events">, "id" | "name" | "payment_status">[];
       }>("history", { venue_id: venueId, page }),
     staleTime: 15_000,
     refetchInterval: 30_000,
@@ -98,6 +99,7 @@ function PaymentWorkspace({ venueId: scopedVenueId }: { venueId?: string } = {})
       }>("wallet"),
     enabled: !!user && !!config.data && config.data.mode !== "off" && !venueId,
   });
+  const { refetch: refreshHistory } = history;
   const reconciled = useRef("");
   useEffect(() => {
     const order = params.get("order");
@@ -110,15 +112,15 @@ function PaymentWorkspace({ venueId: scopedVenueId }: { venueId?: string } = {})
       return;
     reconciled.current = order;
     paymentApi("reconcile", { order_id: order })
-      .then(() => history.refetch())
+      .then(() => refreshHistory())
       .catch((error) => toast.error(error.message));
-  }, [params, config.data]); // Confirmation is server-verified; a return URL is not proof of payment.
+  }, [params, config.data, refreshHistory]); // Only server verification confirms payment.
   const action = async (name: string, values: Record<string, unknown> = {}) => {
     if (actionLock.current) return;
     actionLock.current = true;
     setBusy(name);
     try {
-      const result = await paymentApi<any>(name, values);
+      const result = await paymentApi<{ url?: string }>(name, values);
       if (currentScope.current !== scope) return;
       if (['save_card', 'billing_portal', 'receipt', 'resume'].includes(name) && !result?.url) throw new Error('The payment provider did not confirm a secure link. Check your purchase status before trying again.');
       if (result?.url) {
@@ -145,7 +147,7 @@ function PaymentWorkspace({ venueId: scopedVenueId }: { venueId?: string } = {})
   const refreshAction = (
           <Button
             variant="outline"
-            className="h-11 rounded-xl"
+            className={scopedVenueId ? "h-11 rounded-xl" : "h-11 rounded-full border-white/25 hover:bg-white/10 hover:text-white"}
             onClick={async () => {
               setRefreshing(true);
               try { await refreshPaymentWorkspace(client, venueId, user?.id); }
@@ -159,29 +161,17 @@ function PaymentWorkspace({ venueId: scopedVenueId }: { venueId?: string } = {})
           </Button>
   );
   return (
-    <div className={scopedVenueId ? "space-y-6 font-sans" : "mx-auto w-full max-w-6xl space-y-6 px-4 py-6 pb-24 font-sans sm:px-6 lg:py-9"}>
-      {scopedVenueId ? <VenueAdminPageHeader title="Venue finances" description="Your rental collections, checkout policies and player requests. PULSE add-on bills are separate.">{refreshAction}</VenueAdminPageHeader> : <header>
-        {!scopedVenueId && <Link
-          to="/player/profile"
-          className="inline-flex min-h-10 items-center gap-2 text-sm text-muted-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Profile
-        </Link>}
-        <div className="mt-3 flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="font-sans text-3xl font-semibold tracking-tight sm:text-4xl">
-              {venueId ? "Venue finances" : "Payments & purchases"}
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
-              {venueId
-                ? "Your rental collections, checkout policies and player requests. PULSE add-on bills are separate."
-                : "Secure payment methods and a clear record of what you paid for, who received it, and any refunds."}
-            </p>
-          </div>
-          {refreshAction}
-        </div>
-      </header>}
+    <div className={scopedVenueId ? "space-y-6 font-sans" : "mx-auto w-full max-w-6xl space-y-6 px-4 pb-24 font-sans sm:px-6"}>
+      {scopedVenueId ? <VenueAdminPageHeader title="Venue finances" description="Your rental collections, checkout policies and player requests. PULSE add-on bills are separate.">{refreshAction}</VenueAdminPageHeader> : (
+        <AccountPageHeader
+          title={venueId ? "Venue finances" : "Payments & purchases"}
+          icon={CreditCard}
+          subtitle={venueId
+            ? "Your rental collections, checkout policies and player requests. PULSE add-on bills are separate."
+            : "Manage payment methods, review purchases and track refunds."}
+          action={refreshAction}
+        />
+      )}
       {invalidReturn && <p role="alert" className="rounded-xl border p-4 text-sm">This payment connection return could not be matched to a venue. Open that venue’s payment settings and start the connection again. No account has been changed here.</p>}
       {config.data?.ready === false && config.data.mode !== 'off' && <p role="status" className="rounded-xl border p-4 text-sm">{venueId ? 'Stripe setup: ' : ''}{config.data.setup_issues?.join(' ') || 'New payment setup is temporarily unavailable.'} Existing purchase records remain available.</p>}
       {config.data?.mode === "test" && (

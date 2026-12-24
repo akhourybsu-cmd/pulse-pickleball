@@ -1,6 +1,5 @@
 .rr-wizard { --primary-foreground: 220 10% 10%; min-height: 100dvh; background: hsl(var(--background)); padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
-.rr-wizard-header { position: relative; border-bottom: 1px solid hsl(var(--primary) / .25); background: hsl(var(--secondary)); color: hsl(var(--secondary-foreground)); padding: env(safe-area-inset-top) clamp(16px, 3vw, 56px) 0; }
-.rr-header-pulse { position: absolute; bottom: -8px; left: 0; width: 100%; height: 18px; color: hsl(var(--primary)); opacity: .7; pointer-events: none; }
+.rr-wizard-header { position: relative; background: var(--pulse-ink); color: white; padding: env(safe-area-inset-top) clamp(16px, 3vw, 56px) 0; }
 .rr-header-inner { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; }
 .rr-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .19em; text-transform: uppercase; }
 .rr-header-label { border-left: 1px solid hsl(var(--secondary-foreground) / .2); padding-left: 24px; margin-left: 24px; }
@@ -54,9 +53,7 @@
   .rr-review-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .rr-heartbeat { stroke-dasharray: 1; animation: rr-trace 1.4s ease-out both; }
 }
-@keyframes rr-trace { from { stroke-dashoffset: 1; opacity: .3; } to { stroke-dashoffset: 0; opacity: 1; } }
 @media (min-width: 1024px) {
   .rr-picker[data-state] { width: min(960px, calc(100vw - 96px)); left: 0; right: 0; margin-inline: auto; height: 86dvh; }
 }
@@ -135,8 +132,8 @@
   mask-image: linear-gradient(transparent, #000 48%);
 }
 
-.rr-masthead { flex-shrink: 0; padding: 12px clamp(16px, 3vw, 56px) 14px; }
-.rr-wizard .setup-header { padding-block: .875rem; }
+.rr-masthead { flex-shrink: 0; padding: 0 clamp(16px, 3vw, 56px); margin-bottom: 14px; background: linear-gradient(180deg, var(--pulse-ink), #162d40); }
+.rr-wizard .setup-header { padding: .5rem 0 .875rem; background: transparent; border-radius: 0; box-shadow: none; }
 .rr-wizard .setup-progress { margin-top: .75rem; }
 .rr-wizard .setup-error { margin: 0; font-size: .8125rem; color: hsl(var(--foreground)); }
 .rr-wizard :is(.rr-review-grid, .rr-schedule-grid) { gap: .875rem; }
@@ -162,8 +159,8 @@
 .rr-wizard .rr-step-link.is-current .rr-step-number { color: hsl(var(--primary-foreground)); }
 .rr-step-viewport { scroll-padding-block: 1.25rem; }
 @media (max-width: 767px) {
-  .rr-masthead { padding: 10px; }
-  .rr-wizard .setup-header { padding: .8125rem .875rem; }
+  .rr-masthead { padding-inline: 16px; margin-bottom: 10px; }
+  .rr-wizard .setup-header { padding-block: .5rem .8125rem; }
   .rr-wizard .setup-header .player-court { right: 6.25rem; }
   .rr-wizard .setup-header .detail-title { font-size: clamp(1.125rem, 5vw, 1.375rem); }
   .rr-wizard .rr-header-inner { gap: .25rem; }
@@ -187,7 +184,7 @@
   .rr-wizard .rr-step-card { padding: .875rem .75rem; }
 }
 @media (max-height: 600px) {
-  .rr-masthead { padding-block: 6px; }
+  .rr-masthead { margin-bottom: 6px; }
   .rr-wizard .setup-header { padding-block: .5rem; }
   .rr-wizard .setup-progress { margin-top: .4375rem; }
   .rr-wizard .rr-step-header { margin-bottom: .875rem; }

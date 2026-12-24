@@ -154,7 +154,7 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
           onValueChange={(q) => update({ q })}
           className="h-11 rounded-xl border-border/70 bg-card text-base shadow-none lg:text-sm"
         />
-        <div className="grid grid-cols-4 gap-1 rounded-2xl border border-border/70 bg-muted/50 p-1" role="group" aria-label="Event dates">
+        <div className="grid grid-cols-4 gap-1 rounded-2xl bg-muted/80 p-1" role="group" aria-label="Event dates">
           {dateRangeFilters.map(({ value, label }) => (
             <button
               key={value}
@@ -178,10 +178,10 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
               aria-pressed={eventType === value}
               onClick={() => update({ type: value })}
               className={cn(
-                "pulse-press flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-1 py-1.5 text-xs font-semibold leading-tight max-[359px]:flex-col max-[359px]:gap-1",
+                "pulse-press flex min-h-11 items-center justify-center gap-1.5 rounded-full px-1 py-1.5 text-xs font-semibold leading-tight max-[359px]:flex-col max-[359px]:gap-1",
                 eventType === value
-                  ? "border-transparent bg-primary text-[#17191c] shadow-sm"
-                  : "border-border/70 bg-card text-muted-foreground hover:text-foreground",
+                  ? "bg-foreground text-background"
+                  : "bg-muted/70 text-muted-foreground hover:text-foreground hover:bg-muted",
               )}
             >
               <span className="shrink-0" aria-hidden="true">{icon}</span>{label}
@@ -212,7 +212,7 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
           </div>
         ) : filteredEvents.length === 0 ? (
           // Per-filter empty state — honest copy, helpful CTAs
-          <div className="play-controls rounded-2xl border border-border/70 bg-card px-4 py-10 text-center sm:py-12">
+          <div className="play-controls px-4 py-10 text-center sm:py-12">
             <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
               <Calendar className="w-5 h-5 text-muted-foreground/70" />
             </div>

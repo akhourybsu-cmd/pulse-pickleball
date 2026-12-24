@@ -181,7 +181,6 @@ const NewEvent = lazy(() => import("./pages/NewEvent"));
 const EventDetail = lazy(() => import("./pages/EventDetail"));
 const EventMatchEntry = lazy(() => import("./pages/EventMatchEntry"));
 const DemoTour = lazy(() => import("./pages/DemoTour"));
-const RoundRobinHub = lazy(() => import("./pages/RoundRobinHub"));
 const CreateRoundRobin = lazy(() => import("./pages/CreateRoundRobin"));
 const RoundRobinDetail = lazy(() => import("./pages/RoundRobinDetail"));
 const RoundRobinEntry = lazy(() => import("./pages/RoundRobinEntry"));
@@ -994,7 +993,9 @@ const AppContent = () => {
             path="/events/:eventId/add-match"
             element={<AuthGuard><EventMatchEntry /></AuthGuard>}
           />
-          <Route path="/round-robin" element={<PageTransition><RoundRobinHub /></PageTransition>} />
+          <Route path="/round-robin" element={<AuthGuard><PlayerAppShell /></AuthGuard>}>
+            <Route index element={<MyRoundRobinsPage />} />
+          </Route>
           {/* Wizard writes to the DB on submit and reads getUser() on submit.
               Wrap in AuthGuard so unauthenticated visitors are bounced before
               filling out the multi-step form (avoids losing their work). */}

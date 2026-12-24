@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, type LucideIcon } from "lucide-react";
 
@@ -5,42 +6,32 @@ export function AccountPageHeader({
   title,
   subtitle,
   icon: Icon,
+  action,
 }: {
   title: string;
   subtitle: string;
   icon: LucideIcon;
+  action?: ReactNode;
 }) {
   return (
-    <header className="account-settings-header">
-      <div className="mx-auto max-w-3xl px-4 pb-6 pt-5 sm:px-6 sm:pb-8">
-        <Link
-          to="/player/profile"
-          className="inline-flex min-h-10 items-center gap-2 rounded-full border border-border/60 bg-card/80 px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Profile & account
-        </Link>
-        <div className="mt-6 flex items-start justify-between gap-4">
+    <header className="account-settings-header pulse-band text-white">
+      <div className={action ? "mx-auto max-w-6xl pb-5 sm:pb-6" : "mx-auto max-w-3xl px-4 pb-5 sm:px-6 sm:pb-6"}>
+        <div className="flex flex-wrap items-center justify-between gap-x-2 pb-3">
+          <Link
+            to="/player/profile"
+            className="pulse-press -ml-2 inline-flex min-h-11 items-center gap-2 rounded-full px-2 text-sm font-medium text-white/90 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Profile &amp; account
+          </Link>
+          {action}
+        </div>
+        <div className="flex items-start gap-3">
+          <Icon className="mt-1 h-6 w-6 shrink-0 text-amber-300" strokeWidth={1.75} aria-hidden />
           <div className="min-w-0">
-            <p className="mb-2 flex flex-wrap items-center gap-x-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              <span className="font-extrabold tracking-[0.22em] text-foreground">
-                PULSE
-              </span>
-              <span aria-hidden className="h-1 w-1 rounded-full bg-primary" />
-              Account settings
-            </p>
-            <h1 className="break-words text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
+            <h1 className="break-words font-display text-2xl font-bold leading-tight tracking-tight sm:text-3xl">
               {title}
             </h1>
-            <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
-              {subtitle}
-            </p>
-          </div>
-          <div className="mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-foreground sm:h-14 sm:w-14">
-            <Icon
-              className="h-5 w-5 sm:h-6 sm:w-6"
-              strokeWidth={1.75}
-              aria-hidden
-            />
+            <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-white/80">{subtitle}</p>
           </div>
         </div>
       </div>

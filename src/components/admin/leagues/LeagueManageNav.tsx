@@ -21,7 +21,7 @@ export function LeagueManageNav({
   return (
     <>
       <aside className="sticky top-[calc(var(--player-shell-header-height,65px)_+_0.75rem)] hidden w-56 shrink-0 self-start lg:block xl:w-60">
-        <nav aria-label="League management" className="lg-scroll-area max-h-[calc(100dvh_-_var(--player-shell-header-height,65px)_-_1.5rem)] space-y-3 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-2.5">
+        <nav aria-label="League management" className="lg-scroll-area max-h-[calc(100dvh_-_var(--player-shell-header-height,65px)_-_1.5rem)] space-y-3 overflow-y-auto overscroll-contain border-r border-border/65 py-1 pr-3">
           {GROUPS.map(group => {
             const items = tabs.filter(tab => tab.group === group);
             if (!items.length) return null;
@@ -50,7 +50,7 @@ function SectionButton({ tab, active, onSelect, compact = false, count }: { tab:
       className={cn(
         "pulse-press flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        active ? "border-primary/40 bg-primary/10 text-foreground shadow-[inset_3px_0_0_hsl(var(--primary))]" : "border-transparent text-foreground hover:border-border hover:bg-muted/60 active:bg-muted",
+        active ? "border-transparent bg-primary/15 text-foreground" : "border-transparent text-foreground hover:border-border hover:bg-muted/60 active:bg-muted",
       )}
     >
       <Icon className={cn("h-[18px] w-[18px] shrink-0", active ? "text-[color:var(--lg-accent-gold)]" : "text-muted-foreground")} aria-hidden />
@@ -82,9 +82,9 @@ function MobileSectionPicker({ active, onChange, tabs, actionCount }: {
           <button
             type="button"
             aria-label={`League sections: ${activeDef.label}`}
-            className="pulse-press flex min-h-[3.25rem] min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50 active:bg-muted sm:gap-3 sm:px-3"
+            className="pulse-press flex min-h-[3.25rem] min-w-0 flex-1 items-center gap-2 rounded-xl bg-muted/70 px-2.5 py-1.5 text-left transition-colors hover:bg-muted/50 active:bg-muted sm:gap-3 sm:px-3"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-[color:var(--lg-accent-gold)]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[color:var(--lg-accent-gold)]">
               <ActiveIcon className="h-[17px] w-[17px]" aria-hidden />
             </span>
             <span className="min-w-0 flex-1">

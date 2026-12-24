@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
-import { isFuture } from 'date-fns';
+import { isFuture, parseISO } from 'date-fns';
 import { useMyEventRegistrations } from '@/hooks/useEventRegistrations';
 import { useAuthState } from '@/hooks/useAuthState';
-import { fetchUserRoundRobinEvents } from '@/lib/roundRobin/userEvents';
+import { usePlayerRoundRobins } from '@/hooks/usePlayerRoundRobins';
 
 /**
  * Aggregates everything a player has coming up for pickleball play into one
@@ -40,57 +39,22 @@ interface RegistrationRow {
   } | null;
 }
 
-const isActiveRR = (status: string) => status === 'draft' || status === 'live';
-
 export function useUpcomingPlay() {
   const { user, loading: authLoading } = useAuthState();
   const userId = user?.id;
   const { registrations, isLoading: regLoading } = useMyEventRegistrations();
-  const [rrItems, setRrItems] = useState<UpcomingPlayItem[]>([]);
-  const [rrLoading, setRrLoading] = useState(true);
-
-  useEffect(() => {
-    if (authLoading) return;
-
-    let cancelled = false;
-    const run = async () => {
-      try {
-        if (!userId) return;
-        setRrLoading(true);
-
-        const userEvents = await fetchUserRoundRobinEvents(userId);
-        if (cancelled) return;
-
-        const byId = new Map<string, UpcomingPlayItem>();
-        userEvents.forEach(({ event: e, role }) => {
-          if (!e || e.voided || !isActiveRR(e.status) || byId.has(e.id)) return;
-          byId.set(e.id, {
-            key: `rr-${e.id}`,
-            kind: 'round_robin',
-            title: e.name,
-            subtitle:
-              e.status === 'live' && e.current_round
-                ? `Round robin · Round ${e.current_round}${e.num_rounds ? ` of ${e.num_rounds}` : ''}`
-                : 'Round robin',
-            date: new Date(e.date),
-            href: `/round-robin/${e.id}`,
-            role: role === 'host' ? 'host' : 'playing',
-          });
-        });
-
-        setRrItems(Array.from(byId.values()));
-      } catch {
-        // Non-fatal: fall back to just event registrations.
-        if (!cancelled) setRrItems([]);
-      } finally {
-        if (!cancelled) setRrLoading(false);
-      }
-    };
-    run();
-    return () => {
-      cancelled = true;
-    };
-  }, [authLoading, userId]);
+  const { data, isLoading: rrLoading } = usePlayerRoundRobins(authLoading ? undefined : userId);
+  const rrItems: UpcomingPlayItem[] = (data?.active ?? []).map(({ event, role }) => ({
+    key: `rr-${event.id}`,
+    kind: 'round_robin',
+    title: event.name,
+    subtitle: event.status === 'live' && event.current_round
+      ? `Round robin · Round ${event.current_round}${event.num_rounds ? ` of ${event.num_rounds}` : ''}`
+      : 'Round robin',
+    date: parseISO(event.date),
+    href: `/round-robin/${event.id}`,
+    role: role === 'host' ? 'host' : 'playing',
+  }));
 
   const eventItems: UpcomingPlayItem[] = ((registrations as RegistrationRow[] | undefined) ?? [])
     .filter((r) => r.event && r.status !== 'cancelled' && isFuture(new Date(r.event.start_time)))
@@ -105,5 +69,5 @@ export function useUpcomingPlay() {
 
   const items = [...eventItems, ...rrItems].sort((a, b) => a.date.getTime() - b.date.getTime());
 
-  return { items, loading: regLoading || rrLoading };
+  return { items, loading: authLoading || regLoading || rrLoading };
 }

@@ -105,12 +105,12 @@
 .community-clubhouse .chat-outgoing-bubble {
   color: hsl(var(--primary-foreground));
 }
-.community-clubhouse .club-header {
+.community-clubhouse .club-header.pulse-band {
   flex-shrink: 0;
   width: 100%;
-  max-width: 1400px;
-  margin-inline: auto;
-  padding-inline: var(--club-gutter);
+  max-width: none;
+  margin-inline: 0;
+  padding: 0 max(var(--club-gutter), (100% - 1340px) / 2);
 }
 .community-clubhouse .club-identity-content {
   min-height: 116px;
@@ -120,6 +120,10 @@
 .community-clubhouse .club-identity-photo {
   opacity: .62;
   mask-image: linear-gradient(90deg, transparent, #0006 70%, #000);
+}
+.community-clubhouse .club-header .club-identity-content {
+  padding-left: .25rem;
+  padding-top: .5rem;
 }
 .community-clubhouse .detail-title { margin-block: 5px; }
 .community-clubhouse .club-identity-mark {
@@ -299,11 +303,7 @@
   font-size: 12px;
   color: hsl(var(--muted-foreground));
 }
-.club-feed-stats span {
-  border: 1px solid hsl(var(--border));
-  border-radius: 7px;
-  padding: 6px 10px;
-}
+.club-feed-stats span + span { padding-left: .625rem; border-left: 1px solid hsl(var(--border)); }
 @media (max-width: 767px) {
   .club-identity-content {
     min-height: 130px;

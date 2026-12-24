@@ -1,25 +1,29 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Badge } from "@/components/ui/badge";
 import { Calendar, MapPin, Users, Clock, Trophy } from "lucide-react";
 import { format, isPast, parseISO } from "date-fns";
 import { roundRobinPath } from "@/lib/roundRobin/sharing";
+import { Skeleton } from "@/components/ui/skeleton";
+import { playerRoundRobinsKey } from "@/hooks/usePlayerRoundRobins";
 import { RoundRobinEventDetailDialog } from "./RoundRobinEventDetailDialog";
 
-export function AvailableRoundRobinEvents({ userId }: { userId: string | null }) {
+export function AvailableRoundRobinEvents({ userId }: { userId: string }) {
   const navigate = useNavigate();
+  const client = useQueryClient();
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
-  const { data: events = [], refetch } = useQuery({
+  const { data: events = [], refetch, isLoading, isError } = useQuery({
     queryKey: ['available-round-robin-events', userId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('round_robin_events')
-        .select('*')
+        .select('id, name, date, location, registration_deadline, max_players, organizer_id')
+        .not('voided', 'is', true)
         .eq('is_published', true)
         .eq('registration_mode', 'open_registration')
         .or(`registration_deadline.is.null,registration_deadline.gt.${new Date().toISOString()}`)
@@ -80,32 +84,38 @@ export function AvailableRoundRobinEvents({ userId }: { userId: string | null })
 
       return enrichedEvents;
     },
+    staleTime: 0,
     enabled: !!userId
   });
 
-  if (events.length === 0) {
+  if (isLoading) return <Skeleton role="status" aria-label="Loading open events" className="h-32" />;
+  if (isError) {
     return (
-      <Card>
-        <CardContent className="p-12 text-center">
-          <Calendar className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-          <h3 className="text-lg font-semibold mb-2">No events available</h3>
-          <p className="text-muted-foreground">
-            There are no open registration events at this time. Check back soon!
-          </p>
-        </CardContent>
-      </Card>
+      <div role="alert" className="flex items-center justify-between gap-2">
+        Couldn’t load open events.
+        <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+      </div>
+    );
+  }
+  if (!events.length) {
+    return (
+      <div className="px-4 py-10 text-center">
+        <Calendar aria-hidden className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+        <h2 className="font-semibold">No events open for registration</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Check back later or ask a host for an invite.</p>
+      </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {events.map((event) => {
         const eventDate = parseISO(event.date + 'T00:00:00');
         const deadline = event.registration_deadline ? parseISO(event.registration_deadline) : null;
         const isFull = event.max_players !== null && event.confirmed_count >= event.max_players;
 
         return (
-          <Card key={event.id} className="hover:shadow-lg transition-shadow">
+          <Card key={event.id} className="min-w-0">
             <CardHeader>
               <div className="flex items-start justify-between gap-2">
                 <CardTitle className="text-lg">{event.name}</CardTitle>
@@ -115,7 +125,7 @@ export function AvailableRoundRobinEvents({ userId }: { userId: string | null })
                   </Badge>
                 )}
               </div>
-              <CardDescription className="space-y-1">
+              <div className="space-y-1 text-sm text-muted-foreground">
                 <div className="flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5" />
                   <span>{format(eventDate, 'EEE, MMM d, yyyy')}</span>
@@ -126,7 +136,7 @@ export function AvailableRoundRobinEvents({ userId }: { userId: string | null })
                     <span>{event.location}</span>
                   </div>
                 )}
-              </CardDescription>
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-2 text-sm">
@@ -162,7 +172,7 @@ export function AvailableRoundRobinEvents({ userId }: { userId: string | null })
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2">
+              <div className="flex flex-wrap gap-2 pt-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -193,7 +203,10 @@ export function AvailableRoundRobinEvents({ userId }: { userId: string | null })
           isOpen={!!selectedEventId}
           onClose={() => setSelectedEventId(null)}
           userId={userId}
-          onJoinSuccess={refetch}
+          onJoinSuccess={() => {
+            void client.invalidateQueries({ queryKey: playerRoundRobinsKey(userId) });
+            void refetch();
+          }}
         />
       )}
     </div>

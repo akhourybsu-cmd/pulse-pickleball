@@ -400,7 +400,7 @@ export default function MyGuests() {
           {showArchived ? "Show current guests" : "Show archived guests"}
         </Button>
         {/* Add + search */}
-        <div className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-sm p-3 space-y-2.5 shadow-[0_8px_30px_-18px_hsl(var(--foreground)/0.25)]">
+        <div className="space-y-3 border-b border-border/60 pb-4">
           <div className="space-y-1"><h2 className="text-sm font-semibold">Add to your guest roster</h2><p className="text-xs text-muted-foreground">Save once. Select them for your next round robin.</p></div>
           <div className="grid grid-cols-1 min-[480px]:grid-cols-[minmax(0,1fr)_7.5rem] sm:grid-cols-[minmax(0,1fr)_7.5rem_auto] gap-2">
             <Input
@@ -578,7 +578,7 @@ export default function MyGuests() {
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border/70 bg-card/50 p-8 text-center">
+          <div className="px-4 py-8 text-center">
             <span className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
               <Users className="h-5 w-5" />
             </span>

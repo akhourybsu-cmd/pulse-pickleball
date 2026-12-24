@@ -152,7 +152,19 @@
 .rr-player-page > header { flex-shrink: 0; padding-top: env(safe-area-inset-top); }
 .rr-player-topbar { height: 56px; }
 .rr-player-topbar a img, .rr-player-topbar a svg { max-height: 48px; }
-.rr-player-identity { padding-top: .625rem; }
+.rr-title-row {
+  background: radial-gradient(ellipse at 90% 120%, #254f71, transparent 70%),
+    linear-gradient(180deg, var(--pulse-ink), #162d40);
+}
+.rr-title-row .player-detail-hero {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.rr-title-row .rr-event-identity { padding-top: .375rem; }
+.rr-title-row .player-detail-art { right: -1rem; }
+.rr-event-page .rr-player-identity { padding-top: 0; }
 .rr-player-event-header {
   display: flex;
   align-items: center;
@@ -166,7 +178,6 @@
 }
 .rr-player-event-header > .min-w-0 { padding-right: 3rem; }
 @media (max-width: 767px) {
-  .rr-player-identity { padding-inline: 12px; }
   .rr-player-event-header { padding: .6875rem .75rem; }
   .rr-player-event-header .player-court-shot { display: none; }
   .rr-player-event-header > .min-w-0 { padding-right: 0; }
@@ -236,7 +247,7 @@
 }
 @media (max-width: 767px) {
   .rr-event-main { padding-top: 14px; }
-  .rr-host-mission-inner { gap: 12px; padding: 14px; }
+  .rr-host-mission-inner { gap: 12px; padding-block: 10px; }
   .rr-host-mission-content { display: block; }
   .rr-host-mission-action { margin-top: 10px; }
   .rr-host-mission-action button { width: 100%; }
