@@ -20,4 +20,5 @@ export async function installControlSchema(db: PGlite) {
   await db.exec(guests.slice(guests.indexOf('CREATE OR REPLACE FUNCTION public.guard_guest_roster_identity()'), guests.indexOf('CREATE OR REPLACE FUNCTION public.my_round_robin_registrations')));
   await db.exec(guests.slice(guests.indexOf('CREATE OR REPLACE FUNCTION public.link_claimed_guest_match_participant()'), guests.indexOf('-- Repair unambiguous history')));
   await db.exec(sql('20261003200000_round_robin_control_safety.sql'));
+  await db.exec(sql('20261224120000_round_robin_score_conflicts.sql'));
 }

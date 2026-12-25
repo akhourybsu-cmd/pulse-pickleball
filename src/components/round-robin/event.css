@@ -212,6 +212,13 @@
 /* Clip transformed slides without allowing focus to scroll the viewport sideways. */
 .rr-schedule-carousel > .overflow-hidden { overflow: clip; }
 .rr-court-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.rr-score-feedback {
+  font-size: .8125rem;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--rr-danger);
+}
 .rr-court-card .rr-button.bg-primary:disabled, .rr-command-court-action .rr-button:disabled {
   background: hsl(var(--muted));
   color: hsl(var(--muted-foreground));

@@ -1,3 +1,4 @@
+import { hasAssignedPlayers } from './scheduleDisplay';
 import { roundProgress } from './roundProgress';
 import type { StandingsSeatRow } from './standings';
 
@@ -12,6 +13,7 @@ export interface CommandMatch extends StandingsSeatRow {
   abandoned_reason?: string | null;
   voided_at?: string | null;
   superseded_by_schedule_id?: string | null;
+  match_id?: string | null;
   team1: string[];
   team2: string[];
 }
@@ -37,8 +39,8 @@ export function commandSchedule(matches: CommandMatch[], currentRound: number) {
   };
 }
 
-export function canScoreCommandMatch(match: CommandMatch, status: string, currentRound: number, voided: boolean) {
+export function canScoreCommandMatch(match: Omit<CommandMatch, 'team1' | 'team2'>, status: string, currentRound: number, voided: boolean) {
   return !voided && status === 'live' && match.round_no === currentRound && !match.is_bye &&
     !match.abandoned && !match.voided_at && !match.superseded_by_schedule_id &&
-    match.team1_score === null && match.team2_score === null;
+    !match.match_id && match.team1_score === null && match.team2_score === null && hasAssignedPlayers(match);
 }

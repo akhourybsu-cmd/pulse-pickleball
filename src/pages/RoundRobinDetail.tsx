@@ -54,7 +54,10 @@ import { AuditHistoryDialog, type AuditEntry } from "@/components/round-robin/Au
 import { EditNotifications } from "@/components/round-robin/EditNotifications";
 import { PlayerRoundRobinView } from "@/components/round-robin/PlayerRoundRobinView";
 import { PageHeader } from "@/components/PageHeader";
-import { z } from "zod";
+import { useQueryClient } from "@tanstack/react-query";
+import { ScoreAction } from "@/components/round-robin/ScoreAction";
+import { canScoreCommandMatch } from "@/lib/roundRobin/commandCenter";
+import { scoreSubmission, type ScoreDraft } from "@/lib/roundRobin/scoreSubmission";
 import { cn } from "@/lib/utils";
 import {
   findParticipantLiveMatch,
@@ -94,15 +97,6 @@ import { roundProgress } from "@/lib/roundRobin/roundProgress";
 
 import { EventTabs } from "@/components/round-robin/EventTabs";
 import { persistRosterAdditions } from "@/lib/roundRobin/persistRosterAdditions";
-
-// Score validation schema
-const scoreSchema = z.object({
-  team1_score: z.number().int().min(0).max(99),
-  team2_score: z.number().int().min(0).max(99),
-}).refine(
-  (data) => Math.abs(data.team1_score - data.team2_score) >= 2,
-  { message: "The winning team must lead by at least 2 points" }
-);
 
 interface Event {
   venue_id?: string | null;
@@ -212,13 +206,6 @@ interface ScheduleMatch {
   abandoned_reason?: string | null;
 }
 
-interface MatchScore {
-  [matchId: string]: {
-    team1_score?: number;
-    team2_score?: number;
-  };
-}
-
 /**
  * Small side-by-side avatar pair for a team on the schedule card.
  * Registered players show their uploaded avatar; anyone without one
@@ -246,6 +233,7 @@ function SeatAvatars({
 
 export default function RoundRobinDetail() {
   const eventAction = useRoundRobinAction();
+  const queryClient = useQueryClient();
   const { id, groupId } = useParams();
   const { user: authUser } = useAuthState();
   const navigate = useNavigate();
@@ -280,7 +268,7 @@ export default function RoundRobinDetail() {
   };
   const [playerSearch, setPlayerSearch] = useViewState(`round-robin-search:${id}`, "");
   // Don't carry a score draft into a regenerated schedule.
-  const [scores, setScores] = useViewState<MatchScore>(`round-robin-scores:${id}:${event?.schedule_version}`, {});
+  const [scores, setScores] = useViewState<Record<string, ScoreDraft>>(`round-robin-scores:${id}:${event?.schedule_version}`, {});
   const [savingScore, setSavingScore] = useState<string | null>(null);
   const scoreActionRef = useRef(false);
   const startingEventRef = useRef(false);
@@ -293,7 +281,7 @@ export default function RoundRobinDetail() {
   const [completingEvent, setCompletingEvent] = useState(false);
   const fetchRequestRef = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const lastEventReadRef = useRef<{ version: number; error: unknown }>({ version: 0, error: new Error("Refresh the event before editing.") });
+  const lastEventReadRef = useRef<{ version: number; rows: ScheduleMatch[]; error: unknown }>({ version: 0, rows: [], error: new Error("Refresh the event before editing.") });
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [regenConfirmOpen, setRegenConfirmOpen] = useState(false);
   const [deleteMode, setDeleteMode] = useState<'void' | 'hard'>('void');
@@ -496,7 +484,7 @@ export default function RoundRobinDetail() {
         setEvent(eventData as Event);
         setIsOrganizer(!managerResult.error && managerResult.data === true);
         setLoadError(null);
-        lastEventReadRef.current = { version: eventData.schedule_version ?? 0, error: null };
+        lastEventReadRef.current = { version: eventData.schedule_version ?? 0, rows: hydratedSchedule, error: null };
         setUpdatedAt(new Date());
         setPlayers(hydratedPlayers);
         setSchedule(hydratedSchedule);
@@ -507,7 +495,7 @@ export default function RoundRobinDetail() {
       });
     } catch (error: unknown) {
       if (request !== fetchRequestRef.current) return;
-      setLoadError("Could not refresh the event. Your saved scores have not been changed.");
+      setLoadError("Could not refresh the event. Reconnect to check the latest scores.");
       lastEventReadRef.current.error = error;
       console.error("Round-robin refresh failed:", getErrorCode(error), getErrorMessage(error));
       setLoading(false);
@@ -678,6 +666,7 @@ export default function RoundRobinDetail() {
       ...prev,
       [matchId]: {
         ...prev[matchId],
+        error: undefined,
         [team === 'team1' ? 'team1_score' : 'team2_score']: numValue,
       }
     }));
@@ -706,50 +695,52 @@ export default function RoundRobinDetail() {
     });
   };
 
-
-  const handleSaveScore = eventAction.guardClick("Saving score…", async (match: ScheduleMatch) => {
-    if (!event || !userId || scoreActionRef.current || closingRoundRef.current || completingEventRef.current) return;
-
-    const score = scores[match.id];
-    if (score?.team1_score == null || score.team2_score == null) {
-      toast.error("Enter scores for both teams");
-      return;
-    }
-
-    const validation = scoreSchema.safeParse(score);
-    if (!validation.success) {
-      toast.error(validation.error.errors[0].message);
-      return;
-    }
-
+  // Both the live scorer and corrections submit the exact result the host saw.
+  // A lost response may mean a successful commit, so reconcile on either outcome.
+  const saveCourtResult = async (match: ScheduleMatch, first: number, second: number) => {
+    if (!event || !userId || !isOrganizer || match.event_id !== event.id) throw new Error("Refresh the event before saving.");
+    if (loadError) throw new Error("Reconnect and review this court before saving.");
+    if (scoreActionRef.current || closingRoundRef.current || completingEventRef.current) throw new Error("Wait for the current save to finish.");
+    const args = scoreSubmission(match, event.schedule_version ?? 0, first, second);
     scoreActionRef.current = true;
     setSavingScore(match.id);
     try {
-      // Phase-2 immediate sync — submit_rr_match_score atomically updates
-      // round_robin_schedule AND upserts the corresponding matches +
-      // match_participants rows in one server-side transaction. The match
-      // appears in the player's history right away instead of waiting for
-      // event completion. The match-insert trigger fires the rating
-      // recalc automatically (when count_for_rating = true).
-      const { data: matchId, error } = await supabase.rpc("submit_rr_match_score", {
-        p_schedule_id: match.id,
-        p_expected_schedule_version: event.schedule_version ?? 0,
-        p_team1_score: score.team1_score,
-        p_team2_score: score.team2_score,
+      try {
+        const { data: matchId, error } = await supabase.rpc("rr_save_match_score", args);
+        if (error) throw error;
+        if (!matchId) throw new Error("Couldn’t confirm the save. Check this court before retrying.");
+        showCommittedScore(match.id, first, second, matchId);
+        void fetchEventDetails();
+      } catch (error) {
+        const previous = lastEventReadRef.current;
+        await fetchEventDetails();
+        const fresh = lastEventReadRef.current;
+        const saved = fresh.rows.find(row => row.id === match.id && row.event_id === event.id);
+        if (fresh === previous || fresh.error || fresh.version !== args.p_expected_schedule_version ||
+            !saved?.match_id || !countsTowardScore(saved) || saved.team1_score !== first || saved.team2_score !== second ||
+            (match.match_id && saved.match_id !== match.match_id) || getErrorCode(error)) throw error;
+        showCommittedScore(saved.id, first, second, saved.match_id);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["match-history"] });
+      toast.success(match.team1_score === null ? "Score saved" : "Score updated", {
+        description: `Round ${match.round_no} · Court ${match.court_no} · ${first}–${second}`,
       });
-
-      if (error) throw error;
-      if (!matchId) throw new Error("Score save was not confirmed. Please retry.");
-
-      showCommittedScore(match.id, score.team1_score, score.team2_score, matchId);
-      toast.success("Score saved");
-      void fetchEventDetails();
-    } catch (error: unknown) {
-      toast.error(getErrorMessage(error, "Failed to save score"));
-      console.error(error);
     } finally {
       scoreActionRef.current = false;
       setSavingScore(null);
+    }
+  };
+
+  const handleSaveScore = eventAction.guardClick("Saving score…", async (match: ScheduleMatch) => {
+    if (!event || !canScoreCommandMatch(match, event.status, event.current_round || 1, event.voided)) return;
+    const score = scores[match.id];
+    if (score?.team1_score == null || score.team2_score == null) return;
+    try {
+      await saveCourtResult(match, score.team1_score, score.team2_score);
+    } catch (error: unknown) {
+      const message = getErrorMessage(error, "Couldn’t confirm the save. Check this court before retrying.");
+      setScores(prev => ({ ...prev, [match.id]: { ...prev[match.id], error: message } }));
+      toast.error(message);
     }
   });
 
@@ -771,6 +762,7 @@ export default function RoundRobinDetail() {
         p_expected_unscored: unscored,
       });
       if (error) throw error;
+      void queryClient.invalidateQueries({ queryKey: ["match-history"] });
       const result = data as { synced_total?: number } | null;
       toast.success(result?.synced_total !== undefined ? `Event completed - ${result.synced_total} matches in history` : "Event completed");
       await fetchEventDetails();
@@ -1482,27 +1474,10 @@ export default function RoundRobinDetail() {
     }
   });
 
-  const handleEditMatchScore = eventAction.guard("Updating score & player history…", async (matchId: string, team1Score: number, team2Score: number) => {
-    if (!event || !userId) throw new Error("Sign in again before saving.");
-    if (scoreActionRef.current || closingRoundRef.current || completingEventRef.current) throw new Error("Wait for the current save to finish.");
-    scoreActionRef.current = true;
-    setSavingScore(matchId);
-    try {
-      const { data: linkedMatchId, error } = await supabase.rpc("submit_rr_match_score", {
-        p_schedule_id: matchId,
-        p_expected_schedule_version: event.schedule_version ?? 0,
-        p_team1_score: team1Score,
-        p_team2_score: team2Score,
-      });
-      if (error) throw error;
-      if (!linkedMatchId) throw new Error("Score save was not confirmed. Please retry.");
-      showCommittedScore(matchId, team1Score, team2Score, linkedMatchId);
-      toast.success("Score updated");
-      void fetchEventDetails();
-    } finally {
-      scoreActionRef.current = false;
-      setSavingScore(null);
-    }
+  const handleEditMatchScore = eventAction.guard("Updating score & player history…", async (matchId: string, first: number, second: number) => {
+    const match = schedule.find(row => row.id === matchId);
+    if (!match) throw new Error("Refresh and select the match again.");
+    await saveCourtResult(match, first, second);
   });
 
   const removeMatchResult = eventAction.guard("Updating result & player history…", async (matchId: string, action: "void" | "delete") => {
@@ -1528,8 +1503,12 @@ export default function RoundRobinDetail() {
         ...(action === "delete" ? { team1_score: null, team2_score: null, match_id: null } : {}),
       } : row));
       setScores(previous => { const next = { ...previous }; delete next[matchId]; return next; });
+      void queryClient.invalidateQueries({ queryKey: ["match-history"] });
       toast.success(action === "void" ? "Result voided; standings and ratings updated" : "Result deleted; standings and ratings updated");
       await Promise.all([fetchEventDetails(), fetchAuditHistory()]);
+    } catch (error) {
+      void fetchEventDetails();
+      throw error;
     } finally {
       scoreActionRef.current = false;
       setSavingScore(null);
@@ -2106,13 +2085,13 @@ export default function RoundRobinDetail() {
                 {roundNo => {
                   const allMatches = getRoundMatches(roundNo);
                   const courtMatches = allMatches.filter(m => !m.is_bye);
-                  const isCurrentRound = roundNo === currentRound;
 
                   return (
                     <div className="space-y-3">
                       <RoundScheduleSummary matches={allMatches} round={roundNo} currentRound={currentRound} status={event.voided ? "voided" : event.status} />
                       <div className="rr-court-grid">
                         {courtMatches.map((match, idx) => {
+                          const canEnter = isOrganizer && canScoreCommandMatch(match, event.status, currentRound, event.voided);
                           const isCompleted = countsTowardScore(match);
                           const team1Won = isCompleted && match.team1_score! > match.team2_score!;
                           const team2Won = isCompleted && match.team2_score! > match.team1_score!;
@@ -2157,7 +2136,7 @@ export default function RoundRobinDetail() {
                                       />
                                       {match.abandoned ? <span className="text-muted-foreground">—</span> : match.team1_score !== null ? (
                                         <div className={`text-xl font-bold font-mono ml-1 flex-shrink-0 ${team1Won ? 'text-primary' : ''}`}>{match.team1_score}</div>
-                                      ) : isOrganizer && event.status === "live" && isCurrentRound ? (
+                                      ) : canEnter ? (
                                         <Input
                                           type="number"
                                           min="0"
@@ -2192,7 +2171,7 @@ export default function RoundRobinDetail() {
                                       />
                                       {match.abandoned ? <span className="text-muted-foreground">—</span> : match.team2_score !== null ? (
                                         <div className={`text-xl font-bold font-mono ml-1 flex-shrink-0 ${team2Won ? 'text-primary' : ''}`}>{match.team2_score}</div>
-                                      ) : isOrganizer && event.status === "live" && isCurrentRound ? (
+                                      ) : canEnter ? (
                                         <Input
                                           type="number"
                                           min="0"
@@ -2211,16 +2190,13 @@ export default function RoundRobinDetail() {
                                   </div>
 
 
-                                  {isOrganizer && event.status === "live" && isCurrentRound && !match.abandoned && match.team1_score === null && (
-                                    <Button
-                                      onClick={() => handleSaveScore(match)}
-                                      disabled={!!savingScore || closingRound || completingEvent || !!loadError ||
-                                        scores[match.id]?.team1_score == null || scores[match.id]?.team2_score == null}
-                                      size="sm"
-                                      className="w-full bg-primary text-primary-foreground hover:bg-primary/90"
-                                    >
-                                      {savingScore === match.id ? "Saving..." : "Save Score"}
-                                    </Button>
+                                  {canEnter && (
+                                    <ScoreAction
+                                      draft={scores[match.id]}
+                                      onSave={() => void handleSaveScore(match)}
+                                      disabled={!!savingScore || closingRound || completingEvent || !!loadError}
+                                      saving={savingScore === match.id}
+                                    />
                                   )}
                                 </CardContent>
                               </Card>
@@ -2531,7 +2507,10 @@ export default function RoundRobinDetail() {
           />
 
           <ScoreManagementDialog
-            eventStatus={event.status}
+            eventStatus={event.voided ? "voided" : event.status}
+            scheduleVersion={event.schedule_version ?? 0}
+            loadError={loadError}
+            onRefresh={() => void fetchEventDetails()}
             open={scoreManagementRound !== null}
             currentRound={currentRound}
             initialRound={scoreManagementRound ?? undefined}

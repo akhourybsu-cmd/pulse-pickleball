@@ -19,12 +19,18 @@ async function rpc<T = unknown>(fn: string, args: unknown[], actor = owner): Pro
   finally { await db.exec('RESET ROLE'); }
 }
 const version = async () => Number((await db.query<{ v: number }>('SELECT schedule_version AS v FROM round_robin_events WHERE id=$1', [event])).rows[0].v);
-const score = async (scheduleId = id(1001), a = 11, b = 7) => rpc<string>('submit_rr_match_score', [scheduleId, a, b, await version()]);
+async function reviewedResult(scheduleId: string) {
+  const row = (await db.query<{ match_id: string | null; team1_score: number | null; team2_score: number | null }>(
+    'SELECT match_id,team1_score,team2_score FROM round_robin_schedule WHERE id=$1', [scheduleId])).rows[0];
+  return [row.match_id, row.team1_score, row.team2_score];
+}
+async function score(scheduleId = id(1001), a = 11, b = 7) {
+  return rpc<string>('rr_save_match_score', [scheduleId, a, b, await version(), ...await reviewedResult(scheduleId)]);
+}
 const settings = async (updates: Record<string, unknown>) => rpc('rr_update_event_settings', [event, await version(), JSON.stringify(updates)]);
 const edit = async (action: string, match = id(1001), other: string | null = null, court: number | null = null) => rpc('rr_edit_schedule', [id(request++), event, await version(), action, match, other, court, null]);
 async function removalArgs(action = 'void', scheduleId = id(1001)) {
-  const row = (await db.query<{ match_id: string; team1_score: number; team2_score: number }>('SELECT * FROM round_robin_schedule WHERE id=$1', [scheduleId])).rows[0];
-  return [scheduleId, await version(), action, row.match_id, row.team1_score, row.team2_score];
+  return [scheduleId, await version(), action, ...await reviewedResult(scheduleId)];
 }
 async function snapshot() {
   return Promise.all(['round_robin_events', 'round_robin_schedule', 'round_robin_audit', 'matches', 'match_participants', 'profiles', 'rr_schedule_mutation_requests']
@@ -40,6 +46,7 @@ beforeAll(async () => {
   `);
   await db.exec(migration);
   await db.exec(migration); // Guards and patches are safe to replay.
+  await db.exec(readFileSync('supabase/migrations/20261224120000_round_robin_score_conflicts.sql', 'utf8'));
 }, 30_000);
 beforeEach(async () => {
   await db.exec('TRUNCATE round_robin_events,round_robin_schedule,round_robin_players,round_robin_audit,rr_schedule_mutation_requests,profiles,guest_players,matches,match_participants,match_approvals CASCADE');
@@ -56,6 +63,66 @@ beforeEach(async () => {
 });
 afterAll(async () => { await db?.close(); });
 const start = async () => rpc('rr_start_event', [event, await version()]);
+
+it('keeps the first submitted result if another host still sees the court as unscored', async () => {
+  await start();
+  const reviewed = await version();
+  const args = [id(1001), 11, 7, reviewed];
+  const saved = await rpc('submit_rr_match_score', args);
+  const before = await snapshot();
+  await expect(rpc('submit_rr_match_score', [id(1001), 6, 11, reviewed], manager)).rejects.toThrow(/score changed/i);
+  expect(await snapshot()).toEqual(before);
+  expect(await rpc('submit_rr_match_score', args, manager)).toBe(saved);
+});
+
+it('compares each reviewed score independently and retries a lost correction response once', async () => {
+  await start();
+  const v = await version();
+  const first = [id(1001), 11, 0, v, null, null, null];
+  const result = await rpc<string>('rr_save_match_score', first);
+  expect(await rpc('rr_save_match_score', first, manager)).toBe(result);
+  const second = await rpc('rr_save_match_score', [id(1002), 11, 0, v, null, null, null], manager);
+  expect(second).not.toBe(result);
+  const changed = [id(1001), 8, 11, v, result, 11, 0];
+  expect(await rpc('rr_save_match_score', changed, manager)).toBe(result);
+  const before = await snapshot();
+  expect(await rpc('rr_save_match_score', changed, manager)).toBe(result);
+  for (const prior of [[null, null, null], [result, 11, 0], [second, 8, 11]]) {
+    await expect(rpc('rr_save_match_score', [id(1001), 11, 5, v, ...prior])).rejects.toThrow('score changed');
+  }
+  await expect(rpc('submit_rr_match_score', [id(1001), 11, 9])).rejects.toThrow('score changed');
+  expect(await snapshot()).toEqual(before);
+  expect((await db.query('SELECT * FROM matches')).rows).toHaveLength(2);
+  expect((await db.query("SELECT * FROM round_robin_audit WHERE change_type='score_submit'")).rows).toHaveLength(3);
+});
+
+it('never lets a preview score a future or stale round, or replace inconsistent history', async () => {
+  await start();
+  const v = await version();
+  const before = await snapshot();
+  for (const [fn, args] of [
+    ['submit_rr_match_score', [id(1003), 11, 5]],
+    ['submit_rr_match_score', [id(1003), 11, 5, v]],
+    ['rr_save_match_score', [id(1003), 11, 5, v, null, null, null]],
+  ] as const) await expect(rpc(fn, [...args])).rejects.toThrow('has not started');
+  await expect(rpc('rr_save_match_score', [id(1001), 11, 0, v - 1, null, null, null])).rejects.toThrow('lineup or round changed');
+  expect(await snapshot()).toEqual(before);
+  const saved = await score();
+  await db.query('UPDATE round_robin_schedule SET team2_score=3 WHERE id=$1', [id(1001)]);
+  const mismatch = await snapshot();
+  await expect(rpc('rr_save_match_score', [id(1001), 11, 8, v, saved, 11, 3])).rejects.toThrow('disagree');
+  expect(await snapshot()).toEqual(mismatch);
+});
+
+it('keeps internal writes private and requires management access and verification', async () => {
+  await start();
+  const args = [id(1001), 11, 6, await version(), null, null, null];
+  await expect(rpc('rr_apply_match_score', args.slice(0, 3))).rejects.toThrow('permission denied');
+  await expect(rpc('rr_save_match_score', args, outsider)).rejects.toThrow(/not authorized/i);
+  await db.exec("SELECT set_config('test.mfa','false',false)");
+  await expect(rpc('rr_save_match_score', args)).rejects.toThrow('verification');
+  expect((await db.query("SELECT has_function_privilege('anon','rr_save_match_score(uuid,integer,integer,integer,uuid,integer,integer)','EXECUTE') AS granted")).rows[0]).toEqual({ granted: false });
+});
 
 it('starts once, supports venue managers, and never resets a live round on a delayed retry', async () => {
   expect(await rpc('rr_start_event', [event, 0], manager)).toEqual({ current_round: 1, already_started: false });
@@ -147,7 +214,11 @@ it('rejects removal of a newer score and rolls back every effect if auditing fai
 });
 it('can complete an event where all results were voided without recreating them', async () => {
   await start();
-  for (let n = 1001; n <= 1006; n++) { await score(id(n)); await rpc('rr_remove_match_result', await removalArgs('void', id(n))); }
+  for (let n = 1001; n <= 1006; n++) {
+    await score(id(n));
+    await rpc('rr_remove_match_result', await removalArgs('void', id(n)));
+    if (n === 1002 || n === 1004) await rpc('rr_close_round', [event, (n - 1000) / 2]);
+  }
   expect(await rpc('rr_complete_event', [event, await version(), 0])).toEqual({ synced_total: 0, backfilled: 0, unscored: 0 });
   expect((await db.query('SELECT * FROM matches WHERE NOT voided')).rows).toHaveLength(0);
   await expect(start()).rejects.toThrow('draft');

@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import { courtReviewKey, scoreValidation } from "@/lib/roundRobin/scoreSubmission";
+import { hasAssignedPlayers } from "@/lib/roundRobin/scheduleDisplay";
 import { getErrorMessage } from "@/lib/getErrorMessage";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import {
@@ -19,7 +21,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Edit3, Trash2, Ban, AlertTriangle, ChevronRight, ChevronLeft, ShieldCheck, ClipboardList } from "lucide-react";
+import { Edit3, Trash2, Ban, AlertTriangle, ChevronRight, ChevronLeft, ClipboardList } from "lucide-react";
 import { PremiumDialogHeader } from "./PremiumDialogHeader";
 import { MatchTeamLine } from "./MatchTeamLine";
 import {
@@ -56,6 +58,9 @@ interface ScoreManagementDialogProps {
   onOpenChange: (open: boolean) => void;
   schedule: ScheduleMatch[];
   isAdmin: boolean;
+  scheduleVersion?: number;
+  loadError?: string | null;
+  onRefresh?: () => void;
   currentRound?: number;
   initialRound?: number;
   eventStatus?: "draft" | "live" | "completed" | "voided";
@@ -72,10 +77,14 @@ export function ScoreManagementDialog({
   open,
   onOpenChange,
   schedule,
+  scheduleVersion = 0,
+  loadError,
+  onRefresh,
   currentRound,
   initialRound,
   isAdmin,
   eventStatus = "live",
+  ratingEligible,
   getPlayerName,
   onEditScore,
   onVoidMatch,
@@ -84,60 +93,59 @@ export function ScoreManagementDialog({
   const [mode, setMode] = useState<ActionMode>(null);
   const [selectedRound, setSelectedRound] = useState(initialRound ?? 1);
   const wasOpen = useRef(false);
-  const [selectedMatch, setSelectedMatch] = useState<string>("");
+  const [selection, setSelection] = useState<{ id: string; key: string } | null>(null);
+  const selectedMatch = selection?.id ?? "";
   const [team1Score, setTeam1Score] = useState<number | "">("");
   const [team2Score, setTeam2Score] = useState<number | "">("");
   const [loading, setLoading] = useState(false);
   const savingRef = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const invalidScore = team1Score === "" || team2Score === "" || ![team1Score, team2Score].every(value => Number.isInteger(value) && value >= 0 && value <= 99) || Math.abs(team1Score - team2Score) < 2;
+  const validation = scoreValidation(team1Score, team2Score);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
 
-  const availableMatches = schedule.filter(s => !s.abandoned && !s.voided_at && !s.superseded_by_schedule_id &&
-    (eventStatus !== "live" || currentRound == null || s.round_no <= currentRound));
-  const scoredMatches = availableMatches.filter(s =>
-    !s.is_bye && (s.team1_score !== null || s.team2_score !== null)
+  const allMatches = eventStatus === "draft" || eventStatus === "voided" ? [] : schedule.filter(s =>
+    !s.is_bye && !s.abandoned && !s.voided_at && !s.superseded_by_schedule_id &&
+    (eventStatus !== "live" || currentRound == null || s.round_no <= currentRound) &&
+    (eventStatus !== "completed" || (s.team1_score !== null && s.team2_score !== null)));
+  const scoredMatches = allMatches.filter(s => s.team1_score !== null || s.team2_score !== null);
+  const unscoredMatches = allMatches.filter(s => !s.match_id && s.team1_score === null && s.team2_score === null && hasAssignedPlayers(s));
+  const options = !mode ? allMatches : mode === "enter" ? unscoredMatches : scoredMatches;
+  const selectableRounds = Array.from(new Set(options.map(m => m.round_no))).sort((a, b) => a - b);
+  const fallbackRound = selectableRounds.includes(initialRound ?? selectedRound) ? (initialRound ?? selectedRound) : selectableRounds[0];
+  const roundAvailable = selectableRounds.includes(selectedRound);
+  const roundMatches = options.filter(m => m.round_no === selectedRound);
+  const selectedMatchData = roundMatches.find(m => m.id === selectedMatch);
+  const changed = !!selection && (!selectedMatchData || selection.key !== courtReviewKey(selectedMatchData, scheduleVersion));
+  const blocked = changed || !!loadError;
+  const hasSavedScore = scoredMatches.some(m => m.round_no === selectedRound);
+  const hasScoreChanged = selectedMatchData && (
+    team1Score !== selectedMatchData.team1_score || team2Score !== selectedMatchData.team2_score
   );
 
-  const allMatches = eventStatus === "draft" || eventStatus === "voided" ? []
-    : availableMatches.filter(s => !s.is_bye && (eventStatus !== "completed" || (s.team1_score !== null && s.team2_score !== null)));
-
-  const roundsWithScores = Array.from(
-    new Set(scoredMatches.map(m => m.round_no))
-  ).sort((a, b) => a - b);
-
-  const allRounds = Array.from(
-    new Set(allMatches.map(m => m.round_no))
-  ).sort((a, b) => a - b);
-
-  const showingAllMatches = mode === null || mode === 'enter';
-  const selectableRounds = (showingAllMatches ? allRounds : roundsWithScores).join(',');
   useEffect(() => {
+    if (blocked) setConfirmDialogOpen(false);
     const opening = open && !wasOpen.current;
     wasOpen.current = open;
-    if (!open || savingRef.current) return;
-    const rounds = selectableRounds.split(',').filter(Boolean).map(Number);
-    if (rounds.length && (opening || !rounds.includes(selectedRound))) {
-      const preferred = initialRound ?? selectedRound;
-      setSelectedRound(rounds.includes(preferred) ? preferred : rounds[0]);
-      setSelectedMatch('');
+    if (!open || savingRef.current || selection) return;
+    if (fallbackRound == null) {
+      if (mode) setMode(null);
+    } else if (opening || !roundAvailable) {
+      setSelectedRound(fallbackRound);
     }
-  }, [open, selectableRounds, selectedRound, initialRound]);
-  const roundMatches = (showingAllMatches ? allMatches : scoredMatches).filter(m => m.round_no === selectedRound);
-  const selectedMatchData = roundMatches.find(m => m.id === selectedMatch);
+  }, [open, fallbackRound, roundAvailable, selection, mode, blocked]);
 
-  const selectedId = selectedMatchData?.id;
-  const savedTeam1 = selectedMatchData?.team1_score;
-  const savedTeam2 = selectedMatchData?.team2_score;
-  useEffect(() => {
-    if (selectedId) {
-      setTeam1Score(savedTeam1 ?? "");
-      setTeam2Score(savedTeam2 ?? "");
-    }
-  }, [selectedId, savedTeam1, savedTeam2]);
+  // Realtime updates must never silently change what the host is confirming.
+  const chooseMatch = (id: string) => {
+    const match = roundMatches.find(m => m.id === id);
+    if (!match) return;
+    setSelection({ id, key: courtReviewKey(match, scheduleVersion) });
+    setTeam1Score(match.team1_score ?? "");
+    setTeam2Score(match.team2_score ?? "");
+    setSaveError(null);
+  };
 
   const handleEditScore = async () => {
-    if (!selectedMatchData || team1Score === "" || team2Score === "" || invalidScore || savingRef.current) return;
+    if (blocked || !hasScoreChanged || team1Score === "" || team2Score === "" || !validation.valid || savingRef.current) return;
     setSaveError(null);
     
     savingRef.current = true;
@@ -146,7 +154,7 @@ export function ScoreManagementDialog({
       await onEditScore(selectedMatch, team1Score, team2Score);
       resetForm();
     } catch (error) {
-      setSaveError(`Score was not saved. ${getErrorMessage(error, "Review your entry and try again.")}`);
+      setSaveError(`Couldn’t confirm the save. ${getErrorMessage(error, "Review your entry and try again.")}`);
     } finally {
       savingRef.current = false;
       setLoading(false);
@@ -154,7 +162,7 @@ export function ScoreManagementDialog({
   };
 
   const handleVoidMatch = async () => {
-    if (!selectedMatchData || savingRef.current) return;
+    if (blocked || !selectedMatchData || savingRef.current) return;
     setSaveError(null);
     
     savingRef.current = true;
@@ -172,7 +180,7 @@ export function ScoreManagementDialog({
   };
 
   const handleDeleteMatch = async () => {
-    if (!selectedMatchData || savingRef.current) return;
+    if (blocked || !selectedMatchData || savingRef.current) return;
     setSaveError(null);
     
     savingRef.current = true;
@@ -192,7 +200,8 @@ export function ScoreManagementDialog({
   const resetForm = () => {
     setSaveError(null);
     setMode(null);
-    setSelectedMatch("");
+    setSelection(null);
+    setConfirmDialogOpen(false);
     setTeam1Score("");
     setTeam2Score("");
   };
@@ -204,9 +213,27 @@ export function ScoreManagementDialog({
     onOpenChange(false);
   };
 
-  const hasScoreChanged = selectedMatchData && (
-    team1Score !== selectedMatchData.team1_score ||
-    team2Score !== selectedMatchData.team2_score
+  const matchPicker = (
+    <div className="space-y-2">
+      <Label htmlFor="rr-score-court">Select match</Label>
+      <Select value={selectedMatch} onValueChange={chooseMatch}>
+        <SelectTrigger id="rr-score-court" className="text-left">
+          <SelectValue placeholder="Choose a court" />
+        </SelectTrigger>
+        <SelectContent className="w-[var(--radix-select-trigger-width)]">
+          {roundMatches.map(match => (
+            <SelectItem key={match.id} value={match.id} className="py-2 [overflow-wrap:anywhere]">
+              <span className="font-semibold">
+                Court {match.court_no}
+                {mode !== "enter" && ` · ${match.team1_score ?? "–"}–${match.team2_score ?? "–"}`}
+              </span>
+              {" · "}{getPlayerName(match.a1_player_id ?? match.a1_guest_id)} &amp; {getPlayerName(match.a2_player_id ?? match.a2_guest_id)}
+              {" vs "}{getPlayerName(match.b1_player_id ?? match.b1_guest_id)} &amp; {getPlayerName(match.b2_player_id ?? match.b2_guest_id)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 
   return (
@@ -216,11 +243,24 @@ export function ScoreManagementDialog({
           <PremiumDialogHeader
             icon={ClipboardList}
             title="Score corrections"
-            description="Edit a reported score, void a result, or delete a match record."
+            description={mode === "enter" ? "Check both teams before saving."
+              : mode === "edit" ? (ratingEligible ? "Changes update standings, history and eligible ratings." : "Changes update standings and match history.")
+              : "Enter a missing score or review a saved result."}
           />
 
-          <fieldset disabled={loading} className="space-y-4 py-4">
-            {allMatches.length === 0 ? (
+          {loadError && (
+            <div role="alert" className="space-y-2">
+              <p className="text-sm text-destructive">{loadError}</p>
+              {onRefresh && <Button variant="outline" onClick={onRefresh} disabled={loading}>Retry</Button>}
+            </div>
+          )}
+          <fieldset disabled={loading || !!loadError} className="min-w-0 space-y-4">
+            {changed && !loading ? (
+              <div role="alert" className="space-y-3">
+                <p className="text-sm">This court or round changed. Review the latest players and score before continuing.</p>
+                <Button onClick={resetForm}>Review latest</Button>
+              </div>
+            ) : allMatches.length === 0 ? (
               <Alert>
                 <AlertTriangle className="w-4 h-4" />
                 <AlertDescription>
@@ -231,7 +271,7 @@ export function ScoreManagementDialog({
               <>
                 {/* Round Selector */}
                 <div className="space-y-2">
-                  <Label>Select Round</Label>
+                  <Label htmlFor="rr-score-round">Select round</Label>
                   <Select 
                     value={selectedRound.toString()} 
                     onValueChange={(v) => {
@@ -239,11 +279,11 @@ export function ScoreManagementDialog({
                       resetForm();
                     }}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="rr-score-round">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {(showingAllMatches ? allRounds : roundsWithScores).map(round => (
+                      {selectableRounds.map(round => (
                         <SelectItem key={round} value={round.toString()}>
                           Round {round}
                         </SelectItem>
@@ -261,9 +301,9 @@ export function ScoreManagementDialog({
                           id: 'enter' as const,
                           icon: Edit3,
                           title: 'Enter Scores',
-                          description: 'Save results for playable matches in this round',
+                          description: 'Save a result for a court still awaiting a score',
                           tone: 'default' as const,
-                          show: eventStatus === "live",
+                          show: eventStatus === "live" && unscoredMatches.some(m => m.round_no === selectedRound),
                         },
                         {
                           id: 'edit' as const,
@@ -271,7 +311,7 @@ export function ScoreManagementDialog({
                           title: 'Edit Score',
                           description: 'Update an existing score and recalculate standings',
                           tone: 'default' as const,
-                          show: scoredMatches.some(match => match.round_no === selectedRound),
+                          show: hasSavedScore,
                         },
                         {
                           id: 'void' as const,
@@ -279,7 +319,7 @@ export function ScoreManagementDialog({
                           title: 'Void Match',
                           description: 'Keep the record but remove from standings and ratings',
                           tone: 'warning' as const,
-                          show: scoredMatches.some(match => match.round_no === selectedRound),
+                          show: hasSavedScore,
                         },
                         {
                           id: 'delete' as const,
@@ -287,7 +327,7 @@ export function ScoreManagementDialog({
                           title: 'Delete Match (Admin)',
                           description: 'Permanently remove the match record',
                           tone: 'destructive' as const,
-                          show: isAdmin,
+                          show: isAdmin && hasSavedScore,
                         },
                       ].filter((a) => a.show).map((action) => {
                         const Icon = action.icon;
@@ -370,31 +410,9 @@ export function ScoreManagementDialog({
                       </div>
                     </div>
                   </div>
-                ) : mode === 'enter' ? (
+                ) : mode === 'edit' || mode === 'enter' ? (
                   <div className="space-y-4">
-                    <Alert>
-                      <Edit3 className="w-4 h-4" />
-                      <AlertDescription>
-                        Enter scores for unscored matches or update existing scores. Host-confirmed results update standings, player totals and applicable ratings immediately.
-                      </AlertDescription>
-                    </Alert>
-
-                    <div className="space-y-2">
-                      <Label>Select Match</Label>
-                      <Select value={selectedMatch} onValueChange={setSelectedMatch}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Choose a match..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {roundMatches.map(match => (
-                            <SelectItem key={match.id} value={match.id}>
-                              Court {match.court_no}: {getPlayerName(match.a1_player_id ?? match.a1_guest_id)} & {getPlayerName(match.a2_player_id ?? match.a2_guest_id)} vs {getPlayerName(match.b1_player_id ?? match.b1_guest_id)} & {getPlayerName(match.b2_player_id ?? match.b2_guest_id)}
-                              {match.team1_score !== null && match.team2_score !== null && ` (${match.team1_score}-${match.team2_score})`}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {matchPicker}
 
                     {selectedMatchData && (
                       <>
@@ -409,7 +427,7 @@ export function ScoreManagementDialog({
                               aria-label="Team A score"
                               placeholder="—"
                               value={team1Score}
-                              onChange={e => setTeam1Score(e.target.value === "" ? "" : Number(e.target.value))}
+                              onChange={e => { setSaveError(null); setTeam1Score(e.target.value === "" ? "" : Number(e.target.value)); }}
                               className="h-12 text-2xl text-center font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-primary"
                             />
                             <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -426,7 +444,7 @@ export function ScoreManagementDialog({
                               aria-label="Team B score"
                               placeholder="—"
                               value={team2Score}
-                              onChange={e => setTeam2Score(e.target.value === "" ? "" : Number(e.target.value))}
+                              onChange={e => { setSaveError(null); setTeam2Score(e.target.value === "" ? "" : Number(e.target.value)); }}
                               className="h-12 text-2xl text-center font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-primary"
                             />
                             <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -435,107 +453,7 @@ export function ScoreManagementDialog({
                           </div>
                         </div>
 
-                        {invalidScore && (
-                          <Alert variant="destructive">
-                            <AlertTriangle className="w-4 h-4" />
-                            <AlertDescription>
-                              Use whole-number scores from 0 to 99, with a winning margin of at least 2.
-                            </AlertDescription>
-                          </Alert>
-                        )}
-
-                        {hasScoreChanged && (
-                          <Alert>
-                            <ShieldCheck className="w-4 h-4" />
-                            <AlertDescription>
-                              <strong>Host-confirmed result:</strong> Saving updates match history and player totals immediately.
-                            </AlertDescription>
-                          </Alert>
-                        )}
-                      </>
-                    )}
-                  </div>
-                ) : mode === 'edit' ? (
-                  <div className="space-y-4">
-                    <Alert>
-                      <Edit3 className="w-4 h-4" />
-                      <AlertDescription>
-                        Editing a score recalculates standings. Ranked results also update ratings using the rules saved with that match.
-                      </AlertDescription>
-                    </Alert>
-
-                    <div className="space-y-2">
-                      <Label>Select Match</Label>
-                      <Select value={selectedMatch} onValueChange={setSelectedMatch}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Choose a match..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {roundMatches.map(match => (
-                            <SelectItem key={match.id} value={match.id}>
-                              Court {match.court_no}: {getPlayerName(match.a1_player_id ?? match.a1_guest_id)} & {getPlayerName(match.a2_player_id ?? match.a2_guest_id)} vs {getPlayerName(match.b1_player_id ?? match.b1_guest_id)} & {getPlayerName(match.b2_player_id ?? match.b2_guest_id)} ({match.team1_score}-{match.team2_score})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-
-                    {selectedMatchData && (
-                      <>
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="rounded-xl border border-border bg-card p-3 space-y-2">
-                            <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Team A</Label>
-                            <Input
-                              type="number"
-                              inputMode="numeric"
-                              min="0"
-                              max="99"
-                              aria-label="Team A score"
-                              placeholder="—"
-                              value={team1Score}
-                              onChange={e => setTeam1Score(e.target.value === "" ? "" : Number(e.target.value))}
-                              className="h-12 text-2xl text-center font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-primary"
-                            />
-                            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                              {getPlayerName(selectedMatchData.a1_player_id ?? selectedMatchData.a1_guest_id)} &amp; {getPlayerName(selectedMatchData.a2_player_id ?? selectedMatchData.a2_guest_id)}
-                            </p>
-                          </div>
-                          <div className="rounded-xl border border-border bg-card p-3 space-y-2">
-                            <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Team B</Label>
-                            <Input
-                              type="number"
-                              inputMode="numeric"
-                              min="0"
-                              max="99"
-                              aria-label="Team B score"
-                              placeholder="—"
-                              value={team2Score}
-                              onChange={e => setTeam2Score(e.target.value === "" ? "" : Number(e.target.value))}
-                              className="h-12 text-2xl text-center font-bold tabular-nums focus-visible:ring-2 focus-visible:ring-primary"
-                            />
-                            <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                              {getPlayerName(selectedMatchData.b1_player_id ?? selectedMatchData.b1_guest_id)} &amp; {getPlayerName(selectedMatchData.b2_player_id ?? selectedMatchData.b2_guest_id)}
-                            </p>
-                          </div>
-                        </div>
-
-                        {invalidScore && (
-                          <Alert variant="destructive">
-                            <AlertTriangle className="w-4 h-4" />
-                            <AlertDescription>
-                              Use whole-number scores from 0 to 99, with a winning margin of at least 2.
-                            </AlertDescription>
-                          </Alert>
-                        )}
-
-                        {hasScoreChanged && (
-                          <Alert>
-                            <ShieldCheck className="w-4 h-4" />
-                            <AlertDescription>
-                              <strong>Host-confirmed result:</strong> Saving updates match history and player totals immediately.
-                            </AlertDescription>
-                          </Alert>
-                        )}
+                        {validation.message && <p role="status" className="rr-score-feedback">{validation.message}</p>}
                       </>
                     )}
                   </div>
@@ -548,21 +466,7 @@ export function ScoreManagementDialog({
                       </AlertDescription>
                     </Alert>
 
-                    <div className="space-y-2">
-                      <Label>Select Match to Void</Label>
-                      <Select value={selectedMatch} onValueChange={setSelectedMatch}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Choose a match..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {roundMatches.map(match => (
-                            <SelectItem key={match.id} value={match.id}>
-                              Court {match.court_no}: {getPlayerName(match.a1_player_id ?? match.a1_guest_id)} & {getPlayerName(match.a2_player_id ?? match.a2_guest_id)} vs {getPlayerName(match.b1_player_id ?? match.b1_guest_id)} & {getPlayerName(match.b2_player_id ?? match.b2_guest_id)} ({match.team1_score}-{match.team2_score})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {matchPicker}
                   </div>
                 ) : mode === 'delete' ? (
                   <div className="space-y-4">
@@ -573,35 +477,21 @@ export function ScoreManagementDialog({
                       </AlertDescription>
                     </Alert>
 
-                    <div className="space-y-2">
-                      <Label>Select Match to Delete</Label>
-                      <Select value={selectedMatch} onValueChange={setSelectedMatch}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Choose a match..." />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {roundMatches.map(match => (
-                            <SelectItem key={match.id} value={match.id}>
-                              Court {match.court_no}: {getPlayerName(match.a1_player_id ?? match.a1_guest_id)} & {getPlayerName(match.a2_player_id ?? match.a2_guest_id)} vs {getPlayerName(match.b1_player_id ?? match.b1_guest_id)} & {getPlayerName(match.b2_player_id ?? match.b2_guest_id)} ({match.team1_score}-{match.team2_score})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {matchPicker}
                   </div>
                 ) : null}
               </>
             )}
           </fieldset>
 
-          {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
-          <DialogFooter className="gap-2 sm:gap-2">
+          {saveError && !changed && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+          <DialogFooter className={mode ? "grid grid-cols-2 gap-2 sm:flex" : "gap-2"}>
             {mode && (
               <Button
                 variant="ghost"
                 onClick={resetForm}
                 disabled={loading}
-                className="mr-auto text-muted-foreground hover:text-foreground"
+                className="sm:mr-auto text-muted-foreground hover:text-foreground"
               >
                 <ChevronLeft className="h-4 w-4 mr-1" />
                 Back
@@ -610,34 +500,23 @@ export function ScoreManagementDialog({
             <Button variant="outline" onClick={handleClose} disabled={loading}>
               Cancel
             </Button>
-            {mode === 'enter' && (
+            {(mode === 'enter' || mode === 'edit') && (
               <Button
                 onClick={handleEditScore}
                 busy={loading}
-                disabled={!selectedMatch || invalidScore || loading}
-                className="gap-1.5"
+                disabled={blocked || !validation.valid || !hasScoreChanged || loading}
+                className="col-span-2 row-start-1 gap-1.5"
               >
                 <Edit3 className="h-4 w-4" />
-                {loading ? "Saving…" : "Save Score"}
-              </Button>
-            )}
-            {mode === 'edit' && (
-              <Button
-                onClick={handleEditScore}
-                busy={loading}
-                disabled={!selectedMatch || invalidScore || !hasScoreChanged || loading}
-                className="gap-1.5"
-              >
-                <Edit3 className="h-4 w-4" />
-                {loading ? "Saving…" : "Update Score"}
+                {loading ? "Saving…" : mode === "enter" ? "Save score" : "Update score"}
               </Button>
             )}
             {mode === 'void' && (
               <Button
                 variant="destructive"
                 onClick={() => setConfirmDialogOpen(true)}
-                disabled={!selectedMatch || loading}
-                className="gap-1.5"
+                disabled={blocked || !selectedMatch || loading}
+                className="col-span-2 row-start-1 gap-1.5"
               >
                 <Ban className="h-4 w-4" />
                 Void Match
@@ -647,8 +526,8 @@ export function ScoreManagementDialog({
               <Button
                 variant="destructive"
                 onClick={() => setConfirmDialogOpen(true)}
-                disabled={!selectedMatch || loading}
-                className="gap-1.5"
+                disabled={blocked || !selectedMatch || loading}
+                className="col-span-2 row-start-1 gap-1.5"
               >
                 <Trash2 className="h-4 w-4" />
                 Delete Match
@@ -658,13 +537,14 @@ export function ScoreManagementDialog({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={confirmDialogOpen} onOpenChange={next => { if (!savingRef.current) setConfirmDialogOpen(next); }}>
+      <AlertDialog open={confirmDialogOpen && !blocked} onOpenChange={next => { if (!savingRef.current) setConfirmDialogOpen(next); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
               {mode === 'void' ? 'Void Match?' : 'Delete Match?'}
             </AlertDialogTitle>
             <AlertDialogDescription>
+              {selectedMatchData && <strong className="block mb-2">Round {selectedRound} · Court {selectedMatchData.court_no} · {selectedMatchData.team1_score}–{selectedMatchData.team2_score}</strong>}
               {mode === 'void' ? (
                 <>
                   This will mark the match as voided. The match will remain visible with a "Voided" badge, 
@@ -682,7 +562,7 @@ export function ScoreManagementDialog({
           <AlertDialogFooter>
             <AlertDialogCancel disabled={loading}>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              disabled={loading}
+              disabled={loading || blocked}
               onClick={e => { e.preventDefault(); void (mode === "void" ? handleVoidMatch() : handleDeleteMatch()); }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >

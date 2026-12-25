@@ -41,7 +41,9 @@ afterAll(async()=>{
   }
 });
 async function first() { return (await db.query<{id:string;a1_player_id:string}>('SELECT * FROM round_robin_schedule WHERE NOT is_bye ORDER BY round_no,court_no LIMIT 1')).rows[0]; }
-const score=(id:string,a=11,b=7)=>timed('save score with history and rating effects',()=>db.query<{id:string}>('SELECT submit_rr_match_score($1,$2,$3) AS id',[id,a,b]));
+const score=(id:string,a=11,b=7)=>timed('save score with history and rating effects',()=>db.query<{id:string}>(
+  `SELECT rr_save_match_score(s.id,$2,$3,e.schedule_version,s.match_id,s.team1_score,s.team2_score) AS id
+   FROM round_robin_schedule s JOIN round_robin_events e ON e.id=s.event_id WHERE s.id=$1`,[id,a,b]));
 
 it('immediately records all four player totals and rating changes on a first score',async()=>{
   const match=await first(); await score(match.id);

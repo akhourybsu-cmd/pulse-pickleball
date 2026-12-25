@@ -52,10 +52,20 @@ Player live-update checks (October 7): `?player&simulate&latency=150` adds a col
 - With change notifications suppressed, the foreground check still picked up the score. The refresh button and content fit 390px and 320px phone widths without horizontal page overflow.
 - Hook regression tests cover notification bursts, subscription recovery, visibility/online changes, slow-read serialization, manual retry, route changes, and cleanup. A PostgreSQL test checks the publication migration is replay-safe and preserves read policies. The fixture does not send real Supabase notifications or modify real player scores.
 
-Live editing checks (October 8): `?command&simulate&retry` fails the first manual schedule edit and first schedule-generation request to exercise recovery. Simulated score saves and round advances now increment the event version, matching production conflict checks.
+Live editing checks (October 8): `?command&simulate&retry` fails the first manual schedule edit and first schedule-generation request to exercise recovery. Round advances increment the event version. Saving a score changes only the court result and its match history link.
 
 - At 390px, a failed partner rotation kept the selected round and court, showed persistent recovery instructions, and blocked another save until Review latest. Reselecting the court and saving updated the fixture pairing successfully.
 - The protected-round guidance opened Manage players directly. A failed live-player removal closed its resolution prompt, returned to the player sheet with the error visible, and released the pending action. Review latest cleared the old removal selection and enabled another choice.
 - At 320px, the roster, recovery controls, and footer fit the viewport; the roster scrolls within the sheet. The only console error captured was the deliberately failed fixture mutation.
 - Component tests cover stale versions, a round advancing during a one-round replacement, failed refreshes, and changing the outgoing player. Domain tests cover player/guest double-booking, protected scores/locks/history, and actionable planner errors.
 - These local checks do not perform real roster mutations: generation requests are mocked. PostgreSQL regression tests separately exercise the versioned edit/substitution transactions and preservation of saved play.
+
+### Score submission checks
+
+Use the in-memory host fixture with these query parameters. Check the schedule, Command center, Score corrections and Standings against the same courts.
+
+- `?command&retry` interrupts the first save. Both fields stay filled for a retry, including a score of zero.
+- `?command&slow&perf` delays the response for five seconds. Two quick taps should record one call to `rr_save_match_score`.
+- `?command&conflict` records another host’s 11–6 before the first save. Pulse should keep that result, show the conflict and offer Edit Score.
+- `?command&lost` commits the result and drops the response. The refresh should confirm the score without a second submission.
+- `?command&simulate` lets a second host score Court 1 while a correction is open. Use Save preview score and check that the dialog requires a new review.
