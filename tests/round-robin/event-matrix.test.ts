@@ -163,7 +163,8 @@ it.each(scenarios)('event $number: $name', async scenario => {
     // The burst path queues the same public SQL entry point on one database
     // connection. It is volume/idempotency coverage, not network concurrency.
     const reviewed = await version();
-    const saved = await db.query<{ id: string }>('SELECT submit_rr_match_score($1,$2,$3,$4) AS id', [row.id, a, b, reviewed]);
+    const saved = await db.query<{ id: string }>('SELECT rr_save_match_score($1,$2,$3,$4,$5,$6,$7) AS id',
+      [row.id, a, b, reviewed, row.match_id, row.team1_score, row.team2_score]);
     scoreTimings.push(performance.now() - started); return saved.rows[0].id;
   }
   async function edit(action: string, row: Row, other: Row | null = null, court: number | null = null) {

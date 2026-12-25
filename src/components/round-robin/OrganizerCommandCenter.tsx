@@ -1,5 +1,7 @@
 import { countsTowardScore, resolvedMatchLabel } from "@/lib/roundRobin/standings";
-import { restingPlayers } from '@/lib/roundRobin/scheduleDisplay';
+import { ScoreAction } from "./ScoreAction";
+import type { ScoreDraft } from "@/lib/roundRobin/scoreSubmission";
+import { hasAssignedPlayers, restingPlayers } from '@/lib/roundRobin/scheduleDisplay';
 import { useScopedTheme } from '@/components/ui/scoped-theme';
 import { cn } from '@/lib/utils';
 import { useEffect, useRef, useState } from 'react';
@@ -21,7 +23,7 @@ interface Props {
   totalRounds: number;
   canStart: boolean;
   matches: CommandMatch[];
-  scores: Record<string, { team1_score?: number; team2_score?: number }>;
+  scores: Record<string, ScoreDraft>;
   savingScore: string | null;
   busy: boolean;
   loadError: string | null;
@@ -101,7 +103,7 @@ function CommandPanel(props: Props & {
   const match = courts[courtIndex];
   const waiting = busy;
   const runAction = props.runAction;
-  const canScore = !!match && canScoreCommandMatch(match, status, currentRound, voided) && !loadError;
+  const canScore = !!match && canScoreCommandMatch(match, status, currentRound, voided);
   const result = !!match && countsTowardScore(match);
 
   useEffect(() => {
@@ -170,7 +172,7 @@ function CommandPanel(props: Props & {
             <div className="rr-command-stage" key={`${round}-${match?.id ?? 'rest'}`}>
               {match ? (
                 <article className="rr-command-court" aria-label={`Round ${round}, Court ${match.court_no}`}>
-                  <div className="rr-command-court-heading"><h2>Court {match.court_no}</h2><span aria-live="polite">{match.abandoned ? resolvedMatchLabel(match) : result ? <><Check size={14} /> Score saved</> : canScore ? 'Awaiting score' : ended ? 'No result' : 'Matchup'}</span></div>
+                  <div className="rr-command-court-heading"><h2>Court {match.court_no}</h2><span aria-live="polite">{match.abandoned ? resolvedMatchLabel(match) : result ? <><Check size={14} /> Score saved</> : canScore ? 'Awaiting score' : ended ? 'No result' : !hasAssignedPlayers(match) ? 'Awaiting players' : 'Matchup'}</span></div>
                   <div className="rr-command-teams">
                     {([1, 2] as const).map(team => {
                       const names = team === 1 ? match.team1 : match.team2;
@@ -185,8 +187,9 @@ function CommandPanel(props: Props & {
                     <span className="rr-command-versus" aria-hidden="true">VS</span>
                   </div>
                   <div className="rr-command-court-action">
-                    {canScore ? <Button disabled={waiting || scores[match.id]?.team1_score === undefined || scores[match.id]?.team2_score === undefined} onClick={() => void runAction(() => props.onSaveScore(match.id))}>{savingScore === match.id ? 'Saving…' : 'Save score'}<Check size={16} /></Button>
-                      : <p>{match.abandoned ? 'This court is resolved. Its result is excluded from standings and player totals.' : result ? 'Result recorded. Browse the next court when ready.' : ended ? 'Event closed · schedule kept for reference.' : status === 'draft' ? 'Start the event when your players are ready.' : round != null && round < currentRound ? 'No result recorded for this court.' : `Saved assignment · starts when round ${round} goes live.`}</p>}
+                    {canScore ? <ScoreAction draft={scores[match.id]} disabled={waiting || !!loadError}
+                      saving={savingScore === match.id} onSave={() => void runAction(() => props.onSaveScore(match.id))} />
+                      : <p>{match.abandoned ? 'This court is resolved. Its result is excluded from standings and player totals.' : result ? 'Result recorded. Browse the next court when ready.' : ended ? 'Event closed · schedule kept for reference.' : status === 'draft' ? 'Start the event when your players are ready.' : !hasAssignedPlayers(match) ? 'Fill all four spots before entering a result.' : round != null && round < currentRound ? 'No result recorded for this court.' : `Saved assignment · starts when round ${round} goes live.`}</p>}
                   </div>
                 </article>
               ) : resting.length > 0 ? (

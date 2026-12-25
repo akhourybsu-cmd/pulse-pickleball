@@ -6,6 +6,10 @@ import {
 
 const seats = ["a1", "a2", "b1", "b2"] as const;
 export type ScheduleSeat = (typeof seats)[number];
+export function hasAssignedPlayers(match: StandingsSeatRow) {
+  return seats.every(seat => !!(match[`${seat}_player_id`] ?? match[`${seat}_guest_id`]));
+}
+
 export function restingPlayers<T extends StandingsSeatRow>(matches: T[]) {
   const found = new Map<
     string,
@@ -46,12 +50,7 @@ export function scheduleMatchLabel(
   if (resolved) return resolved;
   if (countsTowardScore(match)) return "Completed";
   if (status === "completed" || status === "voided") return "No result";
-  if (
-    seats.some(
-      (seat) => !(match[`${seat}_player_id`] ?? match[`${seat}_guest_id`])
-    )
-  )
-    return "Awaiting players";
+  if (!hasAssignedPlayers(match)) return "Awaiting players";
   if (status === "draft") return "Planned";
   return round === currentRound
     ? "Awaiting score"

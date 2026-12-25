@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { canScoreCommandMatch, commandRoundAction, commandSchedule, type CommandMatch } from '../../src/lib/roundRobin/commandCenter';
 
 function match(overrides: Partial<CommandMatch> = {}): CommandMatch {
-  return { id: 'match', round_no: 2, court_no: 1, is_bye: false, team1_score: null, team2_score: null, team1: ['Alex', 'Sam'], team2: ['Casey', 'Drew'], ...overrides };
+  return { id: 'match', a1_player_id: 'a', a2_guest_id: 'b', b1_player_id: 'c', b2_player_id: 'd', round_no: 2, court_no: 1, is_bye: false, team1_score: null, team2_score: null, team1: ['Alex', 'Sam'], team2: ['Casey', 'Drew'], ...overrides };
 }
 
 describe('organizer command center', () => {
@@ -41,7 +41,7 @@ describe('organizer command center', () => {
     expect(canScoreCommandMatch(match(), 'live', 1, false)).toBe(false);
     expect(canScoreCommandMatch(match(), 'live', 3, false)).toBe(false);
     expect(canScoreCommandMatch(match(), 'live', 2, true)).toBe(false);
-    for (const overrides of [{ abandoned: true }, { is_bye: true }, { voided_at: 'now' }, { superseded_by_schedule_id: 'new' }, { team1_score: 0 }, { team2_score: 11 }]) {
+    for (const overrides of [{ abandoned: true }, { is_bye: true }, { a2_guest_id: null }, { match_id: 'history' }, { voided_at: 'now' }, { superseded_by_schedule_id: 'new' }, { team1_score: 0 }, { team2_score: 11 }]) {
       expect(canScoreCommandMatch(match(overrides), 'live', 2, false)).toBe(false);
     }
   });

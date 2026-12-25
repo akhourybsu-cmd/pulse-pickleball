@@ -10189,6 +10189,18 @@ export type Database = {
         Args: { p_event_id: string; p_expected_version: number; p_expected_unscored: number }
         Returns: Json
       }
+      rr_save_match_score: {
+        Args: {
+          p_schedule_id: string
+          p_team1_score: number
+          p_team2_score: number
+          p_expected_schedule_version: number
+          p_expected_match_id: string | null
+          p_expected_team1_score: number | null
+          p_expected_team2_score: number | null
+        }
+        Returns: string
+      }
       rr_close_round: {
         Args: { p_event_id: string; p_expected_round: number }
         Returns: number

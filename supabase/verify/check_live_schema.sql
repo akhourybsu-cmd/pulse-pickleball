@@ -16,6 +16,7 @@
 WITH checks AS (
   -- ---------------- RPC functions ----------------
   SELECT 'RPC: submit_rr_match_score'                AS item, EXISTS(SELECT 1 FROM pg_proc WHERE proname = 'submit_rr_match_score')        AS present
+  UNION ALL SELECT 'RPC: rr_save_match_score',              to_regprocedure('public.rr_save_match_score(uuid,integer,integer,integer,uuid,integer,integer)') IS NOT NULL
   UNION ALL SELECT 'RPC: void_round_robin_event',          EXISTS(SELECT 1 FROM pg_proc WHERE proname = 'void_round_robin_event')
   UNION ALL SELECT 'RPC: delete_round_robin_event',        EXISTS(SELECT 1 FROM pg_proc WHERE proname = 'delete_round_robin_event')
   UNION ALL SELECT 'RPC: preview_round_robin_by_code',     EXISTS(SELECT 1 FROM pg_proc WHERE proname = 'preview_round_robin_by_code')

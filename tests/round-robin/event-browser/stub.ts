@@ -50,8 +50,7 @@ export function togglePreviewConnection() {
 export function hidePreviewEvent() { event.status = 'voided'; event.voided = true; notifyChanges(); }
 export function scorePreviewMatch() {
   const match = schedule.find(row => row.round_no === event.current_round && row.court_no === 1);
-  if (match) Object.assign(match, { team1_score: 11, team2_score: 6 });
-  event.schedule_version++;
+  if (match) Object.assign(match, { team1_score: 11, team2_score: 6, match_id: `history-${match.id}` });
   notifyChanges();
 }
 export function completePreviewEvent() { event.status = 'completed'; notifyChanges(); }
@@ -98,7 +97,7 @@ export const supabase = {
     if (name === 'rr_kiosk_participants') return disconnected ? {data:null,error:{message:'Simulated connection interruption'}} : {data:profiles.map(profile => ({ participant_id:profile.id,name:profile.display_name,is_guest:false,active:roster.find(row=>row.player_id===profile.id)?.active ?? false })),error:null};
     if(name === "can_manage_round_robin") return {data:user.id === event.organizer_id,error:null};
     // Opt-in command-center QA only changes these in-memory fixtures.
-    const controls = ['rr_start_event','rr_update_event_settings','rr_edit_schedule','rr_remove_match_result','submit_rr_match_score'];
+    const controls = ['rr_start_event','rr_update_event_settings','rr_edit_schedule','rr_remove_match_result','rr_save_match_score'];
     if (params.has('retry') && controls.includes(name) && !mutationAttempts.has(name)) {
       mutationAttempts.add(name);
       return {data:null,error:{message:'Fixture network interruption. Please retry.'}};
@@ -129,10 +128,24 @@ export const supabase = {
       return {data:{ok:true},error:null};
     }
 
-    if (params.has('command') && name === 'submit_rr_match_score' && !params.has('saveerror')) {
+    if (params.has('command') && name === 'rr_save_match_score' && !params.has('saveerror')) {
       const match = schedule.find(row => row.id === args.p_schedule_id);
-      if (match) { match.team1_score = Number(args.p_team1_score); match.team2_score = Number(args.p_team2_score); }
-      return {data:`history-${String(args.p_schedule_id)}`,error:null};
+      if (!match) return {data:null,error:{message:'Court unavailable.'}};
+      const historyId = `history-${match.id}`;
+      if (params.has('conflict') && !mutationAttempts.has('conflict')) {
+        mutationAttempts.add('conflict');
+        Object.assign(match, { team1_score: 11, team2_score: 6, match_id: historyId });
+      }
+      if (args.p_expected_schedule_version !== event.schedule_version || args.p_expected_match_id !== match.match_id ||
+          args.p_expected_team1_score !== match.team1_score || args.p_expected_team2_score !== match.team2_score) {
+        return {data:null,error:{message:'The score changed. Review the saved result in Score corrections.',code:'40001'}};
+      }
+      Object.assign(match, {team1_score: Number(args.p_team1_score), team2_score: Number(args.p_team2_score), match_id: historyId});
+      if (params.has('lost') && !mutationAttempts.has('lost')) {
+        mutationAttempts.add('lost');
+        return {data:null,error:null};
+      }
+      return {data:historyId,error:null};
     }
     if (params.has('command') && name === 'rr_close_round') {
       advancePreviewRound();
