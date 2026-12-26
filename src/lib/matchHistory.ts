@@ -24,6 +24,8 @@ export interface HistoryRow {
     status: string;
     voided: boolean | null;
     count_for_rating: boolean | null;
+    rating_eligible?: boolean | null;
+    match_type?: string | null;
     other_location: string | null;
     courts: { name: string } | null;
     verified_by: string[] | null;
@@ -32,6 +34,15 @@ export interface HistoryRow {
     court_no: number | null;
   };
 }
+// Older casual entries recorded the opt-out on rating_eligible. Mirror the
+// approval trigger for those pending scores without relabeling past results.
+export function countsForRating(match: Pick<HistoryRow["matches"],
+  "status" | "match_type" | "source" | "rating_eligible" | "count_for_rating">) {
+  const pendingOptOut = match.status === "pending" && match.match_type === "casual" &&
+    ["manual", "casual"].includes(match.source ?? "manual") && match.rating_eligible === false;
+  return match.count_for_rating !== false && !pendingOptOut;
+}
+
 export interface HistoryApproval {
   match_id: string;
   player_id: string;
@@ -115,12 +126,12 @@ export function buildHistoryMatch(
     rating_after: row.rating_after,
     court_name: m.other_location || m.courts?.name || "Location not recorded",
     won: didTeamWin(row.team as 1 | 2, m.team1_score, m.team2_score),
-    is_ranked: m.count_for_rating !== false,
+    is_ranked: countsForRating(m),
     // Linked guests can have profile links without becoming eligible approvers.
     registered_player_ids: [
       ...new Set(parts.flatMap((p) => (p.player_id ? [p.player_id] : []))),
     ],
-    approval_player_ids: [...new Set(votes.map((a) => a.player_id))],
+    approval_player_ids: [...new Set(votes.filter((a) => a.approved !== false).map((a) => a.player_id))],
     verified_by:
       m.status === "pending"
         ? votes.filter((a) => a.approved).map((a) => a.player_id)

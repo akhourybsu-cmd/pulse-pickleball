@@ -6,6 +6,7 @@ export interface RoundRobinUserEvent {
   id: string;
   name: string;
   date: string;
+  start_time?: string | null;
   status: "draft" | "live" | "completed" | "voided";
   current_round: number | null;
   num_rounds: number;
@@ -46,7 +47,7 @@ export async function fetchUserRoundRobinEvents(
   const [hostedResult, registrationResult] = await Promise.all([
     supabase
       .from("round_robin_events")
-      .select("id, name, date, status, current_round, num_rounds, num_courts, organizer_id, voided")
+      .select("id, name, date, start_time, status, current_round, num_rounds, num_courts, organizer_id, voided")
       .eq("organizer_id", userId),
     registrationQuery,
   ]);
@@ -68,7 +69,7 @@ export async function fetchUserRoundRobinEvents(
   if (participatingIds.length > 0) {
     const { data, error } = await supabase
       .from("round_robin_events")
-      .select("id, name, date, status, current_round, num_rounds, num_courts, organizer_id, voided")
+      .select("id, name, date, start_time, status, current_round, num_rounds, num_courts, organizer_id, voided")
       .in("id", participatingIds);
     if (error) throw error;
     participating = (data ?? []) as unknown as RoundRobinUserEvent[];

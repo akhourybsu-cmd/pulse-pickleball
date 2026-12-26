@@ -32,7 +32,7 @@ export async function loadMatchHistory(
         `
       match_id, team, rating_change, rating_after,
       matches!inner(match_date, created_at, team1_score, team2_score, status, voided,
-        count_for_rating, other_location, courts(name), verified_by, source, round_no, court_no)
+        count_for_rating, rating_eligible, match_type, other_location, courts(name), verified_by, source, round_no, court_no)
     `
       )
       .eq("player_id", playerId)

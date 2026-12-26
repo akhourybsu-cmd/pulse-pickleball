@@ -6,9 +6,8 @@ import { preventPinchZoom } from "./lib/preventZoom";
 import { initNativeApp, isNativeApp } from "./lib/platform";
 import { initNativePush } from "./lib/push";
 
-// Native-app feel: block browser pinch-zoom gestures (viewport meta covers
-// touch pinch/focus-zoom; this covers desktop trackpad + Safari gestures).
-preventPinchZoom();
+// Leave browser zoom available for scores, schedules and small print.
+if (isNativeApp()) preventPinchZoom();
 
 // Native (iOS/Android) startup tweaks — no-op on web.
 void initNativeApp();

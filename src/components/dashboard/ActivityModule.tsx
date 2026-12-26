@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { format, isToday, isTomorrow, differenceInHours, parseISO } from "date-fns";
 import { 
-  AlertCircle, 
+  Trophy,
   Calendar, 
   ChevronRight, 
   CheckCircle2,
@@ -12,18 +12,22 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DashboardModuleSkeleton } from "@/components/layout/DashboardModuleSkeleton";
-import { MatchVerificationDialog } from "./MatchVerificationDialog";
+import { MatchConfirmationDialog } from "@/components/matches/MatchConfirmationDialog";
+import { useDialogSelection } from "@/components/ui/use-dialog-selection";
+import { countsForRating } from "@/lib/matchHistory";
+import { formatRatingChange, resolveParticipantName } from "@/lib/matchDisplay";
+import type { ScoreReview } from "@/lib/confirmMatchScore";
 import { matchHistoryPath } from '@/lib/navigation/matchLink';
 import { withAuthDeadline } from '@/lib/authDeadline';
 import { Button } from '@/components/ui/button';
 
 interface ActionItem {
   id: string;
-  type: "verify_match" | "event_soon" | "booking_soon" | "check_in";
+  type: "verify_match" | "event_soon";
   title: string;
   description: string;
   link: string;
-  matchId?: string;
+  review?: ScoreReview;
   urgency: "high" | "medium" | "low";
   timestamp?: string;
 }
@@ -41,21 +45,13 @@ interface ActivityModuleProps {
   userId: string | undefined;
 }
 
-interface ActivityMatch {
-  id: string;
-  match_date: string;
-  team1_score: number;
-  team2_score: number;
-  verified_by: string[] | null;
-  created_at?: string;
-  updated_at: string;
-}
-
 interface ActivityEvent {
   id: string;
   name: string;
   date: string;
   start_time?: string | null;
+  status: string;
+  voided: boolean | null;
 }
 
 export const ActivityModule = ({ userId }: ActivityModuleProps) => {
@@ -67,13 +63,12 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
   const [loadedFor, setLoadedFor] = useState<string>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [verifyDialogOpen, setVerifyDialogOpen] = useState(false);
-  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const review = useDialogSelection<{ viewerId: string; match: ScoreReview }>();
+  const { select } = review;
+  useEffect(() => { select(null); }, [userId, select]);
 
   useEffect(() => {
     let cancelled = false;
-    setVerifyDialogOpen(false);
-    setSelectedMatchId(null);
     if (!userId) return;
 
     setLoading(true);
@@ -92,15 +87,24 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
         supabase
           .from("match_participants")
           .select(`
-            match_id,
+            team,
             match:matches!inner (
               id,
               match_date,
               team1_score,
               team2_score,
               status,
-              verified_by,
-              created_at
+              created_at,
+              other_location,
+              count_for_rating,
+              rating_eligible, match_type, source,
+              court:courts(name),
+              approvals:match_approvals(player_id,approved),
+              lineup:match_participants(
+                team,player_id,
+                profiles:profiles_public!match_participants_player_id_fkey(display_name,full_name),
+                guest:guest_players!match_participants_guest_player_id_fkey(display_name)
+              )
             )
           `)
           .eq("player_id", userId)
@@ -114,6 +118,7 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
         supabase
           .from("match_participants")
           .select(`
+            team,
             match:matches!inner (
               id,
               match_date,
@@ -140,10 +145,7 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
           .limit(3).abortSignal(signal),
       ]);
 
-      for (const result of [pendingResult, upcomingResult, approvedResult, registrationsResult]) {
-        if (result.error) throw result.error;
-      }
-
+      const partial = [pendingResult, upcomingResult, approvedResult, registrationsResult].some(result => result.error);
       const pendingMatches = pendingResult.data;
       const recentApprovedMatches = approvedResult.data;
       const rrEventIds = [...new Set([
@@ -153,14 +155,13 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
       const rrEventsResult = rrEventIds.length > 0
         ? await supabase
             .from("round_robin_events")
-            .select("id, name, date, start_time, location")
+            .select("id, name, date, start_time, status, voided")
             .in("id", rrEventIds).abortSignal(signal)
         : { data: [], error: null };
-      if (rrEventsResult.error) {
-        throw rrEventsResult.error;
-      }
-      const rrEventsById = new Map(
-        (rrEventsResult.data ?? []).map((event) => [event.id, event as ActivityEvent]),
+      const rrEventsById = new Map<string, ActivityEvent>(
+        (rrEventsResult.data ?? [])
+          .filter(event => !event.voided && event.status !== "voided" && event.status !== "completed")
+          .map(event => [event.id, event]),
       );
       const today = format(now, 'yyyy-MM-dd');
       const endDate = format(in48Hours, 'yyyy-MM-dd');
@@ -173,24 +174,32 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
           event: rrEventsById.get(registration.event_id),
         }));
 
-      if (pendingMatches) {
-        for (const p of pendingMatches) {
-          const match = p.match as unknown as ActivityMatch;
-          // Check if user hasn't verified yet
-          const verifiedBy = match.verified_by || [];
-          if (!verifiedBy.includes(userId)) {
-            actions.push({
-              id: `verify-${match.id}`,
-              type: "verify_match",
-              title: "Verify Match Result",
-              description: `${match.team1_score}-${match.team2_score} on ${format(parseISO(match.match_date), "MMM d")}`,
-              link: `/player/matches`,
-              matchId: match.id,
-              urgency: "high",
-              timestamp: match.created_at,
-            });
-          }
-        }
+      for (const { team, match } of pendingMatches ?? []) {
+        // verified_by can include a legacy verification that never cast an approval vote.
+        if (!match?.approvals.some(vote => vote.player_id === userId && vote.approved === null)) continue;
+        if (team !== 1 && team !== 2) continue;
+        const partner = match.lineup.find(slot => slot.team === team && slot.player_id !== userId);
+        const opponents = match.lineup.filter(slot => slot.team !== team);
+        const mine = team === 1 ? match.team1_score : match.team2_score;
+        const theirs = team === 1 ? match.team2_score : match.team1_score;
+        actions.push({
+          id: `verify-${match.id}`,
+          type: "verify_match",
+          title: `Your team ${mine}–${theirs}`,
+          description: `${format(parseISO(match.match_date), "MMM d")} · vs ${opponents.map(resolveParticipantName).join(" & ")}`,
+          link: matchHistoryPath(match.id),
+          review: {
+            match_id: match.id, match_date: match.match_date, my_team: team,
+            team1_score: match.team1_score, team2_score: match.team2_score,
+            is_ranked: countsForRating(match),
+            partner_name: partner ? resolveParticipantName(partner) : "",
+            opponent1_name: resolveParticipantName(opponents[0]),
+            opponent2_name: opponents[1] ? resolveParticipantName(opponents[1]) : "",
+            court_name: match.other_location || match.court?.name || "Location not recorded",
+          },
+          urgency: "high",
+          timestamp: match.created_at ?? match.match_date,
+        });
       }
 
       if (upcomingRREvents) {
@@ -223,13 +232,17 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
 
       if (recentApprovedMatches) {
         for (const p of recentApprovedMatches) {
-          const match = p.match as unknown as ActivityMatch;
+          const match = p.match;
+          if (!match) continue;
+          const mine = p.team === 2 ? match.team2_score : match.team1_score;
+          const theirs = p.team === 2 ? match.team1_score : match.team2_score;
+          const rating = formatRatingChange(p.rating_change);
           updates.push({
             id: `approved-${match.id}`,
             type: "match_recorded",
-            title: "Match Recorded",
-            description: `${match.team1_score}-${match.team2_score}${p.rating_change ? ` (${p.rating_change > 0 ? '+' : ''}${p.rating_change.toFixed(2)})` : ''}`,
-            timestamp: match.updated_at,
+            title: mine === theirs ? "Match tied" : mine > theirs ? "Match won" : "Match lost",
+            description: `${mine}–${theirs}${rating ? " · " + rating + " PULSE" : ""}`,
+            timestamp: match.updated_at ?? match.match_date,
             link: matchHistoryPath(match.id),
           });
         }
@@ -252,20 +265,25 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
       }
 
       // Sort by timestamp/urgency
-      actions.sort((a, b) => (a.urgency === "high" ? -1 : 1));
+      actions.sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? ""));
       timeAlerts.sort((a, b) => new Date(a.timestamp || 0).getTime() - new Date(b.timestamp || 0).getTime());
       updates.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-      return { actions, timeAlerts, updates: updates.slice(0, 5) };
+      return { actions, timeAlerts, updates: updates.slice(0, 5), incomplete: partial || !!rrEventsResult.error };
     };
 
-    void withAuthDeadline(fetchActivity).then(({ actions, timeAlerts, updates }) => {
+    void withAuthDeadline(fetchActivity).then(({ actions, timeAlerts, updates, incomplete }) => {
       if (cancelled) return;
+      setError(incomplete);
       setActionItems(actions);
       setAlerts(timeAlerts);
       setSystemUpdates(updates);
     }).catch(() => {
-      if (!cancelled) setError(true);
+      if (cancelled) return;
+      setError(true);
+      setActionItems([]);
+      setAlerts([]);
+      setSystemUpdates([]);
     }).finally(() => {
       if (cancelled) return;
       setLoadedFor(userId);
@@ -280,20 +298,16 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
     return <DashboardModuleSkeleton count={2} />;
   }
 
-  if (error) {
-    return (
-      <div className="px-3 py-6 text-center" role="status">
-        <p className="text-sm font-semibold">Activity couldn't load</p>
-        <p className="mt-1 text-xs text-muted-foreground">Check your connection and try again.</p>
-        <Button variant="outline" size="sm" className="mt-3" onClick={() => setAttempt(value => value + 1)}>
-          Try again
-        </Button>
-      </div>
-    );
-  }
-
   const hasContent = actionItems.length > 0 || alerts.length > 0 || systemUpdates.length > 0;
-
+  const retry = error && (
+    <div className="flex flex-wrap items-center justify-between gap-2 text-sm" role="status">
+      <p className="font-medium">{hasContent ? "Some activity couldn’t load" : "Activity couldn't load"}</p>
+      <Button variant="outline" size="sm" className="min-h-11" onClick={() => setAttempt(value => value + 1)}>
+        Try again
+      </Button>
+    </div>
+  );
+  if (!hasContent && error) return retry;
   if (!hasContent) {
     return (
       <div className="flex items-center gap-3">
@@ -308,36 +322,29 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
     );
   }
 
-  const handleActionClick = (item: ActionItem) => {
-    if (item.type === "verify_match" && item.matchId) {
-      setSelectedMatchId(item.matchId);
-      setVerifyDialogOpen(true);
-    } else {
-      navigate(item.link);
-    }
-  };
-
-  const handleMatchVerified = (matchId: string) => {
-    setActionItems((prev) => prev.filter((item) => item.matchId !== matchId));
-  };
-
+  const selected = review.displayed;
   return (
     <div className="play-controls space-y-5">
-      {/* Match Verification Dialog */}
-      <MatchVerificationDialog
-        matchId={selectedMatchId}
-        open={verifyDialogOpen}
-        onOpenChange={setVerifyDialogOpen}
-        onVerified={handleMatchVerified}
-      />
-
-      {/* Action Required Section */}
+      {selected?.viewerId === userId && (
+        <MatchConfirmationDialog
+          key={userId + selected.match.match_id}
+          match={selected.match}
+          pending
+          viewerId={userId}
+          open={!!review.selected}
+          onClose={() => select(null)}
+          afterClose={review.afterClose}
+          onRefresh={() => setAttempt(value => value + 1)}
+          onProblem={() => navigate(matchHistoryPath(selected.match.match_id))}
+          problemLabel="View match or report a problem"
+        />
+      )}
+      {retry}
       {actionItems.length > 0 && (
         <div>
           <div className="flex items-center gap-2 mb-3">
-            <AlertCircle className="w-4 h-4 text-destructive" />
-            <h3 className="text-sm font-medium text-destructive">Action Required</h3>
-            <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+            <h3 className="text-sm font-semibold">Scores to confirm</h3>
+            <Badge className="text-[11px] px-1.5 py-0">
               {actionItems.length}
             </Badge>
           </div>
@@ -345,17 +352,17 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
             {actionItems.map((item) => (
               <button
                 key={item.id}
-                onClick={() => handleActionClick(item)}
-                className="group flex min-h-14 w-full items-center gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-left transition-[transform,background-color,border-color] hover:bg-destructive/10 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 focus-visible:ring-offset-card motion-reduce:transform-none"
+                onClick={() => item.review && select({ viewerId: userId, match: item.review })}
+                className="group flex min-h-14 w-full items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-400/10 p-3 text-left transition-[transform,background-color,border-color] hover:bg-amber-400/20 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 focus-visible:ring-offset-card motion-reduce:transform-none"
               >
-                <div className="w-9 h-9 rounded-full bg-destructive/20 flex items-center justify-center flex-shrink-0">
-                  <AlertCircle className="w-4 h-4 text-destructive" />
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-amber-300 text-slate-950">
+                  <Trophy className="h-5 w-5" aria-hidden />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-foreground">{item.title}</p>
                   <p className="text-xs text-muted-foreground truncate">{item.description}</p>
                 </div>
-                <ChevronRight className="h-4 w-4 flex-shrink-0 text-destructive transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" />
+                <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transform-none" />
               </button>
             ))}
           </div>
@@ -414,7 +421,7 @@ export const ActivityModule = ({ userId }: ActivityModuleProps) => {
                   <p className="text-xs text-muted-foreground truncate">{update.description}</p>
                 </div>
                 <span className="text-[10px] text-muted-foreground flex-shrink-0">
-                  {format(new Date(update.timestamp), "MMM d")}
+                  {format(parseISO(update.timestamp), "MMM d")}
                 </span>
               </button>
             ))}

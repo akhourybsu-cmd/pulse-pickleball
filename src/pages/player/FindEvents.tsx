@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { useDiscoverEvents, EventTypeFilter, DateRangeFilter } from "@/hooks/useDiscoverEvents";
 import { isTournamentsEnabled } from "@/lib/tournaments/featureFlag";
 import { UnifiedEventCard } from "@/components/events/UnifiedEventCard";
+import { playEventPath } from "@/lib/playSchedule";
 import { PlayContextBar } from "@/components/play/PlayContextBar";
 
 // Player-side event type chips. Tournament was removed as part of the player/
@@ -81,7 +82,7 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
   };
   const clearFilters = () => update({ type: "all", when: "all" });
 
-  const { data: events, isLoading, error } = useDiscoverEvents({
+  const { data: events, isLoading, isFetching, error, refetch } = useDiscoverEvents({
     eventType,
     // Exclude tournament events from the player-side feed — tournaments are
     // a venue/organizer concern now. If a user arrives via legacy
@@ -97,11 +98,13 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
     if (!events) return [];
     if (!searchQuery.trim()) return events;
 
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
     return events.filter(event =>
       event.title.toLowerCase().includes(query) ||
       event.venue_name?.toLowerCase().includes(query) ||
       event.venue_city?.toLowerCase().includes(query) ||
+      event.location_name?.toLowerCase().includes(query) ||
+      event.location_address?.toLowerCase().includes(query) ||
       event.description?.toLowerCase().includes(query)
     );
   }, [events, searchQuery]);
@@ -206,7 +209,7 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
             </div>
             <h3 className="text-base font-medium text-foreground mb-1">Couldn't load events</h3>
             <p className="text-sm text-muted-foreground mb-4">Something went wrong. Try again in a moment.</p>
-            <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => window.location.reload()}>
+            <Button variant="outline" className="min-h-11 rounded-xl" disabled={isFetching} onClick={() => void refetch()}>
               Try Again
             </Button>
           </div>
@@ -261,15 +264,7 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
               <div key={event.id}>
                 <UnifiedEventCard
                   event={event}
-                  onClick={() => {
-                    if (event.event_type === 'round_robin') {
-                      navigate(`/round-robin/${event.id}`);
-                    } else if (event.event_type === 'tournament') {
-                      navigate(`/tournaments/${event.id}`);
-                    } else {
-                      navigate(`/events/${event.id}`);
-                    }
-                  }}
+                  onClick={() => navigate(playEventPath(event))}
                 />
               </div>
             ))}

@@ -235,6 +235,7 @@ const PlayerPulse = lazy(() => import("./pages/player/PlayerPulse"));
 const MyRoundRobinsPage = lazy(
   () => import("./pages/player/MyRoundRobinsPage")
 );
+const PlayEventDetail = lazy(() => import("./pages/play/PlayEventDetail"));
 const PlayHub = lazy(() => import("./pages/play/PlayHub"));
 
 const PlayerEvents = lazy(() => import("./pages/player/PlayerEvents"));
@@ -622,6 +623,7 @@ const AppContent = () => {
               element={<Navigate to="/player/matches?tab=pending" replace />}
             />
             <Route path="play" element={<PlayHub />} />
+            <Route path="play/event/:eventId" element={<PlayEventDetail />} />
             <Route path="profile" element={<PlayerProfile />} />
             <Route path="payments" element={<Payments />} />
             {/* Player Pulse — interactive rating analytics. Opened by tapping

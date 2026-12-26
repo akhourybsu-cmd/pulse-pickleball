@@ -20,6 +20,8 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { isTournamentsEnabled } from "@/lib/tournaments/featureFlag";
+import { useAuthState } from "@/hooks/useAuthState";
 
 export type RegistrationStatus = 
   | "pending"
@@ -194,111 +196,85 @@ export function useEventRegistrations(eventId: string | undefined) {
 // Hook for user's own registrations
 export function useMyEventRegistrations() {
   const queryClient = useQueryClient();
+  const { user, loading } = useAuthState();
+  const accountId = user?.id;
 
   const registrationsQuery = useQuery({
-    queryKey: ["my-event-registrations"],
-    queryFn: async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return [];
-
+    queryKey: ["my-event-registrations", accountId],
+    enabled: !!accountId && !loading,
+    staleTime: 0,
+    queryFn: async ({ signal }) => {
+      if (!accountId) return [];
       const { data, error } = await supabase
         .from("event_registrations")
         .select(`
-          *,
+          id, event_id, user_id, status, registered_at, waitlist_position,
           event:unified_events(
             id,
             title,
             event_type,
+            legacy_table, legacy_id, status,
             start_time,
             end_time,
             venue_id,
             host_venue_id
           )
         `)
-        .eq("user_id", user.id)
-        .neq("status", "cancelled")
-        .order("registered_at", { ascending: false });
+        .eq("user_id", accountId)
+        .order("registered_at", { ascending: false })
+        .abortSignal(signal);
 
       if (error) throw error;
-      return data;
+      return data.filter(row => isTournamentsEnabled() || row.event?.event_type !== "tournament");
     },
   });
 
   const registerForEvent = useMutation({
-    mutationFn: async ({ 
-      eventId, 
-      notes 
-    }: { 
-      eventId: string; 
-      notes?: string;
-    }) => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
-      // Check event capacity
-      const { data: event } = await supabase
-        .from("unified_events")
-        .select("max_participants, current_participants, waitlist_enabled")
-        .eq("id", eventId)
-        .single();
-
-      let status: RegistrationStatus = "confirmed";
-      
-      if (event && event.max_participants) {
-        if (event.current_participants >= event.max_participants) {
-          if (event.waitlist_enabled) {
-            status = "waitlisted";
-          } else {
-            throw new Error("Event is full");
-          }
-        }
-      }
-
-      const { data, error } = await supabase
-        .from("event_registrations")
-        .insert({
-          event_id: eventId,
-          user_id: user.id,
-          status,
-          notes,
-          confirmed_at: status === "confirmed" ? new Date().toISOString() : null,
-        })
-        .select()
-        .single();
-
+    mutationFn: async ({ eventId, waitlist }: { eventId: string; waitlist: boolean }) => {
+      if (!accountId) throw new Error("Sign in to join this event.");
+      const { data, error } = await supabase.rpc("register_free_play_event", {
+        p_event_id: eventId, p_user_id: accountId, p_waitlist: waitlist,
+      });
       if (error) throw error;
-      return { registration: data, status };
+      if (data !== "confirmed" && data !== "waitlisted") throw new Error("Check My Events for your status.");
+      return data;
     },
-    onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ["my-event-registrations"] });
-      queryClient.invalidateQueries({ queryKey: ["browse-events"] });
-      
-      if (result.status === "waitlisted") {
-        toast.info("Added to waitlist");
-      } else {
-        toast.success("Registered for event");
-      }
+    onSettled: async (_, __, { eventId }) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["my-event-registrations", accountId] }),
+        queryClient.invalidateQueries({ queryKey: ["discover-events"] }),
+        queryClient.invalidateQueries({ queryKey: ["browse-events"] }),
+        queryClient.invalidateQueries({ queryKey: ["play-event", eventId] }),
+        queryClient.invalidateQueries({ queryKey: ["event-registrations", eventId] }),
+      ]);
     },
-    onError: (error: Error) => {
-      toast.error(error.message);
-    },
+    onSuccess: status => { toast.success(status === "waitlisted" ? "Added to waitlist" : "Registration confirmed"); },
   });
 
   const cancelRegistration = useMutation({
-    mutationFn: async (registrationId: string) => {
-      const { error } = await supabase
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      if (!accountId) throw new Error("Sign in to manage your registration.");
+      if (!["confirmed", "waitlisted", "pending"].includes(status)) throw new Error("Check your registration status.");
+      const { data, error } = await supabase
         .from("event_registrations")
-        .update({ 
-          status: "cancelled",
-          cancelled_at: new Date().toISOString(),
-        })
-        .eq("id", registrationId);
-
+        .update({ status: "cancelled", cancelled_at: new Date().toISOString() })
+        .eq("id", id)
+        .eq("user_id", accountId)
+        .eq("status", status)
+        .select("id, event_id")
+        .maybeSingle();
       if (error) throw error;
+      if (!data) throw new Error("Your registration changed. Check My Events and try again.");
+      return data;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["my-event-registrations"] });
+    onSuccess: (row) => {
+      queryClient.setQueryData<typeof registrationsQuery.data>(["my-event-registrations", accountId], rows =>
+        rows?.map(reg => reg.id === row.id ? { ...reg, status: "cancelled" } : reg));
+      queryClient.invalidateQueries({ queryKey: ["my-event-registrations", accountId] });
+      queryClient.invalidateQueries({ queryKey: ["discover-events"] });
+      queryClient.invalidateQueries({ queryKey: ["play-event", row.event_id] });
       queryClient.invalidateQueries({ queryKey: ["browse-events"] });
+      queryClient.invalidateQueries({ queryKey: ["event-registrations", row.event_id] });
       toast.success("Registration cancelled");
     },
     onError: (error: Error) => {
@@ -320,7 +296,8 @@ export function useMyEventRegistrations() {
 
   return {
     registrations: registrationsQuery.data ?? [],
-    isLoading: registrationsQuery.isLoading,
+    isLoading: loading || registrationsQuery.isLoading,
+    isFetching: registrationsQuery.isFetching,
     error: registrationsQuery.error,
     refetch: registrationsQuery.refetch,
     registerForEvent,

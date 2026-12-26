@@ -44,6 +44,12 @@ export interface DiscoverEvent {
   skill_level_min: number | null;
   skill_level_max: number | null;
   price: number | null;
+  legacy_table?: string | null;
+  legacy_id?: string | null;
+  location_name?: string | null;
+  location_address?: string | null;
+  price_label?: string | null;
+  waitlist_enabled?: boolean | null;
   host_type: string;
   host_venue_id: string | null;
   host_group_id: string | null;
@@ -57,47 +63,14 @@ export interface DiscoverEvent {
   is_full: boolean;
 }
 
-function getDateRangeStart(range: DateRangeFilter): Date {
-  const now = new Date();
-  switch (range) {
-    case 'today':
-      now.setHours(0, 0, 0, 0);
-      return now;
-    case 'this_week':
-      const dayOfWeek = now.getDay();
-      now.setDate(now.getDate() - dayOfWeek);
-      now.setHours(0, 0, 0, 0);
-      return now;
-    case 'this_month':
-      now.setDate(1);
-      now.setHours(0, 0, 0, 0);
-      return now;
-    case 'all':
-    default:
-      return new Date(0);
-  }
-}
-
-function getDateRangeEnd(range: DateRangeFilter): Date | null {
-  const now = new Date();
-  switch (range) {
-    case 'today':
-      now.setHours(23, 59, 59, 999);
-      return now;
-    case 'this_week':
-      const dayOfWeek = now.getDay();
-      now.setDate(now.getDate() + (6 - dayOfWeek));
-      now.setHours(23, 59, 59, 999);
-      return now;
-    case 'this_month':
-      now.setMonth(now.getMonth() + 1);
-      now.setDate(0);
-      now.setHours(23, 59, 59, 999);
-      return now;
-    case 'all':
-    default:
-      return null;
-  }
+export function discoveryRangeEnd(range: DateRangeFilter, current: Date): Date | null {
+  const end = new Date(current);
+  if (range === "all") return null;
+  if (range === "this_week") end.setDate(end.getDate() + 6 - end.getDay());
+  // Set month and day together. Moving Jan 31 to February first would roll into March.
+  if (range === "this_month") end.setMonth(end.getMonth() + 1, 0);
+  end.setHours(23, 59, 59, 999);
+  return end;
 }
 
 export function useDiscoverEvents(filters: DiscoverEventsFilters = {}) {
@@ -118,18 +91,8 @@ export function useDiscoverEvents(filters: DiscoverEventsFilters = {}) {
   return useQuery({
     queryKey: ['discover-events', eventType, exclusionKey, dateRange, state, city, skillMin, skillMax, limit],
     queryFn: async (): Promise<DiscoverEvent[]> => {
-      // Compute a single lower bound for start_time:
-      //   - Always "now" (we never want past events in discovery)
-      //   - For 'today' the dateRangeStart is 00:00 today, which is BEFORE
-      //     now; clamping to max(now, dateRangeStart) prevents earlier-today
-      //     events that have already started from leaking in.
-      //   - For 'this_week' / 'this_month' early in the period, "now" is
-      //     stricter; later in the period, dateRangeStart is stricter.
-      const now = new Date();
-      const dateRangeStart = dateRange !== 'all' ? getDateRangeStart(dateRange) : now;
-      const lowerBound = dateRangeStart > now ? dateRangeStart : now;
-      const upperBound = dateRange !== 'all' ? getDateRangeEnd(dateRange) : null;
-
+      const lowerBound = new Date();
+      const upperBound = discoveryRangeEnd(dateRange, lowerBound);
       let query = supabase
         .from('unified_events')
         .select(`
@@ -145,14 +108,16 @@ export function useDiscoverEvents(filters: DiscoverEventsFilters = {}) {
           current_participants,
           skill_level_min,
           skill_level_max,
-          price,
+          price, price_label, waitlist_enabled,
+          legacy_table, legacy_id, location_name, location_address,
           host_type,
           host_venue_id,
           host_group_id,
           host_court_id,
           created_at
         `)
-        .eq('status', 'published')
+        .in('status', ['published', 'registration_open'])
+        .eq('is_published', true)
         .eq('visibility', 'public')
         .gte('start_time', lowerBound.toISOString())
         .order('start_time', { ascending: true })
@@ -217,7 +182,7 @@ export function useDiscoverEvents(filters: DiscoverEventsFilters = {}) {
       // Enrich events with venue info and computed fields
       const enrichedEvents: DiscoverEvent[] = events.map(event => {
         const venue = event.host_venue_id ? venueMap[event.host_venue_id] : null;
-        const spotsLeft = event.max_participants ? event.max_participants - (event.current_participants || 0) : null;
+        const spotsLeft = event.max_participants != null ? Math.max(0, event.max_participants - (event.current_participants || 0)) : null;
         
         return {
           ...event,

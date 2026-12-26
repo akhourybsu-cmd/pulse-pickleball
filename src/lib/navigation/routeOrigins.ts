@@ -25,6 +25,7 @@ export function pageLabel(path: string): string | undefined {
   if (path === '/') return 'Home';
   const [, root, section, item, child] = path.split('/');
   if (root === 'player') {
+    if (section === 'play' && item === 'event' && child) return 'Event';
     if (section === 'matches' && item === 'new') return;
     if (section === 'leagues' && item) return item === 'join' ? undefined : child === 'manage' ? 'League management' : 'League';
     if (section === 'community' && item) {

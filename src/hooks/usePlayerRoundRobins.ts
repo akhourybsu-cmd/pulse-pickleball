@@ -19,10 +19,11 @@ export function groupRoundRobins(rows: RoundRobinUserEventEntry[]) {
       if (event.status === "live") liveCount++;
     }
   }
-  active.sort(({ event: a }, { event: b }) =>
-    a.status === b.status ? a.date.localeCompare(b.date) : a.status === "live" ? -1 : 1,
+  const start = ({ event }: RoundRobinUserEventEntry) => event.date + (event.start_time ?? "");
+  active.sort((a, b) =>
+    a.event.status === b.event.status ? start(a).localeCompare(start(b)) : a.event.status === "live" ? -1 : 1,
   );
-  past.sort(({ event: a }, { event: b }) => b.date.localeCompare(a.date));
+  past.sort((a, b) => start(b).localeCompare(start(a)));
   return { active, past, liveCount, hostingCount };
 }
 

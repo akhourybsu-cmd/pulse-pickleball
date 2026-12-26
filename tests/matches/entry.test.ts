@@ -19,6 +19,16 @@ describe("casual doubles entry", () => {
     expect(getInitialFormData().team1[0].playerId).toBeNull();
   });
 
+  it("keeps a guest-only lineup on the player step until someone can confirm", () => {
+    const draft = getInitialFormData();
+    const guest = (guestName: string) => ({ isGuest: true, playerId: null, guestName });
+    draft.team1 = [guest("A"), guest("B")];
+    draft.team2 = [guest("C"), guest("D")];
+    expect(isMatchStepValid("players", draft)).toBe(false);
+    draft.team1[0] = { playerId: "first", isGuest: false };
+    expect(isMatchStepValid("players", draft)).toBe(true);
+  });
+
   it.each(SCORE_PRESETS)("requires a two point margin at %i", score => {
     const draft = getInitialFormData();
     draft.winner = 2;

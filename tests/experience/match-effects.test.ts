@@ -49,7 +49,7 @@ beforeAll(async () => {
   await db.exec(`CREATE ROLE authenticated; CREATE ROLE anon; CREATE ROLE service_role BYPASSRLS;
  CREATE FUNCTION pulse_has_required_mfa() RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
  CREATE TABLE profiles(id uuid PRIMARY KEY,initial_self_rating numeric DEFAULT 3.5,current_rating numeric DEFAULT 3.5,week_start_rating numeric,week_start_date date,total_matches integer DEFAULT 0,wins integer DEFAULT 0,losses integer DEFAULT 0,total_points_for integer DEFAULT 0,total_points_against integer DEFAULT 0,updated_at timestamptz);
- CREATE TABLE matches(id uuid PRIMARY KEY,status text,verification_status text,voided boolean DEFAULT false,count_for_rating boolean DEFAULT true,team1_score integer,team2_score integer,match_date timestamptz,created_at timestamptz DEFAULT now(),week_start date DEFAULT '2026-08-31',match_type text DEFAULT 'league');
+ CREATE TABLE matches(id uuid PRIMARY KEY,status text,verification_status text,voided boolean DEFAULT false,count_for_rating boolean DEFAULT true,team1_score integer,team2_score integer,match_date timestamptz,created_at timestamptz DEFAULT now(),week_start date DEFAULT '2026-08-31',match_type text DEFAULT 'league',source text DEFAULT 'manual',rating_eligible boolean DEFAULT true);
  CREATE TABLE match_participants(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),match_id uuid REFERENCES matches ON DELETE CASCADE,player_id uuid REFERENCES profiles,team integer,rating_before numeric,rating_after numeric,rating_change numeric);
  CREATE TABLE match_approvals(id uuid DEFAULT gen_random_uuid(),match_id uuid,player_id uuid,approved boolean);
  CREATE FUNCTION get_week_start(date) RETURNS date LANGUAGE sql AS $$ SELECT date_trunc('week',$1)::date $$;`);
@@ -61,6 +61,7 @@ beforeAll(async () => {
   await db.exec(
     "INSERT INTO rating_parameters(id) VALUES('00000000-0000-0000-0000-000000000001')",
   );
+  await db.exec(read("20261226164000_casual_score_integrity.sql"));
   await db.exec(read("20260805170000_placement_scaffolding.sql"));
   await db.exec(
     fn(
@@ -133,6 +134,16 @@ it("approves at the server threshold and records score, totals and ratings exact
   );
   expect(await stats()).toEqual(first);
 });
+it("respects an older pending casual opt-out without excluding league or round robin results", async () => {
+  await db.query("UPDATE matches SET match_type='casual', rating_eligible=false WHERE id=$1", [id(10)]);
+  await approve();
+  expect((await stats())[0]).toMatchObject({ total_matches: 1, current_rating: "3.5" });
+  await seedMatch(11, true, "2026-09-02");
+  await db.query("UPDATE matches SET source='round_robin', match_type='casual', rating_eligible=false WHERE id=$1", [id(11)]);
+  await approve(11);
+  expect(Number((await stats())[0].current_rating)).toBeGreaterThan(3.5);
+});
+
 it("replays rating and statistics after a score correction and void", async () => {
   await approve();
   await db.query(

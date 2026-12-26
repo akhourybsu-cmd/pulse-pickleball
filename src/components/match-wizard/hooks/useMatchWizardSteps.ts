@@ -60,7 +60,10 @@ export const recentMatchGuestsQueryKey = (userId: string | null) => ["match-rece
 export function hasCompleteTeams({ matchFormat, team1, team2 }: MatchWizardFormData) {
   const size = matchFormat === "singles" ? 1 : 2;
   if (team1.length !== size || team2.length !== size) return false;
-  const keys = [...team1, ...team2].map((slot) => {
+  const slots = [...team1, ...team2];
+  // A casual score needs a participant who can receive an approval.
+  if (!slots.some(slot => slot.playerId && !slot.isGuest)) return false;
+  const keys = slots.map((slot) => {
     if (slot.playerId && !slot.isGuest) return "player:" + slot.playerId;
     const name = slot.isGuest ? guestNameKey(slot.guestName ?? "") : "";
     return name ? "guest:" + name : null;
@@ -78,7 +81,7 @@ export function isMatchStepValid(stepId: string, form: MatchWizardFormData): boo
     case "players":
       return hasCompleteTeams(form);
     case "score":
-      return form.winner !== null && isFinalScoreValid(form.winnerScore, form.loserScore);
+      return (form.winner === 1 || form.winner === 2) && isFinalScoreValid(form.winnerScore, form.loserScore);
     case "date-location":
       return /^\d{4}-\d{2}-\d{2}$/.test(form.matchDate) && form.matchDate <= todayInEasternTime();
     case "review":
