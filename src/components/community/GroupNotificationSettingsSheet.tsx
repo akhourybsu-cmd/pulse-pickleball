@@ -1,30 +1,25 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellOff, MessageSquare, Megaphone, Calendar, MessageCircle } from 'lucide-react';
+import { CourtArtwork } from '@/components/layout/CourtArtwork';
+import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuthState } from '@/hooks/useAuthState';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { VenueEmailPreference } from '@/components/venue/VenueEmailPreference';
 
-type Channel = 'all' | 'posts' | 'announcements' | 'events' | 'chat';
+const defaults = { muted_all: false, posts: true, announcements: true, events: true, chat: true };
+type Prefs = typeof defaults;
 
-type Prefs = {
-  muted_all: boolean;
-  posts: boolean;
-  announcements: boolean;
-  events: boolean;
-  chat: boolean;
-};
-
-const DEFAULTS: Prefs = {
-  muted_all: false,
-  posts: true,
-  announcements: true,
-  events: true,
-  chat: true,
-};
+const channels = [
+  { key: 'announcements', label: 'Announcements', desc: 'Pinned posts and community alerts', icon: Megaphone },
+  { key: 'posts', label: 'Posts & replies', desc: 'New posts, comments and mentions', icon: MessageSquare },
+  { key: 'events', label: 'Events', desc: 'New events, RSVPs and reminders', icon: Calendar },
+  { key: 'chat', label: 'Chat', desc: 'New messages in community chat', icon: MessageCircle },
+] as const;
 
 interface Props {
   open: boolean;
@@ -33,135 +28,121 @@ interface Props {
   groupName?: string;
 }
 
-export function GroupNotificationSettingsSheet({ open, onOpenChange, groupId, groupName }: Props) {
+function Preferences({ groupId, userId }: { groupId: string; userId: string }) {
   const { toast } = useToast();
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<Channel | null>(null);
-  const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
-
-  useEffect(() => {
-    if (!open || !groupId) return;
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setLoading(false); return; }
-      const { data } = await supabase
+  const client = useQueryClient();
+  const queryKey = ['group-notification-prefs', groupId, userId];
+  const query = useQuery({
+    queryKey,
+    staleTime: 0,
+    retry: false,
+    networkMode: 'always',
+    queryFn: async () => {
+      const { data, error } = await supabase
         .from('group_notification_prefs')
         .select('muted_all,posts,announcements,events,chat')
         .eq('group_id', groupId)
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
         .maybeSingle();
-      if (cancelled) return;
-      setPrefs(data ? { ...DEFAULTS, ...data } : DEFAULTS);
-      setLoading(false);
-    })();
-    return () => { cancelled = true; };
-  }, [open, groupId]);
+      if (error) throw error;
+      return data ?? defaults;
+    },
+  });
 
-  const update = useCallback(async (channel: Channel, enabled: boolean) => {
-    setSaving(channel);
-    // Optimistic
-    setPrefs((p) => {
-      if (channel === 'all') return { ...p, muted_all: !enabled };
-      return { ...p, [channel]: enabled } as Prefs;
-    });
-    const { error } = await supabase.rpc('set_group_notification_pref', {
-      p_group_id: groupId,
-      p_channel: channel,
-      p_enabled: enabled,
-    });
-    setSaving(null);
-    if (error) {
-      toast({ title: 'Could not update', description: error.message, variant: 'destructive' });
-      // Revert
-      setPrefs((p) => {
-        if (channel === 'all') return { ...p, muted_all: enabled };
-        return { ...p, [channel]: !enabled } as Prefs;
+  const save = useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ key, checked }: { key: keyof Prefs; checked: boolean }) => {
+      // The API takes an enabled flag, while the master switch represents muting.
+      const { error } = await supabase.rpc('set_group_notification_pref', {
+        p_group_id: groupId,
+        p_channel: key === 'muted_all' ? 'all' : key,
+        p_enabled: key === 'muted_all' ? !checked : checked,
       });
-    }
-  }, [groupId, toast]);
+      if (error) throw error;
+    },
+    onMutate: async ({ key, checked }) => {
+      await client.cancelQueries({ queryKey });
+      const previous = client.getQueryData<Prefs>(queryKey);
+      if (previous) client.setQueryData(queryKey, { ...previous, [key]: checked });
+      return previous;
+    },
+    onError: (_error, _change, previous) => {
+      if (previous) client.setQueryData(queryKey, previous);
+      toast({ title: 'Couldn’t save this setting', description: 'Your previous choice was restored. Try again.', variant: 'destructive' });
+    },
+    onSettled: () => client.invalidateQueries({ queryKey, refetchType: 'none' }),
+  });
 
-  const channelMuted = prefs.muted_all;
+  if (query.isPending) return (
+    <div className="space-y-3" role="status">
+      <span className="sr-only">Loading notification settings</span>
+      {channels.map(({ key }) => <Skeleton key={key} className="h-16 w-full" />)}
+    </div>
+  );
+  if (query.isError) return (
+    <div role="alert" className="space-y-3 p-3 text-sm">
+      <p>We couldn’t load your notification settings.</p>
+      <Button type="button" disabled={query.isFetching} onClick={() => void query.refetch()}>Try again</Button>
+    </div>
+  );
 
-  const rows: Array<{ key: Exclude<Channel, 'all'>; label: string; desc: string; icon: React.ReactNode }> = [
-    { key: 'announcements', label: 'Announcements', desc: 'Pinned posts and group-wide alerts', icon: <Megaphone className="h-4 w-4" /> },
-    { key: 'posts', label: 'Posts & replies', desc: 'New posts, comments on your posts, mentions', icon: <MessageSquare className="h-4 w-4" /> },
-    { key: 'events', label: 'Events', desc: 'New events, RSVPs, reminders', icon: <Calendar className="h-4 w-4" /> },
-    { key: 'chat', label: 'Chat', desc: 'New messages in group chat', icon: <MessageCircle className="h-4 w-4" /> },
-  ];
+  const prefs = query.data;
+  const toggle = (key: keyof Prefs, label: string, disabled = false) => (
+    <Switch
+      aria-label={label}
+      checked={prefs[key]}
+      disabled={save.isPending || disabled}
+      onCheckedChange={checked => save.mutate({ key, checked })}
+    />
+  );
 
   return (
+    <>
+      <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl bg-muted/70 p-3">
+        <BellOff aria-hidden className="h-5 w-5 shrink-0" />
+        <span className="flex-1 text-sm font-semibold">Mute this community
+          <span className="mt-0.5 block text-xs font-normal text-muted-foreground">Announcements have their own setting.</span>
+        </span>
+        {toggle('muted_all', 'Mute this community')}
+      </label>
+      <p className="menu-caption mt-2">Notify me about</p>
+      <div className="divide-y divide-border/60">
+        {channels.map(({ key, icon: Icon, label, desc }) => {
+          const muted = prefs.muted_all && key !== 'announcements';
+          return (
+            <label key={key} className={cn('flex min-h-14 items-center gap-3 px-3 py-3', muted ? 'opacity-60' : 'cursor-pointer hover:bg-muted/40')}>
+              <Icon aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground" />
+              <span className="flex-1 text-sm font-semibold">{label}
+                <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{desc}</span>
+              </span>
+              {toggle(key, label, muted)}
+            </label>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+export function GroupNotificationSettingsSheet({ open, onOpenChange, groupId, groupName }: Props) {
+  const { user, loading } = useAuthState();
+  return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="rounded-t-2xl max-h-[85vh] overflow-y-auto">
-        <SheetHeader className="text-left">
+      <SheetContent side="bottom" className="menu-panel mx-auto flex max-h-[90dvh] max-w-lg flex-col rounded-t-3xl p-0">
+        <SheetHeader className="menu-band">
+          <CourtArtwork />
           <SheetTitle>Notifications</SheetTitle>
-          <SheetDescription>
-            Choose what you want to be notified about{groupName ? ` in ${groupName}` : ''}.
-          </SheetDescription>
+          <SheetDescription className="line-clamp-2 break-words">{groupName || 'Community preferences'}</SheetDescription>
         </SheetHeader>
-
-        {loading ? (
-          <div className="space-y-3 mt-4">
-            {[0,1,2,3,4].map((i) => <Skeleton key={i} className="h-14 w-full" />)}
-          </div>
-        ) : (
-          <div className="mt-4 space-y-2">
-            {open && <VenueEmailPreference groupId={groupId} />}
-            {/* Mute all */}
-            <div className="flex items-center justify-between p-4 rounded-xl bg-muted/40">
-              <div className="flex items-start gap-3">
-                <div className="p-2 rounded-lg bg-background"><BellOff className="h-4 w-4" /></div>
-                <div>
-                  <p className="font-medium text-sm">Mute this community</p>
-                  <p className="text-xs text-muted-foreground">
-                    Silences everything except announcements
-                  </p>
-                </div>
-              </div>
-              <Switch
-                checked={prefs.muted_all}
-                disabled={saving === 'all'}
-                onCheckedChange={(v) => update('all', !v)}
-              />
-            </div>
-
-            <div className="pt-2 pb-1 px-1 text-[11px] uppercase tracking-wide text-muted-foreground">
-              Notify me about
-            </div>
-
-            {rows.map((row) => {
-              const isAnnouncements = row.key === 'announcements';
-              const disabled = saving === row.key || (channelMuted && !isAnnouncements);
-              return (
-                <div
-                  key={row.key}
-                  className={cn(
-                    'flex items-center justify-between p-4 rounded-xl border border-border/30 bg-card',
-                    disabled && !isAnnouncements && 'opacity-60'
-                  )}
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="p-2 rounded-lg bg-muted/50">{row.icon}</div>
-                    <div>
-                      <p className="font-medium text-sm">{row.label}</p>
-                      <p className="text-xs text-muted-foreground">{row.desc}</p>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={prefs[row.key]}
-                    disabled={disabled}
-                    onCheckedChange={(v) => update(row.key, v)}
-                  />
-                </div>
-              );
-            })}
-
-            <p className="pt-2 text-[11px] text-muted-foreground text-center">
-              Announcements always come through, even when muted.
-            </p>
-          </div>
-        )}
+        <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {!user && !loading && <p role="alert" className="p-3 text-sm">Sign in to manage community notifications.</p>}
+          {user && groupId && (
+            <>
+              <VenueEmailPreference groupId={groupId} />
+              <Preferences key={`${groupId}:${user.id}`} groupId={groupId} userId={user.id} />
+            </>
+          )}
+        </div>
       </SheetContent>
     </Sheet>
   );

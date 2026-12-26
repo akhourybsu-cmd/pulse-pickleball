@@ -122,8 +122,7 @@ const MemberCard = memo(function MemberCard({
           disabled={isPending}
           onClick={() => !isPending && onOpenSheet?.(member)}
           className={cn(
-            'flex-1 min-w-0 text-left rounded-md -mx-1 px-1 py-0.5',
-            communityPermissions && 'min-h-11',
+            'flex-1 min-w-0 min-h-11 text-left rounded-md -mx-1 px-1 py-0.5',
             !isPending && 'hover:bg-muted/30 active:bg-muted/50 transition-colors',
           )}
         >
@@ -352,11 +351,12 @@ export function GroupMembers({
   const handleUpdateRole = useCallback((id: string, role: 'moderator' | 'member') => { void updateRole(id, role).catch(() => {}); }, [updateRole]);
 
   const handleStartDM = useCallback(async (userId: string) => {
+    if (!currentUserId || userId === currentUserId) return;
     const conversationId = await startConversation(userId);
     if (conversationId) {
-      navigate(`/player/messages/${conversationId}`, communityPermissions ? { state: returnContextState(location, 'Community members') } : undefined);
+      navigate(`/player/messages/${conversationId}`, { state: returnContextState(location, 'Community members') });
     }
-  }, [startConversation, navigate, communityPermissions, location]);
+  }, [startConversation, navigate, currentUserId, location]);
 
   const handleRemove = useCallback((member: GroupMemberWithProfile) => {
     setActionDialog({ type: 'remove', member });
@@ -479,7 +479,7 @@ export function GroupMembers({
         target={sheetTarget}
         onClose={() => setSheetTarget(null)}
         onMessage={handleStartDM}
-        canMessage={!communityPermissions || sheetTarget?.userId !== currentUserId}
+        canMessage={!!currentUserId && sheetTarget?.userId !== currentUserId}
       />
 
       {/* Confirmation Dialog */}

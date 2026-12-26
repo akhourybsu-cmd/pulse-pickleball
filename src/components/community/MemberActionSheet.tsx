@@ -1,14 +1,16 @@
 import { MessageCircle, User } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { returnContextState } from '@/lib/navigation/returnContext';
+import { CourtArtwork } from '@/components/layout/CourtArtwork';
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { cn } from '@/lib/utils';
 
 export interface MemberActionTarget {
   userId: string;
@@ -24,19 +26,10 @@ interface MemberActionSheetProps {
   canMessage?: boolean;
 }
 
-/**
- * Bottom sheet that pops up when a roster row is tapped.
- *
- * Two actions:
- *   1. Message — opens in-app DM (handled by parent via onMessage).
- *   2. View profile — navigates to /profile/:userId.
- *
- * There is no Call/Text: phone numbers aren't exposed through the public
- * profile view (privacy), so those actions could never work — we don't show
- * dead affordances. In-app messaging is the contact path.
- */
+const row = 'pulse-press flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-muted/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring active:bg-muted';
+
 export function MemberActionSheet({ target, onClose, onMessage, canMessage = true }: MemberActionSheetProps) {
-  const navigate = useNavigate();
+  const location = useLocation();
   const open = target != null;
 
   const initials = (target?.displayName ?? 'U')
@@ -46,107 +39,48 @@ export function MemberActionSheet({ target, onClose, onMessage, canMessage = tru
     .toUpperCase()
     .slice(0, 2);
 
-  const actions: {
-    key: string;
-    label: string;
-    sub?: string;
-    icon: typeof User;
-    disabled?: boolean;
-    onClick?: () => void;
-    tone?: 'primary' | 'default';
-  }[] = [
-    {
-      key: 'message',
-      label: 'Message in PULSE',
-      sub: 'Direct message',
-      icon: MessageCircle,
-      tone: 'primary',
-      onClick: () => {
-        if (!target) return;
-        onMessage(target.userId);
-        onClose();
-      },
-    },
-    {
-      key: 'profile',
-      label: 'View profile',
-      sub: 'Stats, rating, and recent matches',
-      icon: User,
-      onClick: () => {
-        if (!target) return;
-        navigate(`/profile/${target.userId}`);
-        onClose();
-      },
-    },
-  ];
-
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="bottom" className="h-auto rounded-t-2xl p-0 max-w-md mx-auto">
-        <SheetHeader className="px-5 pt-5 pb-3">
+    <Sheet open={open} onOpenChange={next => { if (!next) onClose(); }}>
+      <SheetContent side="bottom" className="menu-panel mx-auto flex max-h-[90dvh] max-w-md flex-col rounded-t-3xl p-0">
+        <SheetHeader className="menu-band">
+          <CourtArtwork />
           <div className="flex items-center gap-3">
             <Avatar className="h-12 w-12">
-              <AvatarImage src={target?.avatarUrl ?? undefined} />
-              <AvatarFallback className="bg-primary/15 text-primary font-semibold">{initials}</AvatarFallback>
+              <AvatarImage src={target?.avatarUrl ?? undefined} alt="" />
+              <AvatarFallback className="bg-amber-300 font-semibold text-slate-950">{initials}</AvatarFallback>
             </Avatar>
-            <div className="text-left min-w-0">
-              <SheetTitle className="text-base truncate">{target?.displayName ?? ''}</SheetTitle>
+            <div className="min-w-0">
+              <SheetTitle className="line-clamp-2 break-words">{target?.displayName}</SheetTitle>
+              <SheetDescription className="sr-only">Community member actions</SheetDescription>
               {target?.rating != null && (
-                <Badge variant="outline" className="mt-1 h-5 text-[10px]">
+                <Badge variant="outline" className="mt-1 border-white/30 bg-white/10 text-xs text-white">
                   {target.rating.toFixed(2)} rating
                 </Badge>
               )}
             </div>
           </div>
         </SheetHeader>
-
-        <div className="px-3 pb-5 space-y-1">
-          {actions.filter((action) => action.key !== 'message' || canMessage).map((a) => {
-            const Icon = a.icon;
-            const inner = (
-              <>
-                <div
-                  className={cn(
-                    'flex h-9 w-9 items-center justify-center rounded-full flex-shrink-0',
-                    a.disabled
-                      ? 'bg-muted text-muted-foreground/50'
-                      : a.tone === 'primary'
-                        ? 'bg-primary/15 text-primary'
-                        : 'bg-muted text-foreground/80',
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                </div>
-                <div className="flex-1 min-w-0 text-left">
-                  <div className={cn('text-sm font-semibold', a.disabled && 'text-muted-foreground')}>
-                    {a.label}
-                  </div>
-                  {a.sub && (
-                    <div
-                      className={cn(
-                        'text-xs truncate',
-                        a.disabled ? 'text-muted-foreground/60' : 'text-muted-foreground',
-                      )}
-                    >
-                      {a.sub}
-                    </div>
-                  )}
-                </div>
-              </>
-            );
-
-            return (
-              <button
-                key={a.key}
-                type="button"
-                onClick={a.onClick}
-                className="w-full flex items-center gap-3 px-2 py-2.5 rounded-lg transition-colors hover:bg-muted/60 active:bg-muted"
-              >
-                {inner}
+        {target && (
+          <div className="min-h-0 space-y-1 overflow-y-auto overscroll-contain p-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {canMessage && (
+              <button type="button" className={row} onClick={() => { onMessage(target.userId); onClose(); }}>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-amber-300 text-slate-950"><MessageCircle aria-hidden className="h-[18px] w-[18px]" /></span>
+                <span className="text-sm font-semibold">Message in PULSE</span>
               </button>
-            );
-          })}
-        </div>
+            )}
+            <Link
+              to={`/profile/${target.userId}`}
+              state={returnContextState(location, 'Community members')}
+              onClick={onClose}
+              className={row}
+            >
+              <span className="play-menu-icon"><User aria-hidden /></span>
+              <span className="text-sm font-semibold">View profile
+                <span className="block text-xs font-normal text-muted-foreground">Stats, rating and recent matches</span>
+              </span>
+            </Link>
+          </div>
+        )}
       </SheetContent>
     </Sheet>
   );
