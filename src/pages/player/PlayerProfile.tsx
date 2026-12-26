@@ -3,13 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { withAuthDeadline } from "@/lib/authDeadline";
 import { playerProfileUrl, shareLink } from "@/lib/share";
 import { useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   User as UserIcon,
+  UserRoundCheck,
+  Ban,
+  Repeat2,
   Settings,
   Bell,
   Users,
@@ -63,6 +66,12 @@ interface HubLink {
 
 const ACTIVITY_LINKS: HubLink[] = [
   {
+    to: "/player/round-robins",
+    icon: Repeat2,
+    label: "My round robins",
+    description: "Games you host or play in",
+  },
+  {
     to: "/player/my-events",
     icon: Calendar,
     label: "My Events",
@@ -81,6 +90,12 @@ const ACTIVITY_LINKS: HubLink[] = [
 // point, no conflicting surfaces).
 
 const COMMUNITY_LINKS: HubLink[] = [
+  {
+    to: "/player/friends",
+    icon: UserRoundCheck,
+    label: "Friends",
+    description: "Find players and manage requests",
+  },
   {
     to: "/player/community",
     icon: Users,
@@ -126,6 +141,12 @@ const ACCOUNT_LINKS: HubLink[] = [
     icon: Shield,
     label: "Sign-in & security",
     description: "Password, two-factor protection and sign-in methods",
+  },
+  {
+    to: "/player/profile/blocked",
+    icon: Ban,
+    label: "Blocked players",
+    description: "Review your list and unblock players",
   },
   {
     to: "/player/profile/data-export",
@@ -265,29 +286,28 @@ export default function PlayerProfile() {
       {links.map((link) => {
         const Icon = link.icon;
         return (
-          <button
+          <Link
             key={link.to}
-            onClick={() => navigate(link.to)}
-            type="button"
+            to={link.to}
             className={cn(
-              "group flex min-h-[68px] min-w-0 w-full items-center gap-3.5 px-3.5 py-3 text-left transition-[transform,background-color] hover:bg-accent/40 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-reduce:transform-none",
+              "group flex min-h-[68px] min-w-0 w-full items-center gap-3.5 px-3.5 py-3 text-left transition-[transform,background-color] hover:bg-primary/10 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-reduce:transform-none",
               link.to === "/delete-account" && "hover:bg-destructive/5"
             )}
           >
             <div
               className={cn(
-                "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15",
+                "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-amber-900 transition-colors group-hover:bg-primary/20 dark:text-amber-300",
                 link.to === "/delete-account" &&
-                  "bg-destructive/10 text-destructive group-hover:bg-destructive/15"
+                  "bg-destructive/10 text-red-800 group-hover:bg-destructive/15 dark:text-red-300"
               )}
             >
-              <Icon className="h-5 w-5" />
+              <Icon className="h-5 w-5" aria-hidden />
             </div>
             <div className="flex-1 min-w-0">
               <div
                 className={cn(
                   "break-words font-semibold leading-tight",
-                  link.to === "/delete-account" && "text-destructive"
+                  link.to === "/delete-account" && "text-red-800 dark:text-red-300"
                 )}
               >
                 {link.label}
@@ -296,8 +316,8 @@ export default function PlayerProfile() {
                 {link.description}
               </div>
             </div>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60 group-hover:text-muted-foreground group-hover:translate-x-0.5 transition-all" />
-          </button>
+            <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground motion-safe:group-hover:translate-x-0.5 motion-safe:transition-transform" />
+          </Link>
         );
       })}
     </GlassPanel>
@@ -401,7 +421,7 @@ export default function PlayerProfile() {
 
             {/* Community group */}
             <div>
-              <SectionHeader label="Community" />
+              <SectionHeader label="People & communities" />
               {renderLinkGroup(COMMUNITY_LINKS)}
             </div>
           </div>
@@ -446,43 +466,43 @@ export default function PlayerProfile() {
               <div>
                 <SectionHeader label="Admin" />
                 <div className="rounded-xl border border-border/60 bg-muted/30 p-3 space-y-2">
-                  <button
-                    onClick={() => navigate("/admin")}
-                    className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-background/60 active:scale-[0.99] transition-all text-left"
+                  <Link
+                    to="/admin"
+                    className="w-full min-h-11 flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-background/60 motion-safe:active:scale-[0.99] motion-safe:transition-colors text-left"
                   >
                     <Shield className="h-4 w-4 text-primary shrink-0" />
                     <span className="text-sm font-medium flex-1">
                       Admin dashboard
                     </span>
                     <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
-                  </button>
+                  </Link>
 
-                  <button
-                    onClick={() => navigate("/events")}
-                    className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-background/60 active:scale-[0.99] transition-all text-left"
+                  <Link
+                    to="/events"
+                    className="w-full min-h-11 flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-background/60 motion-safe:active:scale-[0.99] motion-safe:transition-colors text-left"
                   >
                     <CalendarDays className="h-4 w-4 text-muted-foreground shrink-0" />
                     <span className="text-sm font-medium flex-1">
                       Events manager
                     </span>
                     <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
-                  </button>
+                  </Link>
 
-                  <button
-                    onClick={() => navigate("/session/queue")}
-                    className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-background/60 active:scale-[0.99] transition-all text-left"
+                  <Link
+                    to="/session/queue"
+                    className="w-full min-h-11 flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-background/60 motion-safe:active:scale-[0.99] motion-safe:transition-colors text-left"
                   >
                     <ListOrdered className="h-4 w-4 text-muted-foreground shrink-0" />
                     <span className="text-sm font-medium flex-1">
                       Session queue
                     </span>
                     <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
-                  </button>
+                  </Link>
 
                   <button
                     onClick={handleRefreshStats}
                     disabled={refreshing}
-                    className="w-full flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-background/60 active:scale-[0.99] transition-all text-left disabled:opacity-50"
+                    className="w-full min-h-11 flex items-center gap-3 rounded-xl px-3 py-2.5 hover:bg-background/60 motion-safe:active:scale-[0.99] motion-safe:transition-colors text-left disabled:opacity-50"
                   >
                     <RefreshCw
                       className={cn(

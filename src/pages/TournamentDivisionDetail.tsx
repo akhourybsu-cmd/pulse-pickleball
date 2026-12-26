@@ -466,7 +466,7 @@ export default function TournamentDivisionDetail() {
         )}
 
         <Tabs defaultValue="teams" className="w-full">
-          <TabsList className="flex-wrap h-auto gap-1 bg-card/50 border border-border/50 p-1">
+          <TabsList aria-label="Division sections" className="flex-wrap h-auto gap-1 bg-card/50 border border-border/50 p-1">
             <TabsTrigger value="teams" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Teams</TabsTrigger>
             <TabsTrigger value="seeding" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
               <ListOrdered className="h-4 w-4 mr-1" />

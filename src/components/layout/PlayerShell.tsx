@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useMemo, Suspense, lazy, type SyntheticEvent } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Home, Trophy, Swords, Users, User, MessageSquare, MessageCircle } from 'lucide-react';
+import { Home, Trophy, UsersRound, UserRound, MessageSquare, MessagesSquare } from 'lucide-react';
 import { createRoutePreloader, playerRouteTemplate } from '@/lib/navigation/routeWarmup';
 import { cn } from '@/lib/utils';
+import { PlayMenu, Paddle } from '@/components/layout/PlayMenu';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { NotificationBell } from '@/components/NotificationBell';
 import { useNotifications } from '@/hooks/useNotifications';
@@ -32,15 +33,13 @@ const NotificationCenter = lazy(() =>
 // Player-first bottom nav. Tab ORDER + labels come from the single
 // authoritative definition (src/lib/navigation/primaryTabs) so the nav and
 // the horizontal page transition can never disagree about which tab is where.
-// Only the icon (a pure view concern) is mapped locally. Leagues gets Swords
-// (head-to-head league play) so it reads distinctly from Matches' Trophy.
 const TAB_ICONS: Record<string, typeof Home> = {
   '/player/dashboard': Home,
-  '/player/matches': Trophy,
-  '/player/leagues': Swords,
-  '/player/social': MessageCircle,
-  '/player/community': Users,
-  '/player/profile': User,
+  '/player/matches': Paddle,
+  '/player/leagues': Trophy,
+  '/player/social': MessagesSquare,
+  '/player/community': UsersRound,
+  '/player/profile': UserRound,
 };
 
 const prefetchPage = createRoutePreloader({
@@ -64,6 +63,7 @@ const prefetchPage = createRoutePreloader({
   ]),
   '/player/profile': () => import('@/pages/player/PlayerProfile'),
   '/player/play': () => import('@/pages/play/PlayHub'),
+  '/player/my-events': () => import('@/pages/player/MyEvents'),
   '/player/payments': () => import('@/pages/player/Payments'),
 });
 
@@ -118,7 +118,7 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
     <nav
       aria-label="Primary"
       className={mobile
-        ? 'fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-card px-1 pb-[env(safe-area-inset-bottom)] lg:hidden'
+        ? 'player-dock fixed inset-x-0 bottom-0 z-50 border-t border-border/60 bg-card px-1 pb-[env(safe-area-inset-bottom)] lg:hidden'
         : 'hidden p-1 lg:col-start-2 lg:row-start-1 lg:block lg:justify-self-center'}
     >
       <div className="relative flex">
@@ -129,8 +129,8 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
             style={{ width: `${100 / items.length}%`, transform: `translate3d(${activeIndex * 100}%,0,0)` }}
           >
             <span className={mobile
-              ? 'absolute top-0 h-[3px] w-2/5 max-w-9 rounded-full bg-primary'
-              : 'mx-0.5 flex-1 rounded-full bg-white/10'} />
+              ? 'player-dock-mark'
+              : 'mx-0.5 flex-1 rounded-full bg-white/10 ring-1 ring-inset ring-white/10'} />
           </span>
         )}
         {items.map(({ to, label, icon: Icon }, index) => (
@@ -145,9 +145,9 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
               'player-tab relative flex items-center justify-center rounded-xl font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
               mobile
                 ? 'min-w-0 flex-1 flex-col gap-0.5 px-0.5 pb-2 pt-1.5 text-muted-foreground'
-                : 'h-11 w-[5.875rem] text-sm text-secondary-foreground/80 xl:w-32',
+                : 'h-11 w-[5.5rem] text-sm text-secondary-foreground/[.85] xl:w-[7.75rem]',
               activeIndex === index
-                ? mobile ? 'text-amber-900 dark:text-amber-300' : 'text-amber-200'
+                ? mobile ? 'text-foreground' : 'text-amber-200'
                 : mobile ? 'hover:text-foreground' : 'hover:bg-secondary-foreground/5 hover:text-secondary-foreground',
             )}
           >
@@ -159,7 +159,7 @@ function PlayerTabs({ mobile, items, activeIndex, profileDestination, socialUnre
                 </span>
               )}
             </span>
-            <span className={mobile ? 'block max-w-[calc(100%+0.75rem)] truncate text-[clamp(9px,2.75vw,11px)] font-semibold tracking-[-0.035em]' : undefined}>{label}</span>
+            <span className={mobile ? 'player-dock-label' : undefined}>{label}</span>
           </Link>
         ))}
       </div>
@@ -367,24 +367,23 @@ function PlayerShellContent() {
           non-immersive player route. */}
       {!isImmersiveRoute && (
         <header className="player-toolbar sticky top-0 z-50 pt-[env(safe-area-inset-top)]">
-          <div className="mx-auto flex h-[60px] w-full max-w-[1400px] items-center justify-between gap-2 px-4 sm:h-[72px] sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-5 lg:px-8">
-            {/* Logo now inherits color from text-secondary-foreground (cream)
-                so the wordmark + flat lines render cream on the ink top bar
-                instead of a pasted cream rectangle. Gold pulse beat stays
-                gold for brand recognition. */}
-            <Link
-              to="/player/dashboard"
-              onClick={reselectPage}
-              state={{ startAtTop: true }}
-              className="shrink-0 rounded-sm text-secondary-foreground transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary lg:col-start-1 lg:row-start-1 lg:justify-self-start"
-              aria-label="Go to dashboard"
-            >
-              <Logo className="h-[42px] w-auto sm:h-[54px] lg:h-[60px]" />
-            </Link>
+          <div className="player-toolbar-inner mx-auto flex h-[60px] w-full max-w-[1400px] items-center justify-between gap-1 px-3 sm:h-[72px] sm:px-6 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-5 lg:px-8">
+            <div className="player-start">
+              <Link
+                to="/player/dashboard"
+                onClick={reselectPage}
+                state={{ startAtTop: true }}
+                className="grid min-h-11 place-items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Go to dashboard"
+              >
+                <Logo compact className="player-wordmark" />
+              </Link>
+              <PlayMenu key={location.key} />
+            </div>
 
             <PlayerTabs {...tabs} />
 
-            <div className="flex shrink-0 items-center justify-self-end sm:gap-1 lg:col-start-3 lg:row-start-1 xl:gap-2">
+            <div className="player-tools flex shrink-0 items-center justify-self-end sm:gap-1 lg:col-start-3 lg:row-start-1 xl:gap-2">
               <ThemeToggle />
               <HeaderMessagesButton unreadCount={socialUnread} onOpen={() => {
                 if (location.pathname === '/player/social' || location.pathname === '/player/messages') window.scrollTo(0, 0);
@@ -396,12 +395,12 @@ function PlayerShellContent() {
               <button
                 type="button"
                 onClick={() => location.pathname === '/player/profile' ? window.scrollTo(0, 0) : navigate('/player/profile')}
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 aria-label="Open profile"
               >
                 <Avatar className="h-9 w-9 cursor-pointer border border-primary/40 transition-[transform,border-color] hover:scale-105 hover:border-primary/60">
                   <AvatarImage src={user?.avatarUrl} alt={user?.displayName} />
-                  <AvatarFallback className="bg-primary/20 text-[10px] font-bold text-primary sm:text-xs">
+                  <AvatarFallback className="bg-primary/20 text-[10px] font-bold text-amber-200 sm:text-xs">
                     {initials}
                   </AvatarFallback>
                 </Avatar>

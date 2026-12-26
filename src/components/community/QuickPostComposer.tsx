@@ -304,6 +304,7 @@ export function QuickPostComposer({
           <div className="mx-auto w-full max-w-xl px-4 py-4 sm:px-6">
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ComposerPostType)} className="w-full">
             <TabsList
+              aria-label="Post type"
               className={cn(
                 '-mx-4 flex h-auto w-[calc(100%+2rem)] justify-start gap-2 overflow-x-auto rounded-none bg-transparent px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:w-full sm:px-0',
                 venueMode && 'lg:gap-1.5 lg:overflow-visible',

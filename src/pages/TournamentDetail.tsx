@@ -405,7 +405,7 @@ export default function TournamentDetail() {
         {/* Main Content */}
         {isPaid ? (
           <Tabs defaultValue="divisions" className="space-y-6">
-            <TabsList className="bg-card/50 border border-border/50 p-1 flex-wrap h-auto">
+            <TabsList aria-label="Tournament sections" className="bg-card/50 border border-border/50 p-1 flex-wrap h-auto">
               <TabsTrigger value="divisions" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Divisions</TabsTrigger>
               <TabsTrigger value="registrations" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Registrations</TabsTrigger>
               <TabsTrigger value="checkin" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Check-In</TabsTrigger>

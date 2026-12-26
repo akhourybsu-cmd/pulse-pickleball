@@ -9,6 +9,7 @@
 @import './styles/interactions.css';
 @import './styles/player-pages.css';
 @import './styles/player-details.css';
+@import './styles/menus.css';
 
 @tailwind base;
 @tailwind components;

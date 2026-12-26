@@ -26,6 +26,9 @@ describe('mobile Profile layout guards', () => {
     const html = renderToStaticMarkup(<MemoryRouter><QueryClientProvider client={new QueryClient()}><PlayerProfile /></QueryClientProvider></MemoryRouter>);
     expect(html).toContain('break-words text-xs leading-relaxed');
     expect(html).not.toContain('truncate');
+    for (const path of ['round-robins', 'friends', 'profile/blocked', 'profile/notifications', 'my-events']) {
+      expect(html).toContain(`href="/player/${path}"`);
+    }
     for (const label of ['Payments &amp; purchases', 'Edit profile', 'Notifications', 'Sign-in &amp; security', 'My Events', 'My Guests', 'Sign out']) {
       expect(html).toContain(label);
     }

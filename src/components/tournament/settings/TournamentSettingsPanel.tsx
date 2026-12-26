@@ -149,7 +149,7 @@ export function TournamentSettingsPanel({ eventId }: TournamentSettingsPanelProp
       </div>
 
       <Tabs defaultValue="registration" className="w-full">
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList aria-label="Tournament settings" className="grid w-full grid-cols-2 gap-1 md:grid-cols-4">
           <TabsTrigger value="registration">Registration</TabsTrigger>
           <TabsTrigger value="scheduling">Scheduling</TabsTrigger>
           <TabsTrigger value="scoring">Scoring</TabsTrigger>

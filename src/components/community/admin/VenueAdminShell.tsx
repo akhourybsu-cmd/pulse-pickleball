@@ -1,3 +1,4 @@
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { VenueAdminPageContext } from "@/components/venue/VenueAdminPageHeader";
 import {
   useEffect,
@@ -162,7 +163,7 @@ export function VenueAdminShell({
                     aria-current={item.value === activeTab ? "page" : undefined}
                     onClick={() => select(item.value)}
                     className={cn(
-                      "venue-admin-nav-item",
+                      "venue-admin-nav-item menu-section-link",
                       item.value === "danger" && "venue-admin-nav-danger",
                     )}
                     title={item.description}
@@ -243,17 +244,18 @@ export function VenueAdminShell({
                 </SheetTrigger>
                 <SheetContent
                   side="left"
-                  className="venue-admin-drawer flex w-[min(90vw,340px)] flex-col gap-0 p-0"
+                  className="venue-admin-drawer menu-panel flex w-[min(90vw,340px)] flex-col gap-0 p-0"
                   onOpenAutoFocus={(e) => {
                     e.preventDefault();
                     menuTitle.current?.focus();
                   }}
                 >
-                  <SheetHeader className="border-b p-5 pr-12 text-left">
+                  <SheetHeader className="menu-band">
+                    <CourtArtwork />
                     <SheetTitle
                       ref={menuTitle}
                       tabIndex={-1}
-                      className="text-base outline-none"
+                      className="text-base outline-none [overflow-wrap:anywhere]"
                     >
                       {venueName}
                     </SheetTitle>

@@ -2,6 +2,7 @@ import {
   SlidersHorizontal, X, Settings, Grid3X3, RefreshCw, Monitor, Trash2, ChevronRight,
   ArrowLeftRight, ClipboardList, History, Flag,
 } from "lucide-react";
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { useState } from "react";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import {
@@ -217,7 +218,7 @@ export function HostControlsMenu({
   );
 
   const groupLabel = (key: GroupKey) => (
-    <div className="px-1 pt-3 pb-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+    <div className="menu-caption">
       {GROUP_LABELS[key]}
     </div>
   );
@@ -226,27 +227,18 @@ export function HostControlsMenu({
     return (
       <Drawer open={open} onOpenChange={setOpen}>
         <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-        <DrawerContent className="rr-event-modal rr-host-menu max-h-[calc(100dvh-env(safe-area-inset-top)-16px)] border-t border-border/60">
-          {/* Ambient wash so the sheet feels designed, not stock */}
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-primary/[0.10] to-transparent"
-          />
-          <DrawerHeader className="relative shrink-0 text-left pb-4 pt-3 pr-16">
-            <div className="text-[11px] font-bold uppercase tracking-[0.22em] text-primary">
-              Round Robin
-            </div>
-            <DrawerTitle className="text-[20px] font-extrabold tracking-[-0.01em]">
-              Event controls
-            </DrawerTitle>
-            <DrawerDescription>Everything you need to run your event.</DrawerDescription>
-            <DrawerClose className="rr-modal-close" aria-label="Close event controls"><X className="h-5 w-5" /></DrawerClose>
+        <DrawerContent className="rr-event-modal rr-host-menu menu-panel overflow-hidden max-h-[calc(100dvh-env(safe-area-inset-top)-16px)] border-t border-border/60">
+          <DrawerHeader className="menu-band">
+            <CourtArtwork />
+            <DrawerTitle>Event controls</DrawerTitle>
+            <DrawerDescription className="sr-only">Manage this round robin, its courts and results.</DrawerDescription>
           </DrawerHeader>
+          <DrawerClose className="menu-close rr-modal-close" aria-label="Close event controls"><X className="h-5 w-5" /></DrawerClose>
           <div className="rr-event-modal-scroll relative px-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] overflow-y-auto">
             {groups.map((group) => (
               <div key={group.key}>
                 {groupLabel(group.key)}
-                <div className="rounded-2xl border border-border/70 bg-card/80 backdrop-blur-sm overflow-hidden divide-y divide-border/60 shadow-[0_8px_30px_-16px_hsl(var(--foreground)/0.25)]">
+                <div className="mb-2 divide-y divide-border/60">
                   {group.items.map((e) => {
                     const Icon = e.icon;
                     return (
@@ -256,7 +248,7 @@ export function HostControlsMenu({
                         disabled={e.disabled}
                         onClick={() => { setOpen(false); e.onSelect(); }}
                         className={cn(
-                          "rr-pressable group w-full min-h-[60px] flex items-center gap-3 px-3.5 py-3 text-left active:bg-muted/60 disabled:opacity-45",
+                          "rr-pressable group w-full min-h-[60px] flex items-center gap-3 px-2 py-3 text-left hover:bg-muted/60 active:bg-muted/60 disabled:opacity-45",
                           e.destructive && "bg-destructive/[0.04]",
                         )}
                       >
@@ -301,22 +293,24 @@ export function HostControlsMenu({
         sideOffset={8}
         className="rr-control-menu border-border/70 bg-popover/95 backdrop-blur-md shadow-[0_20px_50px_-20px_hsl(var(--foreground)/0.35)]"
       >
-        <DropdownMenuLabel className="px-2 pt-1.5 pb-2 text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+        <DropdownMenuLabel className="play-menu-heading">
+          <CourtArtwork />
           Event controls
         </DropdownMenuLabel>
 
         {groups.map((group) => (
           <div key={group.key}>
-            <div className="px-2 pt-2 pb-1 text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+            <div className="menu-caption">
               {GROUP_LABELS[group.key]}
             </div>
-            <div className="rounded-lg border border-border/50 bg-card/50 overflow-hidden divide-y divide-border/40">
+            <div className="divide-y divide-border/40">
               {group.items.map((e) => {
                 const Icon = e.icon;
                 return (
                   <DropdownMenuItem
                     key={e.key}
-                    onClick={e.onSelect}
+                    onSelect={e.onSelect}
+                    textValue={e.label}
                     disabled={e.disabled}
                     className={cn(
                       "gap-3 cursor-pointer rounded-none px-2 py-2 items-start focus:bg-muted/70",

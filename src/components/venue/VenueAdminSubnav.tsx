@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 
 /** Local views keep one clear, scrollable selection without resembling primary actions. */
@@ -15,9 +15,27 @@ export function VenueAdminSubnav<T extends string>({
   onChange: (value: T) => void;
   children?: ReactNode;
 }) {
+  const list = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const bar = list.current;
+    const current = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!bar || !current || bar.scrollWidth <= bar.clientWidth) return;
+    const reveal = () => {
+      const parent = bar.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      if (item.left < parent.left || item.right > parent.right) {
+        bar.scrollLeft += item.left - parent.left - (parent.width - item.width) / 2;
+      }
+    };
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [value]);
   return (
     <div className="venue-admin-subnav-row">
-      <nav aria-label={label} className="venue-admin-subnav">
+      <nav ref={list} aria-label={label} className="venue-admin-subnav">
         {items.map((item) => (
           <button
             key={item.value}

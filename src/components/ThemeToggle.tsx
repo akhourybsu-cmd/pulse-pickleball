@@ -17,6 +17,9 @@ export function ThemeToggle() {
 
   return (
     <Button
+      type="button"
+      aria-pressed={theme === "dark"}
+      title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
       variant="outline"
       size="icon"
       onClick={() => setTheme(theme === "light" ? "dark" : "light")}
