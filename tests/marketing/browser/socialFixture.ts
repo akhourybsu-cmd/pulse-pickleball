@@ -82,7 +82,7 @@ function query(table: string) {
   let columns = "";
   let single = false;
   const result = () => {
-    if (table === 'match_participants' && columns.includes("count_for_rating")) return { data: results, error: null };
+    if (table === 'match_participants' && columns.includes("count_for_rating") && !columns.includes("approvals:")) return { data: results, error: null };
     if (table === 'match_participants' && columns.includes("guest_player_id")) return { data: participants, error: null };
     return { data: table === 'profiles' || table === 'profiles_public' ? (single ? profile : [profile]) : single ? null : [], error: null, count: 0 };
   };

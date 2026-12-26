@@ -21,10 +21,10 @@ async function asUser<T>(id: string | null, query: string, params: unknown[] = [
   }
 }
 
-function record(slots: Array<{ team: number; player_id?: string; guest_player_id?: string; guest_note?: string }>, score = 8) {
+function record(slots: Array<{ team: number; player_id?: string; guest_player_id?: string; guest_note?: string }>, score = 8, ranked = true) {
   return asUser<{ id: string }>(owner, `
-    SELECT public.record_casual_match(current_date - 1, 'doubles', 11, $1, true, 'Cambridge, MA', $2::jsonb) AS id
-  `, [score, JSON.stringify(slots)]);
+    SELECT public.record_casual_match(current_date - 1, 'doubles', 11, $1, $3, 'Cambridge, MA', $2::jsonb) AS id
+  `, [score, JSON.stringify(slots), ranked]);
 }
 
 const guestSlot = (team: number, index: number, note?: string) => ({
@@ -46,7 +46,7 @@ beforeAll(async () => {
     CREATE TABLE matches (
       id uuid PRIMARY KEY, match_date date, team1_score int, team2_score int, created_by uuid,
       match_type text, match_format text, other_location text, status text, rating_eligible boolean,
-      verification_status text
+      verification_status text, count_for_rating boolean DEFAULT true, source text DEFAULT 'manual', voided boolean DEFAULT false
     );
     CREATE TABLE match_participants (
       match_id uuid REFERENCES matches, team int, player_id uuid, guest_player_id uuid REFERENCES guest_players
@@ -56,7 +56,11 @@ beforeAll(async () => {
       CONSTRAINT sample_approval_failure CHECK (player_id <> '${failedApprover}')
     );
 
-    GRANT SELECT ON guest_players, matches TO authenticated;
+    GRANT SELECT ON guest_players, matches, match_participants, match_approvals TO authenticated;
+    GRANT UPDATE ON match_approvals TO authenticated;
+    CREATE POLICY read_lineup ON match_participants FOR SELECT TO authenticated USING (true);
+    CREATE POLICY read_votes ON match_approvals FOR SELECT TO authenticated USING (player_id = auth.uid());
+    CREATE POLICY confirm_own ON match_approvals FOR UPDATE TO authenticated USING (player_id = auth.uid());
     GRANT INSERT ON matches, match_participants, match_approvals TO authenticated;
     ALTER TABLE matches ENABLE ROW LEVEL SECURITY;
     ALTER TABLE match_participants ENABLE ROW LEVEL SECURITY;
@@ -72,6 +76,7 @@ beforeAll(async () => {
   await db.exec(sql("20261130170000_private_guest_player_notes.sql"));
   await db.exec(sql("20261130171000_record_casual_match.sql"));
   await db.exec(sql("20261130190500_guest_player_notes_mfa_policy.sql"));
+  await db.exec(sql("20261226164000_casual_score_integrity.sql"));
   await db.query("INSERT INTO guest_players (id, created_by) SELECT unnest($1::uuid[]), $2", [guests, owner]);
 }, 30_000);
 
@@ -88,8 +93,8 @@ describe("record an ordinary match under database permissions", () => {
       { team: 1, player_id: owner }, { team: 1, player_id: partner },
       { team: 2, player_id: opponent }, guestSlot(2, 0, " Visiting friend "),
     ]);
-    expect((await db.query("SELECT status, rating_eligible, other_location FROM matches WHERE id = $1", [id])).rows)
-      .toEqual([{ status: "pending", rating_eligible: false, other_location: "Cambridge, MA" }]);
+    expect((await db.query("SELECT status, rating_eligible, count_for_rating, other_location FROM matches WHERE id = $1", [id])).rows)
+      .toEqual([{ status: "pending", rating_eligible: false, count_for_rating: false, other_location: "Cambridge, MA" }]);
     expect((await db.query("SELECT team, player_id, guest_player_id FROM match_participants WHERE match_id = $1", [id])).rows)
       .toHaveLength(4);
     expect((await db.query("SELECT player_id, approved FROM match_approvals WHERE match_id = $1 ORDER BY player_id", [id])).rows)
@@ -105,9 +110,32 @@ describe("record an ordinary match under database permissions", () => {
     const [{ id }] = await record([
       { team: 1, player_id: owner }, guestSlot(1, 0, ""), guestSlot(2, 1), guestSlot(2, 2),
     ]);
-    expect((await db.query("SELECT status, rating_eligible FROM matches WHERE id = $1", [id])).rows)
-      .toEqual([{ status: "approved", rating_eligible: false }]);
+    expect((await db.query("SELECT status, rating_eligible, count_for_rating FROM matches WHERE id = $1", [id])).rows)
+      .toEqual([{ status: "approved", rating_eligible: false, count_for_rating: false }]);
     expect(await asUser(owner, "SELECT note FROM guest_player_notes")).toEqual([{ note: "" }]);
+  });
+
+  it.each([true, false])("honors Update Ratings = %s through approval", async ranked => {
+    const [{ id }] = await record([
+      { team: 1, player_id: owner }, { team: 1, player_id: partner },
+      { team: 2, player_id: opponent }, { team: 2, player_id: uuid(5) },
+    ], 8, ranked);
+    const vote = "SELECT public.confirm_pending_match_score($1, $2, $3, $4, $5) AS state";
+    const confirm = (caller: string | null, player = opponent, team = 2, score = 8) =>
+      asUser(caller, vote, [id, player, team, 11, score]);
+    const changed = [{ state: "changed" }];
+    await expect(confirm(null)).rejects.toThrow(/permission denied/);
+    expect(await confirm(owner, opponent)).toEqual(changed);
+    expect(await confirm(opponent, opponent, 1)).toEqual(changed);
+    expect(await confirm(opponent, opponent, 2, 7)).toEqual(changed);
+    await db.query("UPDATE matches SET voided = true WHERE id = $1", [id]);
+    expect(await confirm(opponent)).toEqual(changed);
+    await db.query("UPDATE matches SET voided = false WHERE id = $1", [id]);
+    expect(await confirm(opponent)).toEqual([{ state: "approved" }]);
+    expect(await confirm(opponent)).toEqual(changed);
+    expect(await confirm(uuid(5), uuid(5))).toEqual(changed);
+    expect((await db.query("SELECT status, rating_eligible, count_for_rating FROM matches WHERE id = $1", [id])).rows)
+      .toEqual([{ status: "approved", rating_eligible: ranked, count_for_rating: ranked }]);
   });
 
   it("requires a verified session even for the guest note's owner", async () => {

@@ -4,7 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ from: vi.fn(), read: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: mocks.from } }));
-vi.mock('@/components/dashboard/MatchVerificationDialog', () => ({ MatchVerificationDialog: () => null }));
+vi.mock('@/components/matches/MatchConfirmationDialog', () => ({
+  MatchConfirmationDialog: ({ match, viewerId }: { match: unknown; viewerId: string }) => <div>{JSON.stringify({ match, viewerId })}</div>,
+}));
 import { ActivityModule } from '@/components/dashboard/ActivityModule';
 
 type Request = { table: string; filters: Record<string, unknown>; columns: string; signal?: AbortSignal };
@@ -67,9 +69,33 @@ it('hides previous account activity immediately and ignores its delayed results'
     ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({ data: [], error: null }));
   await render(); user = 'bob'; await render(); expect(content()).toContain('All caught up');
   await act(async () => { finish({ data: [approved('alice-private')], error: null }); });
-  expect(content()).not.toContain('Match Recorded');
+  expect(content()).not.toContain('Match won');
   user = undefined; await render(); expect(view.toJSON()).toBeNull();
 });
+it('shows outstanding approval rows from the viewer’s side even if another activity source fails', async () => {
+  const pending = { ...approved("pending").match, verified_by: ["alice"], approvals: [{ player_id: "alice", approved: null }],
+    lineup: [{ team: 2, player_id: "alice" }, { team: 2, player_id: "bob", profiles: { display_name: "Bobby" } },
+      { team: 1, player_id: null, guest: { display_name: "Taylor" } }] };
+  mocks.read.mockImplementation((request: Request) => Promise.resolve({
+    data: request.filters["match.status"] === "pending" ? [
+      { team: 2, match: pending },
+      { team: 2, match: { ...pending, id: "no-vote", approvals: [] } },
+      { team: 2, match: { ...pending, id: "done", approvals: [{ player_id: "alice", approved: true }] } },
+    ] : [], error: request.table === "round_robin_players" ? new Error("Offline") : null,
+  }));
+  await render();
+  expect(content()).toContain("Some activity");
+  expect(content()).toContain("Taylor (G)");
+  const choices = view.root.findAllByType("button").filter(btn =>
+    btn.findAllByType("p").some(p => p.children.includes("Your team 4–11")));
+  expect(choices).toHaveLength(1);
+  act(() => choices[0].props.onClick());
+  expect(content()).toContain("Bobby");
+  user = "bob";
+  await render();
+  expect(content()).not.toContain("Bobby");
+});
+
 it('shows event calendar days and readable times without UTC date shifts', async () => {
   vi.stubEnv('TZ', 'America/New_York');
   vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 9, 9, 22, 0));
@@ -77,10 +103,11 @@ it('shows event calendar days and readable times without UTC date shifts', async
     request.table === 'round_robin_events' ? [
       { id: 'late', name: 'Evening play', date: '2026-10-09', start_time: '23:00:00' },
       { id: 'morning', name: 'Morning play', date: '2026-10-10', start_time: '09:00:00' },
+      { id: 'void', name: 'Voided play', date: '2026-10-10', status: 'voided' },
       { id: 'past', name: 'Already finished', date: '2026-10-09', start_time: '18:00:00' },
     ] : request.table === 'round_robin_players' && request.columns === 'event_id'
-      ? ['late', 'morning', 'past'].map(event_id => ({ event_id })) : [] }));
+      ? ['late', 'morning', 'past', 'void'].map(event_id => ({ event_id })) : [] }));
   await render();
   expect(content()).toContain('Today at 11:00 PM'); expect(content()).toContain('Tomorrow at 9:00 AM');
-  expect(content()).not.toContain('Already finished');
+  expect(content()).not.toContain('Already finished'); expect(content()).not.toContain('Voided play');
 });

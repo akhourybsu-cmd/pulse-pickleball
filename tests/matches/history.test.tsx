@@ -119,6 +119,15 @@ describe("account identity and verification", () => {
     });
     expect(result.verified_by).toEqual(["me"]);
   });
+  it("shows older casual opt-outs as unranked during review and does not ask for a declined vote", () => {
+    const matches = { ...row.matches, match_type: "casual", source: "manual", rating_eligible: false };
+    const pending = buildHistoryMatch(
+      { ...row, matches: { ...matches, status: "pending" } }, participants,
+      [{ match_id: row.match_id, player_id: "me", approved: false }], "me");
+    expect(pending.is_ranked).toBe(false);
+    expect(pending.approval_player_ids).not.toContain("me");
+    expect(buildHistoryMatch({ ...row, matches }, participants, [], "me").is_ranked).toBe(true);
+  });
   it("does not invent a partner for singles", () => {
     const result = buildHistoryMatch(
       row,

@@ -347,7 +347,7 @@ export function PremiumMatchCard({
               )}
               aria-hidden="true"
             />
-            {pendingConfirmedByMe
+            {pending && pendingConfirmedByMe
               ? "You confirmed · Awaiting others"
               : totalPlayers > 0
               ? `${confirmed}/${totalPlayers} players confirmed`

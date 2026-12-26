@@ -277,7 +277,11 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
         </Button>
       </div>
       {!emptySlot && (
-        <p id="guest-replace-hint" className="text-sm text-muted-foreground">Both teams are full. Select a player to replace them.</p>
+        <p id="guest-replace-hint" role="status" className="text-sm text-muted-foreground">
+          {selectedIds.length
+            ? "Both teams are full. Select a player to replace them."
+            : "Someone needs to confirm the score. Select a guest and replace them with a PULSE player."}
+        </p>
       )}
       <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
         {teamKeys.map((team) => (

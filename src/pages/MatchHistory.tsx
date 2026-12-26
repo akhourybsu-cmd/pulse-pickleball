@@ -17,7 +17,7 @@ import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthState } from "@/hooks/useAuthState";
 import { useMatchHistory } from "@/hooks/useMatchHistory";
-import { confirmMatchScore as saveMatchConfirmation } from "@/lib/confirmMatchScore";
+import { MatchConfirmationDialog } from "@/components/matches/MatchConfirmationDialog";
 import { getErrorMessage } from "@/lib/getErrorMessage";
 import {
   compareHistoryMatches,
@@ -31,16 +31,6 @@ import { PlayerRecord } from "@/components/matches/PlayerRecord";
 import { RecentResults } from "@/components/matches/RecentResults";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import {
   Sheet,
   SheetContent,
@@ -120,7 +110,7 @@ export default function MatchHistory() {
   const setSearch = (search: string) => setFilters(current => ({ ...current, search, shown: 15 }));
   const setRankedOnly = (rankedOnly: boolean) => setFilters(current => ({ ...current, rankedOnly, shown: 15 }));
   const { selected: verify, displayed: displayedScore, select: setVerify, afterClose } =
-    useDialogSelection<{ id: string; pending: boolean }>();
+    useDialogSelection<{ match: HistoryMatch; pending: boolean; identity: string }>();
   const [reportId, setReportId] = useState<string | null>(null);
   const [issueType, setIssueType] = useState<string>("");
   const [details, setDetails] = useState("");
@@ -158,15 +148,10 @@ export default function MatchHistory() {
   const losses = matches.filter((m) => !m.won && m.team1_score !== m.team2_score).length;
   const rankedWins = ranked.filter((m) => m.won).length;
   const rankedLosses = ranked.filter((m) => !m.won && m.team1_score !== m.team2_score).length;
-  const needsConfirmation = pending.filter(
-    (m) => !m.verified_by.includes(viewerId || "")
-  );
-  const waiting = pending.filter((m) => m.verified_by.includes(viewerId || ""));
-  const verificationMatch = displayedScore
-    ? (displayedScore.pending ? pending : matches).find(
-        (match) => match.match_id === displayedScore.id
-      )
-    : undefined;
+  const needsMyVote = (match: HistoryMatch) => !!viewerId &&
+    match.approval_player_ids.includes(viewerId) && !match.verified_by.includes(viewerId);
+  const needsConfirmation = pending.filter(needsMyVote);
+  const waiting = pending.filter(match => !needsMyVote(match));
   const canAct = (match: HistoryMatch | undefined) =>
     ownHistory &&
     !history.isError &&
@@ -203,31 +188,9 @@ export default function MatchHistory() {
       setBusy(false);
     }
   }
-  async function confirmScore() {
-    if (!verify) return;
-    const match = (verify.pending ? pending : matches).find(
-      (m) => m.match_id === verify.id
-    );
-    if (!canAct(match)) {
-      toast.info("This match has changed. Refreshing your history.");
-      setVerify(null);
-      void history.refetch();
-      return;
-    }
-    await runAction(async () => {
-      if (verify.pending && !match!.approval_player_ids.includes(viewerId!)) {
-        throw new Error(
-          "This score is not awaiting your confirmation. Refresh your matches."
-        );
-      }
-      await saveMatchConfirmation(verify.id, viewerId!, verify.pending);
-      if (currentIdentity.current !== identity) return;
-      toast.success(
-        "Score confirmed. Your match history will update when the required players confirm."
-      );
-      setVerify(null);
-      await history.refetch();
-    });
+  function reviewScore(match: HistoryMatch | undefined, pending: boolean) {
+    if (!match || busy || !canAct(match) || (pending && !needsMyVote(match))) return;
+    setVerify({ match, pending, identity });
   }
   async function reportIssue() {
     const match = [...matches, ...pending].find((m) => m.match_id === reportId);
@@ -300,13 +263,13 @@ export default function MatchHistory() {
         isRanked={match.is_ranked}
         {...status}
         showVerifyActions={canAct(match)}
-        onVerify={() => setVerify({ id: match.match_id, pending: false })}
+        onVerify={() => reviewScore(match, false)}
         onReport={() => openReport(match.match_id)}
         pending={isPending}
-        pendingConfirmedByMe={status.isCurrentUserVerified}
+        pendingConfirmedByMe={isPending && status.isCurrentUserVerified}
         onConfirm={
-          canAct(match) && match.approval_player_ids.includes(viewerId!)
-            ? () => setVerify({ id: match.match_id, pending: true })
+          isPending && canAct(match) && needsMyVote(match)
+            ? () => reviewScore(match, true)
             : undefined
         }
         busy={busy}
@@ -460,7 +423,7 @@ export default function MatchHistory() {
                         {waiting.map((match) => (
                           <div key={match.match_id} className="space-y-1">
                             {renderMatch(match, true)}
-                            <div className="flex justify-end">
+                            {canAct(match) && match.verified_by.includes(viewerId!) && <div className="flex justify-end">
                               <Button
                                 variant="ghost"
                                 disabled={busy}
@@ -469,7 +432,7 @@ export default function MatchHistory() {
                               >
                                 Remind players
                               </Button>
-                            </div>
+                            </div>}
                           </div>
                         ))}
                       </section>
@@ -577,7 +540,7 @@ export default function MatchHistory() {
                                 verificationStatus(match, viewerId)
                               }
                               onVerify={(id) =>
-                                setVerify({ id, pending: false })
+                                reviewScore(item.group.matches.find(match => match.match_id === id), false)
                               }
                               onReport={openReport}
                               busy={busy}
@@ -635,50 +598,19 @@ export default function MatchHistory() {
           </>
         )}
       </div>
-      <AlertDialog
-        open={!!verify}
-        onOpenChange={(open) => {
-          if (!busy && !open) setVerify(null);
-        }}
-      >
-        <AlertDialogContent onCloseAutoFocus={afterClose}>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Confirm this score?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Confirm that the players and final score are correct. Report a
-              problem if something needs fixing.
-            </AlertDialogDescription>
-            {verificationMatch && (
-              <p className="rounded-xl bg-muted px-4 py-3 text-sm font-medium">
-                Your {verificationMatch.partner_name ? "team" : "score"}:{" "}
-                {verificationMatch.my_team === 1
-                  ? verificationMatch.team1_score
-                  : verificationMatch.team2_score}
-                {" · "}Opponents:{" "}
-                {verificationMatch.my_team === 1
-                  ? verificationMatch.team2_score
-                  : verificationMatch.team1_score}
-                <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                  {verificationMatch.match_date} ·{" "}
-                  {verificationMatch.court_name}
-                </span>
-              </p>
-            )}
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy}
-              onClick={(event) => {
-                event.preventDefault();
-                void confirmScore();
-              }}
-            >
-              {busy ? "Saving…" : "Confirm score"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {displayedScore?.identity === identity && viewerId && (
+        <MatchConfirmationDialog
+          key={identity + displayedScore.match.match_id}
+          match={displayedScore.match}
+          pending={displayedScore.pending}
+          viewerId={viewerId}
+          open={!!verify}
+          onClose={() => setVerify(null)}
+          afterClose={afterClose}
+          onProblem={() => openReport(displayedScore.match.match_id)}
+          problemLabel="Report a problem"
+        />
+      )}
       <Sheet
         open={!!reportId}
         onOpenChange={(open) => {

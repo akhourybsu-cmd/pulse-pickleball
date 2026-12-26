@@ -133,5 +133,6 @@ export function routeAnnouncement(pathname: string): string | null {
     return i >= 0 ? PRIMARY_TABS[i].label : null;
   }
   if (kind === "league") return pathname === "/player/leagues" ? "Leagues" : null;
+  if (pathname.startsWith("/player/play/event/")) return "Event";
   return DETAIL_LABELS[pathname] ?? null;
 }

@@ -1,181 +1,142 @@
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { useState } from 'react';
-import { Tabs, TabsContent } from '@/components/ui/tabs';
-import { PlayerPageHeader } from '@/components/layout/PlayerPageHeader';
-import { PlayerTabList } from '@/components/layout/PlayerSegmentedControl';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Calendar, Clock, X, Trophy, Search } from 'lucide-react';
-import { format, isFuture, isPast } from 'date-fns';
-import { useNavigate } from 'react-router-dom';
-import { useMyEventRegistrations, RegistrationStatus } from '@/hooks/useEventRegistrations';
-import { cn } from '@/lib/utils';
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Calendar, ChevronRight, Search } from "lucide-react";
+import { format } from "date-fns";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
+import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
+import { useViewState } from "@/hooks/useNavigationTrail";
+import { useMyEventRegistrations } from "@/hooks/useEventRegistrations";
+import { usePlayClock } from "@/hooks/usePlayClock";
+import { eventTimeRange, groupRegistrations, playEventPath, registrationLabel, registrationPhase } from "@/lib/playSchedule";
+import { cn } from "@/lib/utils";
 
-interface EventRegistration {
-  id: string;
-  event_id: string;
-  user_id: string;
-  status: RegistrationStatus;
-  registered_at: string | null;
-  event?: {
-    id: string;
-    title: string;
-    start_time: string;
-    end_time: string;
-    event_type: string;
-    venue_id: string | null;
-    host_venue_id: string | null;
-  } | null;
-}
+const tabs = [
+  { value: "upcoming", label: "Upcoming" },
+  { value: "past", label: "Past" },
+  { value: "cancelled", label: "Cancelled" },
+] as const;
 
 export default function MyEvents() {
-  const navigate = useNavigate();
-  const [tab, setTab] = useState("upcoming");
-  const { registrations, isLoading, cancelRegistration } = useMyEventRegistrations();
+  const [tab, setTab] = useViewState<typeof tabs[number]["value"]>("my-events:tab", "upcoming");
+  const { registrations, isLoading, isFetching, error, refetch, cancelRegistration } = useMyEventRegistrations();
+  const [cancelling, setCancelling] = useState<{ id: string; status: string }>();
+  const lock = useRef(false);
+  const now = usePlayClock();
+  const groups = groupRegistrations(registrations, now);
+  const selected = groups.upcoming.find(reg => reg.id === cancelling?.id && reg.status === cancelling.status);
+  const incomplete = !!error || !!groups.unavailable.length;
+  const saving = cancelRegistration.isPending;
+  const canCancel = (reg: typeof registrations[number]) =>
+    registrationPhase(reg, now) === "upcoming" && ["confirmed", "waitlisted", "pending"].includes(reg.status);
 
-  const typedRegistrations = registrations as EventRegistration[];
-
-  const upcomingRegistrations = typedRegistrations.filter(r => 
-    r.event && isFuture(new Date(r.event.start_time)) && r.status !== 'cancelled'
-  );
-  const pastRegistrations = typedRegistrations.filter(r => 
-    r.event && isPast(new Date(r.event.end_time))
-  );
-  const cancelledRegistrations = typedRegistrations.filter(r => r.status === 'cancelled');
-
-  const getStatusBadge = (status: RegistrationStatus) => {
-    const styles: Record<RegistrationStatus, string> = {
-      confirmed: 'bg-primary/10 text-primary border-primary/20',
-      pending: 'bg-muted text-muted-foreground',
-      waitlisted: 'bg-amber-500/10 text-amber-600 border-amber-200',
-      cancelled: 'bg-destructive/10 text-destructive border-destructive/20',
-      checked_in: 'bg-primary/10 text-primary border-primary/20',
-      no_show: 'bg-destructive/10 text-destructive border-destructive/20',
-    };
-    const labels: Record<RegistrationStatus, string> = {
-      confirmed: 'Confirmed',
-      pending: 'Pending',
-      waitlisted: 'Waitlist',
-      cancelled: 'Cancelled',
-      checked_in: 'Checked In',
-      no_show: 'No Show',
-    };
-    return (
-      <Badge variant="outline" className={cn('text-xs', styles[status])}>
-        {labels[status]}
-      </Badge>
-    );
-  };
-
-  const RegistrationCard = ({ registration }: { registration: EventRegistration }) => {
-    const event = registration.event;
-    if (!event) return null;
-
-    const eventDate = new Date(event.start_time);
-    const isUpcoming = isFuture(eventDate);
-
-    return (
-      <div className="rounded-2xl bg-card p-4">
-        <div className="flex justify-between items-start gap-3 mb-3">
-          <div className="flex-1 min-w-0">
-            <h2 className="break-words text-base font-semibold tracking-tight">{event.title}</h2>
-            <p className="text-xs text-muted-foreground capitalize">{event.event_type.replace('_', ' ')}</p>
-          </div>
-          {getStatusBadge(registration.status)}
-        </div>
-
-        <div className="text-xs text-muted-foreground space-y-1.5 mb-3">
-          <div className="flex items-center gap-2">
-            <Calendar className="h-3 w-3 text-muted-foreground/70" />
-            <span>{format(eventDate, 'EEE, MMM d, yyyy')}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Clock className="h-3 w-3 text-muted-foreground/70" />
-            <span>
-              {format(eventDate, 'h:mm a')} - {format(new Date(event.end_time), 'h:mm a')}
-            </span>
-          </div>
-        </div>
-
-        {isUpcoming && (registration.status === 'confirmed' || registration.status === 'waitlisted' || registration.status === 'pending') && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="w-full min-h-11 rounded-xl text-sm text-destructive hover:text-destructive hover:bg-destructive/5 btn-premium"
-            onClick={() => cancelRegistration.mutate(registration.id)}
-          >
-            <X className="h-3 w-3 mr-1" />
-            Cancel
-          </Button>
-        )}
-      </div>
-    );
-  };
+  function cancel() {
+    if (lock.current || !selected || !canCancel(selected) || error) return;
+    lock.current = true;
+    cancelRegistration.mutate({ id: selected.id, status: selected.status }, {
+      onSuccess: () => setCancelling(undefined),
+      onError: () => { void refetch(); },
+      onSettled: () => { lock.current = false; },
+    });
+  }
 
   return (
     <div className="player-page player-page--narrow">
-      <PlayerPageHeader icon={Calendar} title="My Events" />
+      <PlayerPageHeader icon={Calendar} title="My Events" action={
+        <Button asChild className="play-action min-h-11 rounded-xl px-3">
+          <Link to="/player/play"><Search className="h-4 w-4" aria-hidden />Find play</Link>
+        </Button>
+      } />
       {isLoading ? (
-        <div className="space-y-3">
-          {[1, 2, 3].map(i => (
-            <Skeleton key={i} className="h-32 rounded-xl" />
-          ))}
+        <div className="space-y-3" role="status" aria-label="Loading registrations">
+          {[1, 2, 3].map(i => <Skeleton key={i} className="h-32 rounded-xl" />)}
         </div>
       ) : (
-        <Tabs value={tab} onValueChange={setTab}>
-          <PlayerTabList
-            value={tab}
-            ariaLabel="Event registrations"
-            options={[
-              { value: "upcoming", label: "Upcoming", count: upcomingRegistrations.length },
-              { value: "past", label: "Past", count: pastRegistrations.length },
-              { value: "cancelled", label: "Cancelled", count: cancelledRegistrations.length },
-            ]}
-          />
-
-          <TabsContent value="upcoming" className="player-tab-panel pulse-panel-in space-y-3">
-            {upcomingRegistrations.length > 0 ? (
-              upcomingRegistrations.map(reg => (
-                <RegistrationCard key={reg.id} registration={reg} />
-              ))
-            ) : (
-              <div className="play-controls px-4 py-12 text-center">
-                <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
-                  <Trophy className="h-5 w-5 text-muted-foreground/70" />
-                </div>
-                <h3 className="text-base font-medium mb-1">No upcoming events</h3>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Browse events to find something near you
-                </p>
-                <Button className="play-action min-h-11 rounded-xl" onClick={() => navigate('/player/play')}>
-                  <Search className="h-3.5 w-3.5 mr-1.5" />
-                  Find Events
-                </Button>
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="past" className="player-tab-panel pulse-panel-in space-y-3">
-            {pastRegistrations.length > 0 ? (
-              pastRegistrations.map(reg => (
-                <RegistrationCard key={reg.id} registration={reg} />
-              ))
-            ) : (
-              <p className="text-center text-sm text-muted-foreground py-12">No past events</p>
-            )}
-          </TabsContent>
-
-          <TabsContent value="cancelled" className="player-tab-panel pulse-panel-in space-y-3">
-            {cancelledRegistrations.length > 0 ? (
-              cancelledRegistrations.map(reg => (
-                <RegistrationCard key={reg.id} registration={reg} />
-              ))
-            ) : (
-              <p className="text-center text-sm text-muted-foreground py-12">No cancelled registrations</p>
-            )}
-          </TabsContent>
-        </Tabs>
+        <PlayerSegmentedControl<typeof tab>
+          ariaLabel="Event registrations" value={tab} onValueChange={setTab}
+          options={tabs.map(item => ({ ...item, count: groups[item.value].length }))}
+          panelClassName="space-y-3"
+        >
+          {incomplete && (
+            <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              {error ? "Couldn’t refresh your registrations." : "Some event details are unavailable."}
+              <Button className="min-h-11" disabled={isFetching} variant="outline" onClick={() => void refetch()}>Try again</Button>
+            </div>
+          )}
+          {!groups[tab].length && !incomplete && (
+            <div className="py-10 text-center text-sm text-muted-foreground">
+              <Calendar className="mx-auto mb-3 h-6 w-6" aria-hidden />
+              {tab === "cancelled" ? "No cancelled registrations" : tab === "past" ? "No past events" : "No upcoming events"}
+              {tab === "upcoming" && <p className="mt-3"><Button variant="outline" asChild className="min-h-11 rounded-xl">
+                <Link to="/player/play">Browse events</Link>
+              </Button></p>}
+            </div>
+          )}
+          {groups[tab].map(reg => {
+            const event = reg.event;
+            if (!event) return <p key={reg.id} className="text-sm text-muted-foreground">Cancelled · Event no longer available</p>;
+            const live = registrationPhase(reg, now) === "live";
+            const date = new Date(event.start_time);
+            const status = event.status === "cancelled" ? "cancelled" : reg.status;
+            return (
+              <article key={reg.id} className="overflow-hidden rounded-2xl border border-border/60 bg-card">
+                <Link to={playEventPath(event)} className="pulse-press flex items-center gap-3 p-3 text-left hover:bg-muted/40 sm:p-4">
+                  <time dateTime={event.start_time} className="grid w-12 shrink-0 justify-items-center rounded-xl bg-muted py-2 font-display font-semibold">
+                    <span className="text-[11px] uppercase tracking-wide">{format(date, "MMM")}</span>
+                    <span className="text-xl font-bold tabular-nums">{format(date, "d")}</span>
+                    <span className="text-[11px] text-muted-foreground">{format(date, "yyyy")}</span>
+                  </time>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
+                      {live && <span className="text-emerald-800 dark:text-emerald-300">Live now</span>}
+                      <span className={cn(status === "cancelled" ? "text-muted-foreground" : "text-amber-900 dark:text-amber-300")}>
+                        {registrationLabel(status)}
+                      </span>
+                    </div>
+                    <h2 className="text-base font-semibold leading-snug [overflow-wrap:anywhere]">{event.title}</h2>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {format(date, "EEE")} · {eventTimeRange(event)}
+                    </p>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                </Link>
+                {canCancel(reg) && (
+                  <div className="flex justify-end border-t border-border/60 px-2">
+                    <Button variant="ghost" disabled={!!error || saving} className="min-h-11 text-sm text-muted-foreground"
+                      aria-label={`Cancel registration for ${event.title}`} onClick={() => { cancelRegistration.reset(); setCancelling({ id: reg.id, status: reg.status }); }}>
+                      {reg.status === "waitlisted" ? "Leave waitlist" : "Cancel registration"}
+                    </Button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </PlayerSegmentedControl>
       )}
+      <AlertDialog open={!!selected && canCancel(selected)} onOpenChange={open => { if (!open && !lock.current) setCancelling(undefined); }}>
+        <AlertDialogContent className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{selected?.status === "waitlisted" ? "Leave the waitlist?" : "Cancel your registration?"}</AlertDialogTitle>
+            <AlertDialogDescription className="[overflow-wrap:anywhere]">
+              You’ll give up your place for <strong>{selected?.event?.title}</strong>
+              {selected?.event && " on " + format(new Date(selected.event.start_time), "MMM d 'at' h:mm a")}. You may lose your spot if you rejoin.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {(cancelRegistration.isError || error) && <p role="alert" className="text-sm text-destructive">Couldn’t confirm this change. Refresh your registrations and try again.</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" disabled={saving}>Keep my place</AlertDialogCancel>
+            <AlertDialogAction disabled={saving || !!error} className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={e => { e.preventDefault(); cancel(); }}>
+              {saving ? "Saving…" : selected?.status === "waitlisted" ? "Leave waitlist" : "Yes, cancel"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -39,6 +39,11 @@ it('finds pending games regardless of the history tab retained in the link', () 
   expect(view.root.findAllByType('article').map(node => node.props['data-match-id'])).toEqual(['pending']);
   expect(view.root.findAllByType('button').some(node => node.children.join('') === 'Confirm score')).toBe(true);
 });
+it('does not mark a completed match as awaiting confirmation', () => {
+  mocks.history.mockReturnValue({ data: { matches: [game('done', { verified_by: ['me', 'other'] })], pendingMatches: [] } });
+  mount(matchHistoryPath('done'));
+  expect(JSON.stringify(view.toJSON())).not.toContain('Awaiting others');
+});
 it('explains missing records and lets the player return to their existing history tab', () => {
   mount('/player/matches?tab=pending&match=removed');
   expect(view.root.findAllByType('article')).toHaveLength(0);

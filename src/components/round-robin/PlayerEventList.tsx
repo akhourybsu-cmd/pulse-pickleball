@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ChevronRight, LogOut, Trophy } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { format } from "date-fns";
+import { roundRobinStart } from "@/lib/playSchedule";
 import type { RoundRobinUserEventEntry } from "@/lib/roundRobin/userEvents";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,7 @@ export function PlayerEventList({ entries, onLeave, showDetails }: PlayerEventLi
       {entries.map(({ event, role }) => {
         const status = event.voided ? "voided" : event.status;
         const live = status === "live";
-        const date = format(parseISO(event.date), "PP");
+        const date = format(roundRobinStart(event), event.start_time ? "PP · h:mm a" : "PP");
         const round = live && event.current_round ? `Round ${event.current_round} of ${event.num_rounds}` : null;
         const details = showDetails ? [
           round ? date : event.num_rounds && `${event.num_rounds} ${event.num_rounds === 1 ? "round" : "rounds"}`,

@@ -1,16 +1,4 @@
-/**
- * Suppress browser pinch-zoom so the app feels native across devices.
- *
- * The viewport meta (maximum-scale=1, user-scalable=no) already handles
- * touch pinch, double-tap, and iOS focus-zoom inside an installed PWA.
- * This covers the gaps the viewport meta can't:
- *   • Desktop Safari + iOS Safari pinch → gesture* events
- *   • Chromium desktop trackpad pinch / ⌘|Ctrl + wheel → wheel with ctrlKey
- *
- * Deliberately NOT blocked: keyboard zoom (⌘|Ctrl + / − / 0). That's an
- * explicit accessibility affordance, not the accidental gesture zoom that
- * makes a web app feel like a web page — leave it working.
- */
+/** Keep the native shell's gesture handling separate from browser zoom. */
 export function preventPinchZoom(): void {
   const block = (e: Event) => e.preventDefault();
 

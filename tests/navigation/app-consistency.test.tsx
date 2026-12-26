@@ -55,6 +55,14 @@ it('puts live rounds first, counts a playing host once, and keeps voided rounds 
   expect(entries[0].event.id).toBe('late');
 });
 
+it('sorts two round robins on the same day using the scheduled start time', () => {
+  const early = entry('early', 'draft', 19);
+  const late = entry('late', 'draft', 19);
+  early.event.start_time = '09:30:00';
+  late.event.start_time = '17:00:00';
+  expect(groupRoundRobins([late, early]).active).toEqual([early, late]);
+});
+
 it('shares a request, keeps links available on return, and never carries a roster into another account', async () => {
   const fetchEvents = vi.mocked(fetchUserRoundRobinEvents);
   let resolve!: (data: Row[]) => void;

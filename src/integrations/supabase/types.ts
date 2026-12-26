@@ -10120,6 +10120,20 @@ export type Database = {
           reason: string
         }[]
       }
+      confirm_pending_match_score: {
+        Args: {
+          p_match_id: string
+          p_player_id: string
+          p_team: number
+          p_team1_score: number
+          p_team2_score: number
+        }
+        Returns: string
+      }
+      register_free_play_event: {
+        Args: { p_event_id: string; p_user_id: string; p_waitlist: boolean }
+        Returns: string
+      }
       record_casual_match: {
         Args: {
           p_format: string

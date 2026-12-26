@@ -68,6 +68,7 @@ export function listenForBrowserBack(getIndex: () => number | undefined) {
 
 export function nativeParent(path: string) {
   if (path === '/player/dashboard' || path === '/' || path === '/auth') return null;
+  if (path.startsWith('/player/play/event/')) return '/player/play';
   if (path === '/player/matches/new') return '/player/matches';
   if (path === '/player/self-assessment' || path === '/player/my-bookings' || path === '/player/bookings') return '/player/profile';
   if (path.startsWith('/player/messages/')) return '/player/social';
