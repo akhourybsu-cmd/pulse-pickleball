@@ -9,7 +9,8 @@ import { SkillAssessmentCTA } from '@/components/skill/SkillAssessmentCTA';
 
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: null }) }));
-vi.mock('@/hooks/useSkillProfileSummary', () => ({ useSkillProfileSummary: () => ({ row: null, loaded: true, error: false, retry: vi.fn() }) }));
+const assessment = vi.hoisted(() => ({ row: null as { self_assessed_level: number; self_assessed_band: string } | null }));
+vi.mock('@/hooks/useSkillProfileSummary', () => ({ useSkillProfileSummary: () => ({ row: assessment.row, loaded: true, error: false, retry: vi.fn() }) }));
 vi.mock('@/lib/permissions', () => ({ isPlatformAdmin: vi.fn() }));
 vi.mock('@/lib/skill/featureFlag', () => ({ isSkillAssessmentEnabled: () => true }));
 
@@ -51,6 +52,28 @@ describe('mobile Profile layout guards', () => {
     expect(tile).toContain('flex flex-wrap');
     expect(tile).toContain('mt-0.5 break-words');
     expect(tile).toContain('123456789');
+  });
+
+  it('keeps the Player Pulse shortcut and profile sharing with player stats', () => {
+    const html = renderToStaticMarkup(<MemoryRouter><QueryClientProvider client={new QueryClient()}><PlayerProfile /></QueryClientProvider></MemoryRouter>);
+    const hero = html.split('data-testid="profile-menu-grid"')[0];
+    expect(hero).toContain('href="/player/pulse"');
+    expect(hero).toContain('Share profile');
+  });
+
+  it('separates a completed self-assessment from the match rating and offers both report actions', () => {
+    assessment.row = { self_assessed_level: 3.4, self_assessed_band: 'Intermediate' };
+    try {
+      const html = renderToStaticMarkup(<MemoryRouter><SkillAssessmentCTA userId="sample" /></MemoryRouter>);
+      expect(html).toContain('3.4');
+      expect(html).toContain('Intermediate');
+      expect(html).toContain('Separate from your match rating');
+      expect(html).toContain('View assessment');
+      expect(html).toContain('Share card');
+      expect(html).not.toContain('Take the Skill Assessment');
+    } finally {
+      assessment.row = null;
+    }
   });
 
   it('lets the optional assessment button grow vertically on narrow phones', () => {

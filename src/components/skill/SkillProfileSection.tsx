@@ -34,7 +34,7 @@ export function SkillProfileSection({
   if (!isSelf && !hasResult) return null;
 
   return (
-    <div className="opacity-0 animate-fade-up" style={{ animationDelay: "200ms", animationFillMode: "forwards" }}>
+    <div className="motion-safe:animate-fade-up">
       <SectionHeader label="Skill self-assessment" />
 
       {hasResult ? (
