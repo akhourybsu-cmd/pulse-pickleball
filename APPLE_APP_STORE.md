@@ -91,9 +91,10 @@ underneath FCM:
 ---
 
 ## 4. Icons & splash
-You already have the brand assets. Generate the iOS set:
+Use the opaque 1024×1024 artwork in `assets/logo.png`. Run `npm run app:icons`
+to refresh the home-screen PNGs and App Store copy. Once the iOS project
+exists, generate the iOS asset catalog on your Mac.
 ```
-npm run android:assets   # existing script; or:
 npx capacitor-assets generate --ios
 ```
 Confirm the app icon (1024×1024, no alpha/transparency for the App Store icon)
@@ -137,8 +138,7 @@ In Xcode: **Product → Archive** → **Distribute App → App Store Connect →
 - **Listing copy** → `PLAY_STORE_LISTING.md` (name, descriptions, support email,
   privacy URL) applies verbatim.
 - **Data-safety answers** → map 1:1 to App Privacy + the privacy manifest.
-- **App icon** → `store-assets/play-app-icon-512.png`; regenerate at 1024×1024
-  with no transparency for the App Store icon.
+- **App icon** → `store-assets/ios/app-store-icon-1024.png` (opaque, 1024×1024).
 - **Screenshots** → `store-assets/screenshots/` (re-crop to iPhone 6.7"/6.9" sizes).
 
 ## What's NOT ready / needs a decision
