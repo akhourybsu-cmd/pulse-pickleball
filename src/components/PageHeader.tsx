@@ -35,23 +35,23 @@ export function PageHeader({ userId }: PageHeaderProps) {
   };
 
   return (
-    <nav className="bg-secondary border-b border-secondary-foreground/10 shadow-sm">
-      <div className="w-full max-w-[1280px] mx-auto px-4 lg:px-6 py-5 flex items-center justify-between h-[72px]">
-        <Link to="/player/dashboard" className="text-secondary-foreground hover:opacity-80 transition-opacity">
-          <Logo className="h-[52px] sm:h-[65px] w-auto" />
+    <nav className="bg-[var(--pulse-ink)] text-white">
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between gap-2 px-3 sm:h-[72px] sm:px-6">
+        <Link to={userId ? "/player/dashboard" : "/"} className="flex min-h-11 min-w-0 items-center transition-opacity hover:opacity-80">
+          <Logo compact className="h-auto w-20 sm:w-24" />
         </Link>
-        <div className="flex items-center gap-3">
+        <div className="menu-theme flex shrink-0 items-center gap-0.5 sm:gap-2">
           {userId && (
             <>
               <NotificationBell 
                 unreadCount={unreadCount} 
                 onOpen={() => setIsNotificationDrawerOpen(true)}
               />
-              <Button 
-                variant="outline" 
-                size="icon" 
-                onClick={() => navigate('/player/profile')} 
-                className="rounded-full"
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => navigate('/player/profile')}
+                className="h-11 w-11 rounded-full text-white hover:bg-white/10 hover:text-white"
               >
                 <UserIcon className="h-[1.2rem] w-[1.2rem]" />
                 <span className="sr-only">View Profile</span>
@@ -59,10 +59,13 @@ export function PageHeader({ userId }: PageHeaderProps) {
             </>
           )}
           <ThemeToggle />
-          <Button variant="secondary" size="sm" onClick={handleSignOut}>
-            <LogOut className="w-4 h-4 mr-2" />
-            Sign Out
-          </Button>
+          {userId && (
+            <Button variant="ghost" title="Sign out" onClick={handleSignOut}
+              className="h-11 w-11 rounded-full px-0 text-white hover:bg-white/10 hover:text-white sm:w-auto sm:px-3">
+              <LogOut aria-hidden className="h-4 w-4" />
+              <span className="sr-only sm:not-sr-only">Sign out</span>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -76,7 +79,7 @@ export function PageHeader({ userId }: PageHeaderProps) {
         onMarkAllAsRead={markAllAsRead}
         onDelete={deleteNotification}
         onClearAll={clearAll}
-            onUndo={restoreNotification}
+        onUndo={restoreNotification}
       />
     </nav>
   );
