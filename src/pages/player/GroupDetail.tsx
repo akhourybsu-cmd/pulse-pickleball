@@ -1,8 +1,8 @@
 import { useState, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
-  ArrowLeft, Settings, Users, MessageSquare, MessageCircle, Calendar,
-  FolderOpen, Plus, Share2, MoreVertical, MoreHorizontal, Bell,
+  ArrowLeft, Settings, Users, MessageSquare, MessageCircle, Calendar, ChartNoAxesColumn,
+  FolderOpen, Plus, Share2, MoreHorizontal, Bell,
   Lock, Globe, Eye, BadgeCheck, LogOut, ChevronRight
 } from 'lucide-react';
 import { useAuthState } from '@/hooks/useAuthState';
@@ -87,6 +87,7 @@ export default function GroupDetail() {
   const [leaveOpen, setLeaveOpen] = useState(false);
 
   // Modal states
+  const [eventEditorGroup, setEventEditorGroup] = useState<string>();
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
   const [quickPostOpen, setQuickPostOpen] = useState(false);
   const [quickPostType, setQuickPostType] = useState<PostType>('post');
@@ -226,6 +227,22 @@ export default function GroupDetail() {
   const manageCommunity = () => navigate(`/player/community/group/${group.id}/manage`, {
     state: returnContextState(location, 'Community'),
   });
+  const createItems = (abilities.post || abilities.event) && (
+    <>
+      {abilities.post && <DropdownMenuItem onSelect={() => openQuickPost('post')}>
+        <MessageSquare className="mr-2 h-4 w-4" aria-hidden />Post update
+      </DropdownMenuItem>}
+      {abilities.event && <DropdownMenuItem onSelect={() => {
+        handleTabChange('schedule');
+        setEventEditorGroup(group.id);
+      }}>
+        <Calendar className="mr-2 h-4 w-4" aria-hidden />Create event
+      </DropdownMenuItem>}
+      {abilities.post && <DropdownMenuItem onSelect={() => openQuickPost('poll')}>
+        <ChartNoAxesColumn className="mr-2 h-4 w-4" aria-hidden />Create poll
+      </DropdownMenuItem>}
+    </>
+  );
   const tightChat = activeTab === 'chat' && viewport.position === 'fixed' && Number.parseFloat(String(viewport.height)) < 500;
 
   return (
@@ -329,7 +346,7 @@ export default function GroupDetail() {
           <Button
             variant="ghost"
             size="icon"
-            className="h-9 w-9 -ml-0.5 shrink-0 rounded-full border border-white/15 text-white/90 hover:text-white hover:bg-white/10"
+            className="h-11 w-11 -ml-0.5 shrink-0 rounded-full border border-white/15 text-white/90 hover:text-white hover:bg-white/10"
             onClick={communityReturn.goBack}
             aria-label={`Back to ${communityReturn.label}`}
           >
@@ -367,46 +384,24 @@ export default function GroupDetail() {
               </Button>
             )}
 
+            {!mobile && createItems && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full text-white/85 hover:text-white hover:bg-white/10" aria-label="Create in this community">
+                    <Plus className="h-[18px] w-[18px]" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">{createItems}</DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className={cn('h-10 w-10 rounded-full text-white/85 hover:text-white hover:bg-white/10', isVenueGroup && 'hidden lg:inline-flex')} aria-label="Create">
-                  <Plus className="h-[18px] w-[18px]" />
+                <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full text-white/85 hover:text-white hover:bg-white/10" aria-label="Community options">
+                  <MoreHorizontal className="h-5 w-5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem onClick={() => openQuickPost('post')}>
-                  <MessageSquare className="h-4 w-4 mr-2" />
-                  Post Update
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => handleTabChange('schedule')}>
-                  <Calendar className="h-4 w-4 mr-2" />
-                  Create Event
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => openQuickPost('poll')}>
-                  <MessageSquare className="h-4 w-4 mr-2" />
-                  Create Poll
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full text-white/85 hover:text-white hover:bg-white/10" aria-label="More">
-                  <MoreVertical className="h-[18px] w-[18px]" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {isVenueGroup && <>
-                  <DropdownMenuItem className="min-h-11 lg:hidden" onClick={() => openQuickPost('post')}><MessageSquare className="mr-2 h-4 w-4" />Post update</DropdownMenuItem>
-                  <DropdownMenuItem className="min-h-11 lg:hidden" onClick={() => handleTabChange('schedule')}><Calendar className="mr-2 h-4 w-4" />Create event</DropdownMenuItem>
-                  <DropdownMenuItem className="min-h-11 lg:hidden" onClick={() => openQuickPost('poll')}><MessageSquare className="mr-2 h-4 w-4" />Create poll</DropdownMenuItem>
-                </>}
-                {(group.invite_code || group.visibility === 'public') && (
-                  <DropdownMenuItem onClick={() => setInviteModalOpen(true)}>
-                    <Share2 className="h-4 w-4 mr-2" />
-                    Share invite
-                  </DropdownMenuItem>
-                )}
+                {mobile && createItems && <div className="border-b border-border/70 mb-1 pb-1">{createItems}</div>}
                 <DropdownMenuItem onClick={() => setNotifSettingsOpen(true)}>
                   <Bell className="h-4 w-4 mr-2" />
                   Notifications
@@ -418,7 +413,7 @@ export default function GroupDetail() {
                 {isAdmin && (
                   <DropdownMenuItem onClick={() => navigate(`/player/community/group/${groupId}/manage`)}>
                     <Settings className="h-4 w-4 mr-2" />
-                    Group Settings
+                    Group settings
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
@@ -444,27 +439,26 @@ export default function GroupDetail() {
             chrome?.accentHex ? { borderColor: `${chrome.accentHex}20` } : undefined
           }
         >
-          <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+          <TabsList aria-label="Venue community" className="grid w-full rounded-none bg-transparent p-0" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
             {tabs.map((tab) => {
               const active = activeTab === tab.value;
               return (
-                <button
+                <TabsTrigger
                   key={tab.value}
-                  type="button"
-                  onClick={() => handleTabChange(tab.value)}
+                  value={tab.value}
                   className={cn(
-                    'relative h-14 flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium transition-colors duration-200',
+                    'relative h-14 flex flex-col items-center justify-center gap-1 rounded-none px-0.5 text-[11px] font-medium data-[state=active]:bg-transparent data-[state=active]:shadow-none motion-safe:transition-colors motion-safe:duration-200',
                     active ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
                   )}
                   style={isVenueGroup && active ? { color: venueColor || undefined } : undefined}
                   aria-current={active ? 'page' : undefined}
                 >
-                  <tab.icon className="h-[18px] w-[18px]" strokeWidth={active ? 2.25 : 1.75} />
+                  <tab.icon aria-hidden className="h-[18px] w-[18px]" strokeWidth={active ? 2.25 : 1.75} />
                   <span>{tab.label}</span>
-                </button>
+                </TabsTrigger>
               );
             })}
-          </div>
+          </TabsList>
           {/* Sliding underline — index-driven width/left so adding a
               tab is one array entry rather than per-tab branches.
               Honors venueColor for branded groups. */}
@@ -474,7 +468,7 @@ export default function GroupDetail() {
             return (
               <div
                 aria-hidden
-                className="absolute bottom-0 h-[2px] bg-primary rounded-full transition-all duration-[240ms] ease-out"
+                className="pointer-events-none absolute bottom-0 h-[3px] bg-primary rounded-full motion-safe:transition-[width,left] motion-safe:duration-200 ease-out"
                 style={{
                   width: `${w}%`,
                   left: `${w * idx}%`,
@@ -483,13 +477,6 @@ export default function GroupDetail() {
               />
             );
           })()}
-          {/* Keep the Radix TabsList in the tree so the a11y / keyboard
-              wiring still works — visually hidden via sr-only. */}
-          <TabsList className="sr-only">
-            {tabs.map((t) => (
-              <TabsTrigger key={t.value} value={t.value}>{t.label}</TabsTrigger>
-            ))}
-          </TabsList>
         </div>}
 
         {/* Content Area - Lazy mounted tabs */}
@@ -549,7 +536,15 @@ export default function GroupDetail() {
           >
             {visitedTabs.has('schedule') && (
               <div>
-                <GroupSchedule groupId={groupId!} isAdmin={isAdmin} currentUserId={currentUserId} canCreateEvent={abilities.event} communityLayout={isPlayerCommunity} />
+                <GroupSchedule
+                  groupId={group.id}
+                  isAdmin={isAdmin}
+                  currentUserId={currentUserId}
+                  canCreateEvent={abilities.event}
+                  communityLayout={isPlayerCommunity}
+                  wizardRequested={activeTab === 'schedule' && eventEditorGroup === group.id}
+                  onWizardOpenChange={open => setEventEditorGroup(open ? group.id : undefined)}
+                />
               </div>
             )}
           </TabsContent>

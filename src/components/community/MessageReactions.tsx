@@ -1,8 +1,10 @@
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { useEffect, useRef } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import type { RefObject } from 'react';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
 
 interface MessageReactionsProps {
+  anchor: RefObject<HTMLDivElement>;
   messageId: string;
   isOwn: boolean;
   showPicker: boolean;
@@ -14,6 +16,7 @@ interface MessageReactionsProps {
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '🔥', '👏'];
 
 export function MessageReactions({
+  anchor,
   messageId,
   isOwn,
   showPicker,
@@ -22,18 +25,6 @@ export function MessageReactions({
   reactions = [],
 }: MessageReactionsProps) {
   const reduceMotion = useReducedMotion();
-  const firstReactionRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!showPicker) return;
-    firstReactionRef.current?.focus({ preventScroll: true });
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onPickerClose();
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [onPickerClose, showPicker]);
-
   const handleReaction = (emoji: string) => {
     onReactionAdd?.(messageId, emoji);
     onPickerClose();
@@ -41,40 +32,42 @@ export function MessageReactions({
 
   return (
     <>
-      {/* Quick Emoji Picker */}
-      <AnimatePresence>
-        {showPicker && (
-          <motion.div
-            initial={reduceMotion ? false : { opacity: 0, scale: 0.94, y: 5 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98, y: 3 }}
-            transition={{ duration: reduceMotion ? 0 : 0.16, ease: [0.2, 0.8, 0.22, 1] }}
-            className={cn(
-              'absolute z-10 flex items-center gap-0.5 rounded-full border border-border/50 bg-background/95 p-1 shadow-lg backdrop-blur-sm',
-              isOwn ? 'right-0 origin-bottom-right' : 'left-0 origin-bottom-left',
-              '-top-14 sm:-top-10'
-            )}
-            role="menu"
+      {/* Anchor to the bubble, outside the chat's scrolling and clipping layers. */}
+      {showPicker && (
+        <Popover open onOpenChange={open => { if (!open) onPickerClose(); }}>
+          <PopoverAnchor virtualRef={anchor} />
+          <PopoverContent
+            side="top"
+            align={isOwn ? "end" : "start"}
             aria-label="Choose a reaction"
+            className="reaction-picker"
+            onEscapeKeyDown={() => anchor.current?.focus({ preventScroll: true })}
+            onKeyDown={event => {
+              if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+              event.preventDefault();
+              const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+              const index = buttons.findIndex(button => button === document.activeElement);
+              const step = event.key === "ArrowRight" ? 1 : -1;
+              buttons[(index + step + buttons.length) % buttons.length]?.focus();
+            }}
           >
-            {QUICK_EMOJIS.map((emoji, index) => (
+            {QUICK_EMOJIS.map(emoji => (
               <motion.button
                 key={emoji}
-                ref={index === 0 ? firstReactionRef : undefined}
                 type="button"
-                whileHover={reduceMotion ? undefined : { scale: 1.2 }}
-                whileTap={reduceMotion ? undefined : { scale: 0.9 }}
+                whileHover={reduceMotion ? undefined : { scale: 1.12 }}
+                whileTap={reduceMotion ? undefined : { scale: 0.92 }}
                 onClick={() => handleReaction(emoji)}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-lg hover:bg-muted/50 sm:h-8 sm:w-8 sm:text-base"
+                className="grid h-11 min-w-0 flex-1 place-items-center rounded-full text-lg hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-pressed:bg-primary/20"
                 aria-label={`React with ${emoji}`}
-                role="menuitem"
+                aria-pressed={reactions.some(r => r.emoji === emoji && r.hasReacted)}
               >
                 {emoji}
               </motion.button>
             ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          </PopoverContent>
+        </Popover>
+      )}
 
       {/* Reaction Pills */}
       {reactions.length > 0 && (
@@ -102,14 +95,6 @@ export function MessageReactions({
         </div>
       )}
 
-      {/* Click outside to close */}
-      {showPicker && (
-        <div 
-          className="fixed inset-0 z-[9]"
-          onClick={onPickerClose}
-          aria-hidden="true"
-        />
-      )}
     </>
   );
 }

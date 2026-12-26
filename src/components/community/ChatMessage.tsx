@@ -92,6 +92,7 @@ export const ChatMessage = memo(function ChatMessage({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
   const [saving, setSaving] = useState(false);
+  const bubbleRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
 
@@ -162,7 +163,11 @@ export const ChatMessage = memo(function ChatMessage({
         )}
         role="group"
         aria-label={`${senderLabel}, ${format(messageDate, 'h:mm a')}`}
-        onDoubleClick={() => delivered && !editing && setShowReactions(true)}
+        onDoubleClick={event => {
+          if (delivered && onReactionAdd && !editing && !(event.target as Element).closest('button, textarea, a')) {
+            setShowReactions(true);
+          }
+        }}
         onClick={(event) => {
           if (!delivered || editing || (event.target as HTMLElement).closest('button, textarea, a')) return;
           if (window.matchMedia('(hover: none)').matches) {
@@ -214,7 +219,7 @@ export const ChatMessage = memo(function ChatMessage({
             </div>
           )}
 
-          <div className="relative">
+          <div className="relative" ref={bubbleRef} tabIndex={-1}>
             {/* Image attachment — rendered above the bubble so it stays
                 full-width even when the text is short. Clicking opens the
                 shared ImageLightbox in the parent. */}
@@ -342,21 +347,23 @@ export const ChatMessage = memo(function ChatMessage({
                     : 'justify-start sm:left-full sm:ml-1',
                 )}
               >
-                <button
+                {onReactionAdd && <button
                   type="button"
+                  aria-haspopup="dialog"
+                  aria-expanded={showReactions}
                   onClick={() => setShowReactions(true)}
-                  className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:h-8 sm:w-8"
+                  className="flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   aria-label="React"
                 >
                   <SmilePlus className="h-3.5 w-3.5" />
-                </button>
+                </button>}
                 {hasMenu && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-11 w-11 text-muted-foreground hover:text-foreground sm:h-8 sm:w-8"
+                        className="h-11 w-11 rounded-full text-muted-foreground hover:text-foreground"
                         aria-label="Message actions"
                       >
                         <MoreVertical className="h-3.5 w-3.5" />
@@ -394,6 +401,7 @@ export const ChatMessage = memo(function ChatMessage({
           {/* Message Reactions */}
           {delivered && !editing && (
             <MessageReactions
+              anchor={bubbleRef}
               messageId={message.id}
               isOwn={isOwn}
               showPicker={showReactions}

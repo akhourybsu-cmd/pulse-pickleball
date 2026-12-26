@@ -53,6 +53,8 @@ interface GroupScheduleProps {
   currentUserId: string | null;
   canCreateEvent?: boolean;
   communityLayout?: boolean;
+  wizardRequested: boolean;
+  onWizardOpenChange: (open: boolean) => void;
 }
 
 /** Bucket label for a start date — drives the sticky section headers. */
@@ -74,10 +76,9 @@ const BUCKET_LABEL: Record<string, string> = {
 
 const BUCKET_ORDER = ['today', 'tomorrow', 'week', 'later', 'past'] as const;
 
-export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent, communityLayout = false }: GroupScheduleProps) {
+export function GroupSchedule({ groupId, isAdmin, currentUserId, canCreateEvent, communityLayout = false, wizardRequested, onWizardOpenChange: setWizardOpen }: GroupScheduleProps) {
   const { events, loading, isError, refetch, deleteEvent, updateRsvp, updateEvent } = useGroupEvents(groupId);
   const { settings } = useGroupSettings(groupId);
-  const [wizardRequested, setWizardOpen] = useState(false);
   const [settingsEvent, setSettingsEvent] = useState<GroupEvent | null>(null);
   const [eventToDelete, setEventToDelete] = useState<GroupEvent | null>(null);
   const [deleting, setDeleting] = useState(false);

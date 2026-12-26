@@ -132,6 +132,9 @@
 }
 .venue-admin-subnav-row {
   display: flex;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
@@ -144,6 +147,7 @@
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
   padding: 5px;
   border: 1px solid hsl(var(--border));
   border-radius: 12px;
@@ -156,7 +160,7 @@
   justify-content: center;
   gap: 8px;
   flex-shrink: 0;
-  min-height: 38px;
+  min-height: 44px;
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 8px 14px;
@@ -170,6 +174,7 @@
   background: hsl(var(--card) / 0.65);
 }
 .venue-admin-subnav button[aria-current="page"] {
+  font-weight: 700;
   background: hsl(var(--card));
   color: hsl(var(--foreground));
   border-color: hsl(var(--border));

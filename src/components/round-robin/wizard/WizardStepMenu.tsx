@@ -1,3 +1,4 @@
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { useState } from "react";
 import { Check, ChevronRight, ListOrdered } from "lucide-react";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
@@ -58,10 +59,13 @@ export function WizardStepMenu({ steps, current, furthest, isStepValid, onSelect
           <ListOrdered /><span className="max-[359px]:hidden">All steps</span>
         </Button>
       </SheetTrigger>
-      <SheetContent side="bottom" className="rr-steps-sheet max-h-[90dvh] overflow-y-auto rounded-t-3xl pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <SheetTitle>Round robin setup</SheetTitle>
-        <SheetDescription className="mb-5 mt-1">Choose a step to go back and make changes.</SheetDescription>
-        {menu}
+      <SheetContent side="bottom" className="menu-panel rr-steps-sheet flex max-h-[90dvh] flex-col gap-0 overflow-hidden rounded-t-3xl p-0">
+        <div className="menu-band">
+          <CourtArtwork />
+          <SheetTitle>Round robin setup</SheetTitle>
+          <SheetDescription className="sr-only">Choose a step to go back and make changes.</SheetDescription>
+        </div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-3 pb-[max(1.5rem,env(safe-area-inset-bottom))]">{menu}</div>
       </SheetContent>
     </Sheet>
   );

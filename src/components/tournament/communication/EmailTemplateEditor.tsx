@@ -230,7 +230,7 @@ export function EmailTemplateEditor({ eventId }: EmailTemplateEditorProps) {
       </CardHeader>
       <CardContent>
         <Tabs value={activeTemplate} onValueChange={setActiveTemplate}>
-          <TabsList className="flex flex-wrap h-auto gap-1 mb-4">
+          <TabsList aria-label="Email templates" className="flex flex-wrap h-auto gap-1 mb-4">
             {TEMPLATE_TYPES.map(type => (
               <TabsTrigger key={type.id} value={type.id} className="text-xs">
                 {type.label}

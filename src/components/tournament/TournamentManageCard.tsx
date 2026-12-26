@@ -52,7 +52,7 @@ export function TournamentManageCard({ tournament }: TournamentManageCardProps) 
             <Badge variant={statusInfo.variant}>{statusInfo.label}</Badge>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8">
+                <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full" aria-label={`Manage ${tournament.name}`}>
                   <MoreVertical className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>

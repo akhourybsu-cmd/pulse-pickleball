@@ -557,7 +557,7 @@ Your participation helps us give back. Let's rally together for a great cause!`
         </div>
 
         <Tabs defaultValue="hero" className="w-full">
-          <TabsList className="grid w-full grid-cols-4 lg:grid-cols-7">
+          <TabsList aria-label="Tournament page sections" className="flex w-full flex-wrap gap-1 lg:grid lg:grid-cols-7">
             <TabsTrigger value="hero">Hero</TabsTrigger>
             <TabsTrigger value="about">About</TabsTrigger>
             <TabsTrigger value="venue">Venue</TabsTrigger>

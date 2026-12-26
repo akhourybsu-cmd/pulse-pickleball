@@ -281,7 +281,7 @@ export default function TournamentEventDetail() {
         )}
 
         <Tabs defaultValue="divisions" className="w-full">
-          <TabsList className="flex-wrap h-auto gap-1">
+          <TabsList aria-label="Tournament event sections" className="flex-wrap h-auto gap-1">
             <TabsTrigger value="divisions">Divisions</TabsTrigger>
             <TabsTrigger value="registrations">Registrations</TabsTrigger>
             <TabsTrigger value="courts">Courts</TabsTrigger>

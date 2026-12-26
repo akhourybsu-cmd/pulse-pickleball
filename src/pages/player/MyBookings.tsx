@@ -75,7 +75,7 @@ export default function MyBookings() {
       </header>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <TabsList className="h-auto w-full justify-start gap-1 rounded-none border-b border-border bg-card p-1">
+        <TabsList aria-label="Bookings" className="h-auto w-full justify-start gap-1 rounded-none border-b border-border bg-card p-1">
           <TabsTrigger
             value="upcoming"
             className="gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"

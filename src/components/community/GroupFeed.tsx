@@ -704,11 +704,7 @@ const PostCard = memo(function PostCard({
         {canManage && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              {/* Post overflow — bumped from 28px (well below tap
-                  target) to 36px in a corner cluster where 40px would
-                  feel too heavy. The dropdown items themselves are
-                  comfortable touch targets. */}
-              <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full" aria-label="Post options">
+              <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full" aria-label="Post options">
                 <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>

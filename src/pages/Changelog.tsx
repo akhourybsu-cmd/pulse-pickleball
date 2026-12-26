@@ -136,7 +136,7 @@ export default function Changelog() {
           defaultValue={tabParam === "legal" ? "legal" : "changelog"}
           className="w-full"
         >
-          <TabsList className="grid w-full grid-cols-2 mb-8 h-11">
+          <TabsList aria-label="Release notes" className="grid w-full grid-cols-2 mb-8 h-11">
             <TabsTrigger value="changelog" className="flex items-center gap-2">
               <History className="h-4 w-4" />
               Changelog

@@ -204,7 +204,7 @@ export function EditDivisionDialog({
         </DialogHeader>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-4">
+          <TabsList aria-label="Division settings" className="grid w-full grid-cols-2 gap-1 sm:grid-cols-4">
             <TabsTrigger value="basic">Basic</TabsTrigger>
             <TabsTrigger value="eligibility">Eligibility</TabsTrigger>
             <TabsTrigger value="pricing">Pricing</TabsTrigger>

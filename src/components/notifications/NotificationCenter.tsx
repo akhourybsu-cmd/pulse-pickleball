@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import {
   X,
@@ -211,11 +212,12 @@ export function NotificationCenter({
           {/* Header — pad the top by the device safe-area inset so the title
               clears the status bar / notch on native. */}
           <div
-            className="flex items-center justify-between p-4 border-b"
+            className="menu-band notification-band flex items-center justify-between"
             style={{ paddingTop: "calc(1rem + env(safe-area-inset-top))" }}
           >
-            <div className="flex items-center gap-2">
-              <Bell className="h-5 w-5 text-primary" />
+            <CourtArtwork />
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Bell className="hidden h-5 w-5 text-amber-300 min-[380px]:block" aria-hidden />
               <SheetTitle ref={heading} tabIndex={-1} className="outline-none">Notifications</SheetTitle>
               {unreadCount > 0 && (
                 <span className="px-2 py-0.5 text-xs font-medium bg-primary text-primary-foreground rounded-full">
@@ -223,13 +225,13 @@ export function NotificationCenter({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => {
                   onClose();
-                  navigate("/settings/notifications");
+                  navigate("/player/profile/notifications");
                 }}
                 className="pulse-dismiss h-11 w-11"
               >

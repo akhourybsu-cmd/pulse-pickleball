@@ -189,7 +189,7 @@ export function CreateDivisionDialog({ open, onOpenChange, eventId, onSuccess }:
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList className="grid w-full grid-cols-4">
+              <TabsList aria-label="New division settings" className="grid w-full grid-cols-2 gap-1 sm:grid-cols-4">
                 <TabsTrigger value="basic">Basic</TabsTrigger>
                 <TabsTrigger value="eligibility">Eligibility</TabsTrigger>
                 <TabsTrigger value="pricing">Pricing</TabsTrigger>

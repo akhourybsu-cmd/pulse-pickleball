@@ -254,7 +254,7 @@ export default function Friends({
           </div>
         </div>
         <div className="border-b border-border/60 px-3.5 sm:px-6">
-          <TabsList className="h-auto w-full justify-start gap-4 overflow-x-auto rounded-none bg-transparent p-0 sm:gap-7">
+          <TabsList aria-label="Friends and requests" className="h-auto w-full justify-start gap-4 overflow-x-auto rounded-none bg-transparent p-0 sm:gap-7">
             <FriendTab value="friends" label="All friends" />
             <FriendTab
               value="requests"

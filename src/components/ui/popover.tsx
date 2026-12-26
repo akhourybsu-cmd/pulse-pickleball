@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const Popover = PopoverPrimitive.Root;
 
 const PopoverTrigger = PopoverPrimitive.Trigger;
+const PopoverAnchor = PopoverPrimitive.Anchor;
 
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
@@ -19,9 +20,10 @@ const PopoverContent = React.forwardRef<
         ref={ref}
         align={align}
         sideOffset={sideOffset}
+        collisionPadding={10}
         className={cn(
           scopedTheme?.className,
-          "pulse-flyout z-50 w-72 rounded-xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none",
+          "pulse-flyout pulse-popover z-50 w-72 rounded-2xl border bg-popover p-4 text-popover-foreground shadow-lg outline-none",
           className,
         )}
         {...props}
@@ -32,4 +34,4 @@ const PopoverContent = React.forwardRef<
 });
 PopoverContent.displayName = PopoverPrimitive.Content.displayName;
 
-export { Popover, PopoverTrigger, PopoverContent };
+export { Popover, PopoverAnchor, PopoverTrigger, PopoverContent };

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Menu, ArrowRight } from "lucide-react";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Logo } from "@/components/Logo";
 import { marketingLinks, SIGNUP_URL } from "./marketingContent";
@@ -30,12 +31,18 @@ export const HomepageNav = ({ isLoggedIn }: HomepageNavProps) => {
           <Link className="mkt-button mkt-button-ink mkt-nav-join" to={primaryHref}>{primaryLabel}<ArrowRight aria-hidden="true" /></Link>
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
             <SheetTrigger asChild><button type="button" className="mkt-menu-trigger" aria-label="Open navigation menu"><Menu aria-hidden="true" /></button></SheetTrigger>
-            <SheetContent className="mkt-mobile-menu">
-              <SheetTitle>Explore PULSE</SheetTitle><SheetDescription>Your game. Your people. In one place.</SheetDescription>
+            <SheetContent className="mkt-mobile-menu menu-panel">
+              <div className="menu-band">
+                <CourtArtwork />
+                <SheetTitle>Explore PULSE</SheetTitle>
+                <SheetDescription className="sr-only">Pickleball for players and organizers</SheetDescription>
+              </div>
+              <div className="mkt-menu-links">
               <nav aria-label="Mobile navigation">{marketingLinks.map(link => <SheetClose asChild key={link.href}><a href={link.href}>{link.label}<ArrowRight aria-hidden="true" /></a></SheetClose>)}</nav>
               <SheetClose asChild><Link className="mkt-button mkt-button-gold" to={primaryHref}>{isLoggedIn ? "Open your dashboard" : assessmentFirst ? 'Take my free assessment' : "Create your free account"}<ArrowRight aria-hidden="true" /></Link></SheetClose>
-              {isLoggedIn ? <SheetClose asChild><Link className="mkt-mobile-account" to="/settings/notifications">Account settings</Link></SheetClose> : <SheetClose asChild><Link className="mkt-mobile-account" to="/auth">Already a member? Sign in</Link></SheetClose>}
-              <div className="mkt-mobile-theme"><span>Make yourself at home</span><ThemeToggle /></div>
+              {isLoggedIn ? <SheetClose asChild><Link className="mkt-mobile-account" to="/player/profile">Profile & settings</Link></SheetClose> : <SheetClose asChild><Link className="mkt-mobile-account" to="/auth">Already a member? Sign in</Link></SheetClose>}
+              <div className="mkt-mobile-theme"><span>Light and dark mode</span><ThemeToggle /></div>
+              </div>
             </SheetContent>
           </Sheet>
         </div>

@@ -234,7 +234,7 @@ const MemberCard = memo(function MemberCard({
         {!isPending && canManage && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className={cn('h-10 w-10', communityPermissions && 'h-11 w-11')} aria-label={`Manage ${name}`}>
+              <Button variant="ghost" size="icon" className="h-11 w-11 rounded-full" aria-label={`Manage ${name}`}>
                 <MoreVertical className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>

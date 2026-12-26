@@ -1,3 +1,4 @@
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { useState } from "react";
 import { Check, ChevronsUpDown, ClipboardList, X } from "lucide-react";
 import {
@@ -27,7 +28,7 @@ export function LeagueManageNav({
             if (!items.length) return null;
             return (
               <div key={group} className="space-y-1">
-                <p className="px-3 pb-1 text-xs font-semibold text-muted-foreground">{group}</p>
+                <p className="menu-caption">{group}</p>
                 {items.map(tab => <SectionButton key={tab.key} tab={tab} active={active === tab.key} compact count={tab.key === 'actions' ? actionCount : undefined} onSelect={() => onChange(tab.key)} />)}
               </div>
             );
@@ -48,7 +49,7 @@ function SectionButton({ tab, active, onSelect, compact = false, count }: { tab:
       title={tab.hint}
       onClick={onSelect}
       className={cn(
-        "pulse-press flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
+        "menu-section-link pulse-press flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
         active ? "border-transparent bg-primary/15 text-foreground" : "border-transparent text-foreground hover:border-border hover:bg-muted/60 active:bg-muted",
       )}
@@ -94,21 +95,22 @@ function MobileSectionPicker({ active, onChange, tabs, actionCount }: {
             <ChevronsUpDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         </DrawerTrigger>
-        <DrawerContent className="league-menu mx-auto w-full max-w-xl rounded-t-3xl p-0 overflow-hidden">
-          <DrawerHeader className="shrink-0 border-b border-border px-4 py-3 pr-16 text-left sm:px-5">
+        <DrawerContent className="league-menu menu-panel mx-auto w-full max-w-xl rounded-t-3xl p-0 overflow-hidden">
+          <DrawerHeader className="menu-band">
+            <CourtArtwork />
             <DrawerTitle className="text-lg font-semibold leading-snug">League sections</DrawerTitle>
             <DrawerDescription className="sr-only">Choose a section of league management.</DrawerDescription>
           </DrawerHeader>
-          <DrawerClose className="absolute right-3 top-6 flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted" aria-label="Close league sections">
+          <DrawerClose className="menu-close flex h-11 w-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted" aria-label="Close league sections">
             <X className="h-5 w-5" aria-hidden />
           </DrawerClose>
-          <nav aria-label="League management sections" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-4">
+          <nav aria-label="League management sections" className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-4">
             {GROUPS.map(group => {
               const items = tabs.filter(tab => tab.group === group);
               if (!items.length) return null;
               return (
                 <div key={group} className="space-y-1">
-                  <p className="px-3 pb-1 text-xs font-semibold text-muted-foreground">{group}</p>
+                  <p className="menu-caption">{group}</p>
                   {items.map(tab => (
                     <SectionButton key={tab.key} tab={tab} active={active === tab.key} count={tab.key === 'actions' ? actionCount : undefined} onSelect={() => { setOpen(false); onChange(tab.key); }} />
                   ))}
