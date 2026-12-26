@@ -24,6 +24,7 @@ export function AssessmentWizard({ a, onExit }: { a: AssessmentWizardState; onEx
   const item = a.bank.find(i => i.itemKey === itemKey);
   const answered = a.answeredCount;
   const pct = a.complete ? 100 : Math.round(clamp(answered / a.maxItems * 100, 0, 99));
+  const savedAnswers = `${answered} saved ${answered === 1 ? 'answer' : 'answers'}`;
   const reviewList = a.bank.filter(i => a.responses[i.itemKey] !== undefined);
   const review = <div className="space-y-3">
     <h2 className="text-lg font-semibold">Review your answers</h2>
@@ -44,7 +45,7 @@ export function AssessmentWizard({ a, onExit }: { a: AssessmentWizardState; onEx
       <span className="font-semibold">{answered} saved · up to {a.maxItems}</span>
       <button type="button" disabled={a.saving} onClick={onExit} className="min-h-11 min-w-11 rounded-lg px-2 font-semibold text-muted-foreground hover:bg-muted">Exit</button>
     </div>
-    <div className="skill-progress-track h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${answered} saved answers, maximum ${a.maxItems}`}>
+    <div className="skill-progress-track h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${savedAnswers}, maximum ${a.maxItems}`}>
       <div className="h-full bg-gradient-to-r from-primary to-emerald-300 motion-safe:transition-[width]" style={{ width: `${pct}%` }} />
     </div>
     {a.assessmentVersion < ASSESSMENT_VERSION && <p className="rounded-xl bg-muted p-3 text-xs text-muted-foreground">You’re finishing an earlier assessment with its original questions and scoring. Your next assessment will use the updated format.</p>}
@@ -57,6 +58,6 @@ export function AssessmentWizard({ a, onExit }: { a: AssessmentWizardState; onEx
         <Button disabled={!a.canFinalize || a.saving} onClick={a.finalize} className="skill-primary-button h-12 w-full rounded-xl">See my results <ChevronRight className="ml-2 h-4 w-4" /></Button>
       </section>}
     {answered > 0 && <Button variant="outline" disabled={a.saving} className="min-h-11 w-full rounded-xl"
-      onClick={() => { setEditingKey(null); setReviewing(v => !v); }}>{editingKey ? 'Cancel edit' : reviewing ? 'Back to assessment' : `Review ${answered} saved answers`}</Button>}
+      onClick={() => { setEditingKey(null); setReviewing(v => !v); }}>{editingKey ? 'Cancel edit' : reviewing ? 'Back to assessment' : `Review ${savedAnswers}`}</Button>}
   </div>;
 }

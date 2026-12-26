@@ -75,6 +75,18 @@
 /* Same destinations in the top rail and bottom bar. The moving gold
    highlight sits underneath the icon, leaving the full label visible. */
 .player-dock { box-shadow: 0 -6px 22px hsl(212 42% 7% / .055); }
+/* Keep bottom notifications clear of the tabs and the phone's home indicator.
+   The Radix viewport adds its own 1rem inset and sits at the top below 640px. */
+@media (max-width: 1023px) {
+  #root:has(.player-dock) [data-sonner-toaster][data-y-position="bottom"] {
+    bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  #root:has(.player-dock) .pulse-toast-viewport {
+    bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+  }
+}
 .player-dock-mark {
   width: min(2.875rem, 92%);
   height: 2rem;
