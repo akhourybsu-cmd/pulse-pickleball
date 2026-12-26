@@ -15,9 +15,18 @@
   background: var(--pulse-ink);
 }
 .pulse-hero {
+  isolation: isolate;
   color: hsl(44 32% 96%);
   animation: pulse-hero-arrive 240ms ease-out backwards;
 }
+.pulse-hero .player-court {
+  right: -1rem;
+  top: -.5rem;
+  width: clamp(15rem, 42vw, 34rem);
+  opacity: .62;
+  mask-image: linear-gradient(90deg, transparent 10%, black 82%);
+}
+.pulse-hero .player-court-shot { display: none; }
 .pulse-score {
   color: hsl(42 80% 77%);
   text-shadow: 0 0 35px hsl(41 65% 48% / 0.15);

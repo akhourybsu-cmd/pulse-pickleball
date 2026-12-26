@@ -10,6 +10,7 @@ import { isPlatformAdmin } from "@/lib/permissions";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  Activity,
   User as UserIcon,
   UserRoundCheck,
   Ban,
@@ -330,7 +331,7 @@ export default function PlayerProfile() {
   return (
     <div
       data-testid="profile-page"
-      className="player-page min-h-screen"
+      className="player-page player-profile min-h-screen"
     >
       {summary.isError && (
         <div role="alert" className="mx-auto max-w-3xl px-4 py-3 text-sm">
@@ -371,7 +372,7 @@ export default function PlayerProfile() {
       >
         <div
           data-testid="profile-stats"
-          className="mt-3 grid min-w-0 max-w-2xl grid-cols-3 gap-2"
+          className="mt-3 grid min-w-0 max-w-2xl grid-cols-3 gap-2 profile-stats"
         >
           <PlayerStatTile
             icon={Gauge}
@@ -392,6 +393,19 @@ export default function PlayerProfile() {
             value={`${profile?.wins || 0}–${profile?.losses || 0}`}
           />
         </div>
+        <div className="mt-4 grid max-w-md grid-cols-2 gap-2">
+          <Button asChild className="play-action h-auto min-h-12 gap-1.5 whitespace-normal rounded-full px-2 text-[13px] sm:text-sm">
+            <Link to="/player/pulse"><Activity aria-hidden />Player Pulse</Link>
+          </Button>
+          <Button
+            onClick={handleShare}
+            variant="outline"
+            className="h-auto min-h-12 gap-1.5 whitespace-normal rounded-full border-white/25 bg-white/10 px-2 text-[13px] font-semibold text-white hover:bg-white/15 hover:text-white sm:text-sm"
+            disabled={loading || !profile?.id}
+          >
+            <Share2 aria-hidden /> Share profile
+          </Button>
+        </div>
       </PlayerPageHeader>
 
       <div className="min-w-0">
@@ -401,23 +415,8 @@ export default function PlayerProfile() {
           className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] lg:items-start xl:gap-10"
         >
           <div className="min-w-0 space-y-7">
-            {/* Skill assessment — hero CTA at the top of the profile. */}
             <SkillAssessmentCTA userId={userId} />
 
-            {/* Share CTA */}
-            <div>
-              <Button
-                onClick={handleShare}
-                variant="outline"
-                className="h-auto min-h-12 w-full gap-2 whitespace-normal rounded-2xl border-border/60 bg-card/80 py-3 text-base font-semibold shadow-[0_8px_22px_-20px_hsl(var(--foreground)/0.5)] active:scale-[0.99]"
-                disabled={loading || !profile?.id}
-              >
-                <Share2 className="h-4 w-4" />
-                Share your PULSE
-              </Button>
-            </div>
-
-            {/* Activity group. Leagues lives in the bottom-nav Leagues tab, not here. */}
             <div>
               <SectionHeader label="Activity" />
               {renderLinkGroup(activityLinks)}

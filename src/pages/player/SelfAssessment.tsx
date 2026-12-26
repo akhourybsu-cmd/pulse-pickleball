@@ -85,7 +85,7 @@ export default function SelfAssessment() {
     <div className="skill-studio skill-account pb-24 pt-1">
       {shareAttempt?.scoring_snapshot && <Suspense fallback={<p role="status" className="skill-help">Opening your share card…</p>}><AssessmentShareDialog key={shareAttempt.id} snapshot={shareAttempt.scoring_snapshot} completedAt={shareAttempt.completed_at} playerName={playerName} onClose={() => setShareAttempt(null)} /></Suspense>}
       {/* In-page top row (global header/bottom nav are untouched). */}
-      <div className="flex items-center justify-between gap-2 mb-4">
+      <div className="skill-account-nav mb-4 flex items-center justify-between gap-2">
         <Button variant="ghost" size="sm" className="-ml-2 group min-h-11" onClick={() => (localBackAction() ?? back.goBack)()}>
           <ArrowLeft className="w-4 h-4 mr-1.5 motion-safe:transition-transform motion-safe:group-hover:-translate-x-0.5" />
           Back
@@ -125,7 +125,7 @@ export default function SelfAssessment() {
           {a.attemptId && (
             <div className="flex items-center justify-between gap-3 rounded-xl border border-primary/35 bg-primary/10 p-3">
               <p className="text-xs text-muted-foreground">You have an assessment in progress.</p>
-              <Button size="sm" className="h-8 gap-1.5 shrink-0" onClick={() => { setMode("retake"); void a.start(); }}>
+              <Button size="sm" className="min-h-11 gap-1.5 shrink-0" onClick={() => { setMode("retake"); void a.start(); }}>
                 <PlayCircle className="h-3.5 w-3.5" /> Resume
               </Button>
             </div>

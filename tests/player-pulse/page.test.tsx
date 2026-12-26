@@ -70,6 +70,15 @@ afterEach(() => {
   act(() => renderer?.unmount());
   clearAccountSession();
 });
+it("shows placement and a direct path to record a first match without empty performance stats", async () => {
+  mocks.query.data = buildPlayerPulse([], { currentRating: 3.25 }, Date.now());
+  await mount();
+  expect(text()).toContain("Your story starts with match one");
+  expect(text()).not.toContain("Personal best");
+  expect(renderer.root.findByProps({ href: "/player/matches/new" })).toBeTruthy();
+  expect(renderer.root.findByProps({ "aria-label": "Rating placement" }).props)
+    .toMatchObject({ role: "progressbar", "aria-valuenow": 0, "aria-valuemax": 5 });
+});
 it("shows a recoverable loading error instead of saying the user has no matches", async () => {
   mocks.query = { isError: true, isLoading: false };
   await mount();
@@ -113,6 +122,7 @@ it("allows a single recorded result to appear in the chart and data table", asyn
     Date.now()
   );
   await mount();
+  expect(renderer.root.findByProps({ "aria-label": "Rating placement" }).props["aria-valuenow"]).toBe(1);
   expect(renderer.root.findByProps({ "data-chart-points": 1 })).toBeTruthy();
   await act(async () => button("View chart data ").props.onClick());
   expect(renderer.root.findAllByType("table")).toHaveLength(1);

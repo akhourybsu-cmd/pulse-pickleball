@@ -1,10 +1,9 @@
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion } from "framer-motion";
-import { Gauge, Clock, ShieldCheck, PlayCircle, ListChecks, Sparkles, TrendingUp } from "lucide-react";
+import { Gauge, Clock, ShieldCheck, PlayCircle, ListChecks } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { staggerContainer, staggerItem } from "@/lib/motion";
-import { Logo } from '@/components/Logo';
-import { PulseTrace } from './PulseTrace';
+import { SkillCourt } from './SkillCourt';
 import './assessment-brand.css';
 import { GUIDE_PATH } from '@/lib/skill/knowledge';
 
@@ -35,66 +34,41 @@ export function SkillIntro({
 
   return (
     <motion.div className="skill-studio space-y-5" {...container}>
-      {/* Hero */}
       <motion.header {...item} className="skill-intro-hero">
-        {/* Soft gold glow backdrop (decorative). */}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-x-0 -top-16 mx-auto h-40 w-40 rounded-full blur-3xl"
-          style={{ background: "radial-gradient(circle, hsl(var(--primary) / 0.18), transparent 70%)" }}
-        />
-        <div className="relative">
-          <Logo compact className="skill-intro-logo" />
-          <div className="skill-overline">The visual skill assessment</div>
-          <h1>Know your game.<br /><em>Find your next focus.</em></h1>
-          <p>
-            See your strengths, your skill level, and what to practise next.
-          </p>
-          <PulseTrace className="mt-5" />
+        <div>
+          <div className="skill-overline">Skill assessment</div>
+          <h1>Know your game.</h1>
         </div>
+        <SkillCourt />
+        <p>Picture your last few doubles games. See where you’re consistent and which shots to practice next.</p>
       </motion.header>
 
-      {/* What you'll get */}
-      <motion.div {...item} className="flex flex-wrap justify-center gap-1.5">
-        {[
-          { icon: <Gauge className="h-3.5 w-3.5" />, label: "Self-Assessed Level" },
-          { icon: <Sparkles className="h-3.5 w-3.5" />, label: "Visual game situations" },
-          { icon: <TrendingUp className="h-3.5 w-3.5" />, label: "Strengths & priorities" },
-        ].map((c) => (
-          <span
-            key={c.label}
-            className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-muted/40 px-3 py-1 text-xs font-medium text-foreground/80"
-          >
-            <span className="text-primary">{c.icon}</span>
-            {c.label}
-          </span>
-        ))}
-      </motion.div>
-
-      <motion.div {...item}>
-        <p className="mb-3 text-center text-sm text-muted-foreground">{minItems}–{maxItems} questions · {guest ? 'Full results before signup' : 'Answers save as you go'}</p>
-        <Button onClick={onStart} disabled={starting} className="skill-primary-button h-14 w-full gap-2 rounded-xl text-[15px]">
-          <PlayCircle className="h-5 w-5" />
+      <motion.div {...item} className="skill-intro-start">
+        <Button onClick={onStart} disabled={starting} className="skill-primary-button min-h-12 h-auto w-full gap-2 whitespace-normal rounded-full py-3 text-[15px]">
+          <PlayCircle aria-hidden className="h-5 w-5" />
           {starting ? "Starting…" : hasDraft ? "Resume assessment" : "Start assessment"}
         </Button>
+        <p className="mt-2 text-center text-xs leading-relaxed text-muted-foreground">
+          {minItems}–{maxItems} questions · {guest ? 'Full results before signup' : 'Answers save as you go'}
+        </p>
       </motion.div>
 
-      <motion.section {...item} className="skill-intro-grid">
+      <motion.section {...item} aria-label="About the assessment" className="skill-intro-grid">
         <Point icon={<ListChecks className="h-4 w-4" />}>
-          Think of your <strong>recent doubles games</strong> against similar players—roughly your last 10 games. Estimate successes out of 10 comparable chances; you do not need exactly 10 recorded attempts.
+          Use your <strong>last 10 games</strong> against similar players. Estimate how often you succeed out of 10 chances. A rough count is fine.
         </Point>
         <Point icon={<Clock className="h-4 w-4" />}>
-          <strong>Slide or tap, then continue.</strong> You can review answers before finishing. Each question tells you what counts as one success. Visuals show the contact, ball flight and movement to watch for.
+          <strong>Watch the shot</strong> and check what counts as a success. Tap a number or use the slider. You can review your answers before finishing.
         </Point>
         <Point icon={<ShieldCheck className="h-4 w-4" />}>
-          <strong>Haven’t tried it in games?</strong> Choose “Not enough game experience”. Missing experience never counts as zero skill.
+          <strong>Haven’t tried it in games?</strong> Choose “Not enough game experience”. This leaves the shot unscored.
         </Point>
         <Point icon={<Gauge className="h-4 w-4" />}>
-          Your <strong>PULSE Self-Assessed Level</strong> is an estimate. It is separate from your PULSE Performance Rating and is not a DUPR rating.
+          Your <strong>self-assessed level</strong> is an estimate. It’s separate from your match-based PULSE rating and DUPR.
         </Point>
       </motion.section>
       <p className="text-center text-xs leading-relaxed text-muted-foreground">{guest ? 'Keep your full analysis with a free account. Guest answers stay in this browser for up to 7 days.' : 'Manage who can see your skill profile in profile settings.'} Verify your estimated level through games or a coach.</p>
-      <p className="text-center text-sm"><Link className="skill-quiet-link" to={GUIDE_PATH}>Pickleball terms & fundamentals</Link></p>
+      <p className="text-center text-sm"><Link className="skill-quiet-link inline-flex min-h-11 items-center" to={GUIDE_PATH}>Pickleball terms & fundamentals</Link></p>
     </motion.div>
   );
 }
