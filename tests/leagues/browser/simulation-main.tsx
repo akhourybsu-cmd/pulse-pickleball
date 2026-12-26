@@ -13,6 +13,8 @@ import JoinLeagueByCode from "@/pages/player/JoinLeagueByCode";
 import { QaAuth } from "./simulation-client";
 import { ThemeProvider, useTheme } from "next-themes";
 import "@/index.css";
+const weekly = new URLSearchParams(window.location.search).has("weekly");
+const organizerTab = weekly ? "sessions" : "ladder";
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
@@ -57,7 +59,7 @@ function Preview({
             const index = state.users.findIndex((player) => player.id === next);
             client.clear();
             setUser(next);
-            navigate(`/player/leagues/${state.league}${index < 2 ? "/manage?tab=ladder" : ""}`);
+            navigate(`/player/leagues/${state.league}${index < 2 ? `/manage?tab=${organizerTab}` : ""}`);
           }}
         >
           {state.users.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
@@ -87,6 +89,7 @@ function Preview({
 }
 fetch("/__league-sim")
   .then((res) => res.json())
+  .then((data) => ({ ...data, league: weekly ? data.weeklyLeague : data.league }))
   .then((state) =>
     createRoot(document.getElementById("root")!).render(
       <QueryClientProvider client={client}>
@@ -94,7 +97,7 @@ fetch("/__league-sim")
         <TooltipProvider>
           <MemoryRouter
             initialEntries={[
-              `/player/leagues/${state.league}/manage?tab=ladder`,
+              `/player/leagues/${state.league}/manage?tab=${organizerTab}`,
             ]}
           >
             <Preview state={state} />

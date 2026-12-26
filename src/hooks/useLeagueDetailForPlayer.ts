@@ -63,6 +63,7 @@ export function useLeagueDetailForPlayer(leagueId: string | undefined) {
     },
   });
   const refresh = useCallback(() => {
+    void client.invalidateQueries({ queryKey: ['league-workspace', user?.id, leagueId], refetchType: 'none' });
     void client.invalidateQueries({ queryKey: ['league-sub-requests', user?.id, leagueId] });
     void client.invalidateQueries({ queryKey: ['league-tiebreaks', user?.id, leagueId] });
     void client.invalidateQueries({ queryKey: ['player-league-detail', user?.id, leagueId] });

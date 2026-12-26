@@ -26,6 +26,7 @@ import {
 import { Dialog } from "@/components/ui/dialog";
 import type { League, LeagueSeason } from "@/lib/leagues/types";
 import { resolvePlayerName } from "@/lib/matchDisplay";
+import { LeagueScoreFields } from "@/components/leagues/LeagueScoreFields";
 import { LeaguePlayerName, LeagueMatchSide } from '@/components/leagues/LeaguePlayerName';
 import { courtPlayerIds, substitutePlayerIds } from '@/lib/leagues/playerIdentity';
 import type { LeagueMatchSubstitution } from '@/lib/leagues/types';
@@ -153,10 +154,10 @@ export function LadderTab({ league, dataVersion, onMutated, onNavigate }: League
 
       {onNavigate && !ladder.loading && (ladder.started || finished) && (
         <div className="flex flex-wrap gap-2">
-          <ActionButton size="sm" variant="outline" onClick={() => onNavigate("matches")} className="h-8 text-xs gap-1.5">
+          <ActionButton size="sm" variant="outline" onClick={() => onNavigate("matches")} className="min-h-11 flex-1 gap-1.5 text-sm sm:flex-none">
             <Swords className="w-3.5 h-3.5" /> All matches
           </ActionButton>
-          <ActionButton size="sm" variant="outline" onClick={() => onNavigate("standings")} className="h-8 text-xs gap-1.5">
+          <ActionButton size="sm" variant="outline" onClick={() => onNavigate("standings")} className="min-h-11 flex-1 gap-1.5 text-sm sm:flex-none">
             <Trophy className="w-3.5 h-3.5" /> Standings
           </ActionButton>
         </div>
@@ -878,16 +879,24 @@ function LadderManage({
           </div>
           <p className="text-xs text-[color:var(--lg-hero-text-dim)] mt-2">
             {batchComplete
-              ? "All games in — process results to apply movement. You'll then generate the next stage as a separate step."
+              ? "All games confirmed. Process results to apply movement before generating the next stage."
               : "Enter every game's final score, then process the results to move players up and down."}
           </p>
           {stuckGames > 0 && !batchComplete && (
-            <p className="text-xs text-amber-300 mt-1.5">
-              {stuckGames} game{stuckGames === 1 ? " has" : "s have"} a score but
-              {stuckGames === 1 ? " isn't" : " aren't"} counting yet — disputed, or
-              still waiting on a second player to confirm. Resolve those to finish the batch.
+            <p className="mt-1.5 text-sm text-amber-200">
+              {stuckGames} {stuckGames === 1 ? "game needs" : "games need"} review before the batch can finish.
             </p>
           )}
+          {onNavigate && <div className="mt-2 flex flex-wrap items-center gap-x-4 text-sm font-semibold">
+            {stuckGames > 0 && (
+              <button type="button" className="pulse-press min-h-11 text-[color:var(--lg-hero-gold)]"
+                onClick={() => onNavigate("matches", activeBatch.session_id ?? undefined, "needs_review")}>Review scores →</button>
+            )}
+            {activeBatch.session_id && <button type="button" className="pulse-press min-h-11"
+              onClick={() => onNavigate("standings", activeBatch.session_id ?? undefined)}>
+              Week {activeBatch.week_number} standings →
+            </button>}
+          </div>}
         </div>
       )}
 
@@ -901,6 +910,7 @@ function LadderManage({
           substitutions={ladder.substitutions}
           nameOf={ladder.nameOf}
           onScored={onChanged}
+          onReview={onNavigate ? () => onNavigate("matches", activeBatch?.session_id ?? undefined, "needs_review") : undefined}
         />
       ))}
 
@@ -1838,13 +1848,14 @@ function WeekSessionDialog({
 
 
 export function CourtGroupCard({
-  group, games, scoring, nameOf, onScored, substitutions = [], readOnly = false,
+  group, games, scoring, nameOf, onScored, onReview, substitutions = [], readOnly = false,
 }: {
   group: LadderGroup;
   games: LadderGame[];
   scoring: string;
   nameOf: (id: string) => string;
   onScored: () => void;
+  onReview?: () => void;
   substitutions?: LeagueMatchSubstitution[];
   readOnly?: boolean;
 }) {
@@ -1859,7 +1870,7 @@ export function CourtGroupCard({
       </div>
       <ul className="divide-y divide-border/50">
         {games.map((game) => (
-          <GameScoreRow key={`${game.id}:${game.updated_at}`} game={game} nameOf={nameOf} substitutions={substitutions} onScored={onScored} readOnly={readOnly} />
+          <GameScoreRow key={`${game.id}:${game.updated_at}`} game={game} nameOf={nameOf} substitutions={substitutions} onScored={onScored} onReview={onReview} readOnly={readOnly} />
         ))}
       </ul>
       <div className="px-4 py-1.5 text-xs text-muted-foreground bg-muted/20">
@@ -1870,13 +1881,14 @@ export function CourtGroupCard({
 }
 
 function GameScoreRow({
-  game, nameOf, onScored, substitutions, readOnly,
+  game, nameOf, onScored, onReview, substitutions, readOnly,
 }: {
   game: LadderGame;
   substitutions: LeagueMatchSubstitution[];
   readOnly: boolean;
   nameOf: (id: string) => string;
   onScored: () => void;
+  onReview?: () => void;
 }) {
   const [a, setA] = useState(game.team_a_score?.toString() ?? "");
   const [b, setB] = useState(game.team_b_score?.toString() ?? "");
@@ -1885,7 +1897,10 @@ function GameScoreRow({
   const sideB = [game.player_c_id, game.player_d_id].filter(Boolean).map((id) => nameOf(id as string)).join(" & ");
   const dirty = a !== (game.team_a_score?.toString() ?? "") || b !== (game.team_b_score?.toString() ?? "");
   const scored = game.team_a_score != null && game.team_b_score != null;
-  const locked = readOnly || ["canceled", "forfeit", "disputed"].includes(game.status);
+  const pendingReview = game.status === "disputed" || game.status === "score_submitted";
+  const locked = readOnly || pendingReview || ["canceled", "forfeit"].includes(game.status);
+  const [quick, setQuick] = useState(false);
+  const expanded = quick && !locked;
   const pending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const invalid = validateScorePair(a, b, true);
@@ -1917,7 +1932,13 @@ function GameScoreRow({
 
   return (
     <li className="px-4 py-2.5">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
+      <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2", !expanded && "sm:flex")}>
+        {expanded ? (
+          <div className="pulse-panel-in col-span-3">
+            <LeagueScoreFields sideA={sideA || "Side A"} sideB={sideB || "Side B"} a={a} b={b} disabled={saving}
+              setA={value => { setError(null); setA(value); }} setB={value => { setError(null); setB(value); }} />
+          </div>
+        ) : <>
         <span className="col-start-1 row-start-1 text-sm sm:flex-1 min-w-0 text-right break-words leading-snug"><LeagueMatchSide match={game} ids={[game.player_a_id, game.player_b_id]} nameOf={nameOf} substitutions={substitutions} /></span>
         <Input value={a} disabled={locked || saving} onChange={(e) => { setError(null); setA(e.target.value); }} type="number" min="0"
           aria-label={`Score for ${sideA}`} inputMode="numeric" className="col-start-1 row-start-2 justify-self-end h-11 w-12 text-center font-bold tabular-nums px-1 shrink-0" />
@@ -1925,15 +1946,28 @@ function GameScoreRow({
         <Input value={b} disabled={locked || saving} onChange={(e) => { setError(null); setB(e.target.value); }} type="number" min="0"
           aria-label={`Score for ${sideB}`} inputMode="numeric" className="col-start-3 row-start-2 justify-self-start h-11 w-12 text-center font-bold tabular-nums px-1 shrink-0" />
         <span className="col-start-3 row-start-1 text-sm sm:flex-1 min-w-0 break-words leading-snug"><LeagueMatchSide match={game} ids={[game.player_c_id, game.player_d_id]} nameOf={nameOf} substitutions={substitutions} /></span>
-        <ActionButton size="sm" variant={dirty ? "default" : "ghost"} className="col-span-3 row-start-3 justify-self-end h-11 shrink-0"
+        </>}
+        {!locked && <button type="button" aria-expanded={expanded} disabled={saving}
+          className="pulse-press col-span-2 col-start-1 row-start-3 flex min-h-11 shrink-0 items-center gap-1 justify-self-start text-sm font-semibold text-primary"
+          onClick={() => setQuick(value => !value)}>
+          <Zap className="size-4" aria-hidden />{expanded ? "Close keypad" : "Quick score"}
+        </button>}
+        {pendingReview && onReview && !readOnly ? (
+          <button type="button" onClick={onReview} className="pulse-press col-span-full row-start-3 min-h-11 text-sm font-semibold text-primary">
+            {game.status === "disputed" ? "Review dispute" : "Review score"} →
+          </button>
+        ) : !pendingReview && (
+        <ActionButton size="sm" variant={dirty ? "default" : "ghost"} className="col-start-3 row-start-3 h-11 shrink-0 justify-self-end"
           disabled={locked || saving || !!invalid || !dirty} onClick={save}>
           {saving ? "Saving…" : scored && !dirty && game.status === "verified"
             ? <><CheckCircle2 className="size-4 text-[color:var(--lg-emerald-bright)]" aria-hidden /> Saved</>
             : "Save"}
         </ActionButton>
+        )}
       </div>
-      {game.status === "disputed" && <p className="text-sm text-muted-foreground">Disputed · Resolve in Matches.</p>}
-      {game.status === "score_submitted" && !dirty && <p className="text-sm text-muted-foreground">Waiting for confirmation · Review in Matches.</p>}
+      {pendingReview && (!onReview || readOnly) && <p className="text-sm text-muted-foreground">
+        {game.status === "disputed" ? "Disputed" : "Waiting for confirmation"} · Review in Matches.
+      </p>}
       {(error || (dirty && a && b && invalid)) && <p role="status" className="mt-1 text-sm text-destructive">{error || invalid}</p>}
     </li>
   );

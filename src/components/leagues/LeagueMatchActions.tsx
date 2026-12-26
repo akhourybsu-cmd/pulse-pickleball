@@ -5,7 +5,7 @@ import { ActionButton } from "@/components/leagues/ActionButton";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { LeagueScoreFields } from "./LeagueScoreFields";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -90,10 +90,10 @@ export function LeagueMatchActions({
       <div className="space-y-1.5">
         <div className="text-[11px] font-semibold text-destructive inline-flex items-center gap-1">
           <ShieldAlert className="w-3.5 h-3.5" />
-          Disputed — admin will resolve
+          Disputed · Organizer reviewing
         </div>
         {match.dispute_reason && (
-          <div className="text-[11px] text-muted-foreground pl-4 italic">
+          <div className="pl-4 text-xs italic text-muted-foreground [overflow-wrap:anywhere]">
             "{match.dispute_reason}"
           </div>
         )}
@@ -136,8 +136,7 @@ export function LeagueMatchActions({
                 }
                 toast.success("Score confirmed");
                 haptic("success");
-                await nudgeLadderAdvance(ladderSeasonId);
-                await onChanged();
+                await Promise.all([onChanged(), nudgeLadderAdvance(ladderSeasonId)]);
               }}
             >
               <Check className="w-3.5 h-3.5 mr-1" />
@@ -213,7 +212,6 @@ function SubmitScoreDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const savingRef = useRef(false);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const fieldId = useId();
 
   // Prefer explicit individual labels (ladder pairs); fall back to team names.
   const teamAName =
@@ -244,11 +242,10 @@ function SubmitScoreDialog({
       savingRef.current = false;
       setSaving(false);
     }
-    toast.success("Score saved — your match status will update now");
+    toast.success("Score saved");
     haptic("success");
     onOpenChange(false);
-    await nudgeLadderAdvance(ladderSeasonId);
-    await onSubmitted();
+    await Promise.all([onSubmitted(), nudgeLadderAdvance(ladderSeasonId)]);
   };
 
   return (
@@ -262,35 +259,12 @@ function SubmitScoreDialog({
       >
         <DialogHeader>
           <DialogTitle ref={titleRef} tabIndex={-1} className="focus:outline-none">Enter score</DialogTitle>
-          <DialogDescription>Enter both scores as whole numbers.</DialogDescription>
+          <DialogDescription>Tap the winning score first or enter your own numbers.</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border/70 bg-muted/30 p-2.5 sm:p-3">
-              <Label htmlFor={`${fieldId}-a`} className="text-sm font-semibold leading-snug [overflow-wrap:anywhere]">
-                {teamAName}<span className="sr-only"> score</span>
-              </Label>
-              <Input
-                id={`${fieldId}-a`}
-                type="number" inputMode="numeric" min={0} step={1} disabled={saving}
-                value={aScore}
-                onChange={(e) => { setAScore(e.target.value); setErrorMessage(null); }}
-                className="h-12 rounded-lg border-border/70 bg-card text-center text-xl font-semibold tabular-nums shadow-none"
-              />
-            </div>
-            <div className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border/70 bg-muted/30 p-2.5 sm:p-3">
-              <Label htmlFor={`${fieldId}-b`} className="text-sm font-semibold leading-snug [overflow-wrap:anywhere]">
-                {teamBName}<span className="sr-only"> score</span>
-              </Label>
-              <Input
-                id={`${fieldId}-b`}
-                type="number" inputMode="numeric" min={0} step={1} disabled={saving}
-                value={bScore}
-                onChange={(e) => { setBScore(e.target.value); setErrorMessage(null); }}
-                className="h-12 rounded-lg border-border/70 bg-card text-center text-xl font-semibold tabular-nums shadow-none"
-              />
-            </div>
-          </div>
+          <LeagueScoreFields sideA={teamAName} sideB={teamBName} a={aScore} b={bScore} disabled={saving}
+            setA={score => { setAScore(score); setErrorMessage(null); }}
+            setB={score => { setBScore(score); setErrorMessage(null); }} />
           {errorMessage && <p role="alert" className="rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm">{errorMessage}</p>}
           <DialogFooter>
             <ActionButton type="submit" loading={saving} className="h-11 w-full rounded-xl font-semibold text-primary-foreground">

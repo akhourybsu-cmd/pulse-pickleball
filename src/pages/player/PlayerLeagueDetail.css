@@ -51,6 +51,12 @@
   text-align: center;
 }
 
+.league-player-detail .league-player-mobile-stats > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
 .league-player-detail :is(.league-player-rail-stats, .league-player-mobile-stats) dt {
   color: var(--lg-text-dim);
   font-size: 0.75rem;
