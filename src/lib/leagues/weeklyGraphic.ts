@@ -1,5 +1,5 @@
 import { format, isValid, parseISO, startOfWeek } from 'date-fns';
-import { computePlayerStandings, computeTeamStandings, type StandingRow } from './standings';
+import { computePlayerStandings, computeTeamStandings, standingsBoards, type StandingsMode, type StandingRow } from './standings';
 import type { League, LeagueMatch, LeagueSession, LeagueTeam } from './types';
 
 export interface LeagueGraphicPeriod {
@@ -52,7 +52,8 @@ function matchPeriod(match: LeagueMatch, session: LeagueGraphicSession | undefin
   return { id: 'unscheduled', label: 'Unscheduled results', order: 0, date: 0 };
 }
 
-export function computeLeagueGraphicPeriods({ league, seasonId, matches, teams, sessions, weekByGroup, nameOf }: {
+export function computeLeagueGraphicPeriods({ league, seasonId, matches, teams, sessions, weekByGroup, nameOf, mode }: {
+  mode?: StandingsMode;
   league: Pick<League, 'id' | 'league_type'>;
   seasonId: string;
   matches: LeagueMatch[];
@@ -61,13 +62,13 @@ export function computeLeagueGraphicPeriods({ league, seasonId, matches, teams, 
   weekByGroup: ReadonlyMap<string, number>;
   nameOf: (id: string) => string;
 }): LeagueGraphicPeriod[] {
-  const teamMode = league.league_type === 'team' || league.league_type === 'doubles';
+  const boards = standingsBoards(league.league_type, matches.filter(m => m.league_id === league.id), seasonId);
+  const teamMode = (mode ?? boards.primary) === "teams";
   const ladder = league.league_type === 'ladder';
   const sessionsById = new Map(sessions.map(session => [session.id, session]));
   const periods = new Map<string, PeriodKey & { matches: LeagueMatch[] }>();
 
-  for (const match of matches) {
-    if (match.league_id !== league.id || match.season_id !== seasonId) continue;
+  for (const match of teamMode ? boards.teams : boards.players) {
     if (match.status !== 'verified' && !(teamMode && match.status === 'forfeit')) continue;
 
     const session = match.session_id ? sessionsById.get(match.session_id) : undefined;

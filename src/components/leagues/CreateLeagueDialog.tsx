@@ -10,26 +10,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useLeagueCreationCapacity } from "@/hooks/useLeagueCreationCapacity";
 import { supabase } from "@/integrations/supabase/client";
-import { LEAGUE_TYPE_META } from "@/lib/leagues/typeMeta";
+import { LEAGUE_FORMATS as FORMATS } from "@/lib/leagues/typeMeta";
 import { returnContextState } from "@/lib/navigation/returnContext";
 
 const STEPS = ["Format", "League details"];
-const FORMATS = [
-  {
-    value: "ladder",
-    label: "Individual doubles ladder",
-    tagline: "Automatic court movement",
-    description: "Rotate partners over three games. Results decide each player’s court next week.",
-    icon: LEAGUE_TYPE_META.ladder.icon,
-  },
-  {
-    value: "doubles",
-    label: "Basic league",
-    tagline: "Organizer sets the schedule",
-    description: "Choose your own matchups for social games, round robins or weekly play.",
-    icon: LEAGUE_TYPE_META.doubles.icon,
-  },
-] as const;
 
 export function CreateLeagueDialog({ open, onOpenChange }: {
   open: boolean;
@@ -162,7 +146,7 @@ export function CreateLeagueDialog({ open, onOpenChange }: {
           <div className="space-y-1.5">
             <Label htmlFor="new-league-name">League name</Label>
             <Input id="new-league-name" required value={name} onChange={e => setName(e.target.value)}
-              placeholder={format === "ladder" ? "Tuesday Night Ladder" : "Fall Doubles League"} />
+              placeholder={format === "ladder" ? "Tuesday Night Ladder" : `Tuesday Night ${selected.label}`} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="new-league-location">Location <span>Optional</span></Label>

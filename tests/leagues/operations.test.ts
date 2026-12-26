@@ -63,6 +63,11 @@ beforeAll(async () => {
   await db.exec(migration); await db.exec(migration);
   await db.exec("ALTER TABLE leagues ADD COLUMN branding jsonb;");
   await db.exec(read('20261130235000_league_invitation_integrity.sql'));
+  await db.exec(readFunction('20260710134319_1cd76178-68e6-4b97-ad47-eaaeae5facf3.sql','resolve_league_match_dispute'));
+  await db.exec(readFunction('20260807140000_forfeit_admin_only_remove_captain.sql','forfeit_league_match'));
+  const reviews = read('20261226120000_league_reviewed_results.sql');
+  await db.exec(reviews);
+  await db.exec(reviews);
   await db.exec('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;');
   for (const id of [owner,assistant,player,opponent,outsider,sub]) await db.query('INSERT INTO profiles VALUES ($1)',[id]);
 },30_000);
@@ -169,6 +174,60 @@ describe('season-safe registration',()=>{
     await db.query("UPDATE leagues SET status='archived' WHERE id=$1",[league]);
     await expect(join()).rejects.toThrow('not accepting invitations');
     expect((await db.query("SELECT * FROM find_league_by_invite_code('TEST26')")).rows).toHaveLength(0);
+  });
+});
+
+describe('league result review', () => {
+  // PostgREST sends the full timestamp including microseconds.
+  const version = async () => (await db.query<{v:string}>('SELECT updated_at::text AS v FROM league_matches WHERE id=$1', [match])).rows[0].v;
+  const review = (id: string, action: string, at: string | null, a=11, b=5, winner?:string) =>
+    asUser(id, "SELECT apply_league_match_review($1,$2,$3,$4,$5,'Please check',$6) AS ok", [match,at,action,a,b,winner??null]);
+
+  it('guards edits, confirmations and disputes against competing writes, including identical scores', async () => {
+    const original = await version();
+    expect((await review(player, 'submit', original)).rows[0].ok).toBe(true);
+    const seen = await version();
+    await review(player, 'submit', seen, 11, 6);
+    await review(player, 'submit', await version(), 11, 5);
+    for (const action of ['submit','confirm','dispute']) {
+      await expect(review(opponent, action, seen)).rejects.toThrow('match changed');
+    }
+    expect(await saved()).toMatchObject({ status: 'score_submitted', team_b_score: 5 });
+    await review(opponent, 'confirm', await version());
+    expect((await saved()).status).toBe('verified');
+  });
+
+  it('keeps dispute resolution with organizers and requires the current version', async () => {
+    await score();
+    const seen = await version();
+    await review(opponent, 'dispute', seen);
+    await expect(review(owner, 'resolve', seen)).rejects.toThrow('match changed');
+    await expect(review(player, 'resolve', await version())).rejects.toThrow('unavailable');
+    await review(assistant, 'resolve', await version(), 8, 11);
+    expect(await saved()).toMatchObject({status:'verified',team_a_score:8,team_b_score:11});
+  });
+
+  it('restricts forfeits to a manager reviewing the latest assigned teams', async () => {
+    const before = await version();
+    const team1 = uid(101), team2 = uid(102);
+    await db.query("INSERT INTO league_teams(id,league_id,season_id,name) VALUES ($1,$3,$4,'East'),($2,$3,$4,'West')", [team1,team2,league,season]);
+    await db.query('UPDATE league_matches SET team_a_id=$1, team_b_id=$2 WHERE id=$3', [team1,team2,match]);
+    const seen = await version();
+    await expect(review(owner, 'forfeit', before, 0, 0, team1)).rejects.toThrow('match changed');
+    await expect(review(player, 'forfeit', seen, 0, 0, team1)).rejects.toThrow('unavailable');
+    await review(owner, 'forfeit', seen, 0, 0, team1);
+    expect(await saved()).toMatchObject({status:'forfeit',forfeit_winner_team_id:team1});
+  });
+
+  it('checks membership and MFA and rejects missing versions or invalid scores', async () => {
+    const seen = await version();
+    await expect(review(outsider,'submit',seen)).rejects.toThrow('unavailable');
+    await expect(review(player,'submit',null)).rejects.toThrow('match changed');
+    await expect(review(player,'submit',seen,11,11)).rejects.toThrow('untied');
+    await db.exec("SET test.mfa = 'false'");
+    try { await expect(review(owner,'submit',seen)).rejects.toThrow('verification'); }
+    finally { await db.exec("SET test.mfa = 'true'"); }
+    expect((await saved()).status).toBe('scheduled');
   });
 });
 

@@ -87,6 +87,19 @@ describe('weekly league graphic periods', () => {
     expect(actual[1].standings[0]).toMatchObject({ gamesPlayed: 2, wins: 2, pointsFor: 22 });
   });
 
+  it.each(['team', 'doubles'] as const)('keeps mixed %s results on the selected board exactly once', type => {
+    const league = { id: 'league', league_type: type };
+    const rotation = match('rotating', { team_a_id: null, team_b_id: null, player_b_id: 'Chris', player_d_id: 'Drew', team_b_score: 0 });
+    const matches = [match('teams'), rotation];
+    const players = periods({ league, matches, mode: 'players' })[0].standings;
+    expect(players).toHaveLength(4);
+    expect(players.find(row => row.teamName === 'Alex')).toMatchObject({ gamesPlayed: 1, wins: 1, pointsAgainst: 0 });
+    expect(periods({ league, matches, mode: 'teams' })[0].standings).toMatchObject([
+      { teamName: 'BLUE', gamesPlayed: 1, pointsAgainst: 7 }, { teamName: 'RED', gamesPlayed: 1 },
+    ]);
+    expect(periods({ league, matches: [rotation] })[0].standings).toEqual(players);
+  });
+
   it('uses team identities and excludes unplayed teams, with zero points for a valid forfeit', () => {
     const actual = periods({
       league: { id: 'league', league_type: 'doubles' },

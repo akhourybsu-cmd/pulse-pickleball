@@ -1,6 +1,7 @@
+import { format } from "date-fns";
 import { SubRequestInbox } from './SubRequestInbox';
 import { useLeagueSeasons } from '@/hooks/useLeagueSeasons';
-import { ladderActivationIssues, parseWholeNumber, validateSessionInputs } from '@/lib/leagues/operations';
+import { ladderActivationIssues, parseWholeNumber, validateScorePair, validateSessionInputs } from '@/lib/leagues/operations';
 import { leagueErrorMessage } from '@/lib/leagues/data';
 import { LeagueFunctionError, requireLeagueFunctionData } from '@/lib/leagues/functionResult';
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -33,7 +34,7 @@ import { gamesPerPlayer } from "@/lib/leagues/ladder";
 import { DUR, EASE_OUT } from "@/lib/leagues/motion";
 import { haptic } from "@/lib/haptics";
 import {
-  useLadder, type LadderGame, type LadderGroup, type LadderMovementRow,
+  useLadder, type LadderSettings, type LadderWeekSession, type LadderGame, type LadderGroup, type LadderMovementRow,
 } from "@/hooks/useLadder";
 import { cn } from "@/lib/utils";
 import { LadderReplacePanel } from "./LadderReplacePanel";
@@ -93,11 +94,15 @@ async function scheduleLadderWeek(
 export function LadderTab({ league, dataVersion, onMutated, onNavigate }: LeagueTabProps) {
   const { seasons, seasonId, setSeasonId, loading: seasonsLoading, error: seasonsError, retry } = useLeagueSeasons(league.id, dataVersion);
 
+  const [editingRules, setEditingRules] = useState<LadderSettings | null>(null);
+  useEffect(() => setEditingRules(null), [seasonId]);
   const [ver, setVer] = useState(0);
   const ladder = useLadder(league.id, seasonId, dataVersion + ver);
   const bump = () => { setVer((v) => v + 1); onMutated(); };
   const activationIssues = ladderActivationIssues(league.status, seasons.find(s => s.id === seasonId));
   const activationBlocked = activationIssues.length > 0;
+  const finished = league.status === "archived" || seasons.some(s =>
+    s.id === seasonId && (s.status === "archived" || s.status === "completed"));
 
 
 
@@ -106,7 +111,7 @@ export function LadderTab({ league, dataVersion, onMutated, onNavigate }: League
       <EmptyState
         icon={<Layers className="w-5 h-5" />}
         title="This is not a ladder league"
-        desc="Set the league type to Ladder on the Overview tab to run an individual doubles ladder."
+        desc="Use Sessions and Matches to schedule this league."
       />
     );
   }
@@ -117,7 +122,8 @@ export function LadderTab({ league, dataVersion, onMutated, onNavigate }: League
       <EmptyState
         icon={<Layers className="w-5 h-5" />}
         title="Create a season first"
-        desc="A ladder runs inside a season — add one on the Seasons tab."
+        desc="Create a season to set courts, scoring and the starting order."
+        action={onNavigate && { label: "Set up season", onClick: () => onNavigate("seasons") }}
       />
     );
   }
@@ -126,7 +132,8 @@ export function LadderTab({ league, dataVersion, onMutated, onNavigate }: League
     <div className="space-y-3">
       <SeasonSelect seasons={seasons} value={seasonId} onChange={setSeasonId} className="w-full" />
 
-      {activationBlocked && (
+      {finished ? <div className="rounded-xl bg-muted p-4 text-sm">This season is closed. Review the results in Matches and Standings.</div>
+        : activationBlocked && (
         <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3">
           <div className="flex items-start gap-2">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
@@ -144,7 +151,7 @@ export function LadderTab({ league, dataVersion, onMutated, onNavigate }: League
         </div>
       )}
 
-      {onNavigate && !ladder.loading && ladder.started && (
+      {onNavigate && !ladder.loading && (ladder.started || finished) && (
         <div className="flex flex-wrap gap-2">
           <ActionButton size="sm" variant="outline" onClick={() => onNavigate("matches")} className="h-8 text-xs gap-1.5">
             <Swords className="w-3.5 h-3.5" /> All matches
@@ -157,12 +164,25 @@ export function LadderTab({ league, dataVersion, onMutated, onNavigate }: League
 
       {ladder.error ? <EmptyState title="Couldn't load the ladder" desc={ladder.error} action={{ label: 'Try again', onClick: ladder.refresh }} /> : ladder.loading ? (
         <TabSkeleton lines={4} />
-      ) : !ladder.settings ? (
-        <LadderSetup leagueId={league.id} seasonId={seasonId} onSaved={bump} />
+      ) : finished && !ladder.started ? null : !ladder.settings ? (
+        <LadderSetup key={seasonId} leagueId={league.id} seasonId={seasonId} onSaved={bump} />
+      ) : !ladder.started && editingRules?.id === ladder.settings.id ? (
+        <LadderSetup key={editingRules.id} leagueId={league.id} seasonId={seasonId}
+          initial={editingRules} onCancel={() => setEditingRules(null)}
+          onSaved={() => { setEditingRules(null); bump(); }} />
       ) : !ladder.started ? (
-        <LadderStart league={league} seasonId={seasonId} ladder={ladder} onStarted={bump} onNavigate={onNavigate} activationBlocked={activationBlocked} />
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b py-2">
+            <div className="text-sm">
+              <p className="font-semibold">{ladder.settings.court_count} {ladder.settings.court_count === 1 ? "court" : "courts"} · {ladder.settings.total_weeks ? `${ladder.settings.total_weeks} weeks` : "Open-ended"}</p>
+              <p className="text-muted-foreground">{gamesPerPlayer(ladder.settings.batches_per_week)} games per player each week</p>
+            </div>
+            {ladder.settings.status === "setup" && <Button variant="outline" className="h-11" onClick={() => setEditingRules(ladder.settings)}>Edit ladder settings</Button>}
+          </div>
+          <LadderStart key={seasonId} league={league} seasonId={seasonId} ladder={ladder} onStarted={bump} onNavigate={onNavigate} activationBlocked={activationBlocked} />
+        </>
       ) : (
-        <LadderManage league={league} ladder={ladder} onChanged={bump} onNavigate={onNavigate} activationBlocked={activationBlocked} />
+        <LadderManage key={seasonId} league={league} ladder={ladder} onChanged={bump} onNavigate={onNavigate} activationBlocked={activationBlocked} />
       )}
     </div>
   );
@@ -173,19 +193,20 @@ export function LadderTab({ league, dataVersion, onMutated, onNavigate }: League
 /* ------------------------------------------------------------------ */
 
 function LadderSetup({
-  leagueId, seasonId, onSaved,
+  leagueId, seasonId, onSaved, initial, onCancel,
 }: {
   leagueId: string;
   seasonId: string;
   onSaved: () => void;
+  initial?: LadderSettings;
+  onCancel?: () => void;
 }) {
-  const [batches, setBatches] = useState(1);
-  const [courts, setCourts] = useState("2");
-  const [weeks, setWeeks] = useState("8");
-  const [scoring, setScoring] = useState("to_11_win_by_2");
-  const [source, setSource] = useState<"manual" | "pulse_rating" | "random">("pulse_rating");
-  const [autoAdvance, setAutoAdvance] = useState(true);
-  const [selfReport, setSelfReport] = useState(false);
+  const [batches, setBatches] = useState(initial?.batches_per_week ?? 1);
+  const [courts, setCourts] = useState(String(initial?.court_count ?? 2));
+  const [weeks, setWeeks] = useState(initial ? String(initial.total_weeks ?? "") : "8");
+  const [source, setSource] = useState(initial?.initial_order_source ?? "pulse_rating");
+  const [autoAdvance, setAutoAdvance] = useState(initial?.auto_advance ?? true);
+  const [selfReport, setSelfReport] = useState(initial?.self_report_scoring ?? false);
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
@@ -194,22 +215,26 @@ function LadderSetup({
       toast.error('Courts and weeks must be positive whole numbers.'); return;
     }
     setSaving(true);
-    const { error } = await supabase.from("ladder_settings" as never).insert({
-      league_id: leagueId, season_id: seasonId,
-      batches_per_week: batches,
-      court_count: Math.max(1, Number(courts) || 1),
-      total_weeks: weeks ? Number(weeks) : null,
-      movement_rule: "one_up_one_down",
-      scoring_format: scoring,
-      initial_order_source: source,
-      auto_advance: autoAdvance,
-      self_report_scoring: selfReport,
-      status: "setup",
-    } as never);
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Ladder configured");
-    onSaved();
+    try {
+      const rules = {
+        batches_per_week: batches, court_count: Number(courts),
+        total_weeks: weeks ? Number(weeks) : null, initial_order_source: source,
+        auto_advance: autoAdvance, self_report_scoring: selfReport,
+      };
+      const table = supabase.from("ladder_settings");
+      const query = initial
+        ? table.update(rules).eq("id", initial.id).eq("status", "setup").eq("updated_at", initial.updated_at)
+        : table.insert({ ...rules, league_id: leagueId, season_id: seasonId, status: "setup" });
+      const { data, error } = await query.select("id").maybeSingle();
+      if (error && error.code !== "23505") throw error;
+      if (!data) toast.error("The ladder settings changed. Check the latest rules before editing.");
+      else toast.success("Ladder settings saved");
+      onSaved();
+    } catch (error) {
+      toast.error(leagueErrorMessage(error));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -231,11 +256,11 @@ function LadderSetup({
         </FormRow>
         <div className="grid grid-cols-2 gap-3">
           <FormRow label="Courts">
-            <Input type="number" min="1" value={courts}
+            <Input aria-label="Courts" inputMode="numeric" type="number" min="1" value={courts}
               onChange={(e) => setCourts(e.target.value)} className={FIELD_H} />
           </FormRow>
-          <FormRow label="Weeks">
-            <Input type="number" min="1" value={weeks}
+          <FormRow label="Weeks" hint="Leave blank for an open-ended season.">
+            <Input aria-label="Weeks" inputMode="numeric" type="number" min="1" value={weeks}
               onChange={(e) => setWeeks(e.target.value)} className={FIELD_H} />
           </FormRow>
         </div>
@@ -286,6 +311,7 @@ function LadderSetup({
         className="w-full h-11 font-bold uppercase tracking-wide">
         Save ladder settings
       </ActionButton>
+      {onCancel && <Button variant="outline" className="w-full h-11" disabled={saving} onClick={onCancel}>Cancel</Button>}
     </div>
   );
 }
@@ -310,6 +336,7 @@ function LadderStart({
   const source = ladder.settings?.initial_order_source ?? "pulse_rating";
 
   useEffect(() => {
+    let canceled = false;
     (async () => {
       const ids = ladder.memberIds;
       if (!ids.length) { setOrder([]); return; }
@@ -317,6 +344,7 @@ function LadderStart({
         const { data } = await supabase
           .from("profiles_public" as never)
           .select("id, current_rating").in("id", ids);
+        if (canceled) return;
         const rating: Record<string, number> = {};
         (data ?? []).forEach((p) => {
           const r = p as { id: string; current_rating: number | null };
@@ -334,6 +362,7 @@ function LadderStart({
         setOrder([...ids].sort((a, b) => ladder.nameOf(a).localeCompare(ladder.nameOf(b))));
       }
     })();
+    return () => { canceled = true; };
     // eslint-disable-next-line
   }, [ladder.memberIds.join(","), source]);
 
@@ -369,20 +398,13 @@ function LadderStart({
     onStarted();
   };
 
+  const firstWeek = ladder.weekSessions.find(s => s.week_number === 1);
   const start = async () => {
-    if (activationBlocked) return;
-    // Every batch must be assigned to a week (league_sessions row). Look for
-    // an existing Week 1 session; if none exists, prompt the manager to
-    // schedule one before we generate the first batch.
-    const { data: existing } = await supabase
-      .from("league_sessions" as never)
-      .select("id")
-      .eq("season_id", seasonId)
-      .order("scheduled_date", { ascending: true, nullsFirst: false })
-      .limit(1);
-    const existingId = (existing?.[0] as { id?: string } | undefined)?.id;
-    if (existingId) {
-      await invokeStart(existingId);
+    if (activationBlocked || starting || !divisibleByFour) return;
+    if (firstWeek?.status === "completed" || firstWeek?.status === "canceled") {
+      toast.error("Week 1 is closed. Check the season before generating games.");
+    } else if (firstWeek?.status === "published" && firstWeek.scheduled_date && firstWeek.start_time) {
+      await invokeStart(firstWeek.id);
     } else {
       setWeekPrompt(true);
     }
@@ -427,20 +449,18 @@ function LadderStart({
               i % 4 === 0 && "mt-2 border-primary/30",
             )}
           >
-            <span className="text-xs font-black tabular-nums w-6 text-center text-muted-foreground">
-              {i + 1}
-            </span>
-            <span className="text-sm font-medium flex-1 min-w-0 break-words">{ladder.nameOf(pid)}</span>
-            <span className="text-xs uppercase tracking-wider text-muted-foreground">
-              Court {Math.floor(i / 4) + 1}
-            </span>
+            <span className="w-5 shrink-0 text-center text-xs font-bold tabular-nums">{i + 1}</span>
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-medium [overflow-wrap:anywhere]">{ladder.nameOf(pid)}</div>
+              <div className="text-xs text-muted-foreground">Court {Math.floor(i / 4) + 1}</div>
+            </div>
             <div className="flex items-center">
-              <ActionButton variant="ghost" size="sm" className="h-9 w-9 p-0"
-                disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up">
+              <ActionButton variant="ghost" size="sm" className="h-11 w-11 p-0"
+                disabled={i === 0 || starting} onClick={() => move(i, -1)} aria-label={`Move ${ladder.nameOf(pid)} up`}>
                 <ChevronUp className="w-4 h-4" />
               </ActionButton>
-              <ActionButton variant="ghost" size="sm" className="h-9 w-9 p-0"
-                disabled={i === order.length - 1} onClick={() => move(i, 1)} aria-label="Move down">
+              <ActionButton variant="ghost" size="sm" className="h-11 w-11 p-0"
+                disabled={i === order.length - 1 || starting} onClick={() => move(i, 1)} aria-label={`Move ${ladder.nameOf(pid)} down`}>
                 <ChevronDown className="w-4 h-4" />
               </ActionButton>
             </div>
@@ -457,6 +477,7 @@ function LadderStart({
       {weekPrompt && (
         <WeekSessionDialog
           weekNumber={1}
+          initial={weekDetails(firstWeek)}
           busy={starting}
           onCancel={() => setWeekPrompt(false)}
           onConfirm={async (details) => {
@@ -486,22 +507,33 @@ function LadderManage({
   const { activeBatch, groups, games, settings } = ladder;
   const [processing, setProcessing] = useState(false);
   const [generating, setGenerating] = useState(false);
-  const [pauseBusy, setPauseBusy] = useState(false);
+  const [changingRule, setChangingRule] = useState<"pause" | "advance" | "report" | null>(null);
   const [ties, setTies] = useState<TieInfo[] | null>(null);
   const [pendingTies, setPendingTies] = useState<TieInfo[]>([]);
   const paused = settings?.status === "paused";
 
-  const togglePause = async () => {
-    if (!settings) return;
-    setPauseBusy(true);
-    const { error } = await supabase.from("ladder_settings" as never)
-      .update({ status: paused ? "active" : "paused" } as never)
-      .eq("season_id", settings.season_id);
-    setPauseBusy(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success(paused ? "Progression resumed" : "Progression paused");
-    onChanged();
+  const changeRule = async (
+    rule: "pause" | "advance" | "report",
+    patch: Partial<Pick<LadderSettings, "auto_advance" | "self_report_scoring" | "status">>,
+    message: string,
+  ) => {
+    if (!settings || changingRule) return;
+    setChangingRule(rule);
+    try {
+      const { data, error } = await supabase.from("ladder_settings").update(patch)
+        .eq("id", settings.id).eq("updated_at", settings.updated_at).select("id").maybeSingle();
+      if (error) throw error;
+      if (data) toast.success(message);
+      else toast.error("The ladder settings changed. Review the current rules.");
+      onChanged();
+    } catch (error) {
+      toast.error(leagueErrorMessage(error));
+    } finally {
+      setChangingRule(null);
+    }
   };
+  const togglePause = () => changeRule("pause", { status: paused ? "active" : "paused" },
+    paused ? "Progression resumed" : "Progression paused");
 
   const gamesByGroup = useMemo(() => {
     const map = new Map<string, LadderGame[]>();
@@ -729,7 +761,14 @@ function LadderManage({
       // Use the pre-scheduled session for this week if one exists; otherwise
       // prompt the organizer to schedule it (set its date) first.
       const scheduled = ladder.weekSessions.find((s) => s.week_number === nextStage.week);
-      if (scheduled) { void runGenerate(scheduled.id); return; }
+      if (scheduled?.status === "canceled" || scheduled?.status === "completed") {
+        toast.error(`Week ${nextStage.week} is closed. Check the schedule before generating games.`);
+        return;
+      }
+      if (scheduled?.status === "published" && scheduled.scheduled_date && scheduled.start_time) {
+        void runGenerate(scheduled.id);
+        return;
+      }
       setWeekPrompt(true);
       return;
     }
@@ -784,31 +823,12 @@ function LadderManage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoAdvance, paused, activationBlocked, seasonId, activeBatch?.id, batchComplete, verifiedGameCount, unresolvedTieCount]);
 
-  const toggleAuto = async () => {
-    if (!settings) return;
-    const { error } = await supabase.from("ladder_settings" as never)
-      .update({ auto_advance: !autoAdvance } as never)
-      .eq("season_id", settings.season_id);
-    if (error) { toast.error(error.message); return; }
-    toast.success(autoAdvance ? "Auto-advance turned off" : "Auto-advance turned on");
-    onChanged();
-  };
-
-  const selfReport = (settings as unknown as { self_report_scoring?: boolean } | null)
-    ?.self_report_scoring ?? false;
+  const toggleAuto = () => changeRule("advance", { auto_advance: !autoAdvance },
+    autoAdvance ? "Auto-advance turned off" : "Auto-advance turned on");
+  const selfReport = settings?.self_report_scoring ?? false;
   const [confirmSelfReport, setConfirmSelfReport] = useState(false);
-  // Turning self-report ON mid-season weakens scoring integrity (drops the
-  // second-player check), so it goes through a confirm. Turning it OFF is safe
-  // and immediate.
-  const setSelfReportTo = async (next: boolean) => {
-    if (!settings) return;
-    const { error } = await supabase.from("ladder_settings" as never)
-      .update({ self_report_scoring: next } as never)
-      .eq("season_id", settings.season_id);
-    if (error) { toast.error(error.message); return; }
-    toast.success(next ? "Self-report scoring on" : "Self-report scoring off");
-    onChanged();
-  };
+  const setSelfReportTo = (next: boolean) => changeRule("report", { self_report_scoring: next },
+    next ? "Self-report scoring on" : "Self-report scoring off");
 
   return (
     <div className="space-y-4">
@@ -924,7 +944,7 @@ function LadderManage({
                   : "off — you process and generate each batch"}
               </span>
             </div>
-            <Switch checked={autoAdvance} onCheckedChange={toggleAuto} />
+            <Switch aria-label="Auto-advance" disabled={!!changingRule} checked={autoAdvance} onCheckedChange={toggleAuto} />
           </label>
           <label className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-background/50 px-3 py-2 cursor-pointer">
             <div className="flex items-center gap-2 text-xs">
@@ -937,7 +957,7 @@ function LadderManage({
               </span>
             </div>
             <Switch
-              checked={selfReport}
+              aria-label="Players self-report scores" disabled={!!changingRule} checked={selfReport}
               onCheckedChange={(v) => { if (v) setConfirmSelfReport(true); else void setSelfReportTo(false); }}
             />
           </label>
@@ -962,8 +982,8 @@ function LadderManage({
             </AlertDialogContent>
           </AlertDialog>
           <div className="flex items-center gap-2">
-            <ActionButton variant="outline" onClick={togglePause} loading={pauseBusy}
-              disabled={paused && activationBlocked}
+            <ActionButton variant="outline" onClick={togglePause} loading={changingRule === "pause"}
+              disabled={!!changingRule || (paused && activationBlocked)}
               className="h-12 shrink-0">
               {paused ? <Play className="w-4 h-4 mr-1.5" /> : <Pause className="w-4 h-4 mr-1.5" />}
               {paused ? "Resume" : "Pause"}
@@ -1037,6 +1057,7 @@ function LadderManage({
       {weekPrompt && nextStage?.kind === "week" && settings && (
         <WeekSessionDialog
           weekNumber={nextStage.week}
+          initial={weekDetails(ladder.weekSessions.find(s => s.week_number === nextStage.week))}
           busy={generating}
           onCancel={() => setWeekPrompt(false)}
           onConfirm={async (details) => {
@@ -1402,14 +1423,7 @@ function WeekSchedulePanel({
           title={`Schedule Week ${editWeek}`}
           description="Set when this week is played. Players can request a sub for scheduled weeks; scores can't be entered before the start time."
           submitLabel={`Save Week ${editWeek}`}
-          initial={editing ? {
-            scheduled_date: editing.scheduled_date ?? "",
-            start_time: editing.start_time ? editing.start_time.slice(0, 5) : "",
-            end_time: editing.end_time ? editing.end_time.slice(0, 5) : "",
-            location: editing.location ?? "",
-            court_count: editing.court_count,
-            capacity: editing.capacity,
-          } : undefined}
+          initial={weekDetails(editing)}
           onCancel={() => setEditWeek(null)}
           onConfirm={async (details) => {
             setBusy(true);
@@ -1721,6 +1735,18 @@ interface WeekSessionDetails {
   capacity: number | null;
 }
 
+function weekDetails(session?: LadderWeekSession | null): WeekSessionDetails | undefined {
+  if (!session) return;
+  return {
+    scheduled_date: session.scheduled_date ?? "",
+    start_time: session.start_time?.slice(0, 5) ?? "",
+    end_time: session.end_time?.slice(0, 5) ?? "",
+    location: session.location ?? "",
+    court_count: session.court_count,
+    capacity: session.capacity,
+  };
+}
+
 function WeekSessionDialog({
   weekNumber, busy, submitLabel, title, description, initial, onCancel, onConfirm,
 }: {
@@ -1733,7 +1759,7 @@ function WeekSessionDialog({
   onCancel: () => void;
   onConfirm: (d: WeekSessionDetails) => void | Promise<void>;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = format(new Date(), "yyyy-MM-dd");
   const [date, setDate] = useState(initial?.scheduled_date || today);
   const [start, setStart] = useState(initial?.start_time || "18:00");
   const [end, setEnd] = useState(initial?.end_time || "");
@@ -1833,7 +1859,7 @@ export function CourtGroupCard({
       </div>
       <ul className="divide-y divide-border/50">
         {games.map((game) => (
-          <GameScoreRow key={game.id} game={game} nameOf={nameOf} substitutions={substitutions} onScored={onScored} readOnly={readOnly} />
+          <GameScoreRow key={`${game.id}:${game.updated_at}`} game={game} nameOf={nameOf} substitutions={substitutions} onScored={onScored} readOnly={readOnly} />
         ))}
       </ul>
       <div className="px-4 py-1.5 text-xs text-muted-foreground bg-muted/20">
@@ -1859,38 +1885,56 @@ function GameScoreRow({
   const sideB = [game.player_c_id, game.player_d_id].filter(Boolean).map((id) => nameOf(id as string)).join(" & ");
   const dirty = a !== (game.team_a_score?.toString() ?? "") || b !== (game.team_b_score?.toString() ?? "");
   const scored = game.team_a_score != null && game.team_b_score != null;
+  const locked = readOnly || ["canceled", "forfeit", "disputed"].includes(game.status);
+  const pending = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+  const invalid = validateScorePair(a, b, true);
 
   const save = async () => {
-    if (readOnly) return;
-    const na = Number(a), nb = Number(b);
-    if (!a.trim() || !b.trim() || Number.isNaN(na) || Number.isNaN(nb) || na < 0 || nb < 0) {
-      toast.error("Enter two non-negative scores"); return;
-    }
-    if (na === nb) { toast.error("Scores can't be tied"); return; }
+    if (locked || invalid || pending.current || !dirty) return;
+    pending.current = true;
     setSaving(true);
-    const { error } = await supabase.from("league_matches" as never)
-      .update({ team_a_score: na, team_b_score: nb, status: "verified" } as never)
-      .eq("id", game.id);
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
-    onScored();
+    setError(null);
+    try {
+      const { data, error } = await supabase.from("league_matches" as never)
+        .update({ team_a_score: Number(a), team_b_score: Number(b), status: "verified" } as never)
+        .eq("id", game.id).eq("updated_at", game.updated_at).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        toast.error("This game changed or is no longer available. Check the latest score.");
+        onScored();
+        return;
+      }
+      toast.success(`Game ${game.ladder_game_number} saved · ${a}–${b}`);
+      onScored();
+    } catch (e) {
+      setError(leagueErrorMessage(e));
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
   };
 
   return (
     <li className="px-4 py-2.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:flex">
         <span className="col-start-1 row-start-1 text-sm sm:flex-1 min-w-0 text-right break-words leading-snug"><LeagueMatchSide match={game} ids={[game.player_a_id, game.player_b_id]} nameOf={nameOf} substitutions={substitutions} /></span>
-        <Input value={a} disabled={readOnly} onChange={(e) => setA(e.target.value)} type="number" min="0"
+        <Input value={a} disabled={locked || saving} onChange={(e) => { setError(null); setA(e.target.value); }} type="number" min="0"
           aria-label={`Score for ${sideA}`} inputMode="numeric" className="col-start-1 row-start-2 justify-self-end h-11 w-12 text-center font-bold tabular-nums px-1 shrink-0" />
         <span className="col-start-2 row-start-2 text-muted-foreground text-xs shrink-0">–</span>
-        <Input value={b} disabled={readOnly} onChange={(e) => setB(e.target.value)} type="number" min="0"
+        <Input value={b} disabled={locked || saving} onChange={(e) => { setError(null); setB(e.target.value); }} type="number" min="0"
           aria-label={`Score for ${sideB}`} inputMode="numeric" className="col-start-3 row-start-2 justify-self-start h-11 w-12 text-center font-bold tabular-nums px-1 shrink-0" />
         <span className="col-start-3 row-start-1 text-sm sm:flex-1 min-w-0 break-words leading-snug"><LeagueMatchSide match={game} ids={[game.player_c_id, game.player_d_id]} nameOf={nameOf} substitutions={substitutions} /></span>
         <ActionButton size="sm" variant={dirty ? "default" : "ghost"} className="col-span-3 row-start-3 justify-self-end h-11 shrink-0"
-          disabled={readOnly || saving || !dirty} onClick={save}>
-          {scored && !dirty ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : "Save"}
+          disabled={locked || saving || !!invalid || !dirty} onClick={save}>
+          {saving ? "Saving…" : scored && !dirty && game.status === "verified"
+            ? <><CheckCircle2 className="size-4 text-[color:var(--lg-emerald-bright)]" aria-hidden /> Saved</>
+            : "Save"}
         </ActionButton>
       </div>
+      {game.status === "disputed" && <p className="text-sm text-muted-foreground">Disputed · Resolve in Matches.</p>}
+      {game.status === "score_submitted" && !dirty && <p className="text-sm text-muted-foreground">Waiting for confirmation · Review in Matches.</p>}
+      {(error || (dirty && a && b && invalid)) && <p role="status" className="mt-1 text-sm text-destructive">{error || invalid}</p>}
     </li>
   );
 }
@@ -2111,17 +2155,13 @@ function LastBatchResults({
 
 function LadderExplainerInline() {
   return (
-    <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-3 text-xs text-violet-700 dark:text-violet-300 space-y-1.5">
-      <div className="font-bold flex items-center gap-1.5">
-        <Layers className="w-3.5 h-3.5" /> How the individual doubles ladder works
-      </div>
-      <p className="leading-relaxed">
-        Players are ranked individually. Each week they're grouped into
-        foursomes by ladder position (1–4 = Court 1, 5–8 = Court 2…). In each
-        group everyone plays three games, partnering all three others once —
-        so you compete as an individual, not a fixed team. After every game in
-        a batch is scored, results are tallied: the group winner moves up a
-        court, 4th moves down, and the ladder re-sorts for the next batch.
+    <div className="space-y-1.5 border-b pb-4">
+      <h3 className="flex items-center gap-2 text-base font-semibold">
+        <Layers className="size-4 shrink-0 text-[color:var(--lg-accent-gold)]" aria-hidden /> Doubles ladder
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        Four players share a court. Each plays three games with a different partner each time.
+        After each batch, first place moves up a court and fourth moves down where possible.
       </p>
     </div>
   );

@@ -10325,6 +10325,18 @@ export type Database = {
         Returns: Json
       }
       slugify_name: { Args: { input: string }; Returns: string }
+      apply_league_match_review: {
+        Args: {
+          p_action: string
+          p_expected_updated_at: string
+          p_match_id: string
+          p_reason?: string | null
+          p_team_a_score?: number | null
+          p_team_b_score?: number | null
+          p_winner_team_id?: string | null
+        }
+        Returns: boolean
+      }
       submit_league_match_score: {
         Args: {
           p_match_id: string

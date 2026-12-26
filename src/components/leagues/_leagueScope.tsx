@@ -95,7 +95,7 @@ export function LeagueHero({
           <div className="flex items-center gap-2 flex-wrap min-w-0">
             <LeagueTypeChip type={league.league_type} onHero />
             <LeagueStatusPill status={league.status} onHero />
-            {league.rating_eligible && (
+            {league.league_type === "ladder" && league.rating_eligible && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold text-[color:var(--lg-hero-gold)] ring-1 ring-[color:var(--lg-hero-chip-ring)]">
                 Rating-eligible
               </span>

@@ -10,7 +10,9 @@ import {
   Swords,
   Settings,
   Gauge,
+  ChevronDown,
   ChevronRight,
+  ListChecks,
   Info,
   MapPin,
   Activity,
@@ -23,7 +25,8 @@ import type { LeagueMatch, LeagueMatchStatus, LeagueMatchSubstitution, LeagueSes
 import { useLeagueDetailForPlayer } from "@/hooks/useLeagueDetailForPlayer";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { sideName } from "@/lib/leagues/matchSides";
-import { resolvePlayerName } from "@/lib/matchDisplay";
+import { useLeagueStandings } from "@/hooks/useLeagueStandings";
+import { StandingsSwitcher } from "@/components/leagues/StandingsSwitcher";
 import { LeaguePlayerName } from "@/components/leagues/LeaguePlayerName";
 import { LeagueBrandMark, LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
 import { LeagueScorecard } from "@/components/leagues/LeagueScorecard";
@@ -32,10 +35,7 @@ import {
   substitutePlayerIds,
   matchPlayerLabel,
 } from "@/lib/leagues/playerIdentity";
-import {
-  computePlayerStandings,
-  computeTeamStandings,
-} from "@/lib/leagues/standings";
+import { supportsTeams } from "@/lib/leagues/standings";
 import { StandingsTable } from "@/components/leagues/StandingsTable";
 import { LadderSubRequestCard } from "@/components/leagues/LadderSubRequestCard";
 import { LadderMyWeekCard } from "@/components/leagues/LadderMyWeekCard";
@@ -59,8 +59,9 @@ import { playerLeagueTabFromHash, visiblePlayerLeagueTabs } from "@/lib/leagues/
 import { LeagueHostLink } from '@/components/leagues/LeagueHostLink';
 import { useReturnNavigation } from '@/hooks/useReturnNavigation';
 import { LeagueFeed } from "@/components/leagues/LeagueFeed";
-import { needsMatchAction, selectLeagueSeason } from "@/lib/leagues/operations";
-import { upcomingLeagueDate, upcomingLeagueWhen } from "@/lib/leagues/upcoming";
+import { matchTiming, playerAgenda } from "@/lib/leagues/playerAgenda";
+import { selectLeagueSeason } from "@/lib/leagues/operations";
+import { upcomingLeagueWhen } from "@/lib/leagues/upcoming";
 import { readReturnContext, returnContextState } from "@/lib/navigation/returnContext";
 import "./PlayerLeagueDetail.css";
 
@@ -119,8 +120,16 @@ export default function PlayerLeagueDetail() {
     isActiveParticipant,
   } = detail;
 
-  const isTeamMode =
-    league?.league_type === "doubles" || league?.league_type === "team";
+  const isTeamMode = supportsTeams(league?.league_type) && (league?.league_type === "team" || allTeams.length > 0);
+  const [expandedSession, setExpandedSession] = useState<string | null>(null);
+  const [focusSession, setFocusSession] = useState<string | null>(null);
+  useEffect(() => {
+    if (requestedTab !== "schedule" || !focusSession) return;
+    const card = document.getElementById(`session-${focusSession}`);
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: "start" });
+    setFocusSession(null);
+  }, [requestedTab, focusSession]);
 
   const isMobileLayout = useIsMobile(1024);
 
@@ -156,25 +165,14 @@ export default function PlayerLeagueDetail() {
     };
   }, [league?.created_by]);
 
-  const standings = useMemo(() => {
-    if (!league) return [];
-    if (isTeamMode) {
-      return computeTeamStandings(allMatches, allTeams, {
-        seasonId: season?.id ?? undefined,
-      });
-    }
-    return computePlayerStandings(
-      allMatches,
-      (id) => (playersById[id] ? resolvePlayerName(playersById[id]) : "Player"),
-      { seasonId: season?.id ?? undefined }
-    );
-  }, [allMatches, allTeams, playersById, season?.id, isTeamMode, league]);
-
+  const board = useLeagueStandings(league?.league_type, season?.id ?? "", allMatches, allTeams, playersById, !myTeams.length);
+  const teamStandings = board.mode === "teams";
+  const standings = board.rows;
   const myTeamIdSet = useMemo(
     () => new Set(myTeams.map((t) => t.id)),
     [myTeams]
   );
-  const myRow = isTeamMode
+  const myRow = teamStandings
     ? standings.find((r) => myTeamIdSet.has(r.teamId))
     : standings.find((r) => r.teamId === currentUserId);
 
@@ -223,16 +221,8 @@ export default function PlayerLeagueDetail() {
     );
   }
 
-  const sessionsById = new Map(sessions.map((session) => [session.id, session]));
-  const matchDate = (match: LeagueMatch) =>
-    upcomingLeagueDate(matchTiming(match, sessionsById.get(match.session_id ?? "")))?.getTime() ?? 0;
-  const upcoming = matches.filter(needsMatchAction);
-  const past = matches
-    .filter((match) => !needsMatchAction(match))
-    .sort((a, b) => matchDate(b) - matchDate(a));
-
   const seasonRecord = [
-    { label: "Your record", value: myRow ? `${myRow.wins}–${myRow.losses}` : "0–0" },
+    { label: board.mixed ? (teamStandings ? "Team record" : "Player record") : "Your record", value: myRow ? `${myRow.wins}–${myRow.losses}` : "0–0" },
     { label: "Games played", value: myRow?.gamesPlayed ?? 0 },
     {
       label: "Win rate",
@@ -254,25 +244,10 @@ export default function PlayerLeagueDetail() {
 
   const activeTab =
     requestedTab === "team" && !isTeamMode ? "info" : requestedTab;
-  const visibleSessions = sessions
-    .filter((s) => s.status !== "draft")
-    .sort(
-      (a, b) =>
-        (a.scheduled_date ?? "9999").localeCompare(
-          b.scheduled_date ?? "9999"
-        ) || (a.start_time ?? "").localeCompare(b.start_time ?? "")
-    );
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const seasonFinished =
-    league.status === "archived" ||
-    season?.status === "completed" ||
-    season?.status === "archived";
-  const nextSession =
-    !seasonFinished &&
-    visibleSessions.find(
-      (s) => s.status === "published" && s.scheduled_date && s.scheduled_date >= today
-    );
+  const seasonFinished = league.status === "archived" || season?.status === "completed" || season?.status === "archived";
+  const canSubmit = isActiveParticipant && league.visibility !== "admin_only" && league.status === "active" && season?.status === "active";
+  const { upcoming, confirmations, past, sessionsById, visibleSessions, assignments, nextSession } =
+    playerAgenda(matches, sessions, currentUserId, canSubmit, seasonFinished);
   const tabLabels = {
     gameday: { label: "Game day", icon: Activity }, standings: { label: "Standings", icon: Trophy },
     schedule: { label: "Schedule", icon: CalendarDays }, results: { label: "Results", icon: Swords },
@@ -300,7 +275,7 @@ export default function PlayerLeagueDetail() {
     <ul className="league-player-match-grid grid gap-3">
       {rows.map((m) => (
         <MatchRow
-          key={m.id}
+          key={`${m.id}:${m.updated_at}`}
           match={m}
           session={sessionsById.get(m.session_id ?? "")}
           substitutions={matchSubs}
@@ -309,9 +284,7 @@ export default function PlayerLeagueDetail() {
           currentUserId={currentUserId}
           canPlay={
             allowPlay &&
-            isActiveParticipant &&
-            league.status === "active" &&
-            season?.status === "active" &&
+            canSubmit &&
             (!m.session_id || sessionsById.get(m.session_id)?.status === "published")
           }
           isLadder={league.league_type === "ladder"}
@@ -325,11 +298,15 @@ export default function PlayerLeagueDetail() {
     <button
       type="button"
       className="league-player-next-session pulse-press flex w-full items-center gap-3 px-3 py-2.5 text-left sm:px-4"
-      onClick={() => changeTab("schedule")}
+      onClick={() => {
+        setExpandedSession(assignments.has(nextSession.id) ? nextSession.id : null);
+        setFocusSession(nextSession.id);
+        changeTab("schedule");
+      }}
     >
       <CalendarClock className="h-5 w-5 shrink-0 text-[color:var(--lg-accent-gold)]" aria-hidden />
       <span className="min-w-0 flex-1">
-        <span className="block text-xs font-semibold text-[color:var(--lg-text-dim)]">Next on the calendar</span>
+        <span className="block text-xs font-semibold text-[color:var(--lg-text-dim)]">{assignments.has(nextSession.id) ? "Your next session" : "Next on the calendar"}</span>
         <span className="mt-0.5 block text-sm font-bold [overflow-wrap:anywhere]">{nextSession.name}</span>
         <span className="block text-xs leading-relaxed text-[color:var(--lg-text-dim)]">
           {new Date(`${nextSession.scheduled_date}T12:00:00`).toLocaleDateString(undefined, {
@@ -438,7 +415,15 @@ export default function PlayerLeagueDetail() {
                 onResolved={refresh}
               />
             )}
-            <section id="upcoming" className="space-y-3">
+            {!!confirmations.length && (
+              <section aria-label="Scores to confirm" className="space-y-3">
+                <LgSectionHeader icon={ListChecks} action={<span className="league-player-match-count">{confirmations.length}</span>}>
+                  Scores to confirm
+                </LgSectionHeader>
+                {renderMatches(confirmations, true)}
+              </section>
+            )}
+            {(!confirmations.length || upcoming.length > 0) && <section id="upcoming" className="space-y-3">
               <LgSectionHeader
                 icon={Swords}
                 action={
@@ -470,7 +455,7 @@ export default function PlayerLeagueDetail() {
                   }
                 />
               )}
-            </section>
+            </section>}
             {league.league_type === "ladder" && (
               <LadderMyWeekCard
                 dataVersion={detail.dataVersion}
@@ -496,6 +481,7 @@ export default function PlayerLeagueDetail() {
           <TabsContent value="standings" className="league-player-panel">
             <section id="standings" className="lg-card space-y-4 p-4 sm:p-6">
               <LgSectionHeader icon={Trophy}>Season standings</LgSectionHeader>
+              <StandingsSwitcher {...board} />
               <p className="text-sm text-muted-foreground">
                 {league.league_type === "ladder"
                   ? "Your win–loss record across the season. Your current ladder position is on Game day."
@@ -512,17 +498,17 @@ export default function PlayerLeagueDetail() {
               </dl>
               <StandingsTable
                 substituteIds={
-                  isTeamMode
+                  teamStandings
                     ? undefined
                     : substitutePlayerIds(
-                        allMatches.filter((m) => m.status === "verified"),
+                        board.matches.filter((m) => m.status === "verified"),
                         matchSubs
                       )
                 }
                 rows={standings}
-                nameHeader={isTeamMode ? "Team" : "Player"}
+                nameHeader={teamStandings ? "Team" : "Player"}
                 highlightTeamIds={
-                  isTeamMode
+                  teamStandings
                     ? myTeamIdSet
                     : currentUserId
                       ? new Set([currentUserId])
@@ -548,45 +534,59 @@ export default function PlayerLeagueDetail() {
               <LgSectionHeader icon={CalendarDays}>Season schedule</LgSectionHeader>
               {visibleSessions.length ? (
                 <ol className="league-player-match-grid mt-4 grid gap-3">
-                  {visibleSessions.map((s) => (
-                    <li
-                      key={s.id}
-                      className="league-player-session flex min-w-0 items-start gap-3 rounded-2xl border border-[color:var(--lg-border)] p-3 sm:p-4"
-                    >
-                      <LeagueDateTile date={s.scheduled_date} />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{s.name}</h3>
-                          {s.status !== "published" && (
-                            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                              {s.status === "completed" ? "Completed" : "Canceled"}
-                            </span>
-                          )}
+                  {visibleSessions.map((s) => {
+                    const games = assignments.get(s.id) ?? [];
+                    const open = expandedSession === s.id && games.length > 0;
+                    return (
+                      <li key={s.id} id={`session-${s.id}`} tabIndex={-1}
+                        className={cn("league-player-session min-w-0 scroll-mt-28 rounded-2xl border border-[color:var(--lg-border)] p-3 sm:p-4",
+                          open && "col-span-full")}>
+                        <div className="flex items-start gap-3">
+                          <LeagueDateTile date={s.scheduled_date} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">{s.name}</h3>
+                              {s.status !== "published" && (
+                                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                                  {s.status === "completed" ? "Completed" : "Canceled"}
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 text-sm">
+                              {s.scheduled_date
+                                ? new Date(
+                                    `${s.scheduled_date}T12:00:00`
+                                  ).toLocaleDateString(undefined, {
+                                    weekday: "short",
+                                    month: "short",
+                                    day: "numeric",
+                                    year: "numeric",
+                                  })
+                                : "Date to be announced"}
+                            </p>
+                            <p className="text-sm font-semibold text-[color:var(--lg-accent-gold)]">
+                              {leagueSessionTime(s.start_time)}
+                            </p>
+                            {s.location && (
+                              <p className="mt-2 flex items-start gap-1 text-xs text-muted-foreground">
+                                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                <span className="break-words">{s.location}</span>
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        <p className="mt-1 text-sm">
-                          {s.scheduled_date
-                            ? new Date(
-                                `${s.scheduled_date}T12:00:00`
-                              ).toLocaleDateString(undefined, {
-                                weekday: "short",
-                                month: "short",
-                                day: "numeric",
-                                year: "numeric",
-                              })
-                            : "Date to be announced"}
-                        </p>
-                        <p className="text-sm font-semibold text-[color:var(--lg-accent-gold)]">
-                          {leagueSessionTime(s.start_time)}
-                        </p>
-                        {s.location && (
-                          <p className="mt-2 flex items-start gap-1 text-xs text-muted-foreground">
-                            <MapPin className="h-3.5 w-3.5 shrink-0" />
-                            <span className="break-words">{s.location}</span>
-                          </p>
+                        {games.length > 0 && (
+                          <button type="button" aria-expanded={open}
+                            className="pulse-press mt-2 flex min-h-11 w-full items-center justify-between gap-2 rounded-xl bg-muted/60 px-3 text-left text-sm font-semibold"
+                            onClick={() => setExpandedSession(open ? null : s.id)}>
+                            {open ? "Hide" : "Show"} my {games.length} {games.length === 1 ? "match" : "matches"}
+                            <ChevronDown aria-hidden className={cn("size-4 shrink-0 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+                          </button>
                         )}
-                      </div>
-                    </li>
-                  ))}
+                        {open && <div className="pulse-panel-in mt-3">{renderMatches(games, true)}</div>}
+                      </li>
+                    );
+                  })}
                 </ol>
               ) : (
                 <LeaguePlayerEmpty
@@ -747,7 +747,7 @@ export default function PlayerLeagueDetail() {
                     PULSE ratings
                   </dt>
                   <dd className="mt-1 text-sm font-semibold">
-                    {league.rating_eligible
+                    {league.league_type === "ladder" && league.rating_eligible
                       ? "Eligible confirmed matches count toward ratings"
                       : "League results only"}
                   </dd>
@@ -894,13 +894,4 @@ function MatchRow({
       )}
     </li>
   );
-}
-
-function matchTiming(match: LeagueMatch, session?: LeagueSession) {
-  return {
-    scheduled_time: match.scheduled_time,
-    has_match_time: !!match.scheduled_time,
-    session_date: session?.scheduled_date,
-    session_start_time: session?.start_time,
-  };
 }

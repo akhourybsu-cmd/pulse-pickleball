@@ -1,10 +1,11 @@
+import { visiblePlayerMatches } from "@/lib/leagues/playerAgenda";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { useAuthState } from './useAuthState';
 import { useLeagueSeasons } from './useLeagueSeasons';
 import { useLeagueLiveRefresh } from './useLeagueLiveRefresh';
 import { leagueRows, leagueProfiles, type LeagueProfile } from '@/lib/leagues/data';
-import { canManageLeague, selectSeasonMembership } from '@/lib/leagues/operations';
+import { canManageLeague, needsMatchAction, selectSeasonMembership } from '@/lib/leagues/operations';
 import { resolvePlayerName } from '@/lib/matchDisplay';
 import type { League, LeagueMember, LeagueTeam, LeagueTeamMember, LeagueMatch, LeagueSession, LeagueSubstitute, LeagueMatchSubstitution } from '@/lib/leagues/types';
 
@@ -18,7 +19,7 @@ export function useLeagueDetailForPlayer(leagueId: string | undefined) {
     enabled: !!user && !!leagueId && !seasonContext.loading && !seasonContext.error,
     staleTime: 15_000,
     queryFn: async ({ signal }) => {
-      const [leagues, memberships, allTeams, allMatches, sessions, teamMemberships, substitutions, matchSubs] = await Promise.all([
+      const [leagues, memberships, allTeams, seasonMatches, sessions, teamMemberships, substitutions, matchSubs] = await Promise.all([
         leagueRows<League>('leagues', { id: leagueId! }, signal),
         leagueRows<LeagueMember>('league_members', { league_id: leagueId!, user_id: user!.id }, signal),
         seasonId ? leagueRows<LeagueTeam>('league_teams', { league_id: leagueId!, season_id: seasonId }, signal) : [],
@@ -28,6 +29,7 @@ export function useLeagueDetailForPlayer(leagueId: string | undefined) {
         seasonId ? leagueRows<LeagueSubstitute>('league_substitutes', { league_id: leagueId!, season_id: seasonId, user_id: user!.id, status: 'active' }, signal) : [],
         seasonId ? leagueRows<LeagueMatchSubstitution>('league_match_substitutions', { league_id: leagueId!, season_id: seasonId }, signal) : [],
       ]);
+      const allMatches = visiblePlayerMatches(seasonMatches, sessions);
       const league = leagues[0] ?? null;
       const myTeamIds = new Set(allTeams.filter(t => t.captain_user_id === user!.id
         || teamMemberships.some(tm => tm.team_id === t.id)).map(t => t.id));
@@ -39,10 +41,12 @@ export function useLeagueDetailForPlayer(leagueId: string | undefined) {
       ].filter((id): id is string => !!id), signal);
       const playersById: Record<string, LeagueProfile> = Object.fromEntries(profiles.map(p => [p.id, p]));
       const teamsById = Object.fromEntries(allTeams.map(t => [t.id, t]));
-      const matches = allMatches.filter(m =>
-        (m.team_a_id && myTeamIds.has(m.team_a_id)) || (m.team_b_id && myTeamIds.has(m.team_b_id))
-        || [m.player_a_id, m.player_b_id, m.player_c_id, m.player_d_id].includes(user!.id)
-      ).sort((a, b) => (a.scheduled_time ?? '9999').localeCompare(b.scheduled_time ?? '9999') || a.id.localeCompare(b.id));
+      const matches = allMatches.filter(m => {
+        if ([m.player_a_id, m.player_b_id, m.player_c_id, m.player_d_id].includes(user!.id)) return true;
+        // An archived roster still belongs in history, but cannot score a live game.
+        return [m.team_a_id, m.team_b_id].some(id => id && myTeamIds.has(id)
+          && (!needsMatchAction(m) || teamsById[id]?.status === 'active'));
+      });
       return {
         league, membership: selectSeasonMembership(memberships, seasonId),
         isActiveParticipant: memberships.some(m => m.season_id === seasonId && m.status === 'active') || substitutions.length > 0,

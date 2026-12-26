@@ -64,7 +64,7 @@ export function InviteCodeCard({
     const { data, error } = await supabase
       .from("leagues" as never)
       .update({ invite_code: nextValue } as never)
-      .eq("id", league.id).select('id').single();
+      .eq("id", league.id).eq("updated_at", league.updated_at).select('id').maybeSingle();
     if (error || !data) {
       // Uniqueness violations bubble up as 23505. Give the admin a real
       // hint rather than the raw Postgres message.
@@ -102,7 +102,7 @@ export function InviteCodeCard({
   // The share link deep-links into the dedicated join page, which
   // previews the league (even for logged-out recipients) and then joins.
   // Always use the public PULSE host, including from venue custom domains.
-  const shareUrl = currentCode
+  const shareUrl = currentCode && !isAdminOnly && league.status === "active"
     ? leagueInviteUrl(currentCode)
     : null;
 
@@ -146,21 +146,22 @@ export function InviteCodeCard({
 
       <p className="text-xs text-muted-foreground">
         Pick a memorable code (e.g. <code className="text-xs font-mono px-1 rounded bg-muted">SPRING26</code>).
-        Players enter it on the Join screen to become an active member. Case-insensitive.
+        Players enter it on the Join screen while registration is open. Capitalization doesn’t matter.
       </p>
 
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-36 flex-1">
           <Input
+            aria-label="Invite code" autoCapitalize="characters" autoCorrect="off" spellCheck={false}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             placeholder="e.g. SPRING26"
-            className="font-mono uppercase h-10 tracking-wider"
+            className="font-mono uppercase h-11 tracking-wider"
             maxLength={32}
           />
         </div>
-        {currentCode && !dirty && (
-          <Button variant="outline" size="sm" onClick={copy} className="h-10 shrink-0">
+        {shareUrl && !dirty && (
+          <Button variant="outline" size="sm" onClick={copy} className="h-11 shrink-0">
             {copiedCode ? (
               <><Check className="w-4 h-4 mr-1.5 text-emerald-500" />Copied</>
             ) : (
@@ -168,14 +169,14 @@ export function InviteCodeCard({
             )}
           </Button>
         )}
-        <Button
+        {(!shareUrl || dirty) && <Button
           size="sm"
           onClick={save}
           disabled={saving || !dirty || !validForSave}
-          className="h-10 shrink-0"
+          className="h-11 shrink-0"
         >
           {saving ? "Saving…" : dirty && !trimmed ? "Clear" : "Save"}
-        </Button>
+        </Button>}
       </div>
 
       {/* Format guidance shown only when the user has typed something
@@ -186,11 +187,11 @@ export function InviteCodeCard({
         </p>
       )}
 
-      {isAdminOnly && currentCode && (
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs text-amber-700 dark:text-amber-300">
-          Heads up — this league's visibility is <strong>admin_only</strong>, so the
-          code won't work for players. Change visibility to <em>private</em> or{" "}
-          <em>public_future</em> once you're ready to open joins.
+      {(isAdminOnly || league.status !== "active") && (
+        <div className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">
+          {isAdminOnly
+            ? "Choose Private or Public in League settings to enable invite codes."
+            : "Activate the league to share an invite link or QR code. Players also need an open season to join."}
         </div>
       )}
 
@@ -201,14 +202,14 @@ export function InviteCodeCard({
             <Button
               size="sm"
               onClick={nativeShare}
-              className="h-9 shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.4)] active:scale-[0.98] transition-transform"
+              className="h-11 shadow-[0_2px_8px_-2px_hsl(var(--primary)/0.4)] active:scale-[0.98] transition-transform"
             >
               <Share2 className="w-4 h-4 mr-1.5" />
               Share invite
             </Button>
             <Button
               variant="outline" size="sm"
-              onClick={copyLink} className="h-9"
+              onClick={copyLink} className="h-11"
             >
               {copiedLink ? (
                 <><Check className="w-4 h-4 mr-1.5 text-emerald-500" />Link copied</>
@@ -220,14 +221,14 @@ export function InviteCodeCard({
               variant={qrOpen ? "default" : "outline"}
               size="sm"
               onClick={() => setQrOpen((v) => !v)}
-              className="h-9"
+              className="h-11"
             >
               <QrCode className="w-4 h-4 mr-1.5" />
               {qrOpen ? "Hide QR" : "Show QR"}
             </Button>
             {/* Print poster — new-tab so the print flow doesn't lose
                 the admin's place in the League Overview tab. */}
-            <Button asChild variant="outline" size="sm" className="h-9">
+            <Button asChild variant="outline" size="sm" className="h-11">
               <Link
                 to={posterHref}
                 target="_blank"

@@ -3,7 +3,7 @@ import type { LeagueMatch, LeagueMember, LeagueSeason, LeagueSession, LeagueStat
 export function ladderActivationIssues(leagueStatus: LeagueStatus, season?: Pick<LeagueSeason, 'status'>) {
   const issues: { tab: 'overview' | 'seasons'; message: string; label: string }[] = [];
   if (leagueStatus !== 'active') issues.push({tab:'overview',label:'Review league status',
-    message:`The league is ${leagueStatus}. Set its status to Active in Overview and save before generating more games.`});
+    message:`The league is ${leagueStatus}. Set its status to Active in League settings and save before generating more games.`});
   if (!season || season.status !== 'active') issues.push({tab:'seasons',label:'Review season status',
     message:season ? `This season is ${season.status}. Edit it in Seasons and set its status to Active before generating more games.`
       : 'Select an active season before generating games.'});
@@ -70,6 +70,7 @@ export function validateMatchInputs(input: {
     if (!court || (input.session.court_count != null && court > input.session.court_count))
       return `Choose a valid court${input.session.court_count ? ` between 1 and ${input.session.court_count}` : ''}.`;
   }
+  if (!!input.teamA !== !!input.teamB) return 'Choose two teams, or clear both teams to use individual players.';
   if (input.teamA && input.teamA === input.teamB) return 'A team cannot play itself.';
   const players = input.players.filter(Boolean);
   if (new Set(players).size !== players.length) return 'Each player can appear only once in a match.';

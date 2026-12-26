@@ -1,4 +1,28 @@
-import type { LeagueMatch, LeagueTeam } from "./types";
+import type { LeagueMatch, LeagueTeam, LeagueType } from "./types";
+
+export type StandingsMode = "players" | "teams";
+
+export function supportsTeams(type: LeagueType | undefined) {
+  return type === "doubles" || type === "team";
+}
+
+/** A manual season can have fixed pairs and rotating partners. Rank each
+ * result once, even when named teams also have player slots for that game. */
+export function standingsBoards(type: LeagueType | undefined, matches: LeagueMatch[], seasonId: string) {
+  const season = matches.filter(m => m.season_id === seasonId);
+  const players: LeagueMatch[] = [];
+  const teams: LeagueMatch[] = [];
+  if (!supportsTeams(type)) return { players: season, teams, primary: "players" as const, mixed: false };
+  for (const match of season) {
+    if (match.status === "canceled") continue;
+    if (match.team_a_id && match.team_b_id) teams.push(match);
+    else if ((match.player_a_id || match.player_b_id) && (match.player_c_id || match.player_d_id)) players.push(match);
+  }
+  const primary: StandingsMode = players.length && (!teams.length ||
+    (!teams.some(m => m.status === "verified" || m.status === "forfeit") && players.some(m => m.status === "verified")))
+    ? "players" : "teams";
+  return { players, teams, primary, mixed: !!(teams.length && players.length) };
+}
 
 /**
  * Per-PLAYER standings for individual-based leagues. Mirrors
