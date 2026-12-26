@@ -1,5 +1,5 @@
 import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
-import { normalizeHex } from "@/lib/venues/branding";
+import { leagueIdentity } from "@/lib/leagues/branding";
 import { playerLeaguePath } from "@/lib/leagues/playerNavigation";
 import { upcomingLeagueDate, upcomingLeagueWhen } from "@/lib/leagues/upcoming";
 import { useNavigate } from "react-router-dom";
@@ -10,7 +10,6 @@ import {
 import { useMyUpcomingLeagueMatches } from "@/hooks/useMyUpcomingLeagueMatches";
 import { useLeagueEntitlement } from "@/hooks/useLeagueEntitlement";
 import { DashboardModuleSkeleton } from "@/components/layout/DashboardModuleSkeleton";
-import { LEAGUE_TYPE_META } from "@/lib/leagues/typeMeta";
 import { cn } from "@/lib/utils";
 
 /**
@@ -35,7 +34,7 @@ export function UpNextLeagueMatchesCard() {
   return (
     <ul className="space-y-2">
       {rows.map((r) => {
-        const meta = LEAGUE_TYPE_META[r.league_type];
+        const colors = leagueIdentity({ id: r.league_id, branding: r.league_branding });
         const date = upcomingLeagueDate(r);
         const diff = date ? date.getTime() - Date.now() : -1;
         const soon = diff > 0 && diff < 6 * 60 * 60 * 1000 && !(r.has_match_time === false && !r.session_start_time);
@@ -55,9 +54,9 @@ export function UpNextLeagueMatchesCard() {
               )}
             >
               <div className="flex items-stretch">
-                <div className={cn("w-1.5 shrink-0", meta.stripe)} style={{ background: normalizeHex(r.league_branding?.primary_color) ?? undefined }} aria-hidden />
+                <div className="w-1.5 shrink-0" style={{ background: colors.primary_color }} aria-hidden />
                 <div className="flex-1 min-w-0 p-3 flex items-center gap-3">
-                  <LeagueBrandMark name={r.league_name} branding={r.league_branding} className="h-10 w-10 text-[40px]" />
+                  <LeagueBrandMark name={r.league_name} branding={colors} className="h-10 w-10 text-[40px]" />
 
                   <div className="min-w-0 flex-1">
                     {/* Top meta line — when + court */}

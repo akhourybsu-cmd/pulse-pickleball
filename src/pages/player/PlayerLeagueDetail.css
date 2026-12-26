@@ -1,16 +1,3 @@
-.league-player-detail .league-player-banner-identity {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  padding: .75rem 3rem 1.25rem 0;
-}
-.league-player-detail .league-player-banner-mark {
-  width: 3rem;
-  flex-shrink: 0;
-  font-size: 3rem;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / .18);
-}
-
 .league-player-detail .league-player-workspace { margin-top: .875rem; }
 .league-player-detail .league-player-section-rail {
   display: contents;
@@ -23,22 +10,7 @@
   margin-bottom: 0.625rem;
 }
 
-.league-player-detail .league-player-season-trigger {
-  flex: 1;
-  min-width: 0;
-  height: auto;
-  min-height: 2.75rem;
-  padding-block: .375rem;
-}
-.league-player-detail .league-player-season-trigger .truncate {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  font-size: .875rem;
-  line-height: 1.25;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
+.league-player-detail .league-player-season-trigger { flex: 1; }
 
 .league-player-detail .league-player-season-state {
   flex-shrink: 0;
@@ -131,6 +103,24 @@
   min-height: 3.625rem;
 }
 
+.league-score-review { container: score-review / inline-size; align-items: stretch; }
+/* The same scorecard can be a phone row or half of a desktop panel. */
+@container score-review (max-width: 22.5rem) {
+  .league-score-review > button {
+    min-width: 0;
+    flex: 1;
+    height: auto;
+    min-height: 3.125rem;
+    align-self: stretch;
+    line-height: 1rem;
+    padding: .375rem .125rem;
+    font-size: .75rem;
+    white-space: normal;
+  }
+  .league-score-review > button > span:first-child { flex-direction: column; gap: .2rem; }
+  .league-score-review > button svg { margin: 0; }
+}
+
 @container (min-width: 42rem) {
   .league-player-detail .league-player-match-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -138,17 +128,6 @@
 }
 
 @media (min-width: 1024px) {
-  .league-player-detail .league-player-banner-identity {
-    gap: 1.125rem;
-    width: 68%;
-    padding: 1rem 0 1.625rem;
-  }
-
-  .league-player-detail .league-player-banner-mark {
-    width: 4.5rem;
-    font-size: 4.5rem;
-  }
-
   .league-player-detail .league-player-workspace {
     display: grid;
     grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
@@ -181,7 +160,6 @@
   .league-player-detail .league-player-season-trigger {
     flex: auto;
   }
-  .league-player-detail .league-player-season-trigger .truncate { -webkit-line-clamp: 3; }
 
   .league-player-detail .league-player-section-tabs {
     position: relative;

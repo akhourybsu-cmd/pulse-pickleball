@@ -1,27 +1,24 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Palette, ImagePlus, RotateCcw, Check } from "lucide-react";
+import { Palette, ImagePlus, Check, ArrowUp } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { LeagueScope } from "@/components/leagues/_leagueScope";
-import { PlayerLeagueStage } from "@/components/leagues/PlayerLeagueStage";
+import { LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { VenueImagePositionEditor } from "@/components/venue/VenueImagePositionEditor";
 import { useImageUpload } from "@/hooks/useImageUpload";
 import { supabase } from "@/integrations/supabase/client";
 import { getErrorMessage } from "@/lib/getErrorMessage";
 import { normalizeHex } from "@/lib/venues/branding";
-import { LEAGUE_PALETTES, type LeagueBrand } from "@/lib/leagues/branding";
+import { leagueIdentity, LEAGUE_PALETTES, type LeagueBrand } from "@/lib/leagues/branding";
 import type { League } from "@/lib/leagues/types";
 
 const colorFields = [
-  [
-    "primary_color",
-    "Primary color",
-    "Buttons, selected tabs and your league identity.",
-  ],
-  ["secondary_color", "Header color", "The color behind your league entrance."],
-  ["accent_color", "Accent color", "Highlights and details in the header."],
+  ["primary_color", "Primary color", "Buttons and tabs"],
+  ["secondary_color", "Header color", "Court background"],
+  ["accent_color", "Accent color", "Header details"],
 ] as const;
 
 export function BrandingTab({
@@ -41,10 +38,27 @@ export function BrandingTab({
     maxSizeMB: 8,
     maxDimension: 1920,
   });
+  const preview = useRef<HTMLElement>(null);
+  const [panel, setPanel] = useState("colors");
+  const auto = leagueIdentity({ id: league.id });
+  const automatic = colorFields.every(([key]) => draft[key] === undefined);
+  const invalidField = colorFields.find(([key]) => draft[key] !== undefined && !normalizeHex(draft[key]));
+  const identity = leagueIdentity({ id: league.id, branding: draft });
   const busy = saving || uploading;
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   const patch = (value: Partial<LeagueBrand>) =>
     setDraft((previous) => ({ ...previous, ...value }));
+
+  function changeColor(key: typeof colorFields[number][0], value: string) {
+    // Keep the other generated colors on the first manual edit.
+    patch({ ...(automatic ? auto : {}), [key]: value });
+  }
+
+  function resetColors() {
+    const next = { ...draft };
+    for (const [key] of colorFields) delete next[key];
+    setDraft(next);
+  }
 
   async function upload(file: File, kind: "logo" | "cover") {
     const result = await uploadImage(file);
@@ -57,11 +71,12 @@ export function BrandingTab({
   async function save() {
     if (busy) return;
     const branding = { ...draft };
-    for (const [key, label] of colorFields) {
+    for (const [key] of colorFields) {
       if (branding[key] === undefined) continue;
       const color = normalizeHex(branding[key]);
       if (!color) {
-        toast.error(`${label} needs a valid hex color, such as #2563eb.`);
+        setPanel("colors");
+        requestAnimationFrame(() => document.getElementById("league-" + key)?.focus());
         return;
       }
       branding[key] = color;
@@ -79,6 +94,10 @@ export function BrandingTab({
         client.invalidateQueries({ queryKey: ["my-leagues"] }),
         client.invalidateQueries({ queryKey: ["player-league-detail"] }),
         client.invalidateQueries({ queryKey: ["browseable-leagues"] }),
+        client.invalidateQueries({ queryKey: ["my-upcoming-league-matches"] }),
+        client.invalidateQueries({ queryKey: ["league-invitation"] }),
+        client.invalidateQueries({ queryKey: ["venue-occasions"] }),
+        client.invalidateQueries({ queryKey: ["venue-competitions"] }),
       ]);
       await onRefresh();
       toast.success("League branding saved");
@@ -95,88 +114,101 @@ export function BrandingTab({
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="flex items-center gap-2 text-xl font-semibold">
-          <Palette className="h-5 w-5" />
-          Make this league yours
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Create a look players recognize on their league cards, invitations and
-          game day. Preview your changes, then save to apply them everywhere.
-        </p>
-      </div>
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,.85fr)]">
-        <fieldset
-          disabled={busy}
-          className="min-w-0 space-y-6 disabled:opacity-70"
-        >
-          <section className="lg-card space-y-5 p-5">
-            <h3 className="font-semibold">League colors</h3>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {LEAGUE_PALETTES.map(({ name, ...colors }) => (
-                <button
-                  key={name}
-                  type="button"
-                  onClick={() => patch(colors)}
-                  aria-pressed={colorFields.every(
-                    ([key]) =>
-                      (draft[key] ?? LEAGUE_PALETTES[0][key]) === colors[key]
-                  )}
-                className="rounded-xl border p-3 text-left transition-colors hover:bg-muted focus-visible:outline-2 aria-pressed:border-primary/60 aria-pressed:bg-primary/10"
-                >
-                  <span className="mb-2 flex gap-1.5" aria-hidden>
-                    {Object.values(colors).map((color) => (
-                      <span
-                        key={color}
-                        className="h-5 w-5 rounded-full border border-black/10"
-                        style={{ background: color }}
-                      />
-                    ))}
-                  </span>
-                  <span className="text-xs font-semibold">{name}</span>
-                </button>
+    <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(280px,.85fr)] xl:gap-6">
+      <aside
+        ref={preview}
+        tabIndex={-1}
+        aria-label="Branding preview"
+        className="min-w-0 scroll-mt-[calc(var(--player-shell-header-height,65px)+5rem)] space-y-2 outline-none xl:sticky xl:top-24 xl:col-start-2 xl:row-start-1"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">Live preview</h3>
+          <span className="text-xs text-muted-foreground" role="status">
+            {uploading ? "Uploading image…" : dirty ? "Unsaved changes" : "Current branding"}
+          </span>
+        </div>
+        <LeagueScope brand={identity} className="!min-h-0 overflow-hidden rounded-2xl">
+          <LeagueDetailBanner league={{ ...league, branding: draft }} variant="preview" />
+        </LeagueScope>
+      </aside>
+      <fieldset disabled={busy} className="min-w-0 space-y-4 disabled:opacity-70">
+        <Tabs value={panel} onValueChange={setPanel} className="min-w-0">
+          <TabsList aria-label="Edit league branding" className="grid h-auto grid-cols-2">
+            <TabsTrigger value="colors" className="min-h-11 gap-2 px-1">
+              <Palette size={16} aria-hidden /> Colors
+            </TabsTrigger>
+            <TabsTrigger value="images" className="min-h-11 gap-2 px-1">
+              <ImagePlus size={16} aria-hidden /> Images
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="colors" className="mt-4 space-y-4">
+            <div className="grid grid-cols-2 gap-2 min-[375px]:grid-cols-3">
+              {[{ name: "Auto", ...auto }, ...LEAGUE_PALETTES].map(({ name, ...colors }) => {
+                const selected = name === "Auto" ? automatic :
+                  !automatic && colorFields.every(([key]) => normalizeHex(draft[key]) === colors[key]);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => name === "Auto" ? resetColors() : patch(colors)}
+                    aria-pressed={selected}
+                    className="relative min-h-16 rounded-xl border border-border bg-card px-2.5 py-2 text-left transition-colors hover:bg-muted focus-visible:outline-primary aria-pressed:border-primary aria-pressed:bg-primary/5"
+                  >
+                    <span className="mb-1.5 flex -space-x-1" aria-hidden>
+                      {colorFields.map(([key]) => (
+                        <span key={key} className="h-5 w-5 rounded-full border border-card" style={{ backgroundColor: colors[key] }} />
+                      ))}
+                    </span>
+                    {selected && <Check className="absolute right-2 top-2.5 h-4 w-4 text-primary" aria-hidden />}
+                    <span className="block text-xs font-semibold">{name}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Auto picks a palette for this league. Changing colors keeps your images in place.
+            </p>
+            <div className="divide-y divide-border border-y">
+              {colorFields.map(([key, label, hint]) => (
+                <div key={key} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <label htmlFor={"league-" + key} className="text-sm font-semibold">
+                    {label}
+                    <span className="block text-xs font-normal text-muted-foreground">{hint}</span>
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="color"
+                      aria-label={`Choose ${label.toLowerCase()}`}
+                      value={identity[key]}
+                      onChange={(e) => changeColor(key, e.target.value)}
+                      className="h-11 w-11 cursor-pointer rounded-lg border bg-card p-1"
+                    />
+                    <Input
+                      id={"league-" + key}
+                      value={draft[key] ?? identity[key]}
+                      onChange={(e) => changeColor(key, e.target.value)}
+                      maxLength={7}
+                      spellCheck={false}
+                      aria-invalid={draft[key] !== undefined && !normalizeHex(draft[key])}
+                      aria-describedby={invalidField?.[0] === key ? "league-color-error" : undefined}
+                      className="h-11 w-[5.75rem] scroll-mt-40 px-2 font-mono text-base aria-[invalid=true]:border-destructive"
+                    />
+                  </div>
+                </div>
               ))}
             </div>
-            {colorFields.map(([key, label, hint]) => (
-              <div key={key}>
-                <label
-                  htmlFor={"league-" + key}
-                  className="text-sm font-medium"
-                >
-                  {label}
-                </label>
-                <div className="mt-2 flex gap-2">
-                  <input
-                    type="color"
-                    aria-label={`Choose ${label.toLowerCase()}`}
-                    value={normalizeHex(draft[key]) ?? LEAGUE_PALETTES[0][key]}
-                    onChange={(e) => patch({ [key]: e.target.value })}
-                    className="h-11 w-12 cursor-pointer rounded-lg border bg-card p-1"
-                  />
-                  <Input
-                    id={"league-" + key}
-                    value={draft[key] ?? LEAGUE_PALETTES[0][key]}
-                    onChange={(e) => patch({ [key]: e.target.value })}
-                    maxLength={7}
-                    spellCheck={false}
-                    className="h-11 font-mono"
-                  />
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-              </div>
-            ))}
+            {invalidField && (
+              <p id="league-color-error" role="alert" className="text-sm font-medium text-destructive">
+                Enter a hex code like #2563eb for {invalidField[1].toLowerCase()}.
+              </p>
+            )}
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Text and button shades adjust automatically to stay readable in
-              light and dark mode.
+              PULSE adjusts button and text contrast for light and dark mode.
             </p>
-          </section>
-          <section className="lg-card space-y-5 p-5">
-            <h3 className="font-semibold">Profile & cover images</h3>
+          </TabsContent>
+          <TabsContent value="images" className="mt-4 min-w-0 space-y-4">
             <p className="text-xs leading-relaxed text-muted-foreground">
-              Use a logo, team photo or court image. JPG, PNG, WebP or GIF, up
-              to 8 MB. Branding images can appear on shared invitations; upload
-              images suitable for public viewing.
+              Choose a public logo or court photo for invitations and league pages. JPG, PNG, WebP or GIF up to 8 MB.
             </p>
             {(["logo", "cover"] as const).map((kind) => {
               const url = draft[`${kind}_url`];
@@ -193,7 +225,7 @@ export function BrandingTab({
                     id={`league-${kind}-upload`}
                     type="file"
                     accept="image/jpeg,image/png,image/webp,image/gif"
-                    className="h-auto min-h-11 cursor-pointer text-xs file:mr-3 file:rounded-md file:bg-muted file:px-3 file:py-1"
+                    className="h-auto min-h-11 w-full min-w-0 max-w-full cursor-pointer overflow-hidden text-xs file:mr-3 file:rounded-md file:bg-muted file:px-3 file:py-1"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       e.target.value = "";
@@ -203,7 +235,7 @@ export function BrandingTab({
                   {url ? (
                     <>
                       {kind === "logo" && (
-                        <div className="grid grid-cols-2 gap-3">
+                        <div className="grid gap-3 min-[400px]:grid-cols-2">
                           <label className="text-xs font-medium">
                             Image shape
                             <select
@@ -250,17 +282,15 @@ export function BrandingTab({
                             : (draft.logo_fit ?? "cover")
                         }
                         shape={draft.logo_shape ?? "square"}
-                        backgroundColor={
-                          normalizeHex(draft.primary_color) ?? "#c9962f"
-                        }
+                        backgroundColor={identity.primary_color}
                         value={draft[`${kind}_crop`]}
                         onChange={(crop) => patch({ [`${kind}_crop`]: crop })}
                         disabled={busy}
-                        saveHint="Save league branding to apply."
+                        saveHint="Save branding to apply."
                       />
                       <Button
                         variant="ghost"
-                        size="sm"
+                        className="min-h-11"
                         onClick={() =>
                           setDraft((previous) => {
                             const next = { ...previous };
@@ -284,74 +314,26 @@ export function BrandingTab({
                 </div>
               );
             })}
-          </section>
-        </fieldset>
-        <aside className="min-w-0 space-y-3 xl:sticky xl:top-24">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold">Live preview</h3>
-            <span className="text-xs text-muted-foreground">
-              {dirty ? "Unsaved changes" : "Current branding"}
-            </span>
-          </div>
-          <LeagueScope
-            brand={draft}
-            className="league-player !min-h-0 rounded-3xl"
-          >
-            <PlayerLeagueStage
-              title={league.name}
-              description={league.location}
-              branding={draft}
-              showIdentity
-              compact
-            />
-            <div className="flex flex-wrap items-center gap-3 p-4">
-              <Button
-                type="button"
-                tabIndex={-1}
-                className="pointer-events-none"
-              >
-                Enter league
-              </Button>
-              <span className="text-xs text-[color:var(--lg-accent-gold)]">
-                Your league. Your look.
-              </span>
-            </div>
-          </LeagueScope>
-        </aside>
-      </div>
-      <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-4 shadow-lg">
-        <div className="flex flex-wrap gap-2">
-          <Button disabled={busy || !dirty} onClick={() => void save()}>
-            {busy ? (
-              uploading ? (
-                "Uploading image…"
-              ) : (
-                "Saving…"
-              )
-            ) : dirty ? (
-              "Save league branding"
-            ) : (
-              <>
-                <Check className="mr-2 h-4 w-4" />
-                Branding saved
-              </>
-            )}
+          </TabsContent>
+        </Tabs>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" className="h-11 w-11 shrink-0 p-0 xl:hidden"
+            aria-label="Back to preview" onClick={() => {
+              preview.current?.focus({ preventScroll: true });
+              preview.current?.scrollIntoView({ block: "start" });
+            }}>
+            <ArrowUp size={16} aria-hidden />
           </Button>
           {dirty && (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setDraft(saved)}
-            >
-              Discard changes
+            <Button variant="ghost" className="h-11 px-2" onClick={() => setDraft(saved)}>
+              Discard
             </Button>
           )}
+          <Button disabled={busy || !dirty} className="h-11 flex-1 px-3" onClick={() => void save()}>
+            {saving ? "Saving…" : dirty ? "Save branding" : "Branding saved"}
+          </Button>
         </div>
-        <Button variant="ghost" disabled={busy} onClick={() => setDraft({})}>
-          <RotateCcw className="mr-2 h-4 w-4" />
-          Reset to PULSE
-        </Button>
-      </div>
+      </fieldset>
     </div>
   );
 }
