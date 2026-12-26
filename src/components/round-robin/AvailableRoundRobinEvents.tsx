@@ -1,3 +1,4 @@
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -99,11 +100,12 @@ export function AvailableRoundRobinEvents({ userId }: { userId: string }) {
   }
   if (!events.length) {
     return (
-      <div className="px-4 py-10 text-center">
-        <Calendar aria-hidden className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
-        <h2 className="font-semibold">No events open for registration</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Check back later or ask a host for an invite.</p>
-      </div>
+      <PlayerEmptyState
+        icon={Calendar}
+        title="No events open for registration"
+        description="Ask a host for an invite or set up your own round robin."
+        action={<Button className="play-action" onClick={() => navigate("/round-robin/create")}>Host a round robin</Button>}
+      />
     );
   }
 

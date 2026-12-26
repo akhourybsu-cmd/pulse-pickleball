@@ -1,3 +1,4 @@
+import { WorkspaceHeading } from '@/components/layout/WorkspaceHeading';
 import { ReactNode, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Menu, ShieldCheck } from 'lucide-react';
@@ -11,6 +12,7 @@ import { ADMIN_NAVIGATION } from './adminNavigation';
 
 export const AdminLayout = ({ title = 'Platform overview', subtitle, children }: { title?: string; subtitle?: string; children: ReactNode }) => {
   const { pathname } = useLocation();
+  const current = ADMIN_NAVIGATION.find(item => item.href === pathname);
   const [open, setOpen] = useState(false);
   const navigation = (mobile = false) => <nav aria-label={mobile ? 'Mobile platform administration' : 'Platform administration'} className="space-y-6">
     {['Platform', 'Support', 'Maintenance'].map(group => <div key={group}>
@@ -34,7 +36,12 @@ export const AdminLayout = ({ title = 'Platform overview', subtitle, children }:
     </header>
     <div className="mx-auto grid w-full min-w-0 max-w-[1600px] lg:grid-cols-[240px_minmax(0,1fr)]">
       <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] overflow-y-auto border-r p-5 lg:block">{navigation()}</aside>
-      <main className="min-w-0 pb-10"><div className="px-4 pb-1 pt-6 sm:px-6 lg:px-8 lg:pt-8"><p className="text-xs font-medium text-muted-foreground">PULSE control center</p><h1 className="mt-2 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">{title}</h1>{subtitle && <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">{subtitle}</p>}</div>{children}</main>
+      <main className="min-w-0 pb-10">
+        <div className="px-4 pb-1 pt-5 sm:px-6 lg:px-8 lg:pt-8">
+          <WorkspaceHeading title={title} section={`PULSE • ${current?.group ?? "Administration"}`} description={subtitle} icon={current?.icon ?? ShieldCheck} />
+        </div>
+        {children}
+      </main>
     </div>
   </div>;
 };

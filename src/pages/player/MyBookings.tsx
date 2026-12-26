@@ -1,3 +1,4 @@
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useViewState } from "@/hooks/useNavigationTrail";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { RentalParty } from "@/components/venue/RentalParty";
@@ -18,7 +19,8 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
+import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -52,75 +54,46 @@ import { formatSlotTime } from "@/lib/venues/availability";
 export default function MyBookings() {
   const navigate = useNavigate();
   const back = useReturnNavigation("/player/profile", "Profile");
-  const [tab, setTab] = useViewState("my-bookings", "upcoming");
-  const { upcoming, past, loading, refresh } = useMyBookings();
+  const [tab, setTab] = useViewState<"upcoming" | "history">("my-bookings", "upcoming");
+  const { upcoming, past, loading, error, refresh, refreshing } = useMyBookings();
+  const entries = tab === "upcoming" ? upcoming : past;
 
   return (
-    <div className="min-h-[100dvh] bg-background pb-[env(safe-area-inset-bottom)]">
-      <header className="sticky top-0 z-20 border-b border-border bg-background/85 px-4 pb-3 pt-[calc(0.6rem+env(safe-area-inset-top))] backdrop-blur-xl">
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-ml-1 h-11 w-11 shrink-0 rounded-full"
-            onClick={back.goBack}
-            aria-label={`Back to ${back.label}`}
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <h1 className="truncate text-lg font-bold leading-tight">
-            My Bookings
-          </h1>
-        </div>
-      </header>
-
-      <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <TabsList aria-label="Bookings" className="h-auto w-full justify-start gap-1 rounded-none border-b border-border bg-card p-1">
-          <TabsTrigger
-            value="upcoming"
-            className="gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-          >
-            Upcoming
-            {upcoming.length > 0 && (
-              <span className="tabular-nums opacity-80">{upcoming.length}</span>
-            )}
-          </TabsTrigger>
-          <TabsTrigger
-            value="history"
-            className="rounded-md px-3 py-1.5 text-xs font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
-          >
-            History
-          </TabsTrigger>
-        </TabsList>
-
-        <div className="p-4">
-          <TabsContent value="upcoming" className="mt-0">
-            {loading ? (
-              <BookingSkeleton />
-            ) : upcoming.length === 0 ? (
-              <EmptyUpcoming onFind={() => navigate("/player/community")} />
-            ) : (
-              <BookingList entries={upcoming} onChanged={refresh} cancellable />
-            )}
-          </TabsContent>
-
-          <TabsContent value="history" className="mt-0">
-            {loading ? (
-              <BookingSkeleton />
-            ) : past.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border bg-card/40 px-6 py-12 text-center">
-                <CalendarX2 className="mx-auto mb-3 h-8 w-8 text-muted-foreground/50" />
-                <p className="text-sm font-semibold">Nothing yet</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Sessions you've played will show up here.
-                </p>
-              </div>
-            ) : (
-              <BookingList entries={past} onChanged={refresh} />
-            )}
-          </TabsContent>
-        </div>
-      </Tabs>
+    <div className="player-page player-page--narrow">
+      <PlayerPageHeader title="My Bookings" avatar={
+        <Button variant="ghost" size="icon" onClick={back.goBack} aria-label={`Back to ${back.label}`}>
+          <ArrowLeft aria-hidden />
+        </Button>
+      } />
+      <PlayerSegmentedControl<typeof tab>
+        ariaLabel="Bookings" value={tab} onValueChange={setTab}
+        options={[
+          { value: "upcoming", label: "Upcoming", icon: Ticket, count: upcoming.length },
+          { value: "history", label: "History", icon: Clock },
+        ]}
+      >
+        {error && (
+          <div role="alert" className="mb-3 flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
+            <p className="min-w-0 flex-1 basis-44">
+              {entries.length ? "Couldn't refresh your bookings. These details may be out of date." : "We couldn’t check your bookings."}
+            </p>
+            <Button variant="outline" className="min-h-11 rounded-full" onClick={refresh} disabled={refreshing}>
+              {refreshing ? "Checking…" : "Try again"}
+            </Button>
+          </div>
+        )}
+        {loading ? <BookingSkeleton /> : entries.length > 0 ? (
+          <BookingList entries={entries} onChanged={refresh} cancellable={tab === "upcoming" && !error} />
+        ) : !error && (tab === "upcoming" ? (
+          <PlayerEmptyState
+            icon={Ticket} title="Nothing booked"
+            description="Book a court or join a session at one of your venues."
+            action={<Button className="play-action" onClick={() => navigate("/player/community?view=explore")}>Find a venue</Button>}
+          />
+        ) : (
+          <PlayerEmptyState icon={CalendarX2} title="No past bookings" description="Your previous court bookings and sessions will appear here." />
+        ))}
+      </PlayerSegmentedControl>
     </div>
   );
 }
@@ -131,21 +104,6 @@ function BookingSkeleton() {
       {[0, 1, 2].map((i) => (
         <Skeleton key={i} className="h-[76px] w-full rounded-xl" />
       ))}
-    </div>
-  );
-}
-
-function EmptyUpcoming({ onFind }: { onFind: () => void }) {
-  return (
-    <div className="rounded-xl border border-dashed border-border bg-card/40 px-6 py-12 text-center">
-      <Ticket className="mx-auto mb-3 h-8 w-8 text-muted-foreground/50" />
-      <p className="text-sm font-semibold">Nothing booked</p>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Book a court or join a session at one of your venues.
-      </p>
-      <Button size="sm" className="mt-4" onClick={onFind}>
-        Find a venue
-      </Button>
     </div>
   );
 }
@@ -240,7 +198,7 @@ function BookingCard({
 
   return (
     <div className="rounded-xl border border-border bg-card p-3">
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums text-muted-foreground">
           <Clock className="h-3.5 w-3.5" />
           {formatSlotTime(entry.start)}
@@ -268,7 +226,7 @@ function BookingCard({
       <button
         type="button"
         onClick={() => navigate(`/player/community/group/${entry.groupId}`)}
-        className="mt-1 block w-full truncate text-left text-base font-bold leading-tight hover:underline"
+        className="mt-1 block min-h-11 w-full text-left text-base font-bold leading-tight [overflow-wrap:anywhere] hover:underline"
       >
         {entry.title}
       </button>
@@ -281,9 +239,9 @@ function BookingCard({
           </span>
         )}
         {entry.courtName && (
-          <span className="inline-flex items-center gap-1">
-            <LayoutGrid className="h-3 w-3" />
-            {entry.courtName}
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <LayoutGrid className="h-3 w-3 shrink-0" />
+            <span className="truncate">{entry.courtName}</span>
           </span>
         )}
       </div>
@@ -298,7 +256,7 @@ function BookingCard({
           className="mt-3"
           onToggle={(e) => setPartyOpen(e.currentTarget.open)}
         >
-          <summary className="cursor-pointer text-sm font-semibold">
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">
             Players & venue waiver
           </summary>
           {partyOpen && (
@@ -311,6 +269,7 @@ function BookingCard({
           <Button
             variant="outline"
             size="sm"
+            className="h-auto min-h-11 whitespace-normal"
             onClick={() =>
               navigate(`/player/payments?order=${entry.paymentOrderId}`)
             }
@@ -326,7 +285,7 @@ function BookingCard({
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 text-muted-foreground hover:text-destructive"
+                className="min-h-11 text-muted-foreground hover:text-destructive"
                 disabled={working}
               >
                 {working ? (

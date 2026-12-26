@@ -1,3 +1,4 @@
+import { isVenueCommunitiesEnabled } from "@/lib/venues/featureFlag";
 import { useAuthState } from "@/hooks/useAuthState";
 import { useQuery } from "@tanstack/react-query";
 import { withAuthDeadline } from "@/lib/authDeadline";
@@ -225,7 +226,10 @@ export default function PlayerProfile() {
     ? [SKILL_ASSESSMENT_LINK, ...ACCOUNT_LINKS]
     : ACCOUNT_LINKS;
 
-  const activityLinks = ACTIVITY_LINKS;
+  const activityLinks = isVenueCommunitiesEnabled() ? [
+    ...ACTIVITY_LINKS,
+    { to: "/player/bookings", icon: CalendarDays, label: "My bookings", description: "Court reservations and venue sessions" },
+  ] : ACTIVITY_LINKS;
 
   const handleSignOut = async () => {
     if (signOutLock.current) return;

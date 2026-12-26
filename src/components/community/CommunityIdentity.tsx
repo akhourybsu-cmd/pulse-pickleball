@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { DetailArtwork } from "@/components/layout/PlayerPageHeader";
 import { Users } from "lucide-react";
 import { CommunityBrandMark } from "./CommunityBrandMark";
@@ -39,15 +40,7 @@ export function CommunityIdentity({
         </DetailArtwork>
       ) : (
         <div className="club-identity-art" aria-hidden>
-          {group.cover_url && (
-            <img src={group.cover_url} alt="" className="club-identity-photo" />
-          )}
-          <svg viewBox="0 0 480 240" fill="none" className="club-court-lines">
-            <rect x="40" y="-30" width="360" height="300" rx="150" />
-            <rect x="100" y="15" width="240" height="210" rx="105" />
-            <path d="M0 120h480M220-30v300M100 65h240M100 175h240" />
-            <circle cx="395" cy="60" r="22" className="club-ball" />
-          </svg>
+          {group.cover_url ? <img src={group.cover_url} alt="" className="club-identity-photo" /> : <CourtArtwork />}
         </div>
       )}
       <div className="club-identity-content">

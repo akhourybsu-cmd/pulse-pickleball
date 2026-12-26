@@ -1,3 +1,4 @@
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate } from "react-router-dom";
@@ -57,13 +58,8 @@ export default function Events({ embedded = false }: { embedded?: boolean }) {
             <Skeleton className="h-20" />
           </div>
         ) : events?.length === 0 && !isError ? (
-          <div className="px-4 py-12 text-center">
-            <Calendar aria-hidden className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
-            <h2 className="font-semibold">No events yet</h2>
-            <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
-              Create an event to organize games and track matches with your group.
-            </p>
-          </div>
+          <PlayerEmptyState icon={Calendar} title="No events yet"
+            description="Create an event to organize games and track matches with your group." />
         ) : (
           <ul className="divide-y divide-border/60">
             {events?.map(event => (

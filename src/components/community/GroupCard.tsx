@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -86,7 +87,7 @@ export const GroupCard = memo(function GroupCard({
         onFocus={prefetch}
       >
         {regular && <div className="club-directory-cover !h-[65px] !bg-[linear-gradient(125deg,#15372e,#285a46_66%,#508148)] sm:!h-[86px]">
-          {group.cover_url ? <img src={group.cover_url} alt="" loading="lazy" /> : <svg viewBox="0 0 480 240" fill="none" className="club-court-lines" aria-hidden><rect x="40" y="-30" width="360" height="300" rx="150" /><rect x="100" y="15" width="240" height="210" rx="105" /><path d="M0 120h480M220-30v300" /><circle cx="395" cy="60" r="22" className="club-ball" /></svg>}
+          {group.cover_url ? <img src={group.cover_url} alt="" loading="lazy" /> : <CourtArtwork />}
         </div>}
         {verified && (
           <div

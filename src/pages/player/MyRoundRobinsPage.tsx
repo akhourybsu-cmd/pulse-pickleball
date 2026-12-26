@@ -1,3 +1,4 @@
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useViewState } from "@/hooks/useNavigationTrail";
 import { lazy, Suspense, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -162,13 +163,12 @@ function Registrations({ entries, past, onLeave, onBrowse }: {
   const mixed = entries.some(row => row.role === "host") && entries.some(row => row.role === "player");
   if (!entries.length) {
     return (
-      <div className="px-4 py-10 text-center">
-        <h2 className="font-semibold">{past ? "No past round robins yet" : "No active round robins"}</h2>
-        <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
-          {past ? "Completed and cancelled events will appear here." : "Browse open events, use an invite from your organizer or host your own."}
-        </p>
-        {!past && <Button className="mt-4" variant="outline" onClick={onBrowse}><Compass aria-hidden />Browse open events</Button>}
-      </div>
+      <PlayerEmptyState
+        icon={past ? History : Repeat}
+        title={past ? "No past round robins yet" : "No active round robins"}
+        description={past ? "Completed and cancelled rounds will appear here." : "Find a game, enter an organizer’s invite code or host a round robin with your crew."}
+        action={!past && <Button className="play-action" onClick={onBrowse}><Compass aria-hidden />Browse open events</Button>}
+      />
     );
   }
   return (

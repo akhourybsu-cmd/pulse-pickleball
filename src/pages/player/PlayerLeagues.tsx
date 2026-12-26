@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Archive, CalendarDays, ChevronRight, Compass, MapPin, Search, Swords, Trophy } from "lucide-react";
+import { Archive, CalendarDays, ChevronRight, Compass, MapPin, Search, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/ui/search-field";
@@ -118,7 +118,7 @@ export default function PlayerLeagues() {
       <div className="player-page">
         <PlayerPageHeader
           title="Leagues"
-          icon={Swords}
+          icon={Trophy}
           action={
             <JoinCreateActions
               onJoin={() => setJoinOpen(true)}
@@ -140,7 +140,7 @@ export default function PlayerLeagues() {
           <div className="min-w-0 space-y-3 lg:space-y-4">
             <div className="flex items-center justify-between gap-3 lg:pb-2">
               <h2 className="hidden shrink-0 font-display text-lg font-semibold lg:block">{tab === "mine" ? "My leagues" : "Discover leagues"}</h2>
-              <SearchField
+              {(tab === "discover" || rows.length > 0 || archivedRows.length > 0 || !!query) && <SearchField
                 aria-label="Search leagues"
                 placeholder="Name or location"
                 value={query}
@@ -151,7 +151,7 @@ export default function PlayerLeagues() {
                 })}
                 containerClassName="w-full min-w-0 lg:max-w-xs"
                 className="h-11 rounded-xl border-border/70 bg-card text-base shadow-none lg:bg-background/65 lg:text-sm"
-              />
+              />}
             </div>
 
             <TabsContent value="mine" className="pulse-panel-in m-0 min-w-0 space-y-3 focus-visible:ring-offset-background">
@@ -178,7 +178,8 @@ export default function PlayerLeagues() {
                   icon={term ? Search : Trophy}
                   title={term ? "No matching leagues" : "No leagues yet"}
                   description={term ? "Try another league name or location." : "Join with an invite code or look for a public league."}
-                  action={term ? undefined : <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => changeView("discover")}>Discover leagues</Button>}
+                  action={term ? <Button variant="outline" onClick={() => editParams(next => next.delete("q"))}>Clear search</Button> :
+                    <Button className="play-action" onClick={() => changeView("discover")}><Compass aria-hidden />Discover leagues</Button>}
                 />
               ) : null}
 
@@ -231,7 +232,9 @@ export default function PlayerLeagues() {
                 <SocialEmptyState
                   icon={Search}
                   title={term ? "No matching leagues" : "No public leagues available"}
-                  description={term ? "Try another league name or location." : "You can still join a private league with an organizer’s invite code."}
+                  description={term ? "Try another league name or location." : "If an organizer sent you a code, you can join their league here."}
+                  action={term ? <Button variant="outline" onClick={() => editParams(next => next.delete("q"))}>Clear search</Button> :
+                    <Button className="play-action" onClick={() => setJoinOpen(true)}>Enter invite code</Button>}
                 />
               ) : null}
             </TabsContent>

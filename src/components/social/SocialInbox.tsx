@@ -136,9 +136,9 @@ function QuickLink({ icon: Icon, label, accent, onClick }: { icon: LucideIcon; l
   return (
     <button type="button" onClick={onClick} className={cn(
       'pulse-press group flex min-h-11 min-w-0 flex-wrap items-center justify-center gap-1.5 rounded-2xl px-1.5 py-2 text-center text-xs font-semibold leading-snug hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-row sm:justify-start sm:gap-2 sm:px-3 sm:text-left sm:text-xs lg:min-h-14 lg:w-full lg:text-sm',
-      accent && 'lg:bg-primary/15 lg:hover:bg-primary/20',
+      accent ? 'play-action max-lg:rounded-full' : 'border border-border/70 bg-card max-lg:rounded-full lg:border-0 lg:bg-transparent',
     )}>
-      <Icon aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground" />
+      <Icon aria-hidden className="h-4 w-4 shrink-0" />
       <span className="sm:flex-1">{label}</span>
       <ArrowUpRight aria-hidden className="hidden h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none lg:block" />
     </button>

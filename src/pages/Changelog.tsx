@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Button } from "@/components/ui/button";
+import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -22,7 +22,7 @@ import { PrivacyPolicy } from "@/components/legal/PrivacyPolicy";
 import { TermsOfService } from "@/components/legal/TermsOfService";
 import { CookiePolicy } from "@/components/legal/CookiePolicy";
 import { DataProcessingDisclosure } from "@/components/legal/DataProcessingDisclosure";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 const typeMeta: Record<
@@ -55,6 +55,7 @@ function formatDate(iso: string) {
 
 export default function Changelog() {
   const [searchParams] = useSearchParams();
+  const reduceMotion = useReducedMotion();
   const [userId, setUserId] = useState<string | null>(null);
   const [expandedVersions, setExpandedVersions] = useState<Set<string>>(
     new Set([changelog[0]?.version]),
@@ -63,7 +64,7 @@ export default function Changelog() {
   const tabParam = searchParams.get("tab");
   const sectionParam = searchParams.get("section");
   const [legalSection, setLegalSection] = useState<string>(
-    sectionParam || "privacy",
+    sectionParam && ["terms", "cookies", "data"].includes(sectionParam) ? sectionParam : "privacy",
   );
 
   useEffect(() => {
@@ -98,45 +99,17 @@ export default function Changelog() {
     <div className="min-h-screen flex flex-col bg-background">
       <PageHeader userId={userId} />
 
-      {/* Hero */}
-      <section className="relative border-b border-border/40 bg-gradient-to-b from-primary/[0.08] via-background to-background">
-        <div className="container mx-auto px-4 pt-10 pb-8 md:pt-14 md:pb-10 max-w-4xl">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="flex flex-col items-start gap-4"
-          >
-            <div className="flex items-center gap-3">
-              <div className="h-11 w-11 rounded-2xl bg-primary/15 text-primary flex items-center justify-center ring-1 ring-primary/20">
-                <Rocket className="h-5 w-5" strokeWidth={2} />
-              </div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase text-primary bg-primary/10 px-2.5 py-1 rounded-full border border-primary/20">
-                <Sparkles className="h-3 w-3" />
-                v{APP_VERSION} · Live
-              </span>
-            </div>
-            <div>
-              <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-foreground leading-tight">
-                What's new in PULSE
-              </h1>
-              <div className="h-[3px] w-12 mt-2 bg-primary rounded-full" />
-              <p className="text-muted-foreground mt-3 max-w-2xl leading-relaxed">
-                A clear, honest record of every meaningful update — new
-                features, fixes, and the policies that govern your data. Last
-                updated {formatDate(LAST_UPDATED)}.
-              </p>
-            </div>
-          </motion.div>
+      <main className="mx-auto w-full min-w-0 max-w-4xl flex-1 px-4 pb-8 sm:pt-6">
+        <div className="max-sm:-mx-4 max-sm:[&>.player-hero]:rounded-none">
+          <PlayerPageHeader title="What's new in PULSE" icon={Rocket}>
+            <p className="mt-2 text-sm text-white/85">Version {APP_VERSION} · Updated {formatDate(LAST_UPDATED)}</p>
+          </PlayerPageHeader>
         </div>
-      </section>
-
-      <div className="flex-1 container mx-auto px-4 py-8 max-w-4xl">
         <Tabs
           defaultValue={tabParam === "legal" ? "legal" : "changelog"}
-          className="w-full"
+          className="mt-4 w-full"
         >
-          <TabsList aria-label="Release notes" className="grid w-full grid-cols-2 mb-8 h-11">
+          <TabsList aria-label="Release notes" className="mb-5 grid min-h-12 w-full grid-cols-2">
             <TabsTrigger value="changelog" className="flex items-center gap-2">
               <History className="h-4 w-4" />
               Changelog
@@ -163,9 +136,9 @@ export default function Changelog() {
                     );
                     document
                       .getElementById(`version-${entry.version}`)
-                      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      ?.scrollIntoView({ behavior: reduceMotion ? "instant" : "smooth", block: "start" });
                   }}
-                  className="text-xs font-medium px-2.5 py-1 rounded-full border border-border/60 bg-card hover:bg-muted hover:border-border transition-colors"
+                  className="min-h-11 text-xs font-medium px-2.5 py-1 rounded-full border border-border/60 bg-card hover:bg-muted hover:border-border transition-colors"
                 >
                   v{entry.version}
                 </button>
@@ -175,7 +148,7 @@ export default function Changelog() {
             {/* Timeline */}
             <div className="relative">
               <div
-                className="absolute left-[15px] top-2 bottom-2 w-px bg-gradient-to-b from-primary/40 via-border to-transparent"
+                className="absolute left-[6px] top-2 bottom-2 w-px bg-gradient-to-b from-primary/40 via-border to-transparent"
                 aria-hidden
               />
               <div className="space-y-4">
@@ -188,10 +161,10 @@ export default function Changelog() {
                     <motion.div
                       key={entry.version}
                       id={`version-${entry.version}`}
-                      initial={{ opacity: 0, y: 12 }}
+                      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.3, delay: index * 0.04 }}
-                      className="relative pl-10"
+                      transition={{ duration: 0.24, delay: Math.min(4, index) * 0.04 }}
+                      className="relative scroll-mt-4 pl-6 sm:pl-10"
                     >
                       {/* Timeline node */}
                       <div
@@ -212,10 +185,10 @@ export default function Changelog() {
                       >
                         <button
                           onClick={() => toggleVersion(entry.version)}
-                          className="w-full text-left p-5 md:p-6 hover:bg-muted/40 transition-colors"
+                          className="w-full p-4 text-left transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:p-6"
                           aria-expanded={isExpanded}
                         >
-                          <div className="flex items-start justify-between gap-4">
+                          <div className="flex items-start justify-between gap-2">
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap mb-1.5">
                                 <span className="text-lg font-bold tracking-tight">
@@ -245,19 +218,10 @@ export default function Changelog() {
                                 {formatDate(entry.date)}
                               </p>
                             </div>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              tabIndex={-1}
-                              className="shrink-0 -mr-2"
-                            >
-                              <ChevronDown
-                                className={cn(
-                                  "h-4 w-4 transition-transform duration-300",
-                                  isExpanded && "rotate-180",
-                                )}
-                              />
-                            </Button>
+                            <ChevronDown
+                              aria-hidden
+                              className={cn("mt-1 h-5 w-5 shrink-0 motion-safe:transition-transform", isExpanded && "rotate-180")}
+                            />
                           </div>
                         </button>
 
@@ -267,10 +231,10 @@ export default function Changelog() {
                               initial={{ height: 0, opacity: 0 }}
                               animate={{ height: "auto", opacity: 1 }}
                               exit={{ height: 0, opacity: 0 }}
-                              transition={{ duration: 0.25, ease: "easeOut" }}
+                              transition={{ duration: reduceMotion ? 0 : 0.25, ease: "easeOut" }}
                               className="overflow-hidden"
                             >
-                              <CardContent className="pt-0 px-5 md:px-6 pb-6">
+                              <CardContent className="pt-0 px-4 md:px-6 pb-6 [overflow-wrap:anywhere]">
                                 <div className="border-t border-border/60 pt-5 space-y-6">
                                   {entry.categories.map((category, catIndex) => {
                                     const Icon = category.icon;
@@ -287,7 +251,7 @@ export default function Changelog() {
                                             {category.name}
                                           </h4>
                                         </div>
-                                        <ul className="space-y-2 pl-9">
+                                        <ul className="space-y-2 sm:pl-9">
                                           {category.changes.map(
                                             (change, changeIndex) => (
                                               <li
@@ -322,7 +286,7 @@ export default function Changelog() {
                   Have suggestions or found a bug? Email{" "}
                   <a
                     href="mailto:support@pulsepb.com"
-                    className="text-primary underline underline-offset-2 hover:text-primary/80"
+                    className="text-amber-900 underline underline-offset-2 dark:text-amber-300"
                   >
                     support@pulsepb.com
                   </a>{" "}
@@ -341,9 +305,10 @@ export default function Changelog() {
                 return (
                   <button
                     key={item.id}
+                    aria-pressed={active}
                     onClick={() => setLegalSection(item.id)}
                     className={cn(
-                      "flex items-center gap-2 px-3.5 py-2 rounded-full text-sm font-medium transition-all border",
+                      "flex min-h-11 items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors",
                       active
                         ? "bg-primary text-primary-foreground border-primary shadow-sm"
                         : "bg-card text-foreground border-border/60 hover:bg-muted hover:border-border",
@@ -362,7 +327,7 @@ export default function Changelog() {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.2 }}
+                transition={{ duration: reduceMotion ? 0 : 0.2 }}
               >
                 {legalSection === "privacy" && <PrivacyPolicy />}
                 {legalSection === "terms" && <TermsOfService />}
@@ -382,7 +347,7 @@ export default function Changelog() {
                   Questions? Email{" "}
                   <a
                     href="mailto:support@pulsepb.com"
-                    className="text-primary underline underline-offset-2 hover:text-primary/80"
+                    className="text-amber-900 underline underline-offset-2 dark:text-amber-300"
                   >
                     support@pulsepb.com
                   </a>
@@ -392,7 +357,7 @@ export default function Changelog() {
             </Card>
           </TabsContent>
         </Tabs>
-      </div>
+      </main>
 
       <Footer />
     </div>

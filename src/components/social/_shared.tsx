@@ -1,5 +1,4 @@
 import type { CSSProperties } from "react";
-import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** Glassy container for grouped rows (people, conversations). */
@@ -44,32 +43,4 @@ export const socialSheetClassName =
   "[&>button]:right-3 [&>button]:top-3 [&>button]:grid [&>button]:h-11 [&>button]:w-11 [&>button]:place-items-center " +
   "[&>button]:rounded-full [&>button[data-state=open]]:bg-background/80";
 
-/** Premium empty state with an accent tile and optional CTA. */
-export function SocialEmptyState({
-  icon: Icon,
-  title,
-  description,
-  action,
-}: {
-  icon: LucideIcon;
-  title: string;
-  description: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      <div className="relative mb-4">
-        <div
-          aria-hidden
-          className="absolute inset-0 rounded-2xl bg-primary/20 blur-xl"
-        />
-        <div className="relative flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
-          <Icon className="h-6 w-6" />
-        </div>
-      </div>
-      <h3 className="mb-1 text-base font-bold tracking-tight text-foreground">{title}</h3>
-      <p className="max-w-[280px] text-sm text-muted-foreground">{description}</p>
-      {action && <div className="mt-5">{action}</div>}
-    </div>
-  );
-}
+export { PlayerEmptyState as SocialEmptyState } from "@/components/layout/PlayerEmptyState";

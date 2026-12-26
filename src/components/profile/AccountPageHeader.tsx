@@ -1,3 +1,4 @@
+import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import type { ReactNode } from "react";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { ArrowLeft, type LucideIcon } from "lucide-react";
@@ -16,6 +17,7 @@ export function AccountPageHeader({
   const back = useReturnNavigation("/player/profile", "Profile & account");
   return (
     <header className="account-settings-header pulse-band text-white">
+      <div className="account-court"><CourtArtwork /></div>
       <div className={action ? "mx-auto max-w-6xl pb-5 sm:pb-6" : "mx-auto max-w-3xl px-4 pb-5 sm:px-6 sm:pb-6"}>
         <div className="flex flex-wrap items-center justify-between gap-x-2 pb-3">
           <button type="button"

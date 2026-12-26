@@ -1,3 +1,4 @@
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useViewState } from "@/hooks/useNavigationTrail";
 import { useDialogSelection } from "@/components/ui/use-dialog-selection";
@@ -7,15 +8,14 @@ import {
   AlertTriangle,
   Clock,
   Flag,
-  History,
   Plus,
   RefreshCw,
-  Trophy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthState } from "@/hooks/useAuthState";
+import { Paddle } from "@/components/layout/Paddle";
 import { useMatchHistory } from "@/hooks/useMatchHistory";
 import { MatchConfirmationDialog } from "@/components/matches/MatchConfirmationDialog";
 import { getErrorMessage } from "@/lib/getErrorMessage";
@@ -296,7 +296,7 @@ export default function MatchHistory() {
   return (
     <div className="player-page play-controls min-h-screen">
       <PlayerPageHeader
-        icon={Trophy}
+        icon={Paddle}
         title={ownHistory ? "Matches" : `${playerName}’s matches`}
         action={
           ownHistory ? (
@@ -438,7 +438,7 @@ export default function MatchHistory() {
                       </section>
                     )}
                     {activeTab === "pending" && pending.length === 0 && (
-                      <EmptyState
+                      <PlayerEmptyState
                         title="All caught up"
                         description="No scores are waiting for confirmation."
                       />
@@ -489,13 +489,13 @@ export default function MatchHistory() {
                       />
                     )}
                     {query && items.length === 0 ? (
-                      <EmptyState
+                      <PlayerEmptyState
                         title="No matching results"
                         description={rankedOnly ? "Try All games or search for another player, court or event." : "Try another player, court or event."}
                         action={<Button variant="outline" className="min-h-11" onClick={() => setSearch("")}>Clear search</Button>}
                       />
                     ) : items.length === 0 ? (
-                      <EmptyState
+                      <PlayerEmptyState
                         title={
                           rankedOnly
                             ? "No ranked matches yet"
@@ -680,29 +680,6 @@ export default function MatchHistory() {
           </div>
         </SheetContent>
       </Sheet>
-    </div>
-  );
-}
-function EmptyState({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <div className="rounded-2xl border border-dashed border-border bg-card/50 px-5 py-9 text-center">
-      <History
-        className="mx-auto mb-3 h-7 w-7 text-muted-foreground/60"
-        aria-hidden="true"
-      />
-      <h3 className="font-semibold">{title}</h3>
-      <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
-        {description}
-      </p>
-      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }

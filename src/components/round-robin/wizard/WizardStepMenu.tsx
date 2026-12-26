@@ -55,7 +55,7 @@ export function WizardStepMenu({ steps, current, furthest, isStepValid, onSelect
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button variant="ghost" disabled={disabled} aria-label="All steps"
-          className="rr-all-steps h-11 shrink-0 gap-1.5 rounded-xl border border-white/25 bg-black/20 px-2.5 text-xs text-white hover:bg-black/40 hover:text-white md:hidden">
+          className="rr-all-steps h-11 min-w-11 shrink-0 gap-1.5 rounded-xl border border-white/25 bg-black/20 px-2.5 max-[359px]:px-0 text-xs text-white hover:bg-black/40 hover:text-white md:hidden">
           <ListOrdered /><span className="max-[359px]:hidden">All steps</span>
         </Button>
       </SheetTrigger>

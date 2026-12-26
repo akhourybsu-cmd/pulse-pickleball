@@ -120,7 +120,7 @@ export function ProfileIdentitySection({
               onClick={() => onAvatarFitChange(value)}
               aria-pressed={avatarFit === value}
               className={cn(
-                "rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors",
+                "min-h-11 rounded-lg px-2.5 py-1.5 text-xs font-semibold motion-safe:transition-colors",
                 avatarFit === value
                   ? "bg-foreground text-background shadow-sm"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -131,7 +131,7 @@ export function ProfileIdentitySection({
           ))}
         </div>
         <p className="-mt-2 text-xs leading-relaxed text-muted-foreground min-[375px]:col-span-2 sm:col-span-1 sm:col-start-2">
-          JPG, PNG, or WebP. Up to 12MB; optimized automatically.
+          JPG, PNG, or WebP up to 12 MB. PULSE optimizes your photo automatically.
         </p>
       </div>
 

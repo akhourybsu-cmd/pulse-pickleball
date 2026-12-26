@@ -319,7 +319,8 @@ function LeagueWorkspace({ leagueId, groupId }: { leagueId?: string; groupId?: s
           <section className="min-w-0 space-y-3" aria-labelledby="league-management-section">
             {activeTabDef && (
               <div className="sr-only lg:not-sr-only lg:border-b lg:border-border lg:pb-3">
-                <h2 id="league-management-section" className="text-xl font-semibold tracking-tight">
+                <h2 id="league-management-section" className="flex items-center gap-2 text-xl font-bold tracking-tight">
+                  <activeTabDef.icon aria-hidden className="h-5 w-5 shrink-0 text-amber-800 dark:text-amber-300" />
                   {activeTabDef.label}
                 </h2>
                 <p className="mt-0.5 text-sm text-muted-foreground">{activeTabDef.hint}</p>

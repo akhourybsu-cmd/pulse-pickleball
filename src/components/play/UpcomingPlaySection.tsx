@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { useViewState } from '@/hooks/useNavigationTrail';
 import { Button } from '@/components/ui/button';
-import { Calendar, Users, ChevronRight, CalendarClock } from 'lucide-react';
+import { ChevronRight, CalendarClock } from 'lucide-react';
+import { RoundProgress, ScheduleMark } from './ScheduleMark';
 import { format, isToday, isTomorrow } from 'date-fns';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useUpcomingPlay } from '@/hooks/useUpcomingPlay';
@@ -40,9 +41,9 @@ export function UpcomingPlaySection() {
 
   return (
     <section className="px-4 sm:px-6 pt-4 max-w-3xl mx-auto">
-      <div className="flex items-center gap-2 mb-2">
-        <CalendarClock className="h-4 w-4 text-primary" />
-        <h2 className="text-sm font-semibold tracking-tight font-display">Your upcoming play</h2>
+      <div className="mb-1 flex flex-wrap items-center gap-x-2">
+        <CalendarClock aria-hidden className="h-[18px] w-[18px] text-amber-800 dark:text-amber-300 max-[359px]:hidden" />
+        <h2 className="font-display text-base font-bold tracking-tight">Your upcoming play</h2>
         {!!items.length && <span className="text-xs text-muted-foreground">{items.length}</span>}
         <Link to="/player/my-events" className="ml-auto inline-flex min-h-11 items-center text-xs font-semibold text-amber-900 dark:text-amber-300">My events</Link>
       </div>
@@ -51,29 +52,26 @@ export function UpcomingPlaySection() {
         Some of your schedule couldn’t load.
         <Button variant="outline" className="min-h-11" disabled={retrying} onClick={retry}>Try again</Button>
       </div>}
-      <div className="divide-y divide-border/70">
-        {shown.map((it) => {
-          const Icon = it.kind === 'round_robin' ? Users : Calendar;
-          return (
+      <div className="schedule-list">
+        {shown.map(it => (
             <Link
               key={it.key}
               to={it.href}
-              className="pulse-press w-full flex items-center gap-3 py-3 rounded-xl hover:bg-muted/40 text-left"
+              className="schedule-entry pulse-press"
+              data-live={it.live || undefined}
             >
-              <div className="h-10 w-10 rounded-full bg-primary/15 text-amber-900 dark:text-amber-300 flex items-center justify-center shrink-0">
-                <Icon className="h-4 w-4" />
-              </div>
+              <ScheduleMark date={it.date} live={it.live} />
               <div className="flex-1 min-w-0 [overflow-wrap:anywhere]">
-                <p className="text-sm font-semibold leading-snug">{it.title}</p>
+                <p className="text-[.9375rem] font-bold leading-snug">{it.title}</p>
                 <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                  {it.live ? <span className="font-semibold text-emerald-800 dark:text-emerald-300">Live now</span> : whenLabel(it.date, !!it.dateOnly)} · {it.subtitle}
+                  {it.live ? <span className="schedule-live">Live now</span> : whenLabel(it.date, !!it.dateOnly)} · {it.subtitle}
                   {it.role === 'host' ? ' · Hosting' : ''}
                 </p>
+                {it.live && <RoundProgress current={it.currentRound} total={it.totalRounds} />}
               </div>
               <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
             </Link>
-          );
-        })}
+        ))}
       </div>
 
       {more > 0 && (

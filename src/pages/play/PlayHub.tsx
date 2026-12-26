@@ -50,7 +50,7 @@ export default function PlayHub() {
   }, [location.search]);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="play-hub bg-background">
       <div className="player-page player-page--narrow pb-0">
         <PlayerPageHeader
           icon={Compass}
@@ -77,18 +77,17 @@ export default function PlayHub() {
         />
       </div>
 
-      {/* Lead with what the player already has coming up... */}
-      <UpcomingPlaySection />
-
-      {/* ...then the discovery feed to find more to join. */}
-      <div className="px-4 sm:px-6 pt-5 pb-1 max-w-3xl mx-auto">
-        <h2 className="text-sm font-semibold tracking-tight font-display text-muted-foreground">
-          Discover more nearby
-        </h2>
+      <div className="play-hub-layout">
+        <UpcomingPlaySection />
+        <div className="play-discovery">
+          <div className="mx-auto max-w-3xl px-4 pb-1 pt-5 sm:px-6">
+            <h2 className="font-display text-base font-bold tracking-tight">Discover more nearby</h2>
+          </div>
+          <Suspense fallback={<TabSkeleton />}>
+            <FindEvents hideHeader />
+          </Suspense>
+        </div>
       </div>
-      <Suspense fallback={<TabSkeleton />}>
-        <FindEvents hideHeader />
-      </Suspense>
 
       <JoinByInviteCodeDialog
         open={dialogOpen}
