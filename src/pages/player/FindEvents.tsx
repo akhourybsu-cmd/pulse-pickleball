@@ -1,6 +1,8 @@
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
+import { Paddle } from "@/components/layout/Paddle";
 import { useMemo } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Calendar, Users, Gamepad2, GraduationCap, Star, Sparkles } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Calendar, Users, GraduationCap, Star, Sparkles } from "lucide-react";
 import { SearchField } from "@/components/ui/search-field";
 import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
 import { Button } from "@/components/ui/button";
@@ -20,7 +22,7 @@ import { PlayContextBar } from "@/components/play/PlayContextBar";
 const eventTypeFilters: { value: EventTypeFilter; label: string; icon: React.ReactNode }[] = [
   { value: 'all', label: 'All', icon: <Calendar className="w-3.5 h-3.5" /> },
   { value: 'round_robin', label: 'Round Robin', icon: <Users className="w-3.5 h-3.5" /> },
-  { value: 'open_play', label: 'Open Play', icon: <Gamepad2 className="w-3.5 h-3.5" /> },
+  { value: 'open_play', label: 'Open Play', icon: <Paddle className="w-3.5 h-3.5" /> },
   { value: 'clinic', label: 'Clinic', icon: <GraduationCap className="w-3.5 h-3.5" /> },
   { value: 'league', label: 'League', icon: <Star className="w-3.5 h-3.5" /> },
   { value: 'social', label: 'Social', icon: <Sparkles className="w-3.5 h-3.5" /> },
@@ -114,7 +116,7 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
   const emptyStateCopy: Record<EventTypeFilter, { title: string; description: string }> = {
     all: {
       title: "No events found",
-      description: filtered ? "Try another date or view all upcoming events." : "Check back later for upcoming play.",
+      description: filtered ? "Try another date or view all upcoming events." : "Get a game going with your crew or check back for new events.",
     },
     round_robin: {
       title: "No round robins available",
@@ -172,8 +174,8 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
         </div>
       </div>
 
-      <div className="sticky top-[var(--player-shell-header-height,0px)] z-10 border-b border-border/40 bg-background/95 backdrop-blur-sm">
-        <div className="mx-auto grid max-w-3xl grid-cols-3 gap-1.5 px-4 py-3 sm:grid-cols-6 sm:px-6" role="group" aria-label="Event types">
+      <div className="play-type-bar sticky top-[var(--player-shell-header-height,0px)] z-10 border-b border-border/40 bg-background/95 backdrop-blur-sm">
+        <div className="mx-auto grid max-w-3xl grid-cols-3 gap-1.5 px-4 py-3 sm:flex sm:px-6" role="group" aria-label="Event types">
           {eventTypeFilters.map(({ value, label, icon }) => (
             <button
               key={value}
@@ -181,7 +183,7 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
               aria-pressed={eventType === value}
               onClick={() => update({ type: value })}
               className={cn(
-                "pulse-press flex min-h-11 items-center justify-center gap-1.5 rounded-full px-1 py-1.5 text-xs font-semibold leading-tight max-[359px]:flex-col max-[359px]:gap-1",
+                "pulse-press flex min-h-11 items-center justify-center gap-1.5 rounded-full px-1 py-1.5 text-xs font-semibold leading-tight sm:flex-auto max-[359px]:flex-col max-[359px]:gap-1",
                 eventType === value
                   ? "bg-foreground text-background"
                   : "bg-muted/70 text-muted-foreground hover:text-foreground hover:bg-muted",
@@ -214,33 +216,21 @@ export default function FindEvents({ hideHeader = false }: FindEventsProps = {})
             </Button>
           </div>
         ) : filteredEvents.length === 0 ? (
-          // Per-filter empty state — honest copy, helpful CTAs
-          <div className="play-controls px-4 py-10 text-center sm:py-12">
-            <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
-              <Calendar className="w-5 h-5 text-muted-foreground/70" />
-            </div>
-            <h3 className="text-base font-medium text-foreground mb-1">
-              {searchQuery
-                ? "No results"
-                : emptyStateCopy[eventType].title}
-            </h3>
-            <p className="mx-auto mb-5 max-w-xs break-words text-sm text-muted-foreground">
-              {searchQuery
-                ? `Nothing matched "${searchQuery}". Try a different search or clear filters.`
-                : emptyStateCopy[eventType].description}
-            </p>
-            <div className="flex flex-col sm:flex-row gap-2 justify-center items-center">
-              {searchQuery ? (
-                <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => update({ q: "" })}>
-                  Clear search
-                </Button>
-              ) : filtered && (
-                <Button className="play-action min-h-11 rounded-xl" onClick={clearFilters}>
-                  View all events
-                </Button>
-              )}
-            </div>
-          </div>
+          <PlayerEmptyState
+            compact
+            icon={Calendar}
+            title={searchQuery ? "No results" : emptyStateCopy[eventType].title}
+            description={searchQuery
+              ? `Nothing matched “${searchQuery}”. Try a different search or clear filters.`
+              : emptyStateCopy[eventType].description}
+            action={searchQuery ? (
+              <Button variant="outline" onClick={() => update({ q: "" })}>Clear search</Button>
+            ) : filtered ? (
+              <Button className="play-action" onClick={clearFilters}>View all events</Button>
+            ) : (
+              <Button variant="outline" asChild><Link to="/round-robin/create"><Paddle aria-hidden />Host a round robin</Link></Button>
+            )}
+          />
         ) : (
           <div className="space-y-3">
             {/* Results Count */}

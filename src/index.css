@@ -10,6 +10,7 @@
 @import './styles/player-pages.css';
 @import './styles/player-details.css';
 @import './styles/menus.css';
+@import './styles/destinations.css';
 
 @tailwind base;
 @tailwind components;

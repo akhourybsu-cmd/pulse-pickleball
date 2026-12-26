@@ -146,7 +146,7 @@ const MessageThread = memo(function MessageThread({
                 <button
                   type="button"
                   onClick={() => participant?.id && navigate(`/profile/${participant.id}`)}
-                  className="shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="-mx-2 grid w-11 shrink-0 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   aria-label={`View ${name}'s profile`}
                 >
                   <Avatar className="mb-5 h-7 w-7 ring-1 ring-border/60">

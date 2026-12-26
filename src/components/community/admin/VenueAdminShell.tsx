@@ -1,3 +1,4 @@
+import { WorkspaceHeading } from "@/components/layout/WorkspaceHeading";
 import { CourtArtwork } from "@/components/layout/CourtArtwork";
 import { VenueAdminPageContext } from "@/components/venue/VenueAdminPageHeader";
 import {
@@ -381,22 +382,13 @@ export function VenueAdminShell({
           >
             {!kiosk && (
               <header className="venue-admin-page-heading flex flex-wrap items-end justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span>{activeSection?.label || "Venue management"}</span>
-                    <ChevronRight aria-hidden className="h-3 w-3" />
-                    <span className="font-medium text-foreground">
-                      {activeItem?.shortLabel ?? activeItem?.label}
-                    </span>
-                  </p>
-                  <h1 className="mt-3 text-2xl font-semibold tracking-tight sm:text-[28px]">
-                    {activeItem?.label}
-                  </h1>
-                  <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                    {activeItem?.description}
-                  </p>
-                </div>
-                <div ref={setActionsTarget} className="shrink-0 empty:hidden" />
+                {activeItem && <WorkspaceHeading
+                  section={activeSection?.label || "Venue management"}
+                  title={activeItem.label}
+                  description={activeItem.description}
+                  icon={activeItem.icon}
+                />}
+                <div ref={setActionsTarget} className="min-w-0 max-w-full empty:hidden" />
               </header>
             )}
             {children}

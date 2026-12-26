@@ -52,12 +52,12 @@ export const PlayerIdentityCard = ({
           </Link>
           <div className="min-w-0">
             <h1>
-              <Link to="/player/profile" className="flex max-w-full items-center gap-1 rounded-md font-display text-[22px] font-bold leading-tight tracking-tight text-white hover:text-amber-200 sm:text-3xl">
+              <Link to="/player/profile" className="flex min-h-8 max-w-full items-center gap-1 rounded-md font-display text-[22px] font-bold leading-tight tracking-tight text-white hover:text-amber-200 sm:text-3xl">
                 <span className="line-clamp-2 [overflow-wrap:anywhere]">{name}</span>
                 <ChevronRight className="h-4 w-4 shrink-0 text-white/70" aria-hidden />
               </Link>
             </h1>
-            <Link to={location ? "/player/profile" : "/player/profile/edit?focus=location"} className="mt-1 flex w-fit max-w-full items-center gap-1 rounded-md py-1 text-xs text-white/80 hover:text-white sm:text-sm">
+            <Link to={location ? "/player/profile" : "/player/profile/edit?focus=location"} className="flex min-h-8 w-fit max-w-full items-center gap-1 rounded-md py-1 text-xs text-white/95 hover:text-white sm:text-sm">
               <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />
               <span className="truncate">{location || "Add location"}</span>
             </Link>

@@ -1,0 +1,179 @@
+/* Use the same court, typography and touch targets on quiet days and game days. */
+.player-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+  padding: clamp(1rem, 4vh, 2.5rem) .75rem 2rem;
+}
+.paddle-art {
+  width: min(11rem, 80%);
+  height: auto;
+  color: #36647a;
+  margin-bottom: .75rem;
+}
+.dark .paddle-art { color: #98ccde; }
+.player-empty--compact { padding-block: .75rem 1.25rem; }
+.player-empty--compact .paddle-art { width: 8rem; margin-bottom: .375rem; }
+.player-empty .pulse-button {
+  min-height: 2.75rem;
+  height: auto;
+  max-width: 100%;
+  border-radius: 9999px;
+  white-space: normal;
+}
+@keyframes settle-ball {
+  0% { transform: translate(12px, -25px) rotate(50deg); opacity: 0; }
+  42% { transform: translate(6px, 0) rotate(25deg); opacity: 1; }
+  68% { transform: translate(3px, -7px) rotate(14deg); }
+  90% { transform: translateY(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .paddle-art-ball { animation: settle-ball 440ms ease-in-out backwards; }
+}
+
+/* The date and live court have the same footprint across home, Play and schedules. */
+.schedule-list { min-width: 0; }
+.schedule-list > * + * { border-top: 1px solid hsl(var(--border) / .65); }
+.schedule-entry {
+  display: flex;
+  align-items: center;
+  min-height: 4.75rem;
+  gap: .75rem;
+  padding-block: .875rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.schedule-entry:hover { background: hsl(var(--muted) / .52); }
+.schedule-entry:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+.schedule-date, .schedule-court { width: 3rem; flex-shrink: 0; }
+.schedule-date {
+  display: grid;
+  justify-items: center;
+  padding: .45rem .125rem;
+  border-radius: .875rem;
+  color: hsl(var(--foreground));
+  background: hsl(var(--primary) / .14);
+  font-variant-numeric: tabular-nums;
+}
+.schedule-date span {
+  color: hsl(var(--muted-foreground));
+  font-size: .6875rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+.schedule-date strong { font-size: 1.25rem; line-height: 1.15; }
+.schedule-entry[data-live] {
+  border-radius: 1rem;
+  margin-block: .375rem;
+  padding: .875rem .75rem;
+  border: 1px solid rgb(20 123 99 / .18);
+  background: linear-gradient(115deg, rgb(28 161 130 / .11), hsl(var(--card)) 80%);
+}
+.schedule-entry[data-live]:hover { border-color: #28826e; }
+.dark .schedule-entry[data-live] {
+  background: linear-gradient(115deg, #153633, hsl(var(--card)) 86%);
+  border-color: rgb(92 205 171 / .28);
+}
+.schedule-list > :has(.schedule-entry[data-live]), .schedule-list > :has(.schedule-entry[data-live]) + li,
+.schedule-list > .schedule-entry[data-live] + .schedule-entry:not([data-live]) { border-top: none; }
+.schedule-live {
+  display: inline-flex;
+  align-items: center;
+  gap: .32rem;
+  color: #086348;
+  font-weight: 750;
+}
+.dark .schedule-live { color: #72e2bc; }
+.schedule-live::before { content: ""; width: .4375rem; height: .4375rem; border-radius: 50%; background: currentColor; }
+.round-progress { display: flex; gap: 3px; margin-block: .5rem .375rem; max-width: 14rem; }
+.round-progress > span { height: .25rem; flex: 1; border-radius: 1rem; background: hsl(var(--foreground) / .13); }
+.round-progress [data-stage=past] { background: #18846f; }
+.round-progress [data-stage=now] { background: #dea01c; }
+.dark .round-progress [data-stage=past] { background: #55c8ac; }
+.dark .round-progress [data-stage=now] { background: #ffcf62; }
+@keyframes court-arrive { from { opacity: .15; transform: translateX(-5px) rotate(-6deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  .schedule-court { animation: court-arrive 290ms var(--pulse-settle) backwards; }
+  .round-progress { animation: pulse-record-fill 360ms var(--pulse-settle) backwards; transform-origin: left; }
+}
+@media (max-width: 359px) {
+  .schedule-entry { gap: .5rem; }
+  .schedule-entry[data-live] { padding-inline: .5rem; }
+  .schedule-court { width: 2.625rem; }
+}
+@media (max-height: 520px) {
+  .play-hub .play-type-bar { position: static; }
+}
+@media (min-width: 1024px) {
+  .play-hub-layout:has(> section) {
+    display: grid;
+    grid-template-columns: minmax(18rem, 2fr) minmax(0, 3fr);
+    max-width: 76rem;
+    margin-inline: auto;
+    padding: .5rem .5rem 2rem;
+  }
+  .play-hub:has(.play-hub-layout > section) > .player-page { max-width: 76rem; padding-inline: 2rem; }
+  .play-hub-layout > section { width: 100%; }
+  .play-hub-layout:has(> section) .play-discovery { padding-top: .625rem; }
+}
+
+/* A quieter court detail for settings and administration. */
+.account-settings-header { position: relative; isolation: isolate; }
+.account-court {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.account-court .player-court {
+  width: clamp(16rem, 50vw, 34rem);
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  opacity: .6;
+  mask-image: linear-gradient(90deg, transparent 8%, black);
+  mask-composite: add;
+}
+@media (max-width: 767px) {
+  .account-court .player-court { right: -4rem; opacity: .44; }
+  .account-court .player-court-shot { display: none; }
+}
+.account-settings-content [role=switch] { position: relative; }
+.account-settings-content [role=switch]::after { content: ""; position: absolute; inset: -12px -2px; }
+.account-settings-content .account-setting-icon { color: #875309; background-color: hsl(var(--primary) / .12); }
+.dark .account-settings-content .account-setting-icon { color: #ffd372; }
+.account-settings-content .account-section-label { letter-spacing: .09em; }
+.workspace-heading {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .625rem .875rem;
+  overflow-wrap: anywhere;
+}
+.workspace-emblem {
+  width: 3.25rem;
+  height: 3.25rem;
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 1rem;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(125deg, var(--pulse-ink), #21435c);
+  color: #ffda70;
+}
+.workspace-emblem .player-court { width: 9rem; max-width: none; top: 0; right: -.5rem; opacity: .56; }
+.workspace-emblem .player-court-shot { display: none; }
+.workspace-emblem > svg:last-child { width: 1.5rem; height: 1.5rem; stroke-width: 1.85; }
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-emblem > svg:last-child { animation: pulse-icon-in 280ms var(--pulse-settle) backwards; }
+  .account-settings-content > :is(section, [data-account-card]) { animation: pulse-panel-in 220ms var(--pulse-settle) backwards; }
+  .account-settings-content > section:nth-of-type(2) { animation-delay: 30ms; }
+  .account-settings-content > section:nth-of-type(3) { animation-delay: 60ms; }
+}

@@ -13,6 +13,8 @@ export interface UpcomingPlayItem {
   date: Date;
   href: string;
   live: boolean;
+  currentRound?: number | null;
+  totalRounds?: number;
   dateOnly?: boolean;
   role?: "host" | "playing";
 }
@@ -29,6 +31,7 @@ export function useUpcomingPlay() {
     if (!Number.isFinite(date.getTime()) || (!live && isBefore(date, startOfDay(now)))) continue;
     items.push({
       key: "rr-" + event.id, kind: "round_robin", title: event.name, live, date, dateOnly: !event.start_time,
+      currentRound: event.current_round, totalRounds: event.num_rounds,
       subtitle: live && event.current_round
         ? `Round ${event.current_round}${event.num_rounds ? " of " + event.num_rounds : ""}`
         : "Round robin",

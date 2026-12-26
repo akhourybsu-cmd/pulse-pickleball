@@ -1,5 +1,5 @@
 import { LucideIcon } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -32,6 +32,7 @@ export function GroupEmptyState({
   variant = 'card',
   size = 'md',
 }: GroupEmptyStateProps) {
+  const reducedMotion = useReducedMotion();
   const sizeStyles = {
     sm: {
       container: 'py-8',
@@ -53,7 +54,7 @@ export function GroupEmptyState({
 
   const content = (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
       className={cn(
@@ -66,7 +67,7 @@ export function GroupEmptyState({
         'rounded-full bg-muted/40 flex items-center justify-center',
         styles.iconWrapper
       )}>
-        <Icon className={cn('text-muted-foreground/60', styles.icon)} />
+        <Icon className={cn('text-muted-foreground', styles.icon)} />
       </div>
       
       <h3 className={cn('font-medium text-foreground', styles.title)}>
@@ -74,7 +75,7 @@ export function GroupEmptyState({
       </h3>
       
       <p className={cn(
-        'text-muted-foreground/80 max-w-xs leading-relaxed font-normal',
+        'text-muted-foreground max-w-xs leading-relaxed font-normal',
         styles.description
       )}>
         {description}
@@ -90,7 +91,7 @@ export function GroupEmptyState({
                 variant={action.variant || (index === 0 ? 'default' : 'outline')}
                 onClick={action.onClick}
                 size="sm"
-                className="gap-1.5 h-9 px-4 rounded-xl"
+                className="gap-1.5 h-auto min-h-11 whitespace-normal rounded-full px-4"
               >
                 {ActionIcon && <ActionIcon className="h-3.5 w-3.5" />}
                 {action.label}

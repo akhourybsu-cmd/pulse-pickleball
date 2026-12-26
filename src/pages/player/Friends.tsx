@@ -19,10 +19,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { PlayerTabList } from "@/components/layout/PlayerSegmentedControl";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SearchField } from "@/components/ui/search-field";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -57,9 +57,9 @@ import { returnContextState } from "@/lib/navigation/returnContext";
 const VALID_TABS = ["friends", "requests", "suggestions"] as const;
 type FriendsTab = (typeof VALID_TABS)[number];
 const PAGE_SIZE = 24;
-const grid = "grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3";
+const grid = "grid min-w-0 grid-cols-1 divide-y divide-border/60 md:grid-cols-2 md:gap-3 md:divide-y-0 xl:grid-cols-3";
 const card =
-  "min-w-0 rounded-2xl border border-border/65 bg-background/55 p-3 transition-colors focus-within:border-primary/45 hover:bg-background/90 sm:p-4";
+  "min-w-0 py-3 motion-safe:transition-colors focus-within:bg-muted/45 hover:bg-muted/45 md:rounded-2xl md:border md:border-border/65 md:bg-card md:p-4";
 
 export default function Friends({
   embedded = false,
@@ -218,15 +218,15 @@ export default function Friends({
       <Tabs
         value={activeTab}
         onValueChange={setActiveTab}
-        className="play-controls min-w-0 rounded-[1.5rem] border border-border/70 bg-card shadow-sm"
+        className="play-controls min-w-0"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-t-[1.45rem] bg-[linear-gradient(118deg,#193639,#17212c_64%,#232630)] p-4 text-white sm:px-6 sm:py-5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-semibold tracking-tight">Your friends</h2>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-white/75">
+            <h2 className="sr-only font-display text-xl font-bold tracking-tight sm:not-sr-only">Your friends</h2>
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm font-medium text-muted-foreground">
               {loading ? "Loading friends…" : error && !friends.length ? "Friends unavailable" : `${friends.length} ${friends.length === 1 ? "friend" : "friends"}`}
               {isConnected && onlineFriends.size > 0 && (
-                <span className="inline-flex items-center gap-1.5 text-emerald-300">
+                <span className="inline-flex items-center gap-1.5 text-emerald-800 dark:text-emerald-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   {onlineFriends.size} online
                 </span>
@@ -236,7 +236,7 @@ export default function Friends({
           <div className="flex w-full gap-2 sm:w-auto">
             <Button
               ref={findButtonRef}
-              className="play-action h-11 flex-1 gap-2 rounded-xl px-3.5"
+              className="play-action min-h-11 min-w-0 flex-1 gap-2 whitespace-normal rounded-full px-3 text-sm"
               onClick={() => openConnect("search")}
             >
               <UserPlus className="h-4 w-4" aria-hidden />
@@ -245,7 +245,7 @@ export default function Friends({
             <Button
               ref={codeButtonRef}
               variant="outline"
-              className="h-11 gap-2 rounded-xl border-white/25 bg-white/5 px-3 text-white hover:bg-white/15 hover:text-white"
+              className="min-h-11 gap-2 rounded-full bg-card px-4 text-sm"
               onClick={() => openConnect("code")}
             >
               <QrCode className="h-4 w-4" aria-hidden />
@@ -253,25 +253,22 @@ export default function Friends({
             </Button>
           </div>
         </div>
-        <div className="border-b border-border/60 px-3.5 sm:px-6">
-          <TabsList aria-label="Friends and requests" className="h-auto w-full justify-start gap-4 overflow-x-auto rounded-none bg-transparent p-0 sm:gap-7">
-            <FriendTab value="friends" label="All friends" />
-            <FriendTab
-              value="requests"
-              label="Requests"
-              count={pendingRequests.length}
-            />
-            <FriendTab value="suggestions" label="Discover" />
-          </TabsList>
-        </div>
+        <PlayerTabList
+          ariaLabel="Friends and requests" value={activeTab} className="sm:max-w-lg"
+          options={[
+            { value: "friends", label: "All friends" },
+            { value: "requests", label: "Requests", count: pendingRequests.length, accentCount: true },
+            { value: "suggestions", label: "Discover" },
+          ]}
+        />
         {error && (
-          <div className="px-3.5 pt-4 sm:px-6">
+          <div className="pt-4">
             <LoadError message={error} retry={() => void refetch()} />
           </div>
         )}
         <TabsContent
           value="friends"
-          className="pulse-panel-in m-0 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5"
+          className="pulse-panel-in m-0 space-y-4 py-4 sm:py-5"
         >
           {loading ? (
             <FriendsSkeleton />
@@ -289,7 +286,7 @@ export default function Friends({
                     onValueChange={(query) => setFriendFilters(query, onlineOnly)}
                     placeholder="Search friends"
                     aria-label="Search your friends"
-                    className="h-11 rounded-xl border-border/60 bg-background/60 text-base shadow-none sm:text-sm"
+                    className="h-11 rounded-full border-transparent bg-muted/75 text-base shadow-none sm:text-sm"
                   />
                 </div>
                 <Button
@@ -444,7 +441,7 @@ export default function Friends({
         </TabsContent>
         <TabsContent
           value="requests"
-          className="pulse-panel-in m-0 space-y-6 px-3.5 py-4 sm:px-6 sm:py-5"
+          className="pulse-panel-in m-0 space-y-6 py-4 sm:py-5"
         >
           {loading ? (
             <FriendsSkeleton />
@@ -538,7 +535,7 @@ export default function Friends({
         </TabsContent>
         <TabsContent
           value="suggestions"
-          className="pulse-panel-in m-0 space-y-4 px-3.5 py-4 sm:px-6 sm:py-5"
+          className="pulse-panel-in m-0 space-y-4 py-4 sm:py-5"
         >
           <SectionTitle
             title="People you may know"
@@ -686,29 +683,6 @@ function PersonLink({
     </button>
   );
 }
-function FriendTab({
-  value,
-  label,
-  count = 0,
-}: {
-  value: string;
-  label: string;
-  count?: number;
-}) {
-  return (
-    <TabsTrigger
-      value={value}
-      className="relative h-12 shrink-0 rounded-none border-b-2 border-transparent bg-transparent px-0 text-xs font-semibold text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none sm:text-sm"
-    >
-      {label}
-      {count > 0 && (
-        <Badge className="ml-1.5 h-5 border-0 bg-primary/15 px-1.5 text-[11px] text-foreground hover:bg-primary/15">
-          {count > 99 ? "99+" : count}
-        </Badge>
-      )}
-    </TabsTrigger>
-  );
-}
 function SectionTitle({
   title,
   count,
@@ -746,9 +720,7 @@ function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-dashed border-border/70 bg-background/40">
-      <SocialEmptyState icon={icon} title={title} description={description} action={action} />
-    </div>
+    <SocialEmptyState icon={icon} title={title} description={description} action={action} />
   );
 }
 function FriendsSkeleton() {

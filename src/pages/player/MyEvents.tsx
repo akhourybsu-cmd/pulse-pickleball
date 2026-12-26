@@ -1,3 +1,5 @@
+import { ScheduleMark } from "@/components/play/ScheduleMark";
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Calendar, ChevronRight, Search } from "lucide-react";
@@ -69,13 +71,13 @@ export default function MyEvents() {
             </div>
           )}
           {!groups[tab].length && !incomplete && (
-            <div className="py-10 text-center text-sm text-muted-foreground">
-              <Calendar className="mx-auto mb-3 h-6 w-6" aria-hidden />
-              {tab === "cancelled" ? "No cancelled registrations" : tab === "past" ? "No past events" : "No upcoming events"}
-              {tab === "upcoming" && <p className="mt-3"><Button variant="outline" asChild className="min-h-11 rounded-xl">
-                <Link to="/player/play">Browse events</Link>
-              </Button></p>}
-            </div>
+            <PlayerEmptyState
+              icon={Calendar}
+              title={tab === "cancelled" ? "No cancelled registrations" : tab === "past" ? "No past events" : "No upcoming events"}
+              description={tab === "cancelled" ? "Events you withdraw from or an organizer cancels will appear here." :
+                tab === "past" ? "After you play, find your past registrations here." : "Join an event to see your court time, venue and registration status here."}
+              action={tab === "upcoming" && <Button asChild className="play-action"><Link to="/player/play"><Search aria-hidden />Browse events</Link></Button>}
+            />
           )}
           {groups[tab].map(reg => {
             const event = reg.event;
@@ -86,14 +88,10 @@ export default function MyEvents() {
             return (
               <article key={reg.id} className="overflow-hidden rounded-2xl border border-border/60 bg-card">
                 <Link to={playEventPath(event)} className="pulse-press flex items-center gap-3 p-3 text-left hover:bg-muted/40 sm:p-4">
-                  <time dateTime={event.start_time} className="grid w-12 shrink-0 justify-items-center rounded-xl bg-muted py-2 font-display font-semibold">
-                    <span className="text-[11px] uppercase tracking-wide">{format(date, "MMM")}</span>
-                    <span className="text-xl font-bold tabular-nums">{format(date, "d")}</span>
-                    <span className="text-[11px] text-muted-foreground">{format(date, "yyyy")}</span>
-                  </time>
+                  <ScheduleMark date={date} year />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-semibold">
-                      {live && <span className="text-emerald-800 dark:text-emerald-300">Live now</span>}
+                      {live && <span className="schedule-live">Live now</span>}
                       <span className={cn(status === "cancelled" ? "text-muted-foreground" : "text-amber-900 dark:text-amber-300")}>
                         {registrationLabel(status)}
                       </span>

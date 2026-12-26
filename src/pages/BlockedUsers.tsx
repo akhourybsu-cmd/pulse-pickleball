@@ -1,3 +1,4 @@
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { AccountPageHeader } from "@/components/profile/AccountPageHeader";
 import { Shield, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -43,15 +44,11 @@ export default function BlockedUsers() {
             <Skeleton key={i} className="h-16 w-full rounded-xl" />
           ))
         ) : blocked.length === 0 ? (
-          <div className="flex flex-col items-center rounded-2xl border border-border/60 bg-card px-5 py-14 text-center">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10">
-              <Shield className="h-6 w-6 text-foreground" />
-            </div>
-            <h3 className="text-base font-medium mb-1">No one blocked</h3>
-            <p className="text-sm text-muted-foreground max-w-[280px]">
-              You haven't blocked anyone yet.
-            </p>
-          </div>
+          <PlayerEmptyState
+            icon={Shield}
+            title="No one blocked"
+            description="If you block a player, you can review or unblock them here."
+          />
         ) : (
           blocked.map((b) => {
             const name =

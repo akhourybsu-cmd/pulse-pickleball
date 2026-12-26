@@ -285,7 +285,7 @@ export function PlayerSelectionStep({ formData, updateFormData }: PlayerSelectio
       )}
       <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
         {teamKeys.map((team) => (
-          <div key={team} className="min-w-0 space-y-2">
+          <div key={team} className="group/team min-w-0 space-y-2" data-team={team}>
             <h3 className="flex items-center gap-2 text-sm font-semibold">
               <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", team === "team1" ? "bg-amber-400" : "bg-teal-500 dark:bg-teal-200")} />
               {TEAM_LABEL[team]}
@@ -444,7 +444,12 @@ function SlotButton({ slot, label, confirmed, isSelf, player, setButton, onOpen,
         onClick={onOpen}
         className="flex min-h-[3.5rem] w-full items-center gap-2.5 rounded-xl bg-muted/70 px-3 text-left text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary motion-safe:transition-colors"
       >
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-card">
+        <span className={cn(
+          "grid h-8 w-8 shrink-0 place-items-center rounded-full",
+          "bg-amber-100 text-amber-900 dark:bg-amber-300/15 dark:text-amber-200",
+          "group-data-[team=team2]/team:bg-teal-100 group-data-[team=team2]/team:text-teal-900",
+          "dark:group-data-[team=team2]/team:bg-teal-300/15 dark:group-data-[team=team2]/team:text-teal-200",
+        )}>
           <UserPlus aria-hidden="true" className="h-4 w-4" />
         </span>
         <span className="flex-1">Add player</span>

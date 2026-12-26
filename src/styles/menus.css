@@ -107,7 +107,8 @@
   font-weight: 750;
   touch-action: manipulation;
 }
-.play-menu-trigger:focus-visible, .play-menu-trigger[data-current],
+.play-menu-trigger[data-current] { box-shadow: 0 0 0 3px rgb(255 208 84 / .24); }
+.play-menu-trigger:focus-visible,
 .play-menu-trigger[data-state="open"] { outline: 2px solid white; outline-offset: 2px; }
 .play-menu-trigger svg:first-child { width: 1.125rem; height: 1.125rem; }
 .play-menu-trigger svg:last-child { width: .9375rem; height: .9375rem; stroke-width: 2.5; }

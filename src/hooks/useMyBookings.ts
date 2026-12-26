@@ -106,7 +106,8 @@ export function useMyBookings() {
     upcoming,
     past,
     userId: query.data?.userId ?? null,
-    loading: query.isLoading,
+    loading: query.isPending,
+    refreshing: query.isFetching,
     error: query.error as Error | null,
     refresh,
   };

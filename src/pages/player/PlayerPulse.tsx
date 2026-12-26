@@ -93,7 +93,7 @@ export default function PlayerPulse() {
               size="sm"
               disabled={query.isFetching || !user}
               onClick={() => void query.refetch()}
-              className="h-11 rounded-full px-2 hover:bg-white/10 hover:text-white"
+              className="h-11 min-w-11 rounded-full px-2 hover:bg-white/10 hover:text-white"
               aria-label={query.isFetching ? "Updating…" : "Refresh"}
             >
               <RefreshCw

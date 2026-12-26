@@ -1,3 +1,4 @@
+import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useMemo, useRef, useState } from "react";
 import { useRoundRobinAction } from "@/hooks/useRoundRobinAction";
 import { RoundRobinPendingAction } from "@/components/round-robin/RoundRobinPendingAction";
@@ -126,6 +127,7 @@ export default function MyGuests() {
     () => allGuests.filter((g) => !g.linked_user_id && !!g.archived_at === showArchived),
     [allGuests, showArchived],
   );
+  const hasArchive = allGuests.some(g => !g.linked_user_id && g.archived_at);
   const linkedCount = allGuests.filter((g) => !!g.linked_user_id).length;
 
   // Pending guest claims awaiting the current user's (creator's) approval.
@@ -251,6 +253,8 @@ export default function MyGuests() {
       });
       setName("");
       setNewGuestGender("");
+      setSearch("");
+      setShowArchived(false);
       await refresh();
     } catch {
       toast.error("Could not add guest.");
@@ -383,8 +387,7 @@ export default function MyGuests() {
 
       <PlayerPageHeader title="Guest Roster" icon={Users}>
         <p className="mt-3 text-sm leading-snug text-white/80">
-          Reusable guests for casual &amp; open play. Claiming connects their
-          history. Past guest games stay unranked.
+          Save players for casual games and round robins. Past guest games stay unranked when a player claims their profile.
         </p>
         <div className="mt-3 grid grid-cols-3 gap-2">
           <PlayerStatTile icon={Users} label={showArchived ? "Archived" : "Guests"} value={String(guests.length)} />
@@ -395,10 +398,10 @@ export default function MyGuests() {
 
       <main className="rr-guest-surface space-y-4">
         {claimsError && <div role="alert" className="rounded-xl border p-3 text-sm">Couldn't load claim requests. <Button variant="link" onClick={() => retryClaims()}>Retry</Button></div>}
-        <Button variant="outline" aria-pressed={showArchived} onClick={() => { setShowArchived(!showArchived); exitMergeMode(); }}>
+        {(showArchived || hasArchive) && <Button variant="outline" aria-pressed={showArchived} onClick={() => { setSearch(""); setShowArchived(!showArchived); exitMergeMode(); }}>
           <Archive className="h-4 w-4" />
           {showArchived ? "Show current guests" : "Show archived guests"}
-        </Button>
+        </Button>}
         {/* Add + search */}
         <div className="space-y-3 border-b border-border/60 pb-4">
           <div className="space-y-1"><h2 className="text-sm font-semibold">Add to your guest roster</h2><p className="text-xs text-muted-foreground">Save once. Select them for your next round robin.</p></div>
@@ -439,15 +442,16 @@ export default function MyGuests() {
               <span>{creating ? "Adding guest…" : "Add guest"}</span>
             </Button>
           </div>
-          <div className="relative">
+          {(search || guests.length > 0) && <div className="relative">
             <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input
+              aria-label="Search guests"
               placeholder="Search guests"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 h-10"
+              className="pl-9 h-11"
             />
-          </div>
+          </div>}
         </div>
 
         {/* Pending claims — organizer must approve before the guest → player link completes. */}
@@ -578,19 +582,12 @@ export default function MyGuests() {
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="px-4 py-8 text-center">
-            <span className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
-              <Users className="h-5 w-5" />
-            </span>
-            <p className="text-[13.5px] font-semibold">
-              {search ? "No guests match that search" : showArchived ? "No archived guests" : "No guests yet"}
-            </p>
-            <p className="mt-1 text-[12px] text-muted-foreground">
-              {search
-                ? "Try a different name or email."
-                : "Add one above — they'll be available in every future round robin."}
-            </p>
-          </div>
+          <PlayerEmptyState compact icon={Users}
+            title={search ? "No guests match that search" : showArchived ? "No archived guests" : "No guests yet"}
+            description={search ? "Try a different name or email." : showArchived
+              ? "Guests you archive will appear here." : "Add a guest above to pick them by name the next time you play."}
+            action={search && <Button variant="outline" onClick={() => setSearch("")}>Clear search</Button>}
+          />
         ) : (
           <GlassRowGroup className="animate-fade-up">
             {filtered.map((g) => {

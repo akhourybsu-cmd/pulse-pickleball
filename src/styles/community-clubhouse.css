@@ -26,21 +26,16 @@
   inset: 0;
   background: linear-gradient(90deg, #163e37 12%, #163e37d9 45%, #163e3700);
 }
-.club-court-lines {
-  position: absolute;
-  right: -25px;
-  top: -25%;
-  width: min(64%, 600px);
-  height: 150%;
-  stroke: #dcf59b;
-  stroke-width: 1;
-  opacity: 0.3;
-  transform: rotate(-15deg);
+.club-identity-art .player-court,
+.club-directory-cover .player-court {
+  top: 50%;
+  right: 0;
+  width: min(90%, 32rem);
+  transform: translateY(-50%);
+  opacity: .78;
+  z-index: auto;
 }
-.club-ball {
-  fill: #ddf49a;
-  stroke: none;
-}
+.club-directory-cover .player-court-shot { display: none; }
 .club-identity-content {
   position: relative;
   display: flex;
@@ -291,9 +286,6 @@
   padding: 5px 9px;
   border-radius: 5px;
   color: #ddf49a;
-}
-.club-directory-cover .club-court-lines {
-  width: 80%;
 }
 .club-feed-stats {
   display: flex;
