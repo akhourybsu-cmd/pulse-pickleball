@@ -10,7 +10,8 @@ import {
   CalendarDays, Users, UsersRound, CalendarClock,
   ArrowLeft, ArrowUpRight, MapPin, Trophy, UserCircle2,
 } from "lucide-react";
-import { LeagueBrandMark, LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
+import { leagueIdentity } from "@/lib/leagues/branding";
+import { LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
 import { BrandingTab } from "@/components/admin/leagues/BrandingTab";
 import { OverviewTab } from "@/components/admin/leagues/OverviewTab";
 import { SeasonsTab } from "@/components/admin/leagues/SeasonsTab";
@@ -25,7 +26,7 @@ import { AuditLogTab } from "@/components/admin/leagues/AuditLogTab";
 import { LeagueSetupChecklist } from "@/components/admin/leagues/LeagueSetupChecklist";
 import { LeagueManageNav } from "@/components/admin/leagues/LeagueManageNav";
 import { type ManageTab, MANAGE_TABS, visibleManageTabs } from "@/components/admin/leagues/leagueManageTabs";
-import { HeroStat, LeaguePageSkeleton, LeagueScope, LeagueStatusPill, LeagueTypeChip } from "@/components/leagues/_leagueScope";
+import { HeroStat, LeaguePageSkeleton, LeagueScope } from "@/components/leagues/_leagueScope";
 import { playerLeaguePath, type PlayerLeagueTab } from '@/lib/leagues/playerNavigation';
 import { useLeagueLiveRefresh } from '@/hooks/useLeagueLiveRefresh';
 import { useQueryClient } from '@tanstack/react-query';
@@ -266,49 +267,42 @@ function LeagueWorkspace({ leagueId, groupId }: { leagueId?: string; groupId?: s
   };
 
   return shell(
-    <LeagueScope brand={league.branding}>
+    <LeagueScope brand={leagueIdentity(league)}>
       <div className="mx-auto w-full max-w-[1400px] space-y-3 px-4 pb-6 sm:px-6 lg:space-y-5 lg:px-8">
-        <div className="pulse-band detail-masthead">
-          <div className="detail-toolbar flex items-center justify-between gap-2">
-            <Button variant="ghost" className="h-11 min-w-0 justify-start gap-1.5 rounded-xl px-2.5" onClick={leagueReturn.goBack}>
-              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="truncate">{leagueReturn.label}</span>
-            </Button>
-            <Button variant="outline" className="h-11 shrink-0 gap-1.5 rounded-full bg-transparent px-2.5 sm:px-4" onClick={openPlayerView}>
-              Player view <ArrowUpRight className="h-4 w-4" aria-hidden />
-            </Button>
-          </div>
-          <LeagueDetailBanner branding={league.branding}>
-            <div className="relative flex min-w-0 flex-wrap items-center justify-between gap-x-10 gap-y-3 pb-5 pt-2 pr-12 lg:pr-20">
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-3">
-                  <LeagueBrandMark name={league.name} branding={league.branding} className="h-10 w-10 shrink-0 text-[40px] ring-1 ring-white/15 lg:h-14 lg:w-14 lg:text-[56px]" />
-                  <div className="min-w-0">
-                    <p className="detail-kicker">League management</p>
-                    <h1 className="mt-1 detail-title font-display">{league.name}</h1>
-                  </div>
-                </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2 lg:mt-3">
-                  <LeagueTypeChip type={league.league_type} onHero />
-                  <LeagueStatusPill status={league.status} onHero />
-                  <span className="hidden text-xs capitalize text-[color:var(--lg-hero-text-dim)] lg:inline">{league.visibility === "public_future" ? "Public" : league.visibility === "admin_only" ? "Admin only" : "Private"}</span>
-                  {league.guests_allowed && <span className="hidden text-xs text-[color:var(--lg-hero-text-dim)] lg:inline">Guests allowed</span>}
-                  {league.league_type === "ladder" && league.rating_eligible && <span className="hidden text-xs text-[color:var(--lg-hero-gold)] lg:inline">Rating-eligible</span>}
-                </div>
-                {(league.location || managerName) && <div className="mt-3 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-[color:var(--lg-hero-text-dim)] lg:flex">
-                  {league.location && <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />{league.location}</span>}
-                  {managerName && <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><UserCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> Manager {managerName}</span>}
-                </div>}
-              </div>
-              {counts && <div className="hidden shrink-0 grid-flow-col gap-5 border-l border-white/15 pl-5 lg:grid xl:gap-8 xl:pl-8">
-                <HeroStat icon={<CalendarDays className="h-3.5 w-3.5" aria-hidden />} label="Seasons" value={scope.seasons.length} />
-                <HeroStat icon={<Users className="h-3.5 w-3.5" aria-hidden />} label="Roster" value={counts.members} />
-                {isTeamFormat && <HeroStat icon={<UsersRound className="h-3.5 w-3.5" aria-hidden />} label="Teams" value={counts.teams} />}
-                <HeroStat icon={<CalendarClock className="h-3.5 w-3.5" aria-hidden />} label="Sessions" value={counts.sessions} />
-              </div>}
+        <LeagueDetailBanner
+          league={league}
+          status={league.status}
+          context="League management"
+          toolbar={
+            <div className="detail-toolbar flex items-center justify-between gap-2">
+              <Button variant="ghost" className="h-11 min-w-0 justify-start gap-1.5 rounded-xl px-2.5" onClick={leagueReturn.goBack}>
+                <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden />
+                <span className="truncate">{leagueReturn.label}</span>
+              </Button>
+              <Button variant="outline" className="h-11 shrink-0 gap-1.5 rounded-full bg-transparent px-2.5 sm:px-4" onClick={openPlayerView}>
+                Player view <ArrowUpRight className="h-4 w-4" aria-hidden />
+              </Button>
             </div>
-          </LeagueDetailBanner>
-        </div>
+          }
+          stats={counts && (
+            <div className="hidden shrink-0 grid-flow-col gap-4 rounded-2xl border border-white/15 bg-black/65 p-4 backdrop-blur-md lg:grid xl:gap-7">
+              <HeroStat icon={<CalendarDays className="h-3.5 w-3.5" aria-hidden />} label="Seasons" value={scope.seasons.length} />
+              <HeroStat icon={<Users className="h-3.5 w-3.5" aria-hidden />} label="Roster" value={counts.members} />
+              {isTeamFormat && <HeroStat icon={<UsersRound className="h-3.5 w-3.5" aria-hidden />} label="Teams" value={counts.teams} />}
+              <HeroStat icon={<CalendarClock className="h-3.5 w-3.5" aria-hidden />} label="Sessions" value={counts.sessions} />
+            </div>
+          )}
+        >
+          <div className="mt-3 hidden flex-wrap items-center gap-x-3 gap-y-1 lg:flex">
+            <span className="text-xs capitalize text-white/90">{league.visibility === "public_future" ? "Public" : league.visibility === "admin_only" ? "Admin only" : "Private"}</span>
+            {league.guests_allowed && <span className="text-xs text-white/90">Guests allowed</span>}
+            {league.league_type === "ladder" && league.rating_eligible && <span className="text-xs text-[color:var(--lg-hero-gold)]">Rating-eligible</span>}
+          </div>
+          {(league.location || managerName) && <div className="mt-3 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-white/90 lg:flex">
+            {league.location && <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />{league.location}</span>}
+            {managerName && <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><UserCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> Manager {managerName}</span>}
+          </div>}
+        </LeagueDetailBanner>
 
         <div className="grid gap-3 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[15rem_minmax(0,1fr)]">
           <LeagueManageNav active={activeTab} onChange={setActiveTab} tabs={visibleTabs} actionCount={actions.error ? undefined : actions.data?.total} />

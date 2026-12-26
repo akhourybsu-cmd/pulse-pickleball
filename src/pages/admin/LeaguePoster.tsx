@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 import { PRESSABLE } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
 import type { League } from "@/lib/leagues/types";
-import { leagueBrandStyle } from "@/lib/leagues/branding";
+import { leagueBrandStyle, leagueIdentity } from "@/lib/leagues/branding";
 import { LeagueBrandMark, LeagueCover } from "@/components/leagues/LeagueIdentity";
 
 /** Can this browser share files (image) via the native sheet? */
@@ -183,7 +183,7 @@ export default function LeaguePoster() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white" style={leagueBrandStyle(league.branding, true)}>
+    <div className="min-h-screen bg-slate-950 text-white" style={leagueBrandStyle(leagueIdentity(league), true)}>
       {/* Controls — hidden when printing */}
       <div className="print:hidden fixed top-0 inset-x-0 z-10 bg-slate-900/95 backdrop-blur border-b border-slate-800">
         <div className="container mx-auto px-3 sm:px-4 h-14 flex items-center justify-between gap-2">
@@ -274,7 +274,7 @@ export default function LeaguePoster() {
 
           {/* Header */}
           <div className="relative shrink-0 pt-8 sm:pt-10 px-5 sm:px-8 text-center">
-            {league.branding?.logo_url && <LeagueBrandMark name={league.name} branding={league.branding} className="mx-auto mb-4 h-16 w-16 text-[64px]" />}
+            {league.branding?.logo_url && <LeagueBrandMark name={league.name} branding={leagueIdentity(league)} className="mx-auto mb-4 h-16 w-16 text-[64px]" />}
             <div
               className={[
                 "inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-[0.25em]",

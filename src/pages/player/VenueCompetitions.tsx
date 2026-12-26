@@ -1,5 +1,6 @@
 import { LEAGUE_FORMATS } from "@/lib/leagues/typeMeta";
 import { useParentNavigation } from "@/hooks/useReturnNavigation";
+import { leagueIdentity } from "@/lib/leagues/branding";
 import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
 import { VenueAdminPageHeader } from "@/components/venue/VenueAdminPageHeader";
 import { VenueAdminSubnav } from "@/components/venue/VenueAdminSubnav";
@@ -179,7 +180,7 @@ export default function VenueCompetitions() {
         >
           {leagues.map((l) => (
             <article key={l.id} className="min-w-0 rounded-2xl border bg-card p-5">
-              <LeagueBrandMark name={l.name} branding={l.branding} className="mb-3 h-14 w-14 text-[56px]" />
+              <LeagueBrandMark name={l.name} branding={leagueIdentity(l)} className="mb-3 h-14 w-14 text-[56px]" />
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 {LEAGUE_FORMATS.find(option => option.value === l.league_type)?.label ?? l.league_type}{" "}
                 · {l.status}

@@ -28,7 +28,8 @@ import { sideName } from "@/lib/leagues/matchSides";
 import { useLeagueStandings } from "@/hooks/useLeagueStandings";
 import { StandingsSwitcher } from "@/components/leagues/StandingsSwitcher";
 import { LeaguePlayerName } from "@/components/leagues/LeaguePlayerName";
-import { LeagueBrandMark, LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
+import { leagueIdentity } from "@/lib/leagues/branding";
+import { LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
 import { LeagueScorecard } from "@/components/leagues/LeagueScorecard";
 import {
   leaguePlayerName,
@@ -44,8 +45,6 @@ import { LeagueMatchActions } from "@/components/leagues/LeagueMatchActions";
 import { LadderTiebreakPrompt } from "@/components/leagues/LadderTiebreakPrompt";
 import {
   LeagueScope,
-  LeagueTypeChip,
-  LeagueStatusPill,
   LgSectionHeader,
   LeaguePageSkeleton,
 } from "@/components/leagues/_leagueScope";
@@ -319,44 +318,36 @@ export default function PlayerLeagueDetail() {
   );
 
   return (
-    <LeagueScope brand={league.branding} className="league-player league-player-detail">
+    <LeagueScope brand={leagueIdentity(league)} className="league-player league-player-detail">
       <div className="mx-auto max-w-[1400px] px-4 pb-6 sm:px-6 sm:pb-9 lg:px-8">
-        <div className="pulse-band detail-masthead">
-          <div className="detail-toolbar flex items-center justify-between gap-2">
-            <ActionButton
-              variant="ghost"
-              size="sm"
-              onClick={leagueReturn.goBack}
-              className="-ml-2 h-11 min-w-0 rounded-xl text-muted-foreground [&>span:first-child]:min-w-0"
-            >
-              <ArrowLeft className="mr-1.5 h-4 w-4 shrink-0" />
-              <span className="truncate">{leagueReturn.label}</span>
-            </ActionButton>
-            {canManage && !returningToManager && (
+        <LeagueDetailBanner
+          league={league}
+          status={league.status !== "active" || !season ? league.status : undefined}
+          toolbar={
+            <div className="detail-toolbar flex items-center justify-between gap-2">
               <ActionButton
+                variant="ghost"
                 size="sm"
-                variant="outline"
-                onClick={openManagement}
-                className="h-11 shrink-0 rounded-xl"
+                onClick={leagueReturn.goBack}
+                className="-ml-2 h-11 min-w-0 rounded-xl text-muted-foreground [&>span:first-child]:min-w-0"
               >
-                <Settings className="mr-1.5 h-4 w-4" />
-                Manage league
+                <ArrowLeft className="mr-1.5 h-4 w-4 shrink-0" />
+                <span className="truncate">{leagueReturn.label}</span>
               </ActionButton>
-            )}
-          </div>
-          <LeagueDetailBanner branding={league.branding}>
-            <div className="league-player-banner-identity">
-              <LeagueBrandMark name={league.name} branding={league.branding} className="league-player-banner-mark" />
-              <div className="min-w-0">
-                <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                  <LeagueTypeChip type={league.league_type} onHero />
-                  {(league.status !== "active" || !season) && <LeagueStatusPill status={league.status} onHero />}
-                </div>
-                <h1 className="detail-title font-display">{league.name}</h1>
-              </div>
+              {canManage && !returningToManager && (
+                <ActionButton
+                  size="sm"
+                  variant="outline"
+                  onClick={openManagement}
+                  className="h-11 shrink-0 rounded-xl"
+                >
+                  <Settings className="mr-1.5 h-4 w-4" />
+                  Manage league
+                </ActionButton>
+              )}
             </div>
-          </LeagueDetailBanner>
-        </div>
+          }
+        />
 
         {error && (
           <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm">

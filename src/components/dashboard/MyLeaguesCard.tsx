@@ -1,6 +1,6 @@
 import { playerLeaguePath } from "@/lib/leagues/playerNavigation";
 import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
-import { normalizeHex } from "@/lib/venues/branding";
+import { leagueIdentity } from "@/lib/leagues/branding";
 import { useNavigate } from "react-router-dom";
 import {
   ChevronRight, ListChecks,
@@ -43,6 +43,7 @@ export function MyLeaguesCard() {
     <div className="space-y-2">
       {visible.map(({ league, season, membership, isSubstitute }) => {
         const meta = LEAGUE_TYPE_META[league.league_type];
+        const colors = leagueIdentity(league);
         const isOfficer = membership.role !== "player";
 
         return (
@@ -58,9 +59,9 @@ export function MyLeaguesCard() {
             <div className="flex items-stretch">
               {/* Type-accent side rail — same language as the /player/leagues
                   page so the card and the hub feel like one system. */}
-              <div className={cn("w-1.5 shrink-0", meta.stripe)} style={{ background: normalizeHex(league.branding?.primary_color) ?? undefined }} aria-hidden />
+              <div className="w-1.5 shrink-0" style={{ background: colors.primary_color }} aria-hidden />
               <div className="flex-1 min-w-0 px-3 py-3 flex items-center gap-3">
-                <LeagueBrandMark name={league.name} branding={league.branding} className="h-11 w-11 text-[44px]" />
+                <LeagueBrandMark name={league.name} branding={colors} className="h-11 w-11 text-[44px]" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 mb-0.5">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">

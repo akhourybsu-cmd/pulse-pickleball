@@ -47,6 +47,33 @@ export const LEAGUE_PALETTES = [
   },
 ] as const;
 
+type LeagueColors = Required<Pick<LeagueBrand, "primary_color" | "secondary_color" | "accent_color">>;
+
+function hasLeagueColors(brand?: LeagueBrand | null) {
+  return !!(normalizeHex(brand?.primary_color) || normalizeHex(brand?.secondary_color) || normalizeHex(brand?.accent_color));
+}
+
+/** Keep the same colors across renames, format edits and seasons. Never persist generated colors. */
+export function leagueIdentity({ id, branding }: { id: string; branding?: LeagueBrand | null }): LeagueBrand & LeagueColors {
+  if (hasLeagueColors(branding)) {
+    // Match the original defaults for organizers who picked only some of the colors.
+    const primary = normalizeHex(branding?.primary_color) ?? LEAGUE_PALETTES[0].primary_color;
+    return {
+      ...branding,
+      primary_color: primary,
+      secondary_color: normalizeHex(branding?.secondary_color) ?? LEAGUE_PALETTES[0].secondary_color,
+      accent_color: normalizeHex(branding?.accent_color) ?? primary,
+    };
+  }
+  let seed = 0;
+  for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) >>> 0;
+  // Pair a court and its primary color with one of the five high-contrast accents.
+  const count = LEAGUE_PALETTES.length;
+  const { primary_color, secondary_color } = LEAGUE_PALETTES[seed % count];
+  const { accent_color } = LEAGUE_PALETTES[Math.floor(seed / count) % count];
+  return { ...branding, primary_color, secondary_color, accent_color };
+}
+
 /** Only validated hex enters CSS. Reading colors adapt to the current surface. */
 export function leagueBrandStyle(
   brand?: LeagueBrand | null,
@@ -58,16 +85,10 @@ export function leagueBrandStyle(
   const accent = normalizeHex(brand.accent_color) ?? p;
   const primary = readableColor(p, dark ? "#24272c" : "#eeeae1");
   // Even a white header color remains dark enough for white text and cover overlays.
-  const header =
-    "#" +
-    [1, 3, 5]
-      .map((i) =>
-        Math.round(parseInt(secondary.slice(i, i + 2), 16) * 0.3)
-          .toString(16)
-          .padStart(2, "0")
-      )
-      .join("");
-  const heroAccent = readableColor(accent, "#505050");
+  const channels = [1, 3, 5].map(i => parseInt(secondary.slice(i, i + 2), 16));
+  const scale = Math.min(1, 75 / Math.max(1, ...channels));
+  const header = "#" + channels.map(c => Math.round(c * scale).toString(16).padStart(2, "0")).join("");
+  const heroAccent = readableColor(accent, "#555555");
   return {
     "--primary": hexToHsl(primary),
     "--primary-foreground": hexToHsl(contrastInk(primary)),

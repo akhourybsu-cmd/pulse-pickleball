@@ -5,7 +5,7 @@ type Row=Record<string,any>;
 let currentUser='owner';
 const UserContext=createContext('owner');
 export function QaAuth({user,children}:{user:string;children:React.ReactNode}) {currentUser=user;return <UserContext.Provider value={user}>{children}</UserContext.Provider>}
-export function useAuthState(){const id=useContext(UserContext);return {user:{id},loading:false,profile:null};}
+export function useAuthState(){const id=useContext(UserContext);return {user:{id},isAuthenticated:true,loading:false,profile:null};}
 export const isSkillAssessmentEnabled=()=>false;
 const stamp='2026-09-01T12:00:00Z';
 const base={created_at:stamp,updated_at:stamp};
@@ -75,6 +75,22 @@ if (ladderPreview.has("future")) {
   tables.league_sessions.unshift({...season, id:"earlier", name:"Other division", scheduled_date:"2099-09-09"});
   for (const match of tables.league_matches) match.scheduled_time = null;
 }
+const custom = { primary_color:"#c73c70", secondary_color:"#63234a", accent_color:"#ffc2b0" };
+if (ladderPreview.has("custom")) Object.assign(league,{branding:custom});
+if (ladderPreview.has("bright")) Object.assign(league,{branding:{primary_color:"#fff100",secondary_color:"#ffffff",accent_color:"#ffffff"}});
+if (ladderPreview.has("cover")) Object.assign(league,{branding:{...custom,cover_url:"/pulse-og.png",logo_url:"/pulse-icon-192.png",logo_shape:"circle",logo_fit:"contain"}});
+if (ladderPreview.has("broken")) Object.assign(league,{branding:{...custom,cover_url:"/missing.jpg",logo_url:"/missing.png"}});
+if (ladderPreview.has("long")) {
+  league.name = "SouthCoastThursdayNightPickleballChampionshipSeries · Open Doubles";
+  seasons[0].name = "Late Summer Championship Series • South Coast Open Division";
+  league.location = "North Pavilion at the Outdoor Pickleball Center";
+}
+if (ladderPreview.has("hub")) {
+  tables.leagues.push(...[
+    ["ladder", "Harbor Lights Ladder"], ["singles", "Sunset Singles"], ["team","The Northside Cup"],
+    ["flex", "Early Birds"], ["doubles", "West End Doubles"],
+  ].map(([league_type,name],index)=>({...league, league_type, name, id:"club-"+index, branding:index===1 ? custom : {}})));
+}
 function from(table:string) {
   const filters:((r:Row)=>boolean)[]=[];let single=false;let range:[number,number]=[0,999999];let op='read';let payload:Row|Row[]={};let opts:Row={};
   const q:Row={
@@ -103,6 +119,19 @@ function from(table:string) {
 export const supabase={from,auth:{getUser:async()=>({data:{user:{id:currentUser}},error:null}),getSession:async()=>({data:{session:{user:{id:currentUser}}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
   rpc:(name:string,args?:Row)=>{
     const request = Promise.resolve().then(() => {
+    if (name === "join_league_by_code") return {data: league.id, error: null};
+    if (name === "set_league_branding") {
+      Object.assign(league,{branding:args?.p_branding});
+      return {data:null,error:null};
+    }
+    if (name === "get_my_leagues_with_context") return {data:tables.leagues.map(l => ({
+      league_id:l.id, league_name:l.name, league_league_type:l.league_type, league_status:l.status,
+      league_branding:l.branding, league_location:l.location, league_created_by:l.created_by, membership_id:"member-"+l.id,
+      membership_role:"player",season_id:"season", season_name:seasons[0].name,season_status:"active",
+    })),error:null};
+    if (name === "find_league_by_invite_code" || name === "browse_league_invitations") {
+      return {data:(name === "find_league_by_invite_code" ? [league] : tables.leagues).map(l=>({...l, registration_open:true})),error:null};
+    }
     if (name === "apply_league_match_review") {
       const match = tables.league_matches.find(m => m.id === args?.p_match_id);
       if (!match || !args) return {data:null,error:{message:"Unavailable"}};
@@ -127,7 +156,8 @@ export const supabase={from,auth:{getUser:async()=>({data:{user:{id:currentUser}
     }
     return {data:name==='is_league_admin'?currentUser==='owner'||currentUser==='assistant':[],error:null};
     });
-    return Object.assign(request, { abortSignal: () => request });
+    const query = Object.assign(request, { order: () => query, range: () => query, abortSignal: () => request });
+    return query;
   },
   functions:{invoke:async()=>({data:null,error:Object.assign(new Error('Edge Function returned a non-2xx status code'),{
     context:Response.json({error:'Activate the league and season before starting or advancing its ladder'},{status:400}),

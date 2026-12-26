@@ -1,5 +1,5 @@
 import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
-import type { LeagueBrand } from "@/lib/leagues/branding";
+import { leagueIdentity, type LeagueBrand } from "@/lib/leagues/branding";
 import { LEAGUE_TYPE_META } from "@/lib/leagues/typeMeta";
 import type { LeagueType } from "@/lib/leagues/types";
 import { CalendarDays, Check, ChevronRight, Clock3, GraduationCap, LayoutGrid, Sparkles, Target, Trophy, Users } from 'lucide-react';
@@ -49,7 +49,7 @@ export function VenueEventCard({ event, timeZone, going, viewerRsvp, venueName, 
     data-venue-service={programService(format)} data-event-format={format}
     className={cn('venue-event-card group w-full overflow-hidden rounded-[20px] border bg-card text-left', onPick && 'venue-interactive', phase === 'ended' && 'venue-event-ended')}>
     <div className="grid grid-cols-[64px_minmax(0,1fr)] gap-3 p-4 sm:grid-cols-[76px_minmax(0,1fr)] sm:gap-4 sm:p-5">
-      {format === "league" ? <LeagueBrandMark name={event.title} branding={event.league_branding} className="h-16 w-16 text-[64px] sm:h-[76px] sm:w-[76px]" /> : <EventDateBadge start={event.start_time} end={event.end_time} timeZone={timeZone} />}
+      {format === "league" ? <LeagueBrandMark name={event.title} branding={leagueIdentity({ id: event.id.replace(/^league-/, ""), branding: event.league_branding })} className="h-16 w-16 text-[64px] sm:h-[76px] sm:w-[76px]" /> : <EventDateBadge start={event.start_time} end={event.end_time} timeZone={timeZone} />}
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="venue-event-type"><Icon aria-hidden className="h-3.5 w-3.5" />{format === 'league' && event.league_type ? `${LEAGUE_TYPE_META[event.league_type]?.label ?? 'League'} league` : EVENT_LABELS[format] ?? 'Venue Event'}</span>

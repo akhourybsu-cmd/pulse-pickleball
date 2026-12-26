@@ -1,6 +1,6 @@
-import { LEAGUE_TYPE_META } from "@/lib/leagues/typeMeta";
+import { leagueIdentity } from "@/lib/leagues/branding";
 import { LeagueScope } from "./_leagueScope";
-import { LeagueBrandMark } from "./LeagueIdentity";
+import { LeagueDetailBanner } from "./LeagueIdentity";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -168,7 +168,7 @@ export function JoinByCodeDialog({
   };
 
   return (
-    <LeagueScope brand={teaser?.branding} className="!min-h-0">
+    <LeagueScope brand={teaser && leagueIdentity(teaser)} className="!min-h-0">
       <Dialog open={open} onOpenChange={(next) => { if (!joining) handleOpenChange(next); }}>
         <DialogContent
           onOpenAutoFocus={(event) => {
@@ -235,41 +235,11 @@ export function JoinByCodeDialog({
           ) : (
             <div className="space-y-3">
               {/* Teaser preview — confirm before commit */}
-              <div
-                className={`flex items-start gap-3 rounded-xl border p-3 ${
-                  teaser.registration_open
-                    ? "border-primary/30 bg-primary/5"
-                    : "border-muted bg-muted/40 opacity-90"
-                }`}
-              >
-                <LeagueBrandMark
-                  name={teaser.name}
-                  branding={teaser.branding}
-                  className="h-11 w-11 shrink-0 text-[44px] sm:h-12 sm:w-12 sm:text-[48px]"
-                />
-                <div className="min-w-0">
-                  <div
-                    className={`text-[10px] uppercase tracking-wider font-bold ${
-                      teaser.registration_open
-                        ? "text-[color:var(--lg-accent-gold)]"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    {LEAGUE_TYPE_META[teaser.league_type]?.label || "League"}
-                  </div>
-                  <div className="mt-1 text-base font-bold [overflow-wrap:anywhere] sm:text-lg">{teaser.name}</div>
-                  {teaser.description && (
-                    <p className="text-sm text-muted-foreground mt-1 line-clamp-3">
-                      {teaser.description}
-                    </p>
-                  )}
-                  {teaser.location && (
-                    <p className="mt-1 break-words text-xs text-muted-foreground">
-                      {teaser.location}
-                    </p>
-                  )}
-                </div>
+              <div className="overflow-hidden rounded-xl">
+                <LeagueDetailBanner league={teaser} variant="ticket" />
               </div>
+              {teaser.description && <p className="line-clamp-3 text-sm text-muted-foreground [overflow-wrap:anywhere]">{teaser.description}</p>}
+              {teaser.location && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{teaser.location}</p>}
 
               {teaser.registration_open ? (
                 <>

@@ -115,7 +115,7 @@ export function LeagueMatchActions({
   }
 
   return (
-    <div className="play-controls flex items-center gap-2 flex-wrap">
+    <div className={`play-controls flex flex-wrap items-center gap-2 ${match.status === "score_submitted" && !iConfirmed ? "league-score-review" : ""}`}>
       {match.status === "score_submitted" ? (
         iConfirmed ? (
           <div className="text-[11px] text-muted-foreground inline-flex items-center gap-1">
@@ -293,7 +293,7 @@ function SubmitScoreDialog({
           </div>
           {errorMessage && <p role="alert" className="rounded-xl border border-destructive/25 bg-destructive/5 p-3 text-sm">{errorMessage}</p>}
           <DialogFooter>
-            <ActionButton type="submit" loading={saving} className="h-11 w-full rounded-xl font-semibold text-[#1b1d21]">
+            <ActionButton type="submit" loading={saving} className="h-11 w-full rounded-xl font-semibold text-primary-foreground">
               Save score
             </ActionButton>
           </DialogFooter>

@@ -1706,7 +1706,7 @@ function GenerateNextPanel({
         onClick={onGenerate}
         loading={generating}
         disabled={paused || blocked || activationBlocked}
-        className="mt-3 w-full h-12 font-bold uppercase tracking-wide bg-[color:var(--lg-gold)] text-[#1a1408] hover:bg-[color:var(--lg-gold-bright)]"
+        className="mt-3 w-full h-12 font-bold uppercase tracking-wide bg-[color:var(--lg-gold)] text-primary-foreground hover:brightness-105"
       >
         <Play className="w-4 h-4 mr-1.5" />
         {nextStage.label}

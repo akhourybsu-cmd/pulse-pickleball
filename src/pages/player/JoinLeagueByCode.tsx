@@ -1,8 +1,6 @@
 import { leagueInvitePath, playerLeaguePath } from "@/lib/leagues/playerNavigation";
-import {
-  LeagueBrandMark,
-  LeagueCover,
-} from "@/components/leagues/LeagueIdentity";
+import { leagueIdentity } from "@/lib/leagues/branding";
+import { LeagueDetailBanner } from "@/components/leagues/LeagueIdentity";
 import { useEffect, useRef, useState } from "react";
 import { useAuthState } from "@/hooks/useAuthState";
 import { communityAuthUrl } from "@/lib/communityAccess";
@@ -126,30 +124,18 @@ export function LeagueInvitation({ code }: { code: string }) {
 
   return (
     <LeagueScope
-      brand={league?.branding}
+      brand={league && leagueIdentity(league)}
       className="league-player flex items-start justify-center px-3 py-4 sm:items-center sm:p-6"
     >
       <Card className="w-full max-w-md overflow-hidden rounded-[1.25rem] border-[color:var(--lg-border)] shadow-lg shadow-black/5 sm:rounded-3xl">
-        <header className="relative overflow-hidden bg-[var(--league-header,#1c2621)] p-4 text-[#faf7ef] sm:p-6">
-          <LeagueCover branding={league?.branding} />
-          <div className="relative flex items-center gap-3 sm:gap-4">
-            {league ? (
-              <LeagueBrandMark
-                name={league.name}
-                branding={league.branding}
-                className="h-12 w-12 shrink-0 text-[48px] sm:h-16 sm:w-16 sm:text-[64px]"
-              />
-            ) : (
-              <Logo compact className="w-16 shrink-0 sm:w-20" />
-            )}
-            <div className="min-w-0">
-              {league && <p className="mb-0.5 text-xs font-medium text-[color:var(--league-brand-accent,#e3ca92)]">League invitation</p>}
-              <h1 className="break-words font-display text-xl font-bold leading-tight sm:text-2xl">
-                {league?.name ?? "League invitation"}
-              </h1>
-            </div>
-          </div>
-        </header>
+        {league ? (
+          <LeagueDetailBanner league={league} variant="invitation" context="League invitation" />
+        ) : (
+          <header className="flex items-center gap-3 bg-[#1c2621] p-4 text-white sm:p-6">
+            <Logo compact className="w-16 shrink-0 sm:w-20" />
+            <h1 className="font-display text-xl font-bold">League invitation</h1>
+          </header>
+        )}
         <CardContent className="space-y-4 p-4 sm:p-6">
           {phase === "loading" && (
             <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -276,19 +262,20 @@ export function LeagueInvitation({ code }: { code: string }) {
                 <p className="flex items-start gap-2 text-lg font-bold">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
                   <span className="min-w-0 break-words">
-                    {league.registration_open ? `You joined ${league.name}` : "Membership confirmed"}
+                    {league.registration_open ? "You joined the league" : "Membership confirmed"}
                   </span>
                 </p>
                 <p className="text-sm text-muted-foreground mt-1">
-                  You're in. Check your schedule and standings any time.
+                  Check your schedule and standings any time.
                 </p>
               </div>
               <div className="space-y-2">
                 <Button
                   onClick={openLeague}
-                  className="h-auto min-h-11 w-full whitespace-normal py-3"
+                  aria-label={`Open ${league.name}`}
+                  className="min-h-11 w-full"
                 >
-                  Open {league.name}
+                  Open league
                 </Button>
                 <Button
                   variant="ghost"

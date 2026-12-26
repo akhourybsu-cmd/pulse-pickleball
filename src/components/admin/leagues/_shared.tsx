@@ -202,7 +202,7 @@ export function LgButton({
   );
   const sizes = { sm: "min-h-11 px-3 py-2 text-sm", md: "min-h-11 px-4 py-2 text-sm" };
   const variants = {
-    primary: "bg-[color:var(--lg-gold)] text-[#1a1408] hover:bg-[color:var(--lg-gold-bright)] shadow-[0_2px_10px_-2px_rgba(201,168,76,0.4)]",
+    primary: "bg-[color:var(--lg-gold)] text-primary-foreground hover:brightness-105 shadow-[0_2px_10px_-2px_hsl(var(--primary)/0.4)]",
     outline: "bg-transparent text-[color:var(--lg-accent-gold)] ring-1 ring-[color:var(--lg-gold)]/50 hover:bg-[color:var(--lg-gold)]/10",
     ghost:   "bg-transparent text-[color:var(--lg-text-dim)] hover:text-[color:var(--lg-text)] hover:bg-muted",
   };
@@ -258,7 +258,7 @@ export function SeasonSelect({
 }) {
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger aria-label="Season" className={cn("lg-field h-12 min-w-0 rounded-xl bg-card", className)}>
+      <SelectTrigger aria-label="Season" title={seasons.find(s => s.id === value)?.name} className={cn("lg-field h-auto min-h-12 min-w-0 rounded-xl bg-card py-1.5", className)}>
         <span className="!flex items-center gap-2 min-w-0 flex-1 text-left">
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-[color:var(--lg-accent-gold)] shrink-0">
             <CalendarDays className="w-3.5 h-3.5" />
@@ -267,12 +267,12 @@ export function SeasonSelect({
             Season
           </span>
           <span className="hidden sm:inline text-border shrink-0">·</span>
-          <span className="min-w-0 truncate font-semibold"><SelectValue /></span>
+          <span className="line-clamp-3 min-w-0 whitespace-normal text-sm font-semibold leading-tight [overflow-wrap:anywhere]"><SelectValue /></span>
         </span>
       </SelectTrigger>
       <SelectContent className="league-menu max-w-[calc(100vw-2rem)] rounded-xl">
         {seasons.map((s) => (
-          <SelectItem key={s.id} value={s.id} className="break-words pr-4">{s.name}</SelectItem>
+          <SelectItem key={s.id} value={s.id} className="min-h-11 pr-4 [overflow-wrap:anywhere]">{s.name}</SelectItem>
         ))}
       </SelectContent>
     </Select>
