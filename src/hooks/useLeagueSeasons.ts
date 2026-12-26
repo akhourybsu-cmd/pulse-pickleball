@@ -25,6 +25,8 @@ export function useLeagueSeasons(leagueId: string, dataVersion = 0) {
   const setSeasonId = (id: string) => {
     const next = new URLSearchParams(params);
     next.set('season', id);
+    next.delete('session');
+    next.delete('review');
     navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash },
       { replace: true, state: location.state, preventScrollReset: true });
   };

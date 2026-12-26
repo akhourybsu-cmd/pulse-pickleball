@@ -2,7 +2,7 @@
  * Shared primitives used across the League Management tabs.
  * Extract so every tab looks and behaves the same.
  */
-import { Children, ReactNode, useId, isValidElement, cloneElement } from "react";
+import { Children, ReactNode, useId, useRef, isValidElement, cloneElement } from "react";
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
@@ -291,7 +291,7 @@ export interface LeagueTabProps {
   dataVersion: number;
   onMutated: () => void;
   /** Jump to another manage tab — used for in-context cross-links. */
-  onNavigate?: (tab: ManageTab) => void;
+  onNavigate?: (tab: ManageTab, sessionId?: string, review?: "needs_review") => void;
 }
 
 export function EmptyState({
@@ -381,7 +381,7 @@ const TONE_STYLES: Record<FormTone, { bar: string; chip: string; kicker: string;
  */
 export function FormShell({
   icon, kicker, title, subtitle, tone = "primary", size = "md",
-  primaryLabel, primaryDisabled, primaryLoading, onPrimary,
+  primaryLabel, primaryDisabled, primaryLoading, onPrimary, error,
   secondary,
   children,
 }: {
@@ -394,6 +394,7 @@ export function FormShell({
   size?: "md" | "lg";
   primaryLabel: string;
   primaryDisabled?: boolean;
+  error?: string;
   primaryLoading?: boolean;
   onPrimary: () => void | Promise<void>;
   /** Optional secondary action (e.g. Cancel/Delete) rendered left of the primary. */
@@ -401,8 +402,12 @@ export function FormShell({
   children: ReactNode;
 }) {
   const t = TONE_STYLES[tone];
+  const titleRef = useRef<HTMLHeadingElement>(null);
   return (
     <DialogContent
+      onOpenAutoFocus={event => { event.preventDefault(); titleRef.current?.focus({ preventScroll: true }); }}
+      onEscapeKeyDown={event => { if (primaryLoading) event.preventDefault(); }}
+      onInteractOutside={event => { if (primaryLoading) event.preventDefault(); }}
       className={cn(
         "league-menu p-0 overflow-hidden gap-0 flex flex-col max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] rounded-2xl",
         size === "lg" ? "sm:max-w-lg" : "sm:max-w-md",
@@ -428,11 +433,11 @@ export function FormShell({
                   {kicker}
                 </div>
               )}
-              <DialogTitle className="break-words text-xl font-semibold leading-snug text-[color:var(--lg-hero-text)]">
+              <DialogTitle ref={titleRef} tabIndex={-1} className="break-words outline-none text-xl font-semibold leading-snug text-[color:var(--lg-hero-text)]">
                 {title}
               </DialogTitle>
               {subtitle && (
-                <DialogDescription className="text-sm text-[color:var(--lg-hero-text-dim)] mt-2 leading-relaxed">
+                <DialogDescription className="mt-2 line-clamp-2 text-sm leading-relaxed text-[color:var(--lg-hero-text-dim)] [overflow-wrap:anywhere]">
                   {subtitle}
                 </DialogDescription>
               )}
@@ -446,6 +451,7 @@ export function FormShell({
         {children}
       </div>
 
+      {error && <p role="alert" className="max-h-[18dvh] shrink-0 overflow-y-auto bg-destructive/10 px-4 py-2 text-sm font-medium text-destructive [overflow-wrap:anywhere]">{error}</p>}
       <DialogFooter className="shrink-0 gap-2 border-t border-border/60 bg-muted/20 p-3 sm:p-4 sm:pt-3 [@media(max-height:450px)]:flex-row [@media(max-height:450px)]:py-2">
         {secondary}
         <Button

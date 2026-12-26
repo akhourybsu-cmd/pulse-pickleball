@@ -4,7 +4,7 @@ import { useAuthState } from './useAuthState';
 import { leagueProfiles, leagueRows, leagueRowsByIds, type LeagueProfile } from '@/lib/leagues/data';
 import type { LeagueMatch, LeagueMember, LeagueSession, LeagueTeam, LeagueTeamMember, LeagueSubstitute, LeagueMatchSubstitution } from '@/lib/leagues/types';
 
-type Section = 'matches' | 'members' | 'sessions' | 'teams' | 'rosters' | 'subs';
+type Section = 'schedule' | 'matches' | 'members' | 'sessions' | 'teams' | 'rosters' | 'subs';
 interface WorkspaceData {
   matches: LeagueMatch[]; members: LeagueMember[]; sessions: LeagueSession[]; teams: LeagueTeam[];
   subs: LeagueSubstitute[];
@@ -23,7 +23,7 @@ export function useLeagueWorkspace(leagueId: string, seasonId: string, dataVersi
     queryFn: async ({ signal }) => {
       const scope = { league_id: leagueId, season_id: seasonId };
       const [matches, members, sessions, teams, subs, substitutions] = await Promise.all([
-        sections.includes('matches') ? leagueRows<LeagueMatch>('league_matches', scope, signal) : [],
+        (sections.includes('matches') || sections.includes('schedule')) ? leagueRows<LeagueMatch>('league_matches', scope, signal) : [],
         sections.includes('members') ? leagueRows<LeagueMember>('league_members', scope, signal) : [],
         sections.includes('sessions') ? leagueRows<LeagueSession>('league_sessions', scope, signal) : [],
         sections.includes('teams') ? leagueRows<LeagueTeam>('league_teams', scope, signal) : [],
@@ -43,7 +43,7 @@ export function useLeagueWorkspace(leagueId: string, seasonId: string, dataVersi
         leagueRows<LeagueTeamMember>('league_team_members', { team_id: t.id, status: 'active' }, signal)))).flat() : [];
       const profiles = await leagueProfiles([
         ...members.map(m => m.user_id), ...rosters.map(r => r.user_id), ...subs.map(s => s.user_id),
-        ...matches.flatMap(m => [m.player_a_id, m.player_b_id, m.player_c_id, m.player_d_id]),
+        ...(sections.includes('matches') ? matches : []).flatMap(m => [m.player_a_id, m.player_b_id, m.player_c_id, m.player_d_id]),
         ...substitutions.flatMap(s => [s.in_player_id, s.out_player_id]),
       ].filter((id): id is string => !!id), signal);
       return {

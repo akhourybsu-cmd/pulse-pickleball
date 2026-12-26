@@ -31,6 +31,7 @@ export default defineConfig({
               res.end(
                 JSON.stringify({
                   league: state.league,
+                  weeklyLeague: state.weeklyLeague,
                   season: state.season,
                   users: state.users,
                 })

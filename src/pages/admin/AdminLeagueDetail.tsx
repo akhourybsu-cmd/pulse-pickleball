@@ -94,20 +94,23 @@ function LeagueWorkspace({ leagueId, groupId }: { leagueId?: string; groupId?: s
     paramTab && MANAGE_TABS.some((t) => t.key === paramTab)
       ? (paramTab as ManageTab)
       : "actions";
-  const navigateToTab = useCallback((tab: ManageTab, { seasonId, review, replace }: {
+  const navigateToTab = useCallback((tab: ManageTab, { seasonId, sessionId, review, replace }: {
     seasonId?: string;
-    review?: "disputed" | "score_submitted";
+    sessionId?: string;
+    review?: "disputed" | "score_submitted" | "needs_review";
     replace?: boolean;
   } = {}) => {
     const next = new URLSearchParams(searchParams);
     next.set('tab', tab);
     if (seasonId) next.set('season', seasonId);
-    if (review) next.set('review', review);
+    if (sessionId) next.set('session', sessionId);
+    else if (review || seasonId || (tab !== 'matches' && tab !== 'standings')) next.delete('session');
+    if (review) next.set('review', review === 'needs_review' ? 'true' : review);
     else next.delete('review');
     navigate({ search: `?${next}`, hash: location.hash }, { state: location.state, replace });
   }, [location.hash, location.state, navigate, searchParams]);
-  const setActiveTab = useCallback((t: ManageTab) => {
-    if (t !== activeTab) navigateToTab(t);
+  const setActiveTab = useCallback((t: ManageTab, sessionId?: string, review?: "needs_review") => {
+    if (t !== activeTab || sessionId) navigateToTab(t, { sessionId, review });
   }, [activeTab, navigateToTab]);
 
   // Only the tabs that make sense for this league's setup (ladder vs manual).
@@ -200,6 +203,7 @@ function LeagueWorkspace({ leagueId, groupId }: { leagueId?: string; groupId?: s
 
   const onDataMutated = () => {
     bumpDataVersion();
+    void queryClient.invalidateQueries({ queryKey: ['league-workspace'], refetchType: 'none' });
     void queryClient.invalidateQueries({ queryKey: ['league-progress'] });
     for (const key of ['my-leagues', 'my-upcoming-league-matches', 'player-league-detail', 'league-seasons', 'league-actions', 'league-sub-requests', 'browseable-leagues', 'league-tiebreaks', 'venue-occasions', 'venue-competitions']) {
       void queryClient.invalidateQueries({ queryKey: [key] });
@@ -254,10 +258,15 @@ function LeagueWorkspace({ leagueId, groupId }: { leagueId?: string; groupId?: s
   const playerPath = playerLeaguePath(league.id);
   const origin = returnContext && new URL(returnContext.to, 'https://pulsepb.com');
   const playerSection = playerSectionFor[activeTab];
-  let playerViewHref = playerLeaguePath(league.id, selectedSeason) + (playerSection ? `#${playerSection}` : '');
+  const playerView = new URL(playerLeaguePath(league.id, selectedSeason), window.location.origin);
+  if (playerSection) playerView.hash = playerSection;
+  const sessionId = searchParams.get("session");
+  if (sessionId && activeTab === "standings") playerView.searchParams.set("session", sessionId);
+  let playerViewHref = playerView.pathname + playerView.search + playerView.hash;
   if (origin?.pathname === playerPath) {
     if (selectedSeason && origin.searchParams.get('season') !== selectedSeason) {
       origin.searchParams.set('season', selectedSeason);
+      origin.searchParams.delete('session');
     }
     playerViewHref = origin.pathname + origin.search + origin.hash;
   }
@@ -351,7 +360,7 @@ function LeagueWorkspace({ leagueId, groupId }: { leagueId?: string; groupId?: s
                 <LadderTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
               )}
               {activeTab === "sessions" && (
-                <SessionsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} />
+                <SessionsTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />
               )}
               {activeTab === "matches" && (
                 <MatchesTab league={league} dataVersion={dataVersion} onMutated={onDataMutated} onNavigate={setActiveTab} />

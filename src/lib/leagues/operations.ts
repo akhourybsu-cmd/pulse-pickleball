@@ -61,14 +61,14 @@ export function validateSessionInputs(start: string, end: string, courts: string
 }
 
 export function validateMatchInputs(input: {
-  seasonId: string; session?: LeagueSession; court: string; players: (string | null)[];
+  seasonId: string; session?: LeagueSession; keepUnscheduled?: boolean; court: string; players: (string | null)[];
   teamA: string | null; teamB: string | null; scoreA: string; scoreB: string; status: LeagueMatch['status'];
 }) {
-  if (!input.session || input.session.season_id !== input.seasonId) return 'Choose a session in this season.';
+  if (input.session ? input.session.season_id !== input.seasonId : !input.keepUnscheduled) return 'Choose a session in this season.';
   if (input.court.trim()) {
     const court = parseWholeNumber(input.court);
-    if (!court || (input.session.court_count != null && court > input.session.court_count))
-      return `Choose a valid court${input.session.court_count ? ` between 1 and ${input.session.court_count}` : ''}.`;
+    if (!court || (input.session?.court_count != null && court > input.session.court_count))
+      return `Choose a valid court${input.session?.court_count ? ` between 1 and ${input.session.court_count}` : ''}.`;
   }
   if (!!input.teamA !== !!input.teamB) return 'Choose two teams, or clear both teams to use individual players.';
   if (input.teamA && input.teamA === input.teamB) return 'A team cannot play itself.';

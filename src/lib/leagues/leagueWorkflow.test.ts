@@ -3,7 +3,8 @@ import { matchQueue, matchesFilter } from "./matchQueue";
 import { validateMatchInputs } from "./operations";
 import { playerAgenda, visiblePlayerMatches } from "./playerAgenda";
 import { seasonSetupSteps } from "./seasonSetup";
-import { standingsBoards } from "./standings";
+import { matchScheduleConflict, nextWeek, scoringOpensAt, sessionOrder, sessionProgress } from "./weeklyPlay";
+import { computePlayerStandings, standingsBoards } from "./standings";
 import type { LeagueMatch, LeagueSession } from "./types";
 
 const session = (id: string, scheduled_date: string | null, values: Partial<LeagueSession> = {}): LeagueSession => ({
@@ -74,6 +75,79 @@ describe("custom match organization", () => {
     expect(standingsBoards("team", [...games, teams], "winter")).toMatchObject({
       primary: "players", mixed: true, teams: [teams], players: [rotation],
     });
+  });
+});
+
+describe("weekly play", () => {
+  it("defaults to the next open date and keeps recent history in reverse order", () => {
+    const old = session("old", "2026-09-15");
+    const draft = session("tomorrow", "2026-10-02", { status: "draft", start_time: "10:00" });
+    const closed = session("closed", "2026-10-02", { status: "completed" });
+    const undated = session("undated", null);
+    const calendar = [closed, old, second, first, undated, draft, past];
+    expect(sessionOrder(calendar, now)).toEqual([draft, first, second, undated, past, old, closed]);
+    expect(calendar[0]).toBe(closed);
+  });
+
+  it("carries fields across a calendar week without copying a published draw or identifiers", () => {
+    const source = session("night", "2026-03-04", { name: "Thursday · Week #9", location: "Park" });
+    expect(nextWeek(source)).toEqual({
+      name: "Thursday · Week 10", status: "draft", scheduled_date: "2026-03-11",
+      court_count: 2, start_time: "12:00", end_time: "14:00", location: "Park",
+    });
+    expect(nextWeek(session("Holiday", "2026-12-28"))).toMatchObject({ name: "Holiday", scheduled_date: "2027-01-04" });
+  });
+
+  it("opens player scoring at the exact game time or the session fallback, leaving reviews available", () => {
+    const game = match("one", first.id);
+    expect(scoringOpensAt(game, first)).toBe(Date.parse("2026-10-02T12:00:00Z"));
+    const timed = { ...game, scheduled_time: "2026-10-02T14:30:00-04:00" };
+    expect(scoringOpensAt(timed, first)).toBe(Date.parse("2026-10-02T18:30:00Z"));
+    expect(scoringOpensAt({ ...timed, status: "score_submitted" }, first)).toBeNull();
+    expect(scoringOpensAt(game)).toBeNull();
+  });
+
+  it("only counts playable matches and separates pending reviews from confirmed results", () => {
+    const games = (["verified", "forfeit", "score_submitted", "disputed", "scheduled", "in_progress", "canceled"] as const)
+      .map(status => match(status, first.id, { status }));
+    expect(sessionProgress(games)).toEqual({ total: 6, review: 2, scheduled: 2, confirmed: 2 });
+    expect(sessionProgress([games[6]]).total).toBe(0);
+  });
+
+  it("catches same-time courts, teams and individual players, allowing untimed rounds and score-only edits", () => {
+    const slot = match("new", first.id, { scheduled_time: "2026-10-02T13:00:00Z", team_a_id: "A", team_b_id: "B" });
+    const busy = match("busy", first.id, { scheduled_time: "2026-10-02T09:00:00-04:00", team_a_id: "B" });
+    expect(matchScheduleConflict(slot, [busy])).toContain("Court 1");
+    expect(matchScheduleConflict({ ...slot, court_number: 2 }, [busy])).toContain("team");
+    expect(matchScheduleConflict({ ...slot, session_id: second.id, team_b_id: "C" }, [busy])).toContain("player");
+    expect(matchScheduleConflict({ ...slot, scheduled_time: null }, [busy])).toBeNull();
+    expect(matchScheduleConflict(slot, [{ ...busy, status: "canceled" }])).toBeNull();
+    expect(matchScheduleConflict({ ...slot, status: "verified" }, [slot, busy], slot)).toBeNull();
+    expect(matchScheduleConflict(slot, [busy], { ...slot, court_number: 2 })).toContain("Court 1");
+  });
+
+  it("allows correcting existing unscheduled results without bypassing new match and season checks", () => {
+    const input = { seasonId: "winter", court: "", players: ["a", null, "b", null], teamA: null, teamB: null,
+      scoreA: "13", scoreB: "11", status: "verified" as const };
+    expect(validateMatchInputs(input)).toContain("session");
+    expect(validateMatchInputs({ ...input, keepUnscheduled: true })).toBeNull();
+    expect(validateMatchInputs({ ...input, session: first, seasonId: "summer" })).toContain("session");
+  });
+
+  it("updates week and season once after review while a scored draft stays hidden", () => {
+    const calendar = [first, second, session("draft", null, { status: "draft" })];
+    const score = { team_a_score: 11, team_b_score: 7, status: "verified" as const };
+    const games = [match("w1", first.id, score), match("w2", second.id, { ...score, status: "disputed" }),
+      match("private", "draft", score)];
+    const record = (id?: string) => computePlayerStandings(
+      visiblePlayerMatches(games, calendar).filter(m => !id || m.session_id === id),
+      player => player, { seasonId: "winter" },
+    ).find(row => row.teamId === "me");
+    expect(record()).toMatchObject({ wins: 1, losses: 0 });
+    expect(record(second.id)).toBeUndefined();
+    games[1] = { ...games[1], status: "verified", team_a_score: 12, team_b_score: 21 };
+    expect(record(second.id)).toMatchObject({ wins: 0, losses: 1 });
+    expect(record()).toMatchObject({ wins: 1, losses: 1, gamesPlayed: 2 });
   });
 });
 

@@ -166,9 +166,15 @@ export async function seedLeagueBrowserSimulation(db: PGlite) {
     "UPDATE leagues SET status='active',visibility='public_future',invite_code='RIVER26' WHERE id=$1",
     [publicLeague]
   );
-  await publicActor(
-    "INSERT INTO league_seasons(league_id,name,status,registration_deadline) VALUES($1,'Winter Doubles','active',CURRENT_DATE+21)",
+  const weeklySeason = (await publicActor<{ id: string }>(
+    "INSERT INTO league_seasons(league_id,name,status,registration_deadline) VALUES($1,'Winter Doubles','active',CURRENT_DATE+21) RETURNING id",
     [publicLeague]
-  );
-  return { league, season, users, handlers };
+  )).rows[0].id;
+  for (const user of [owner, manager, ...players]) {
+    await publicActor(
+      "INSERT INTO league_members(league_id,season_id,user_id,role) VALUES($1,$2,$3,$4)",
+      [publicLeague, weeklySeason, user, players.includes(user) ? "player" : "manager"]
+    );
+  }
+  return { league, season, users, handlers, weeklyLeague: publicLeague };
 }
