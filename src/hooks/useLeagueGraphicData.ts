@@ -1,3 +1,4 @@
+import type { StandingsMode } from '@/lib/leagues/standings';
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthState } from '@/hooks/useAuthState';
@@ -6,7 +7,8 @@ import { computeLeagueGraphicPeriods, type LeagueGraphicSession } from '@/lib/le
 import type { League, LeagueMatch, LeagueTeam } from '@/lib/leagues/types';
 import { leaguePlayerName } from '@/lib/leagues/playerIdentity';
 
-export function useLeagueGraphicData({ league, seasonId, dataVersion, matches, teams, profilesById, enabled }: {
+export function useLeagueGraphicData({ league, seasonId, dataVersion, matches, teams, profilesById, enabled, mode }: {
+  mode: StandingsMode;
   league: Pick<League, 'id' | 'league_type'>;
   seasonId: string;
   dataVersion: number;
@@ -48,12 +50,12 @@ export function useLeagueGraphicData({ league, seasonId, dataVersion, matches, t
   const periods = useMemo(() => {
     if (!active || !query.data) return [];
     return computeLeagueGraphicPeriods({
-      league, seasonId, matches, teams,
+      league, seasonId, matches, teams, mode,
       sessions: query.data.sessions,
       weekByGroup: query.data.weekByGroup,
       nameOf: (id) => leaguePlayerName(profilesById[id]),
     });
-  }, [active, league, matches, profilesById, query.data, seasonId, teams]);
+  }, [active, league, matches, mode, profilesById, query.data, seasonId, teams]);
 
   return { periods, loading: active && query.isPending, error: active ? query.error : null, retry: query.refetch };
 }

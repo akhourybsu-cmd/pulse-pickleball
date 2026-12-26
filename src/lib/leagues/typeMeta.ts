@@ -18,7 +18,7 @@ export interface LeagueTypeMeta {
   label: string;
   /** One-liner shown on cards and in the hero pill. */
   tagline: string;
-  /** 2-3 sentence explanation used in the CreateLeagueDialog card. */
+  /** Format description for league details. */
   description: string;
   /** Concrete example that helps a first-time reader picture it. */
   example: string;
@@ -36,10 +36,8 @@ export const LEAGUE_TYPE_META: Record<LeagueType, LeagueTypeMeta> = {
     key: "singles",
     label: "Singles",
     tagline: "1v1 head-to-head",
-    description:
-      "Every match is one player against one player. Standings track "
-      + "individual records — no teammates, no substitutions.",
-    example: "e.g. Tuesday Night Singles Ladder",
+    description: "Set one player on each side. Each result counts toward individual standings.",
+    example: "e.g. Tuesday Night Singles",
     icon: Zap,
     stripe: "bg-blue-500",
     chip: "bg-blue-500/10 text-blue-500",
@@ -49,9 +47,7 @@ export const LEAGUE_TYPE_META: Record<LeagueType, LeagueTypeMeta> = {
     key: "doubles",
     label: "Doubles",
     tagline: "2v2 with rotating partners or fixed pairs",
-    description:
-      "The classic pickleball format — two teams of two. Great for "
-      + "clubs that want everyone on the court together.",
+    description: "Set your schedule and matchups. Rank fixed teams or track individual records as partners rotate.",
     example: "e.g. Spring Doubles League — Wednesday nights",
     icon: Shuffle,
     stripe: "bg-emerald-500",
@@ -62,9 +58,7 @@ export const LEAGUE_TYPE_META: Record<LeagueType, LeagueTypeMeta> = {
     key: "team",
     label: "Team",
     tagline: "Full rosters, weekly matchups",
-    description:
-      "Multi-player rosters compete week-to-week. Captains manage "
-      + "lineups; a match is a bundle of games between two teams.",
+    description: "Build team rosters, choose captains and schedule head-to-head games for team standings.",
     example: "e.g. Corporate Team Nights, 4-5 players per side",
     icon: Trophy,
     stripe: "bg-primary",
@@ -75,9 +69,7 @@ export const LEAGUE_TYPE_META: Record<LeagueType, LeagueTypeMeta> = {
     key: "flex",
     label: "Flex",
     tagline: "Play on your own schedule",
-    description:
-      "Members are matched, then set up their own court time by the "
-      + "deadline. Perfect for clubs where a fixed night doesn't work.",
+    description: "Publish individual matchups and let players agree on court times. Each player has a season record.",
     example: "e.g. Monthly Flex — play 3 matches by month end",
     icon: Sparkles,
     stripe: "bg-amber-500",
@@ -88,9 +80,7 @@ export const LEAGUE_TYPE_META: Record<LeagueType, LeagueTypeMeta> = {
     key: "ladder",
     label: "Ladder",
     tagline: "Rotating partners, weekly court movement",
-    description:
-      "Play doubles in groups of four, rotating partners within each group. "
-      + "Individual results determine movement between courts each week.",
+    description: "Rotate partners in groups of four. Each batch has three games. Results decide weekly court movement.",
     example: "e.g. Wednesday Doubles Ladder — rotate partners and climb the courts",
     icon: Layers,
     stripe: "bg-violet-500",
@@ -103,3 +93,14 @@ export const LEAGUE_TYPE_META: Record<LeagueType, LeagueTypeMeta> = {
 export const LEAGUE_TYPES: LeagueType[] = [
   "doubles", "singles", "team", "flex", "ladder",
 ];
+
+/** Both self-serve and venue organizers create the same supported league types. */
+export const LEAGUE_FORMATS = ([
+  ["ladder", "Individual doubles ladder", "Rotate partners in fours. Results move players up or down each week."],
+  ["doubles", "Custom doubles", "Set your matchups with fixed teams or rotating partners."],
+  ["singles", "Singles", "Schedule one-on-one games and rank players."],
+  ["team", "Team league", "Assign rosters and captains. Rank teams by results."],
+  ["flex", "Flex league", "Set opponents and leave match times open."],
+] as const).map(([value, label, description]) => ({
+  value, label, description, icon: LEAGUE_TYPE_META[value].icon,
+}));

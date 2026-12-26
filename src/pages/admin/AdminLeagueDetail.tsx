@@ -33,12 +33,10 @@ import { Button } from '@/components/ui/button';
 import { useLeagueActions } from '@/hooks/useLeagueActions';
 import { ActionsTab } from '@/components/admin/leagues/ActionsTab';
 
-interface Counts {
-  seasons: number;
-  members: number;
-  teams: number;
-  sessions: number;
-}
+import { useLeagueSeasons } from "@/hooks/useLeagueSeasons";
+import { useLeagueSeasonProgress } from "@/hooks/useLeagueSeasonProgress";
+import { SeasonSelect } from "@/components/admin/leagues/_shared";
+import { supportsTeams } from "@/lib/leagues/standings";
 
 const playerSectionFor: Partial<Record<ManageTab, PlayerLeagueTab>> = {
   ladder: 'schedule',
@@ -50,6 +48,10 @@ const playerSectionFor: Partial<Record<ManageTab, PlayerLeagueTab>> = {
 
 export default function AdminLeagueDetail() {
   const { leagueId, groupId } = useParams<{ leagueId: string; groupId?: string }>();
+  return <LeagueWorkspace key={`${groupId}:${leagueId}`} leagueId={leagueId} groupId={groupId} />;
+}
+
+function LeagueWorkspace({ leagueId, groupId }: { leagueId?: string; groupId?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   // Self-serve and venue management share the PlayerShell chrome.
@@ -60,7 +62,6 @@ export default function AdminLeagueDetail() {
   const leagueReturn = useReturnNavigation(backHref, groupId ? "Venue leagues" : "All leagues");
   const [loading, setLoading] = useState(true);
   const [league, setLeague] = useState<League | null>(null);
-  const [counts, setCounts] = useState<Counts | null>(null);
   const [managerName, setManagerName] = useState<string | null>(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -73,9 +74,15 @@ export default function AdminLeagueDetail() {
   const bumpDataVersion = () => setDataVersion((v) => v + 1);
   useLeagueLiveRefresh(leagueId, () => {
     bumpDataVersion();
+    void queryClient.invalidateQueries({ queryKey: ['league-progress'] });
+    void queryClient.invalidateQueries({ queryKey: ['league-seasons'] });
     void queryClient.invalidateQueries({ queryKey: ['league-sub-requests'] });
   });
-  const actions = useLeagueActions(leagueId, !!league && !accessDenied && !loading, dataVersion);
+  const managed = league && league.id === leagueId && !accessDenied && !loading ? league : null;
+  const actions = useLeagueActions(leagueId, !!managed, dataVersion);
+  const scope = useLeagueSeasons(managed?.id ?? "");
+  const progress = useLeagueSeasonProgress(managed, scope.seasonId);
+  const counts = progress.data;
 
   // Active tab is synced to the URL (?tab=…) so a refresh keeps your place and
   // organizers can share a link straight to a section. Unknown values fall
@@ -88,13 +95,13 @@ export default function AdminLeagueDetail() {
       : "actions";
   const navigateToTab = useCallback((tab: ManageTab, { seasonId, review, replace }: {
     seasonId?: string;
-    review?: boolean;
+    review?: "disputed" | "score_submitted";
     replace?: boolean;
   } = {}) => {
     const next = new URLSearchParams(searchParams);
     next.set('tab', tab);
     if (seasonId) next.set('season', seasonId);
-    if (review) next.set('review', 'true');
+    if (review) next.set('review', review);
     else next.delete('review');
     navigate({ search: `?${next}`, hash: location.hash }, { state: location.state, replace });
   }, [location.hash, location.state, navigate, searchParams]);
@@ -131,7 +138,7 @@ export default function AdminLeagueDetail() {
     };
     init();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [leagueId]);
+  }, [leagueId, groupId]);
 
   const refresh = async () => {
     if (!leagueId) return;
@@ -187,36 +194,12 @@ export default function AdminLeagueDetail() {
         setManagerName(null);
       }
     }
-    await refetchCounts();
     setLoading(false);
   };
 
-  // Counts-only refetch. Does NOT flip loading, so it can run silently
-  // on any child-tab mutation without collapsing tab state.
-  const refetchCounts = async () => {
-    if (!leagueId) return;
-    const [seasonsQ, membersQ, teamsQ, sessionsQ] = await Promise.all([
-      supabase.from("league_seasons"  as never).select("id", { count: "exact", head: true }).eq("league_id", leagueId),
-      // Roster count excludes the auto-enrolled manager row (season-less,
-      // role='manager'). Managers are only counted here if they've also
-      // been added as a player/captain/sub in a season — a separate row.
-      supabase.from("league_members"  as never).select("id", { count: "exact", head: true }).eq("league_id", leagueId).eq("status", "active").neq("role", "manager"),
-      supabase.from("league_teams"    as never).select("id", { count: "exact", head: true }).eq("league_id", leagueId).eq("status", "active"),
-      supabase.from("league_sessions" as never).select("id", { count: "exact", head: true }).eq("league_id", leagueId),
-    ]);
-    setCounts({
-      seasons: seasonsQ.count ?? 0,
-      members: membersQ.count ?? 0,
-      teams: teamsQ.count ?? 0,
-      sessions: sessionsQ.count ?? 0,
-    });
-  };
-
-  // Every child mutation calls this. We bump the version signal (so
-  // sibling tabs re-run their own reload) AND refetch hero counts.
   const onDataMutated = () => {
     bumpDataVersion();
-    void refetchCounts();
+    void queryClient.invalidateQueries({ queryKey: ['league-progress'] });
     for (const key of ['my-leagues', 'my-upcoming-league-matches', 'player-league-detail', 'league-seasons', 'league-actions', 'league-sub-requests', 'browseable-leagues', 'league-tiebreaks', 'venue-occasions', 'venue-competitions']) {
       void queryClient.invalidateQueries({ queryKey: [key] });
     }
@@ -264,9 +247,8 @@ export default function AdminLeagueDetail() {
   }
 
   const activeTabDef = visibleTabs.find((t) => t.key === activeTab);
-  const isTeamFormat =
-    league.league_type === "doubles" || league.league_type === "team";
-  const selectedSeason = searchParams.get('season');
+  const isTeamFormat = supportsTeams(league.league_type);
+  const selectedSeason = scope.seasonId || searchParams.get('season');
   const returnContext = readReturnContext(location.state);
   const playerPath = playerLeaguePath(league.id);
   const origin = returnContext && new URL(returnContext.to, 'https://pulsepb.com');
@@ -309,9 +291,9 @@ export default function AdminLeagueDetail() {
                 <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-2 lg:mt-3">
                   <LeagueTypeChip type={league.league_type} onHero />
                   <LeagueStatusPill status={league.status} onHero />
-                  <span className="hidden text-xs capitalize text-[color:var(--lg-hero-text-dim)] lg:inline">{league.visibility.replace('_', ' ')}</span>
+                  <span className="hidden text-xs capitalize text-[color:var(--lg-hero-text-dim)] lg:inline">{league.visibility === "public_future" ? "Public" : league.visibility === "admin_only" ? "Admin only" : "Private"}</span>
                   {league.guests_allowed && <span className="hidden text-xs text-[color:var(--lg-hero-text-dim)] lg:inline">Guests allowed</span>}
-                  {league.rating_eligible && <span className="hidden text-xs text-[color:var(--lg-hero-gold)] lg:inline">Rating-eligible</span>}
+                  {league.league_type === "ladder" && league.rating_eligible && <span className="hidden text-xs text-[color:var(--lg-hero-gold)] lg:inline">Rating-eligible</span>}
                 </div>
                 {(league.location || managerName) && <div className="mt-3 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-[color:var(--lg-hero-text-dim)] lg:flex">
                   {league.location && <span className="inline-flex items-center gap-1.5 [overflow-wrap:anywhere]"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden />{league.location}</span>}
@@ -319,7 +301,7 @@ export default function AdminLeagueDetail() {
                 </div>}
               </div>
               {counts && <div className="hidden shrink-0 grid-flow-col gap-5 border-l border-white/15 pl-5 lg:grid xl:gap-8 xl:pl-8">
-                <HeroStat icon={<CalendarDays className="h-3.5 w-3.5" aria-hidden />} label="Seasons" value={counts.seasons} />
+                <HeroStat icon={<CalendarDays className="h-3.5 w-3.5" aria-hidden />} label="Seasons" value={scope.seasons.length} />
                 <HeroStat icon={<Users className="h-3.5 w-3.5" aria-hidden />} label="Roster" value={counts.members} />
                 {isTeamFormat && <HeroStat icon={<UsersRound className="h-3.5 w-3.5" aria-hidden />} label="Teams" value={counts.teams} />}
                 <HeroStat icon={<CalendarClock className="h-3.5 w-3.5" aria-hidden />} label="Sessions" value={counts.sessions} />
@@ -341,16 +323,20 @@ export default function AdminLeagueDetail() {
               </div>
             )}
 
-            <div key={activeTab} className="pulse-panel-in">
+            <div key={`${league.id}:${activeTab}`} className="pulse-panel-in">
               {activeTab === "branding" && <BrandingTab key={league.id} league={league} onRefresh={async () => { await refresh(); onDataMutated(); }} />}
               {activeTab === "actions" && <div className="space-y-3">
-                <ActionsTab query={actions} onMutated={onDataMutated} onNavigate={(tab, seasonId) => navigateToTab(tab, { seasonId, review: tab === 'matches' })} />
-                {league.league_type === 'ladder' && counts && <LeagueSetupChecklist
-                  leagueId={league.id}
-                  seasons={counts.seasons}
-                  members={counts.members}
-                  onGoToTab={setActiveTab}
-                />}
+                <ActionsTab query={actions} onMutated={onDataMutated} onNavigate={(tab, seasonId, review) => navigateToTab(tab, { seasonId, review })} />
+                {scope.error || progress.error ? (
+                  <div role="alert" className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                    Couldn’t check the selected season.
+                    <Button variant="outline" onClick={() => void (scope.error ? scope.retry() : progress.refetch())}>Retry</Button>
+                  </div>
+                ) : scope.season && <>
+                  {scope.seasons.length > 1 && <SeasonSelect seasons={scope.seasons} value={scope.seasonId} onChange={scope.setSeasonId} />}
+                  {counts && <LeagueSetupChecklist key={scope.seasonId} league={league} season={scope.season}
+                    progress={counts} onGoToTab={tab => navigateToTab(tab, { seasonId: scope.seasonId })} />}
+                </>}
               </div>}
               {activeTab === "overview" && (
                 <OverviewTab league={league} onRefresh={refresh} onMutated={onDataMutated} />

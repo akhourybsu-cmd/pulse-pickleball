@@ -15,7 +15,7 @@ import type { LeagueMatch, LeagueTeam } from "@/lib/leagues/types";
 import { haptic } from "@/lib/haptics";
 import { parseWholeNumber, validateScorePair } from '@/lib/leagues/operations';
 import { leagueErrorMessage } from '@/lib/leagues/data';
-import { withAuthDeadline } from '@/lib/authDeadline';
+import { reviewConflict, reviewMatch } from "@/lib/leagues/reviewMatch";
 
 /**
  * Per-match action bar shown to a participant on the player league
@@ -74,7 +74,7 @@ export function LeagueMatchActions({
   }
 
   const iSubmitted = match.score_submitted_by === currentUserId;
-  const iConfirmed = match.verified_by?.includes(currentUserId) ?? false;
+  const iConfirmed = iSubmitted || !!match.verified_by?.includes(currentUserId);
 
   if (match.status === "verified") {
     return (
@@ -128,10 +128,7 @@ export function LeagueMatchActions({
               size="sm" className="play-action h-11 rounded-xl text-sm"
               onClickAsync={async () => {
                 try {
-                  const { error } = await withAuthDeadline((signal) => supabase
-                    .rpc("confirm_league_match_score" as never, { p_match_id: match.id, p_team_a_score: match.team_a_score, p_team_b_score: match.team_b_score } as never)
-                    .abortSignal(signal));
-                  if (error) throw error;
+                  await reviewMatch(match, { action: "confirm" });
                 } catch (error) {
                   toast.error(leagueErrorMessage(error));
                   await onChanged();
@@ -185,7 +182,7 @@ export function LeagueMatchActions({
       {disputeOpen && <DisputeDialog
         open={disputeOpen}
         onOpenChange={setDisputeOpen}
-        matchId={match.id}
+        match={match}
         onDisputed={onChanged}
       />}
     </div>
@@ -235,15 +232,13 @@ function SubmitScoreDialog({
     setSaving(true);
     setErrorMessage(null);
     try {
-      const { error } = await withAuthDeadline((signal) => supabase
-        .rpc("submit_league_match_score", {
-          p_match_id: match.id,
-          p_team_a_score: a,
-          p_team_b_score: b,
-        }).abortSignal(signal));
-      if (error) throw error;
+      await reviewMatch(match, { action: "submit", a, b });
     } catch (error) {
-      setErrorMessage(leagueErrorMessage(error));
+      if (reviewConflict(error)) {
+        toast.error(leagueErrorMessage(error));
+        onOpenChange(false);
+        await onSubmitted();
+      } else setErrorMessage(leagueErrorMessage(error));
       return;
     } finally {
       savingRef.current = false;
@@ -309,11 +304,11 @@ function SubmitScoreDialog({
 }
 
 function DisputeDialog({
-  open, onOpenChange, matchId, onDisputed,
+  open, onOpenChange, match, onDisputed,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
-  matchId: string;
+  match: LeagueMatch;
   onDisputed: () => void | Promise<void>;
 }) {
   const [reason, setReason] = useState("");
@@ -329,14 +324,13 @@ function DisputeDialog({
     setSaving(true);
     setErrorMessage(null);
     try {
-      const { error } = await withAuthDeadline((signal) => supabase
-        .rpc("dispute_league_match", {
-          p_match_id: matchId,
-          p_reason: reason.trim() || null,
-        }).abortSignal(signal));
-      if (error) throw error;
+      await reviewMatch(match, { action: "dispute", reason });
     } catch (error) {
-      setErrorMessage(leagueErrorMessage(error));
+      if (reviewConflict(error)) {
+        toast.error(leagueErrorMessage(error));
+        onOpenChange(false);
+        await onDisputed();
+      } else setErrorMessage(leagueErrorMessage(error));
       return;
     } finally {
       savingRef.current = false;

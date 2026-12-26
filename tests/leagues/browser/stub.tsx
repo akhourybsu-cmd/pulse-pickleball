@@ -32,11 +32,54 @@ if (ladderPreview.has('ladder')) {
   tables.ladder_snapshots=[{id:'result',season_id:'season',player_ids:['owner','player','p3','p4']}];
   tables.league_sessions[0].week_number=1;
 }
+// Variants for testing the same components without changing live leagues.
+for (const format of ["singles", "team", "flex"]) if (ladderPreview.has(format)) league.league_type = format;
+if (ladderPreview.has("rotating") || ["singles", "flex", "ladder"].includes(league.league_type)) {
+  tables.league_teams = [];
+  tables.league_team_members = [];
+  for (const match of tables.league_matches) {
+    match.team_a_id = match.team_b_id = null;
+    if (league.league_type === "singles") {
+      match.player_a_id = "player";
+      match.player_b_id = match.player_d_id = null;
+    }
+  }
+}
+if (ladderPreview.has("mixed")) tables.league_matches.push({
+  ...tables.league_matches[2], id: "rotation", team_a_id: null, team_b_id: null, team_a_score: 0, team_b_score: 11,
+});
+if (ladderPreview.has("live") && league.league_type === "ladder") {
+  tables.ladder_batches[0].status = "in_progress";
+  tables.league_members.find(m => m.user_id === "p4")!.status = "active";
+  tables.ladder_batch_groups = [{ id: "court", batch_id: "batch1", group_index: 1, court_number: 1, wave: 1, player_ids: ["owner","player","p3","p4"] }];
+  tables.league_matches = tables.league_matches.slice(0,3).map((m,i) => ({...m, ladder_game_number: i+1,
+    ladder_batch_group_id: "court", court_number: 1, player_b_id: ["player","p3","p4"][i],
+    player_c_id: ["p3","p4","player"][i], player_d_id: ["p4","player","p3"][i]}));
+}
+if (ladderPreview.has("unconfigured")) {
+  tables.ladder_settings = [];
+  tables.ladder_batches = [];
+  tables.ladder_snapshots = [];
+  tables.league_matches = [];
+}
+if (ladderPreview.has("week2only")) {
+  tables.league_members.find(m => m.user_id === "p4")!.status = "active";
+  tables.league_sessions[0].week_number = 2;
+}
+if (ladderPreview.has("fresh")) {
+  seasons.unshift({...seasons[0], id:"fresh", name:"Winter · New season", status:"draft"});
+}
+if (ladderPreview.has("future")) {
+  const season = tables.league_sessions[0];
+  season.scheduled_date = "2099-09-10";
+  tables.league_sessions.unshift({...season, id:"earlier", name:"Other division", scheduled_date:"2099-09-09"});
+  for (const match of tables.league_matches) match.scheduled_time = null;
+}
 function from(table:string) {
   const filters:((r:Row)=>boolean)[]=[];let single=false;let range:[number,number]=[0,999999];let op='read';let payload:Row|Row[]={};let opts:Row={};
   const q:Row={
     select:(_cols?:string, options:Row={})=>{opts=options;return q},eq:(key:string,val:unknown)=>{filters.push(r=>r[key]===val);return q},
-    neq:(key:string,val:unknown)=>{filters.push(r=>r[key]!==val);return q},in:(key:string,val:unknown[])=>{filters.push(r=>val.includes(r[key]));return q},
+    is:(key:string,val:unknown)=>q.eq(key,val),neq:(key:string,val:unknown)=>{filters.push(r=>r[key]!==val);return q},in:(key:string,val:unknown[])=>{filters.push(r=>val.includes(r[key]));return q},
     not:(key:string,_op:string,val:unknown)=>{filters.push(r=>r[key]!==val);return q},or:()=>q,ilike:()=>q,
     order:()=>q,limit:(n:number)=>{range=[0,n-1];return q},range:(a:number,b:number)=>{range=[a,b];return q},
     abortSignal:()=>q,throwOnError:()=>q,
@@ -46,6 +89,11 @@ function from(table:string) {
     then:(resolve:(result:Row)=>unknown,reject:(e:unknown)=>unknown)=>Promise.resolve().then(()=>{
       const all=tables[table]??[];let rows=all.filter(r=>filters.every(test=>test(r)));
       if(op==='insert'){rows=(Array.isArray(payload)?payload:[payload]).map(p=>({...base,id:crypto.randomUUID(),...p}));tables[table]=[...all,...rows]}
+      if(op==='update' && table==='league_matches' && ladderPreview.has("conflict") && rows.length) {
+        ladderPreview.delete("conflict");
+        Object.assign(rows[0], { status:"verified", team_a_score:11, team_b_score:4, updated_at:new Date().toISOString() });
+        rows=[];
+      }
       if(op==='update'){rows.forEach(r=>Object.assign(r,payload,{updated_at:new Date().toISOString()}))}
       const count=rows.length;rows=rows.slice(range[0],range[1]+1).map(r=>({...r}));
       return {data:opts.head?null:single?rows[0]??null:rows,error:null,count};
@@ -53,7 +101,34 @@ function from(table:string) {
   };return q;
 }
 export const supabase={from,auth:{getUser:async()=>({data:{user:{id:currentUser}},error:null}),getSession:async()=>({data:{session:{user:{id:currentUser}}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},
-  rpc:async(name:string)=>({data:name==='is_league_admin'?currentUser==='owner'||currentUser==='assistant':[],error:null}),
+  rpc:(name:string,args?:Row)=>{
+    const request = Promise.resolve().then(() => {
+    if (name === "apply_league_match_review") {
+      const match = tables.league_matches.find(m => m.id === args?.p_match_id);
+      if (!match || !args) return {data:null,error:{message:"Unavailable"}};
+      if (ladderPreview.has("conflict")) {
+        ladderPreview.delete("conflict");
+        Object.assign(match, { team_b_score:4, updated_at:new Date().toISOString() });
+      }
+      if (args.p_expected_updated_at !== match.updated_at) return {data:null,error:{code:"40001",message:"This match changed."}};
+      const action = args.p_action;
+      if (action === "dispute") Object.assign(match,{status:"disputed",dispute_reason:args.p_reason});
+      else if (action === "forfeit") Object.assign(match,{status:"forfeit",forfeit_winner_team_id:args.p_winner_team_id,team_a_score:null,team_b_score:null});
+      else Object.assign(match, {status: action === "submit" ? "score_submitted" : "verified",
+        team_a_score:args.p_team_a_score,team_b_score:args.p_team_b_score,verified_by:[currentUser],score_submitted_by:currentUser});
+      match.updated_at=new Date().toISOString();
+      return {data:true,error:null};
+    }
+    if (name==="get_league_creation_capacity") return {data:[{owned:0,max_leagues:1,remaining:1,is_admin:false}],error:null};
+    if (name==="create_league") {
+      Object.assign(league,{name:args?.p_name,league_type:args?.p_league_type,status:"draft"});
+      for (const key of Object.keys(tables)) if (key!=="leagues" && key!=="profiles_public") tables[key]=[];
+      return {data:league.id,error:null};
+    }
+    return {data:name==='is_league_admin'?currentUser==='owner'||currentUser==='assistant':[],error:null};
+    });
+    return Object.assign(request, { abortSignal: () => request });
+  },
   functions:{invoke:async()=>({data:null,error:Object.assign(new Error('Edge Function returned a non-2xx status code'),{
     context:Response.json({error:'Activate the league and season before starting or advancing its ladder'},{status:400}),
   })})},channel:()=>{const c={on:()=>c,subscribe:()=>c};return c},removeChannel:async()=>{},

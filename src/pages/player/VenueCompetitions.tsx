@@ -1,3 +1,4 @@
+import { LEAGUE_FORMATS } from "@/lib/leagues/typeMeta";
 import { useParentNavigation } from "@/hooks/useReturnNavigation";
 import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
 import { VenueAdminPageHeader } from "@/components/venue/VenueAdminPageHeader";
@@ -180,9 +181,7 @@ export default function VenueCompetitions() {
             <article key={l.id} className="min-w-0 rounded-2xl border bg-card p-5">
               <LeagueBrandMark name={l.name} branding={l.branding} className="mb-3 h-14 w-14 text-[56px]" />
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {l.league_type === "ladder"
-                  ? "Individual doubles ladder"
-                  : l.league_type}{" "}
+                {LEAGUE_FORMATS.find(option => option.value === l.league_type)?.label ?? l.league_type}{" "}
                 · {l.status}
               </p>
               <h2 className="mt-2 break-words text-xl font-semibold [overflow-wrap:anywhere]">{l.name}</h2>
@@ -317,11 +316,11 @@ export default function VenueCompetitions() {
                     value={type}
                     onChange={(e) => setType(e.target.value)}
                   >
-                    <option value="ladder">Individual doubles ladder</option>
-                    <option value="doubles">
-                      Basic league · manual schedule
-                    </option>
+                    {LEAGUE_FORMATS.map(option => (
+                      <option value={option.value} key={option.value}>{option.label}</option>
+                    ))}
                   </select>
+                  <p className="text-sm text-muted-foreground">{LEAGUE_FORMATS.find(format => format.value === type)?.description}</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="league-description">Description</Label>

@@ -11,7 +11,7 @@ import { EmptyState, TabSkeleton } from './_shared';
 
 export function ActionsTab({ query, onNavigate, onMutated, onReview }: {
   query: ReturnType<typeof useLeagueActions>;
-  onNavigate: (tab: ManageTab, seasonId?: string) => void; onMutated: () => void;
+  onNavigate: (tab: ManageTab, seasonId?: string, review?: "disputed" | "score_submitted") => void; onMutated: () => void;
   onReview?: (request: SubRequest) => void;
 }) {
   const [review, setReview] = useState<SubRequest | null>(null);
@@ -35,11 +35,11 @@ export function ActionsTab({ query, onNavigate, onMutated, onReview }: {
     </ul></section>}
     {data.seasons.map(season => {
       const items = [
-        { label: 'Score disputes', hint: 'Review the reported issue and confirm the correct result.', count: data.disputes.filter(m => m.season_id === season.id).length, tab: 'matches' as ManageTab },
-        { label: 'Submitted scores', hint: 'Awaiting confirmation. Review results if players need help.', count: data.scores.filter(m => m.season_id === season.id).length, tab: 'matches' as ManageTab },
+        { label: 'Score disputes', review: 'disputed' as const, hint: 'Review the reported issue and confirm the correct result.', count: data.disputes.filter(m => m.season_id === season.id).length, tab: 'matches' as ManageTab },
+        { label: 'Submitted scores', review: 'score_submitted' as const, hint: 'Awaiting confirmation. Review results if players need help.', count: data.scores.filter(m => m.season_id === season.id).length, tab: 'matches' as ManageTab },
         { label: 'Player approvals', hint: 'Review pending players and activate their season membership.', count: data.members.filter(m => m.season_id === season.id).length, tab: 'members' as ManageTab },
       ].filter(item => item.count);
-      return items.length ? <section key={season.id} className="lg-card p-4 sm:p-5"><h3 className="mb-2 text-base font-semibold break-words">{season.name}</h3><ul className="divide-y divide-border">{items.map(item => <li key={item.label} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-semibold">{item.label} · {item.count}</p><p className="text-sm text-muted-foreground">{item.hint}</p></div><Button variant="outline" className="h-11 rounded-xl" onClick={() => onNavigate(item.tab, season.id)}>Review {item.label.toLowerCase()}<ArrowRight className="h-4 w-4" /></Button></li>)}</ul></section> : null;
+      return items.length ? <section key={season.id} className="lg-card p-4 sm:p-5"><h3 className="mb-2 text-base font-semibold break-words">{season.name}</h3><ul className="divide-y divide-border">{items.map(item => <li key={item.label} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="font-semibold">{item.label} · {item.count}</p><p className="text-sm text-muted-foreground">{item.hint}</p></div><Button variant="outline" className="h-11 rounded-xl" onClick={() => onNavigate(item.tab, season.id, item.review)}>Review {item.label.toLowerCase()}<ArrowRight className="h-4 w-4" /></Button></li>)}</ul></section> : null;
     })}
     {review && <ReviewSubRequestDialog request={review} playerName={nameOf(review.player_id)} onClose={() => setReview(null)} onMutated={onMutated} />}
   </div>;

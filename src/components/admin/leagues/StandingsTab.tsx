@@ -2,34 +2,24 @@ import { useLeagueWorkspace } from '@/hooks/useLeagueWorkspace';
 import { useLeagueGraphicData } from '@/hooks/useLeagueGraphicData';
 import { useLeagueSeasons } from '@/hooks/useLeagueSeasons';
 import { leagueErrorMessage } from '@/lib/leagues/data';
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import { Trophy } from "lucide-react";
-import {
-  computePlayerStandings, computeTeamStandings,
-} from "@/lib/leagues/standings";
-import { resolvePlayerName } from "@/lib/matchDisplay";
+import { useLeagueStandings } from "@/hooks/useLeagueStandings";
+import { StandingsSwitcher } from "@/components/leagues/StandingsSwitcher";
 import { substitutePlayerIds } from '@/lib/leagues/playerIdentity';
 import { StandingsTable } from "@/components/leagues/StandingsTable";
 import { EmptyState, TabSkeleton, LeagueTabProps, SeasonSelect } from "./_shared";
 import { WeeklyGraphicDialog } from "./WeeklyGraphicDialog";
 
 export function StandingsTab({ league, dataVersion, onNavigate }: LeagueTabProps) {
-  const isTeamMode =
-    league.league_type === "doubles" || league.league_type === "team";
   const { seasons, seasonId, season, setSeasonId, loading: seasonsLoading, error: seasonsError, retry } = useLeagueSeasons(league.id, dataVersion);
   const { matches, teams, profilesById, substitutions, loading: rowsLoading, error: rowsError, reload } = useLeagueWorkspace(league.id, seasonId, dataVersion, ['matches', 'teams']);
   const loading = seasonsLoading || rowsLoading;
   const error = seasonsError ?? rowsError;
   const [graphicOpen, setGraphicOpen] = useState(false);
-  const graphic = useLeagueGraphicData({ league, seasonId, dataVersion, matches, teams, profilesById, enabled: graphicOpen });
-  const rows = useMemo(() => {
-    if (isTeamMode) {
-      return computeTeamStandings(matches, teams, { seasonId: seasonId || undefined });
-    }
-    return computePlayerStandings(matches, (id) => profilesById[id] ? resolvePlayerName(profilesById[id]) : "Player", {
-      seasonId: seasonId || undefined,
-    });
-  }, [matches, teams, profilesById, seasonId, isTeamMode]);
+  const board = useLeagueStandings(league.league_type, seasonId, matches, teams, profilesById);
+  const isTeamMode = board.mode === "teams";
+  const graphic = useLeagueGraphicData({ league, seasonId, dataVersion, matches, teams, profilesById, mode: board.mode, enabled: graphicOpen });
 
   if (error) return <EmptyState title="Couldn't load this season" desc={leagueErrorMessage(error)} action={{ label: 'Try again', onClick: () => { void retry(); void reload(); } }} />;
   if (loading) return <TabSkeleton lines={4} />;
@@ -70,15 +60,16 @@ export function StandingsTab({ league, dataVersion, onNavigate }: LeagueTabProps
         />
       </div>
 
-      <p className="text-xs text-muted-foreground">
+      <StandingsSwitcher {...board} />
+      <p className="text-sm text-muted-foreground">
         {isTeamMode
-          ? "Team standings from confirmed scores. Sort: wins → head-to-head → point differential → win %."
-          : "Individual standings from confirmed scores. Sort: wins → head-to-head (pairwise ties) → point differential → win %."}
+          ? "Confirmed team results ranked by wins, head-to-head, point difference and win percentage."
+          : "Confirmed player results ranked by wins, head-to-head for two-way ties, point difference and win percentage."}
       </p>
 
       <StandingsTable
-        rows={rows}
-        substituteIds={isTeamMode ? undefined : substitutePlayerIds(matches.filter(m => m.status === 'verified'), substitutions)}
+        rows={board.rows}
+        substituteIds={isTeamMode ? undefined : substitutePlayerIds(board.matches.filter(m => m.status === 'verified'), substitutions)}
         nameHeader={isTeamMode ? "Team" : "Player"}
         emptyMessage="No completed matches in this season yet."
       />

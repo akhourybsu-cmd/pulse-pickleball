@@ -1,9 +1,10 @@
 import { useLeagueWorkspace } from '@/hooks/useLeagueWorkspace';
+import { matchesFilter, matchQueue, type MatchFilter } from "@/lib/leagues/matchQueue";
 import { parseWholeNumber, validateMatchInputs, validateScorePair } from '@/lib/leagues/operations';
 import { useLeagueSeasons } from '@/hooks/useLeagueSeasons';
 import { leagueErrorMessage } from '@/lib/leagues/data';
 import { useEffect, useId, useRef, useState } from "react";
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -38,7 +39,7 @@ import { leaguePlayerName, matchPlayerLabel } from '@/lib/leagues/playerIdentity
 import type { LeagueMatchSubstitution } from '@/lib/leagues/types';
 import { sideName } from "@/lib/leagues/matchSides";
 import { cn } from "@/lib/utils";
-import { withAuthDeadline } from "@/lib/authDeadline";
+import { reviewConflict, reviewMatch } from "@/lib/leagues/reviewMatch";
 import {
   EmptyState, TabSkeleton, LeagueTabProps,
   FormShell, FormSection, FormRow, FIELD_H, SeasonSelect,
@@ -63,7 +64,7 @@ const STATUS_TONE: Record<LeagueMatchStatus, string> = {
 };
 
 export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: LeagueTabProps) {
-  const { seasons, seasonId, setSeasonId, loading: seasonsLoading, error: seasonsError, retry } = useLeagueSeasons(league.id, dataVersion);
+  const { seasons, season, seasonId, setSeasonId, loading: seasonsLoading, error: seasonsError, retry } = useLeagueSeasons(league.id, dataVersion);
   const { matches, members: seasonMembers, teams, sessions, profilesById, substitutions, loading: rowsLoading, error: rowsError, reload } = useLeagueWorkspace(league.id, seasonId, dataVersion, ['matches', 'members', 'teams', 'sessions']);
   const loading = seasonsLoading || rowsLoading;
   const error = seasonsError ?? rowsError;
@@ -71,17 +72,59 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<LeagueMatch | null>(null);
-  const [params] = useSearchParams();
-  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "needs_review" | "done">(params.get('review') === 'true' ? 'needs_review' : 'all');
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const review = params.get("review");
+  const statusFilter: MatchFilter = review === "score_submitted" || review === "disputed" || review === "open" || review === "done"
+    ? review : review === "true" ? "needs_review" : "all";
+  const setStatusFilter = (filter: MatchFilter) => {
+    const next = new URLSearchParams(params);
+    if (filter === "all") next.delete("review");
+    else next.set("review", filter === "needs_review" ? "true" : filter);
+    setParams(next, { replace: true, state: location.state, preventScrollReset: true });
+    setCollapsedDays({});
+  };
+  const ladder = league.league_type === "ladder";
+  const finished = league.status === "archived" || season?.status === "completed" || season?.status === "archived";
+  const availableSessions = sessions.filter(s => s.status === "published" || s.status === "draft");
   const [query, setQuery] = useState("");
   const [collapsedDays, setCollapsedDays] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setQuery("");
+    setCollapsedDays({});
+    setEditing(null);
+    setCreateOpen(false);
+  }, [seasonId]);
+
+  const nameOf = (id: string | null): string | null =>
+    id ? (profilesById[id] ? resolvePlayerName(profilesById[id]) : null) : null;
+
+  const q = query.trim().toLowerCase();
+  const inQuery = (m: LeagueMatch) => {
+    if (!q) return true;
+    const teamA = teams.find((t) => t.id === m.team_a_id)?.name ?? "";
+    const teamB = teams.find((t) => t.id === m.team_b_id)?.name ?? "";
+    const names = [
+      teamA, teamB, sessions.find(s => s.id === m.session_id)?.name,
+      nameOf(m.player_a_id), nameOf(m.player_b_id),
+      nameOf(m.player_c_id), nameOf(m.player_d_id),
+      m.court_number ? `court ${m.court_number}` : "",
+    ].filter(Boolean).join(" ").toLowerCase();
+    return names.includes(q);
+  };
+
+  const visible = matches.filter(m => matchesFilter(m, statusFilter) && inQuery(m));
+  const { groups, dayKeys, ordered } = matchQueue(visible, sessions, collapsedDays);
+  const disputes = ordered.filter(m => m.status === "disputed");
+  const current = editing && matches.find(m => m.id === editing.id);
+  const stale = !!editing && (!current || current.updated_at !== editing.updated_at);
 
 
 
   if (error) return <EmptyState title="Couldn't load this season" desc={leagueErrorMessage(error)} action={{ label: 'Try again', onClick: () => { void retry(); void reload(); } }} />;
   if (loading) return <TabSkeleton lines={3} />;
   if (seasons.length === 0) {
-    return <EmptyState title="Create a season first" desc="Matches belong to a session, which belongs to a season." />;
+    return <EmptyState title="Create a season first" desc="Choose a season before scheduling games." action={onNavigate && { label: "Set up season", onClick: () => onNavigate("seasons") }} />;
   }
 
   return (
@@ -106,39 +149,32 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         <SeasonSelect seasons={seasons} value={seasonId} onChange={setSeasonId} className="flex-1" />
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        {!ladder && !finished && availableSessions.length > 0 && <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
-            <Button size="sm" disabled={sessions.length === 0} className="h-11 px-4 shrink-0 font-bold">
+            <Button size="sm" className="h-11 px-4 shrink-0 font-bold">
               <Plus className="w-4 h-4 mr-1.5" />New match
             </Button>
           </DialogTrigger>
-          {createOpen && seasonId && sessions.length > 0 && (
+          {createOpen && seasonId && (
             <MatchEditor
               mode="create"
               league={league} seasonId={seasonId}
-              sessions={sessions} teams={teams} members={members} profilesById={profilesById}
+              sessions={availableSessions} teams={teams.filter(t => t.status === "active")} members={members} profilesById={profilesById}
               initial={null}
               substitutions={substitutions}
               onDone={async () => { setCreateOpen(false); await reload(); onMutated(); }}
             />
           )}
-        </Dialog>
+        </Dialog>}
       </div>
-      {sessions.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          Create a session on the Sessions tab before scheduling matches.
-        </p>
+      {!ladder && !finished && !availableSessions.length && onNavigate && (
+        <Button className="h-11" onClick={() => onNavigate("sessions")}>Plan a session<ChevronRight className="size-4" /></Button>
       )}
 
-      {/* Disputed matches need admin attention. Bright red-tinted banner
-          + a jump link that scrolls to the first disputed row. */}
-      {matches.filter((m) => m.status === "disputed").length > 0 && (
+      {disputes.length > 0 && (
         <button
           type="button"
-          onClick={() => {
-            const first = matches.find((m) => m.status === "disputed");
-            if (first) setEditing(first);
-          }}
+          onClick={() => setEditing(disputes[0])}
           className="w-full flex items-center gap-3 rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-left hover:bg-destructive/10 transition-colors"
         >
           <div className="h-9 w-9 rounded-lg bg-destructive/15 flex items-center justify-center shrink-0">
@@ -146,10 +182,10 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold text-destructive">
-              {matches.filter((m) => m.status === "disputed").length} disputed match{matches.filter((m) => m.status === "disputed").length === 1 ? "" : "es"} need review
+              {disputes.length === 1 ? "1 disputed match needs review" : `${disputes.length} disputed matches need review`}
             </div>
             <div className="text-xs text-destructive/80 mt-0.5">
-              Tap to open the first one and resolve
+              {disputes.length === 1 ? "Review the score" : "Review the first dispute"}
             </div>
           </div>
           <ChevronRight className="w-4 h-4 text-destructive shrink-0" />
@@ -160,75 +196,10 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
         <EmptyState
           icon={<Swords className="w-5 h-5" />}
           title="No league matches yet"
-          desc={sessions.length > 0 ? "Schedule the first match to seed a session." : undefined}
+          desc={finished ? "There are no games recorded for this season." : ladder ? "Generate matchups from Ladder & weeks." : "Plan a session, then choose opponents and courts."}
+          action={ladder && !finished && onNavigate ? { label: "Open ladder", onClick: () => onNavigate("ladder") } : undefined}
         />
       ) : (() => {
-        // Deterministic ordering: by day (asc), then court (asc, null last),
-        // then scheduled_time, then id. Edits never re-shuffle the list.
-        const nameOf = (id: string | null): string | null =>
-          id ? (profilesById[id] ? resolvePlayerName(profilesById[id]) : null) : null;
-
-        const inFilter = (m: LeagueMatch) => {
-          if (statusFilter === "all") return true;
-          if (statusFilter === "open") return m.status === "scheduled" || m.status === "in_progress";
-          if (statusFilter === "needs_review") return m.status === "disputed" || m.status === "score_submitted";
-          if (statusFilter === "done") return m.status === "verified" || m.status === "forfeit" || m.status === "canceled";
-          return true;
-        };
-        const q = query.trim().toLowerCase();
-        const inQuery = (m: LeagueMatch) => {
-          if (!q) return true;
-          const teamA = teams.find((t) => t.id === m.team_a_id)?.name ?? "";
-          const teamB = teams.find((t) => t.id === m.team_b_id)?.name ?? "";
-          const names = [
-            teamA, teamB,
-            nameOf(m.player_a_id), nameOf(m.player_b_id),
-            nameOf(m.player_c_id), nameOf(m.player_d_id),
-            m.court_number ? `court ${m.court_number}` : "",
-          ].filter(Boolean).join(" ").toLowerCase();
-          return names.includes(q);
-        };
-
-        const visible = matches.filter((m) => inFilter(m) && inQuery(m));
-
-        // Group by week (session) first, falling back to scheduled_time day
-        // when a match hasn't been tied to a week yet.
-        const groups = new Map<string, LeagueMatch[]>();
-        visible.forEach((m) => {
-          const key = m.session_id
-            ? `session:${m.session_id}`
-            : m.scheduled_time
-              ? `day:${new Date(m.scheduled_time).toISOString().slice(0, 10)}`
-              : "unscheduled";
-          if (!groups.has(key)) groups.set(key, []);
-          groups.get(key)!.push(m);
-        });
-        // Within each group, court asc (null last) then scheduled_time then id
-        // — stable across edits.
-        groups.forEach((list) => list.sort((a, b) => {
-          const ac = a.court_number ?? Number.POSITIVE_INFINITY;
-          const bc = b.court_number ?? Number.POSITIVE_INFINITY;
-          if (ac !== bc) return ac - bc;
-          const at = a.scheduled_time ? Date.parse(a.scheduled_time) : 0;
-          const bt = b.scheduled_time ? Date.parse(b.scheduled_time) : 0;
-          if (at !== bt) return at - bt;
-          return a.id.localeCompare(b.id);
-        }));
-
-        const keySortDate = (key: string): string => {
-          if (key.startsWith("day:")) return key.slice(4);
-          if (key.startsWith("session:")) {
-            const sess = sessions.find((s) => s.id === key.slice(8));
-            return sess?.scheduled_date ?? "9999-12-31";
-          }
-          return "9999-12-32";
-        };
-        const dayKeys = Array.from(groups.keys()).sort((a, b) => {
-          if (a === "unscheduled") return 1;
-          if (b === "unscheduled") return -1;
-          return keySortDate(a).localeCompare(keySortDate(b));
-        });
-
         const totals = {
           all: matches.length,
           open: matches.filter((m) => m.status === "scheduled" || m.status === "in_progress").length,
@@ -247,14 +218,15 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
                   ["all", "All", totals.all],
                   ["open", "Scheduled", totals.open],
                   ["needs_review", "Needs review", totals.needs_review],
-                  ["done", "Completed", totals.done],
+                  ["done", "Closed", totals.done],
                 ] as const).map(([key, label, count]) => (
                   <button
                     key={key}
                     type="button"
                     onClick={() => setStatusFilter(key)}
+                    aria-pressed={statusFilter === key}
                     className={cn(
-                      "h-8 px-3 rounded-full text-xs font-semibold border transition-colors inline-flex items-center gap-1.5",
+                      "min-h-11 px-3 rounded-full text-xs font-semibold border transition-colors inline-flex items-center gap-1.5",
                       statusFilter === key
                         ? "bg-primary text-primary-foreground border-primary"
                         : "bg-card border-border/60 text-muted-foreground hover:text-foreground hover:border-border",
@@ -273,12 +245,19 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
                 <Input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search team, player, court…"
-                  className="h-8 pl-8 text-xs"
+                  aria-label="Search matches"
+                  placeholder="Player, team, session or court"
+                  className="h-11 pl-8 text-base sm:text-sm"
                 />
               </div>
             </div>
 
+            {(statusFilter === "disputed" || statusFilter === "score_submitted") && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-2 text-sm">
+                <span className="font-semibold">{statusFilter === "disputed" ? "Score disputes" : "Submitted scores"} · {visible.length}</span>
+                <Button variant="ghost" size="sm" onClick={() => setStatusFilter("all")}>Show all matches</Button>
+              </div>
+            )}
             {visible.length === 0 ? (
               <EmptyState
                 icon={<Swords className="w-5 h-5" />}
@@ -313,7 +292,8 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
                       <button
                         type="button"
                         onClick={() => setCollapsedDays((s) => ({ ...s, [key]: !collapsed }))}
-                        className="w-full flex items-center gap-2 mb-2 group"
+                        aria-expanded={!collapsed}
+                        className="min-h-11 w-full flex items-center gap-2 mb-2 group"
                       >
                         <ChevronDown className={cn(
                           "w-4 h-4 text-muted-foreground transition-transform",
@@ -408,7 +388,7 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
       {editing && (
         <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
           <MatchEditor
-            key={editing.id}
+            key={`${editing.id}:${editing.updated_at}`}
             mode="edit"
             league={league} seasonId={seasonId as string}
             sessions={sessions} teams={teams} members={members} profilesById={profilesById}
@@ -416,23 +396,16 @@ export function MatchesTab({ league, dataVersion, onMutated, onNavigate }: Leagu
             substitutions={substitutions}
             onDone={async () => { setEditing(null); await reload(); onMutated(); }}
             onSaved={async (saved) => { await reload(); onMutated(); setEditing(saved); }}
+            stale={stale}
+            onReload={() => { setEditing(null); void reload(); }}
             onSaveAndNext={async (saved) => {
-              await reload();
+              const index = ordered.findIndex(m => m.id === saved.id);
+              const remaining = index < 0 ? [] : ordered.slice(index + 1);
+              const fresh = await reload();
               onMutated();
-              // Find the next match in the current stable order (court asc within its group).
-              // Use the freshly-sorted visible list from state — edits don't reshuffle.
-              const ordered = [...matches].sort((a, b) => {
-                const ak = a.session_id ?? a.scheduled_time?.slice(0, 10) ?? "~";
-                const bk = b.session_id ?? b.scheduled_time?.slice(0, 10) ?? "~";
-                if (ak !== bk) return ak.localeCompare(bk);
-                const ac = a.court_number ?? Number.POSITIVE_INFINITY;
-                const bc = b.court_number ?? Number.POSITIVE_INFINITY;
-                if (ac !== bc) return ac - bc;
-                return a.id.localeCompare(b.id);
-              });
-              const idx = ordered.findIndex((m) => m.id === saved.id);
-              const next = idx >= 0 && idx < ordered.length - 1 ? ordered[idx + 1] : null;
-              setEditing(next);
+              const byId = new Map(fresh.data?.matches.map(m => [m.id, m]));
+              const next = remaining.map(m => byId.get(m.id)).find(row => row && matchesFilter(row, statusFilter) && inQuery(row));
+              setEditing(!fresh.error && next ? next : null);
             }}
           />
         </Dialog>
@@ -467,7 +440,7 @@ function TeamCell({
 /* ---------- match editor (create + edit) ---------- */
 
 function MatchEditor({
-  mode, league, seasonId, sessions, teams, members, profilesById, initial, onDone,
+  mode, league, seasonId, sessions, teams, members, profilesById, stale, onReload, initial, onDone,
   onSaved, onSaveAndNext, substitutions,
 }: {
   mode: "create" | "edit";
@@ -483,10 +456,13 @@ function MatchEditor({
   /** Edit mode: called after save; parent keeps the dialog open. */
   onSaved?: (saved: LeagueMatch) => Promise<void> | void;
   /** Edit mode: called to advance to the next match after save. */
+  stale?: boolean;
+  onReload?: () => void;
   onSaveAndNext?: (saved: LeagueMatch) => Promise<void> | void;
 }) {
   const isTeamMode =
     league.league_type === "doubles" || league.league_type === "team";
+  const singles = league.league_type === "singles" && !initial?.player_b_id && !initial?.player_d_id;
   const [resolveOpen, setResolveOpen] = useState(false);
   const [forfeitOpen, setForfeitOpen] = useState(false);
   const [sessionId, setSessionId] = useState(initial?.session_id ?? sessions[0]?.id ?? "");
@@ -506,7 +482,7 @@ function MatchEditor({
   const [saving, setSaving] = useState(false);
 
   const doSave = async (): Promise<LeagueMatch | null> => {
-    if (saving) return null;
+    if (saving || stale) return null;
     if (!sessionId) { toast.error("Session required"); return null; }
     if (isTeamMode && teamAId !== "none" && teamBId !== "none" && teamAId === teamBId) {
       toast.error("Team A and Team B must be different"); return null;
@@ -543,11 +519,13 @@ function MatchEditor({
 
     const q = mode === "create"
       ? supabase.from("league_matches" as never).insert(payload as never).select().single()
-      : supabase.from("league_matches" as never).update(payload as never).eq("id", initial!.id).select().single();
+      : supabase.from("league_matches" as never).update(payload as never).eq("id", initial!.id)
+        .eq("updated_at", initial!.updated_at).select().maybeSingle();
 
     const { data, error } = await q;
     if (error || !data) {
-      toast.error(error?.message ?? "Save failed");
+      toast.error(error?.message ?? "This match changed or is no longer available. Reopen it to review the current result.");
+      if (!error && mode === "edit") onReload?.();
       setSaving(false);
       return null;
     }
@@ -621,22 +599,27 @@ function MatchEditor({
         primaryLabel={mode === "create" ? "Save match" : "Save changes"}
         primaryLoading={saving}
         onPrimary={submit}
+        primaryDisabled={stale}
         secondary={mode === "edit" && onSaveAndNext ? (
           <Button
             type="button"
             variant="outline"
             className="h-12"
-            disabled={saving}
+            disabled={saving || stale}
             onClick={submitAndNext}
           >
             Save & next <ChevronRight className="w-4 h-4 ml-1" />
           </Button>
         ) : undefined}
       >
+        {stale && <div role="alert" className="space-y-2 rounded-xl border border-border bg-muted p-3 text-sm">
+          <p>This match changed. Review the latest result before making edits.</p>
+          <Button type="button" variant="outline" onClick={onReload}>Reload matches</Button>
+        </div>}
         <FormSection label="When & where">
           <FormRow label="Session">
             <Select value={sessionId} onValueChange={setSessionId}>
-              <SelectTrigger className={FIELD_H}><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Session" className={FIELD_H}><SelectValue /></SelectTrigger>
               <SelectContent className="league-menu">
                 {sessions.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
@@ -648,11 +631,11 @@ function MatchEditor({
           </FormRow>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <FormRow label="Court #">
-              <Input type="number" min="1" value={courtNumber}
+              <Input aria-label="Court number" inputMode="numeric" type="number" min="1" value={courtNumber}
                 onChange={(e) => setCourtNumber(e.target.value)} className={FIELD_H} />
             </FormRow>
             <FormRow label="Scheduled at">
-              <Input type="datetime-local" value={scheduledTime}
+              <Input aria-label="Scheduled at" type="datetime-local" value={scheduledTime}
                 onChange={(e) => setScheduledTime(e.target.value)} className={FIELD_H} />
             </FormRow>
           </div>
@@ -670,7 +653,7 @@ function MatchEditor({
                     {side.label}
                   </div>
                   <Select value={side.val} onValueChange={side.set}>
-                    <SelectTrigger className="h-9"><SelectValue placeholder="Pick team" /></SelectTrigger>
+                    <SelectTrigger aria-label={side.label} className="h-11"><SelectValue placeholder="Pick team" /></SelectTrigger>
                     <SelectContent className="league-menu">
                       <SelectItem value="none">Empty</SelectItem>
                       {teams.map((t) => (
@@ -698,9 +681,9 @@ function MatchEditor({
                 <div className="text-xs font-black uppercase tracking-wider text-muted-foreground">
                   {side.label}
                 </div>
-                {side.slots.map((slot, i) => (
+                {side.slots.slice(0, singles ? 1 : 2).map((slot, i) => (
                   <Select key={i} value={slot.val} onValueChange={slot.set}>
-                    <SelectTrigger className="h-9"><SelectValue placeholder="Add player" /></SelectTrigger>
+                    <SelectTrigger aria-label={`${side.label} player ${i + 1}`} className="h-11"><SelectValue placeholder="Add player" /></SelectTrigger>
                     <SelectContent className="league-menu">
                       <SelectItem value="none">Empty</SelectItem>
                       {slot.val !== 'none' && !playerPool.some(p => p.id === slot.val) && <SelectItem value={slot.val}>{nameOf(slot.val)} · assigned to this match</SelectItem>}
@@ -715,8 +698,8 @@ function MatchEditor({
           </div>
           <p className="text-xs text-muted-foreground">
             {isTeamMode
-              ? "Pick the two teams. Player slots are optional and track who actually played."
-              : "One player per side for singles, two for doubles. Only active league members appear."}
+              ? "Pick two teams for team standings. Leave both teams empty and assign players for individual standings."
+              : singles ? "Choose one player on each side." : "Choose a different player for each spot."}
           </p>
 
 
@@ -727,7 +710,7 @@ function MatchEditor({
                 <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground truncate mb-1">
                   {sideAName}
                 </div>
-                <Input type="number" min="0" inputMode="numeric" value={teamAScore}
+                <Input type="number" min="0" inputMode="numeric" value={teamAScore} aria-label={`Score for ${sideAName}`}
                   onChange={(e) => setTeamAScore(e.target.value)} placeholder="—"
                   className="h-14 text-center text-3xl font-black tabular-nums" />
               </div>
@@ -736,7 +719,7 @@ function MatchEditor({
                 <div className="text-xs font-bold uppercase tracking-wide text-muted-foreground truncate mb-1">
                   {sideBName}
                 </div>
-                <Input type="number" min="0" inputMode="numeric" value={teamBScore}
+                <Input type="number" min="0" inputMode="numeric" value={teamBScore} aria-label={`Score for ${sideBName}`}
                   onChange={(e) => setTeamBScore(e.target.value)} placeholder="—"
                   className="h-14 text-center text-3xl font-black tabular-nums" />
               </div>
@@ -750,7 +733,7 @@ function MatchEditor({
 
         <FormSection label="Status">
           <Select value={status} onValueChange={(v) => setStatus(v as LeagueMatchStatus)}>
-            <SelectTrigger className={FIELD_H}><SelectValue /></SelectTrigger>
+            <SelectTrigger aria-label="Match status" className={FIELD_H}><SelectValue /></SelectTrigger>
             <SelectContent className="league-menu">
               <SelectItem value="scheduled">Scheduled</SelectItem>
               <SelectItem value="in_progress">In progress</SelectItem>
@@ -765,23 +748,23 @@ function MatchEditor({
 
         {/* Admin escape hatches — kept out of the footer so an accidental
             tap can't nuke a match. */}
-        {showAdminActions && initial && (
+        {showAdminActions && !stale && initial && (
           <FormSection label="Admin actions">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {(initial.status === "disputed" || initial.status === "score_submitted") && (
                 <Button
                   type="button" variant="outline" size="sm"
-                  onClick={() => setResolveOpen(true)}
-                  className="flex-1 h-10 border-destructive/40 text-destructive hover:bg-destructive/5"
+                  disabled={saving} onClick={() => setResolveOpen(true)}
+                  className="flex-1 h-11 border-destructive/40 text-destructive hover:bg-destructive/5"
                 >
                   <Gavel className="w-3.5 h-3.5 mr-1.5" />
-                  Resolve dispute
+                  {initial.status === "disputed" ? "Resolve dispute" : "Review score"}
                 </Button>
               )}
-              {isTeamMode && <Button
+              {isTeamMode && initial?.team_a_id && initial?.team_b_id && <Button
                 type="button" variant="outline" size="sm"
-                onClick={() => setForfeitOpen(true)}
-                className="flex-1 h-10 text-muted-foreground hover:text-foreground"
+                disabled={saving} onClick={() => setForfeitOpen(true)}
+                className="flex-1 h-11 text-muted-foreground hover:text-foreground"
               >
                 <Flag className="w-3.5 h-3.5 mr-1.5" />
                 Mark forfeit
@@ -791,7 +774,7 @@ function MatchEditor({
         )}
       </FormShell>
 
-      {mode === "edit" && initial && (
+      {mode === "edit" && initial && !stale && (
         <>
           <ResolveDisputeDialog
             open={resolveOpen}
@@ -854,21 +837,18 @@ function ResolveDisputeDialog({
     setSaving(true);
     setErrorMessage(null);
     try {
-      const { error } = await withAuthDeadline((signal) => supabase.rpc("resolve_league_match_dispute", {
-        p_match_id: match.id,
-        p_team_a_score: a,
-        p_team_b_score: b,
-        p_note: note.trim() || null,
-      }).abortSignal(signal));
-      if (error) throw error;
+      await reviewMatch(match, { action: "resolve", a, b, reason: note });
     } catch (error) {
-      setErrorMessage(leagueErrorMessage(error));
+      if (reviewConflict(error)) {
+        toast.error(leagueErrorMessage(error));
+        await onDone();
+      } else setErrorMessage(leagueErrorMessage(error));
       return;
     } finally {
       savingRef.current = false;
       setSaving(false);
     }
-    toast.success("Dispute resolved — match is now verified");
+    toast.success("Official score verified");
     await onDone();
   };
 
@@ -877,8 +857,8 @@ function ResolveDisputeDialog({
       <FormShell
         icon={<Gavel className="w-5 h-5" />}
         tone="amber"
-        kicker="Dispute"
-        title="Resolve dispute"
+        kicker="Official result"
+        title={match.status === "disputed" ? "Resolve dispute" : "Review score"}
         subtitle="Set the official score — this verifies the match."
         primaryLabel="Verify score"
         primaryLoading={saving}
@@ -948,7 +928,7 @@ function ForfeitMatchDialog({
   teams: LeagueTeam[];
   onDone: () => void | Promise<void>;
 }) {
-  const [winnerId, setWinnerId] = useState<string>(match.team_a_id ?? "");
+  const [winnerId, setWinnerId] = useState("");
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -961,22 +941,21 @@ function ForfeitMatchDialog({
     }
     if (!winnerId) { toast.error("Pick the winning team"); return; }
     setSaving(true);
-    const { error } = await supabase.rpc(
-      "forfeit_league_match" as never,
-      {
-        p_match_id: match.id,
-        p_winner_team_id: winnerId,
-        p_reason: reason.trim() || null,
-      } as never,
-    );
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
+    try {
+      await reviewMatch(match, { action: "forfeit", winner: winnerId, reason });
+    } catch (error) {
+      toast.error(leagueErrorMessage(error));
+      if (reviewConflict(error)) await onDone();
+      return;
+    } finally {
+      setSaving(false);
+    }
     toast.success("Match recorded as forfeit");
     await onDone();
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
+    <AlertDialog open={open} onOpenChange={next => { if (!saving) onOpenChange(next); }}>
       <AlertDialogContent className="league-menu w-[calc(100%-2rem)] rounded-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
@@ -984,16 +963,14 @@ function ForfeitMatchDialog({
             Mark match as forfeit
           </AlertDialogTitle>
           <AlertDialogDescription>
-            The winning team gets a W in standings. Any submitted scores
-            are cleared — the forfeit is the source of truth. This can
-            be undone by editing the raw row.
+            The winning team gets a win and the other team gets a loss. This clears any submitted scores. No points are added.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="space-y-3 py-2">
           <div className="space-y-1.5">
             <Label className="text-xs">Winning team</Label>
             <Select value={winnerId} onValueChange={setWinnerId}>
-              <SelectTrigger><SelectValue placeholder="Pick a team" /></SelectTrigger>
+              <SelectTrigger aria-label="Winning team" className="h-11"><SelectValue placeholder="Pick a team" /></SelectTrigger>
               <SelectContent className="league-menu">
                 {match.team_a_id && (
                   <SelectItem value={match.team_a_id}>{teamAName}</SelectItem>
@@ -1006,7 +983,7 @@ function ForfeitMatchDialog({
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Reason (optional)</Label>
-            <Textarea rows={2} value={reason}
+            <Textarea aria-label="Forfeit reason" rows={2} value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g., 'no-show', 'season withdrawal', 'medical'" />
           </div>
@@ -1014,7 +991,7 @@ function ForfeitMatchDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={saving}>Cancel</AlertDialogCancel>
           <AlertDialogAction
-            onClick={submit} disabled={saving}
+            onClick={event => { event.preventDefault(); void submit(); }} disabled={saving || !winnerId}
             className="bg-amber-600 hover:bg-amber-700"
           >
             {saving ? "Saving…" : "Record forfeit"}

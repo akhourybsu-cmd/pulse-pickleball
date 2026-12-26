@@ -27,6 +27,8 @@ export interface LadderSettings {
   initial_order_source: "manual" | "pulse_rating" | "random" | "prior_season";
   status: "setup" | "active" | "paused" | "complete";
   auto_advance: boolean;
+  self_report_scoring: boolean;
+  updated_at: string;
 }
 
 export interface LadderBatch {
@@ -49,6 +51,7 @@ export interface LadderGroup {
 
 export interface LadderGame {
   id: string;
+  updated_at: string;
   ladder_batch_group_id: string;
   ladder_game_number: number;
   player_a_id: string | null;
@@ -218,7 +221,7 @@ export function useLadder(
         loadedScope.current = `${leagueId}:${seasonId}`;
         setData((prev) => ({
           loading: false, error: null, settings, memberIds, nameOf,
-          started: batches.length > 0, activeBatch, groups, games, substitutions,
+          started: !!activeBatch || history.length > 0, activeBatch, groups, games, substitutions,
           currentOrder, lastMovements, lastFinalBatch: lastFinal,
           lastFinalGroups, history, weekSessions,
           pendingSubRequests: pendingCount ?? 0,
@@ -241,5 +244,6 @@ export function useLadder(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leagueId, seasonId, dataVersion, tick]);
 
+  if (seasonId && loadedScope.current !== `${leagueId}:${seasonId}` && !data.error) return { ...data, loading: true };
   return data;
 }

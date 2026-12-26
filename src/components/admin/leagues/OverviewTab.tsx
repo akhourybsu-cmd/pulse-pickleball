@@ -102,9 +102,10 @@ export function OverviewTab({
     const { data, error } = await supabase
       .from("leagues" as never)
       .update(patch as never)
-      .eq("id", league.id).select('id').single();
+      .eq("id", league.id).eq("updated_at", league.updated_at).select('id').maybeSingle();
     if (error || !data) {
-      toast.error(error?.message ?? 'Settings were not saved. Refresh and check your permissions.');
+      toast.error(error?.message ?? "League settings changed. Reload to review the latest settings.", !error
+        ? { action: { label: "Reload", onClick: () => void onRefresh() } } : undefined);
       setSaving(false);
       return;
     }
@@ -131,9 +132,10 @@ export function OverviewTab({
     const { data, error } = await supabase
       .from("leagues" as never)
       .update({ status: "archived" } as never)
-      .eq("id", league.id).select('id').single();
+      .eq("id", league.id).eq("updated_at", league.updated_at).select('id').maybeSingle();
     if (error || !data) {
-      toast.error(error?.message ?? 'League was not archived. Refresh and check your permissions.');
+      toast.error(error?.message ?? "League was not archived. Reload to review the latest settings.", !error
+        ? { action: { label: "Reload", onClick: () => void onRefresh() } } : undefined);
       setSaving(false);
       return;
     }
@@ -153,11 +155,11 @@ export function OverviewTab({
 
   return (
     <div className="space-y-6">
-      {ratingEligible && (
+      {league.league_type === "ladder" && ratingEligible && (
         <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2">
           <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
           <span>
-            {league.league_type === 'ladder' ? 'Verified ladder games can affect PULSE Ratings. Changing the setting applies to future scoring; it does not recalculate past results.' : 'PULSE rating integration is available for ladder games only. This format uses league standings.'}
+            Verified games can affect PULSE Ratings. This setting applies to future scores only.
           </span>
         </div>
       )}
@@ -167,7 +169,7 @@ export function OverviewTab({
         <FormSection label="Identity">
           <div className="grid gap-3 md:grid-cols-2">
             <FormRow label="League name" htmlFor="ov-name" required>
-              <Input id="ov-name" value={name}
+              <Input id="ov-name" maxLength={150} value={name}
                 onChange={(e) => setName(e.target.value)}
                 className={FIELD_H} />
             </FormRow>
@@ -196,13 +198,15 @@ export function OverviewTab({
                 ]}
               />
             </FormRow>
-            <FormRow label="Visibility">
+            <FormRow label="Visibility" hint={visibility === "public_future"
+              ? "Eligible players can find an active league in Discover."
+              : visibility === "private" ? "Share your invite code directly with players." : "Players can’t join by code or submit scores."}>
               <Select value={visibility} onValueChange={(v) => setVisibility(v as LeagueVisibility)}>
-                <SelectTrigger className={FIELD_H}><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label="Visibility" className={FIELD_H}><SelectValue /></SelectTrigger>
                 <SelectContent className="league-menu">
                   <SelectItem value="admin_only">Admin only</SelectItem>
-                  <SelectItem value="private">Private (future)</SelectItem>
-                  <SelectItem value="public_future">Public (future)</SelectItem>
+                  <SelectItem value="private">Private</SelectItem>
+                  <SelectItem value="public_future">Public</SelectItem>
                 </SelectContent>
               </Select>
             </FormRow>
@@ -211,9 +215,7 @@ export function OverviewTab({
 
         <FormSection label="Skill level">
           <p className="text-xs text-muted-foreground -mt-1">
-            The rating range this league is meant for. A league is a single
-            division — spin up a separate league for a different skill tier.
-            Leave blank for all-comers.
+            Set the suggested rating range for this league. Leave both fields blank to welcome all levels.
           </p>
           <div className="grid gap-3 md:grid-cols-2">
             <FormRow label="Min rating" htmlFor="ov-skill-min">
@@ -235,13 +237,13 @@ export function OverviewTab({
           />
         </FormSection>
 
-        <FormSection label="Toggles">
+        <FormSection label="Participation">
           <div className="grid gap-3 md:grid-cols-2">
-            <ToggleCard
+            {league.league_type === 'ladder' && <ToggleCard
               label="Rating-eligible"
-              desc={league.league_type === 'ladder' ? 'Verified ladder games feed PULSE Ratings.' : 'Only ladder games currently support PULSE Ratings.'}
+              desc="Verified ladder games feed PULSE Ratings."
               checked={ratingEligible} onChange={setRatingEligible}
-            />
+            />}
             <ToggleCard
               label="Guests allowed"
               desc="Advertise that guests are welcome. Players still need a PULSE account to enroll or score."

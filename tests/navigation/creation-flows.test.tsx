@@ -117,6 +117,18 @@ describe("organizer drafts", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it.each(["ladder", "doubles", "singles", "team", "flex"])("creates the selected %s format", async format => {
+    rpc.mockResolvedValueOnce({ data: "new-league" });
+    act(() => { view = create(<CreateLeagueDialog open onOpenChange={vi.fn()} />); });
+    expect(choices().options.map((option: { value: string }) => option.value)).toContain(format);
+    act(() => choices().onChange(format));
+    await advance();
+    enterName("My league");
+    await advance();
+    expect(rpc).toHaveBeenCalledWith("create_league", expect.objectContaining({ p_league_type: format }));
+    expect(navigate).toHaveBeenCalledWith("/player/leagues/new-league/manage", expect.anything());
+  });
+
   it("blocks duplicate creates, keeps the chosen format through quota recovery and opens league management", async () => {
     rpc.mockResolvedValueOnce({ error: { code: "53300" } }).mockResolvedValueOnce({ data: "saved" });
     checkout.mockRejectedValueOnce(new Error("offline"));
