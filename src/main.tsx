@@ -12,7 +12,8 @@ function showStartupRecovery() {
   panel.className =
     "min-h-screen flex flex-col items-center justify-center gap-5 px-6 text-center bg-background text-foreground";
   const logo = document.createElement("img");
-  logo.src = "/pulse-icon-192.png";
+  logo.src = "/pulse-icon-192.png?v=2";
+  logo.className = "rounded-2xl";
   logo.alt = "PULSE";
   logo.width = 80;
   logo.height = 80;

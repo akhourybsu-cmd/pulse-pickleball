@@ -80,9 +80,7 @@ export const PWAInstallPrompt = () => {
           <div className="flex flex-col items-center text-center max-w-md mx-auto">
             {/* Branded Header Strip */}
             <div className="bg-secondary -mx-6 -mt-8 px-6 pt-8 pb-6 mb-6 rounded-t-3xl flex flex-col items-center w-[calc(100%+3rem)]">
-              <div className="w-20 h-20 rounded-2xl overflow-hidden shadow-lg bg-white/10 p-2">
-                <img src="/pulse-icon-512.png" alt="PULSE app icon" className="w-full h-full object-contain" />
-              </div>
+              <img src="/pulse-icon-512.png?v=2" alt="PULSE app icon" width={80} height={80} className="rounded-2xl shadow-lg" />
               <SheetTitle className="text-2xl font-bold text-secondary-foreground mt-4">
                 📱 Get the PULSE App
               </SheetTitle>

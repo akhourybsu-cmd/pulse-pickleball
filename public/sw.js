@@ -1,6 +1,6 @@
 const CACHE_VERSION = 'pulse-v8-fast-refresh';
 const urlsToCache = [
-  '/pulse-icon-192.png'
+  '/pulse-icon-192.png?v=2'
 ];
 
 // Hosting rewrites missing asset URLs to index.html with status 200. Caching that
@@ -117,8 +117,8 @@ self.addEventListener('push', (event) => {
   const base = self.location.origin;
   const options = {
     body: data.body || '',
-    icon: data.icon || `${base}/pulse-icon-192.png`,
-    badge: data.badge || `${base}/pulse-icon-192.png`,
+    icon: data.icon || `${base}/pulse-icon-192.png?v=2`,
+    badge: data.badge || `${base}/pulse-icon-192.png?v=2`,
     tag: data.tag || 'pulse',
     data: { url: data.url || '/', ...data },
     requireInteraction: data.priority === 'high',
