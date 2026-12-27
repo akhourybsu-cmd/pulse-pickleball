@@ -53,7 +53,8 @@ export function useCommunityActivity() {
       // posts or upcoming events for everyone.
       const { data: memberships, error: memberError } = await supabase
         .from('group_members')
-        .select('group_id')
+        .select('group_id,groups!inner(is_circle)')
+        .eq('groups.is_circle', false)
         .eq('user_id', user.id)
         .eq('status', 'active');
 

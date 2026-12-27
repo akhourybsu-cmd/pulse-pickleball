@@ -250,7 +250,6 @@ export function useGroups(options: UseGroupsOptions = {}) {
       const group = data as unknown as Group | null;
       if (!group?.id) throw new Error("The community could not be confirmed.");
       void fetchMyGroups();
-      toast({ title: "Community created", description: group.name });
       return group;
     } catch (error) {
       toast({ title: "Couldn’t create community", description: getErrorMessage(error), variant: "destructive" });

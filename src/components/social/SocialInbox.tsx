@@ -114,7 +114,7 @@ export function SocialInbox() {
           ) : <div className="space-y-3">
             {sections.map(([label, items]) => <section key={label} aria-label={label}>
               <h3 className="flex items-center gap-3 px-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground after:h-px after:grow after:bg-border/70 sm:px-2">{label}</h3>
-              <ul>{items.map(conversation => <ConversationRow key={conversation.type + ':' + conversation.id} conversation={conversation} onMarkRead={markRead} onToggleMute={setMuted} onLeave={requestLeave} />)}</ul>
+              <ul>{items.map(conversation => <ConversationRow key={conversation.type + ':' + conversation.id} conversation={conversation} showCircleLabel={!circles} onMarkRead={markRead} onToggleMute={setMuted} onLeave={requestLeave} />)}</ul>
             </section>)}
             {visible.length > shown && <div className="px-4 sm:px-6"><Button variant="ghost" className="min-h-11 w-full rounded-xl" onClick={showMore}>Load more conversations</Button></div>}
           </div>}

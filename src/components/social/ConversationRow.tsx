@@ -28,11 +28,13 @@ const initials = (n: string) =>
  */
 export const ConversationRow = memo(function ConversationRow({
   conversation,
+  showCircleLabel = true,
   onMarkRead,
   onToggleMute,
   onLeave,
 }: {
   conversation: SocialConversation;
+  showCircleLabel?: boolean;
   onMarkRead?: (id: string) => void;
   onToggleMute: (id: string, muted: boolean) => void;
   onLeave: (id: string) => void;
@@ -80,7 +82,7 @@ export const ConversationRow = memo(function ConversationRow({
             <p className={cn("truncate text-base leading-5 tracking-tight", hasUnread ? "font-bold" : "font-semibold")}>
               {c.title}
             </p>
-            {c.isCircle && <span className="shrink-0 rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-semibold">Circle</span>}
+            {c.isCircle && showCircleLabel && <span className="hidden shrink-0 rounded-full bg-primary/20 min-[375px]:inline-flex px-2 py-0.5 text-[10px] font-semibold">Circle</span>}
             {c.isMuted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
             <time dateTime={time.iso} title={time.full} className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-muted-foreground sm:text-xs">
               {time.short}
@@ -88,7 +90,7 @@ export const ConversationRow = memo(function ConversationRow({
           </div>
           <div className="mt-1 flex items-center gap-2">
             <p className={cn("min-w-0 flex-1 truncate text-sm leading-5", hasUnread ? "font-medium text-foreground" : "text-muted-foreground")}>
-              {c.lastMessagePreview || (isGroup ? "Start the conversation" : "Send your first message")}
+              {c.lastMessagePreview || (c.isCircle && c.participantCount ? `${c.participantCount} ${c.participantCount === 1 ? "player" : "players"} · Start the chat` : isGroup ? "Start the conversation" : "Send your first message")}
             </p>
             {hasUnread && (
               <Badge key={c.unreadCount} aria-hidden className="h-5 min-w-5 justify-center rounded-full border-0 bg-primary px-1.5 text-[11px] font-bold tabular-nums text-[#1b1d21] motion-safe:animate-in motion-safe:zoom-in-90">

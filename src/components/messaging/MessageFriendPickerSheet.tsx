@@ -168,7 +168,7 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef, m
         }}
         className={cn(socialSheetClassName, "h-[85dvh]")}
       >
-        <div className="shrink-0 border-b border-border/60 bg-[linear-gradient(135deg,hsl(var(--primary)/0.13),transparent_64%)]">
+        <div className="max-h-[min(50dvh,23rem)] shrink-0 overflow-y-auto overscroll-contain border-b border-border/60 bg-[linear-gradient(135deg,hsl(var(--primary)/0.13),transparent_64%)]">
           <SheetHeader className="space-y-1 px-4 pb-4 pr-16 pt-5 text-left sm:px-5">
             <SheetTitle ref={headingRef} tabIndex={-1} className="font-display text-2xl font-semibold tracking-tight focus:outline-none">{circle ? "Add friends" : isCircle ? "New circle" : "New message"}</SheetTitle>
             <SheetDescription>{circle ? "New players can see earlier messages." : isCircle
@@ -278,7 +278,7 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef, m
             </ul>
           )}
         </div>
-        {isCircle && <div className="shrink-0 space-y-2 border-t bg-card px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        {isCircle && <div className="max-h-[28dvh] shrink-0 space-y-2 overflow-y-auto border-t bg-card px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
           {!loading && !error && available.length === 1 && !circle &&
             <Button variant="link" className="min-h-11 w-full" onClick={() => { onOpenChange(false); navigate("/player/friends?connect=1"); }}>Find another friend</Button>}

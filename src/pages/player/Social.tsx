@@ -19,11 +19,9 @@ export default function Social() {
   const view = location.pathname.startsWith("/player/friends") ? "friends"
     : new URLSearchParams(location.search).get("filter") === "circles" ? "circles" : "chats";
   const { lists } = useNavigationTrail();
-  const inbox = lists.get('/player/messages') ?? '/player/social';
-  const lastCircles = new URLSearchParams(inbox.split('?')[1]).get('filter') === 'circles';
   const destinations = useRef({
-    chats: lastCircles ? '/player/social' : inbox,
-    circles: lastCircles ? inbox : '/player/social?filter=circles',
+    chats: lists.get('/player/social?filter=chats') ?? '/player/social',
+    circles: lists.get('/player/social?filter=circles') ?? '/player/social?filter=circles',
     friends: lists.get('/player/friends') ?? '/player/friends',
   });
   destinations.current[view] = location.pathname + location.search;
