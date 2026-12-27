@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it } from "vitest";
 import { DateTimeStep } from "@/components/round-robin/wizard/steps/DateTimeStep";
-import { DEFAULT_DEADLINE, type DeadlinePreset } from "@/components/round-robin/wizard/hooks/useWizardSteps";
+import { registrationTimingIssue, DEFAULT_DEADLINE, type DeadlinePreset } from "@/components/round-robin/wizard/hooks/useWizardSteps";
 
 function PlannedEvent() {
   const [date, setDate] = useState("2027-01-18T10:00");
@@ -50,5 +50,16 @@ it("moves registration presets with the start time and preserves a custom cutoff
     expect(input("rr-deadline").props.value).toBe("2027-01-17T12:00");
   } finally {
     act(() => view.unmount());
+  }
+});
+
+it("checks restored deadlines against the submitted local time and current clock", () => {
+  const draft = { eventDate: "2028-02-29T19:00", startTime: "19:00", registrationDeadline: "2028-02-29T17:00" };
+  const now = new Date("2028-02-29T16:59").getTime();
+  expect(registrationTimingIssue(draft, now)).toBeNull();
+  expect(registrationTimingIssue(draft, now + 60000)).toMatch(/passed/);
+  expect(registrationTimingIssue({ ...draft, startTime: "18:00" }, now)).toMatch(/start time/);
+  for (const registrationDeadline of ["", "invalid", "2028-02-30T11:00", "2028-02-29T19:00"]) {
+    expect(registrationTimingIssue({ ...draft, registrationDeadline }, now)).toBeTruthy();
   }
 });

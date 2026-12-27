@@ -4,7 +4,6 @@ import { RoundRobinTopBar } from "./RoundRobinTopBar";
 import { scheduleMatchLabel } from "@/lib/roundRobin/scheduleDisplay";
 import { resolvedMatchLabel } from "@/lib/roundRobin/standings";
 import { useMemo } from "react";
-import { useNavigate } from "react-router-dom";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -15,7 +14,7 @@ import { ScheduleRoundCarousel } from "@/components/round-robin/ScheduleRoundCar
 import { TeamNamesStack } from "@/components/round-robin/TeamNamesStack";
 
 import { toast } from "sonner";
-import { NotificationBell } from "@/components/NotificationBell";
+import { StandaloneNotificationBell } from "@/components/notifications/usePlayerNotificationPanel";
 import { motion, MotionConfig } from "framer-motion";
 import { EventTabs } from "./EventTabs";
 import { RoundRobinHostHero } from "./RoundRobinHostHero";
@@ -62,7 +61,6 @@ interface Event {
 type ScheduleMatch = ReturnType<typeof buildPlayerEventSnapshot>['schedule'][number];
 
 export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, loadError, refreshing, updatedAt, onRefresh }: PlayerRoundRobinViewProps) {
-  const navigate = useNavigate();
   const [playerSearch, setPlayerSearch] = useViewState(`round-robin-player-search:${event.id}`, "");
   const [activeView, setActiveView] = useViewState(`round-robin-player-tab:${event.id}`, "court");
   const { players, byId, schedule, standings, groupedSchedule, roundNumbers } = useMemo(
@@ -85,7 +83,12 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
     getPlayerName(match[`${seat}_player_id`] ?? match[`${seat}_guest_id`] ?? null);
 
   const myIds = new Set(userId ? [userId, ...players.filter(p => p.guest_linked_user_id === userId).map(p => p.player_id)] : []);
-  const { current: myMatch, next: nextMatch, onTeamA, resting } = playerRoundFocus(schedule, myIds, event.current_round || 1);
+  const myRoster = players.filter(player => myIds.has(player.player_id));
+  const waitlisted = !myRoster.some(player => player.rosterStatus === "active") &&
+    myRoster.some(player => player.rosterStatus === "waitlisted");
+  const { current: myMatch, next: nextMatch, onTeamA, resting } = playerRoundFocus(
+    schedule, waitlisted ? new Set<string>() : myIds, event.current_round || 1,
+  );
   const { viewedRound, viewRound } = useRoundSelection(event.id, event.current_round || 1, roundNumbers);
   const myStats = standings.find(row => myIds.has(row.playerId));
 
@@ -99,7 +102,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
             if (await shareRoundRobin(event.id, event.name, event.registration_mode !== "open_registration" ? event.invite_code : null) === "copied") toast.success("Event link copied");
           } catch { toast.error("Could not share the link. Please try again."); }
         }}
-        overflow={userId && <NotificationBell unreadCount={0} onOpen={() => navigate('/player/dashboard', { state: { openNotifications: true } })} />}
+        overflow={userId && !backHref?.startsWith("/player/community/") && <StandaloneNotificationBell userId={userId} />}
       />
 
 
@@ -131,7 +134,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
             <EventTabs value={activeView} playerHome playerCount={players.filter(p => p.rosterStatus === "active").length} />
 
             <TabsContent value="court" className="rr-courtside-panel">
-              <PlayerEventBriefing status={event.voided ? "voided" : event.status} round={event.current_round || 1} totalRounds={event.num_rounds}
+              <PlayerEventBriefing waitlisted={waitlisted} status={event.voided ? "voided" : event.status} round={event.current_round || 1} totalRounds={event.num_rounds}
                 court={myMatch && !resting ? myMatch.court_no : undefined} resting={resting}
                 completedMatch={myMatch?.completed} wins={myStats?.wins} gamesPlayed={myStats?.gamesPlayed}
                 resolvedLabel={myMatch ? resolvedMatchLabel(myMatch) : null}

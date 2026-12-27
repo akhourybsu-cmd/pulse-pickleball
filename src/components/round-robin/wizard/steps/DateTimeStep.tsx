@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Calendar, Clock, CalendarClock } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
-import { DEADLINE_PRESETS, type DeadlinePreset } from "../hooks/useWizardSteps";
+import { registrationTimingIssue, DEADLINE_PRESETS, type DeadlinePreset } from "../hooks/useWizardSteps";
 import { StepHeader } from "../StepHeader";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/popover";
 import { cn, formatTime12Hour } from "@/lib/utils";
 import { DUR, EASE_OUT, PRESSABLE } from "@/lib/motion";
-import { format, isBefore, startOfToday, parse, sub } from "date-fns";
+import { format, isValid, startOfToday, parse, sub } from "date-fns";
 
 interface DateTimeStepProps {
   eventMode: "immediate" | "open_registration";
@@ -64,7 +64,8 @@ export function DateTimeStep({
         transition: { duration: DUR.content, ease: EASE_OUT },
       };
 
-  const selectedDateOnly = eventDate ? parse(eventDate, localDateTime, new Date()) : undefined;
+  const parsed = eventDate ? parse(eventDate, localDateTime, new Date()) : undefined;
+  const selectedDateOnly = parsed && isValid(parsed) ? parsed : undefined;
 
   // Relative deadlines move with the event. A manually entered cutoff stays fixed.
   const updateEventDate = (date: Date, time: string) => {
@@ -112,11 +113,8 @@ export function DateTimeStep({
     </div>
   );
 
-  // Validate deadline is before event
-  const isDeadlineValid = () => {
-    if (!eventDate || !startTime || !registrationDeadline) return true;
-    return isBefore(new Date(registrationDeadline), new Date(eventDate));
-  };
+  const timingIssue = eventDate && startTime && registrationDeadline
+    ? registrationTimingIssue({ eventDate, startTime, registrationDeadline }) : null;
 
   // For immediate mode - just show start time
   if (eventMode === "immediate") {
@@ -248,22 +246,22 @@ export function DateTimeStep({
               onDeadlinePresetChange(null);
               onRegistrationDeadlineChange(e.target.value);
             }}
-            aria-invalid={!isDeadlineValid()}
-            aria-describedby={isDeadlineValid() ? undefined : "rr-deadline-error"}
+            aria-invalid={!!timingIssue}
+            aria-describedby={timingIssue ? "rr-deadline-error" : undefined}
             max={startTime ? eventDate : undefined}
-            className={cn("h-11", !isDeadlineValid() && "border-destructive")}
+            className={cn("h-11", timingIssue && "border-destructive")}
           />
           
-          {!isDeadlineValid() && (
+          {timingIssue && (
             <p role="alert" id="rr-deadline-error" className="text-xs text-destructive">
-              Deadline must be before the event starts
+              {timingIssue}
             </p>
           )}
 
         </div>
 
         {/* Summary */}
-        {eventDate && startTime && registrationDeadline && isDeadlineValid() && (
+        {eventDate && startTime && registrationDeadline && !timingIssue && (
           <motion.div {...reveal} className="rr-field-wide p-4 rounded-xl bg-primary/5 border border-primary/20 text-sm space-y-2">
             <p>
               <span className="text-muted-foreground">Event:</span>{" "}

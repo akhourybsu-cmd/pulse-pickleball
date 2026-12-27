@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canScoreCommandMatch, commandRoundAction, commandSchedule, type CommandMatch } from '../../src/lib/roundRobin/commandCenter';
+import { nextScoringCourt, canScoreCommandMatch, commandRoundAction, commandSchedule, type CommandMatch } from '../../src/lib/roundRobin/commandCenter';
 
 function match(overrides: Partial<CommandMatch> = {}): CommandMatch {
   return { id: 'match', a1_player_id: 'a', a2_guest_id: 'b', b1_player_id: 'c', b2_player_id: 'd', round_no: 2, court_no: 1, is_bye: false, team1_score: null, team2_score: null, team1: ['Alex', 'Sam'], team2: ['Casey', 'Drew'], ...overrides };
@@ -35,6 +35,16 @@ describe('organizer command center', () => {
   it('counts a zero score and abandoned matches as resolved, excluding byes and history', () => {
     const rows = [match({ team1_score: 11, team2_score: 0 }), match({ id: 'abandoned', abandoned: true }), match({ id: 'rest', is_bye: true }), match({ id: 'void', voided_at: 'now' })];
     expect(commandSchedule(rows, 2).progress).toEqual({ total: 2, resolved: 2, pending: 0, canClose: true });
+  });
+
+  it('wraps to the next scoreable court without selecting history or incomplete teams', () => {
+    const courts = [match({ team1_score: 11, team2_score: 0 }), match({ b2_player_id: 'a' }), match(),
+      match({ is_bye: true }), match({ a2_player_id: 'also-player' }), match(), match({ abandoned: true })];
+    expect(nextScoringCourt(courts, 2)).toBe(2);
+    expect(nextScoringCourt(courts, 2, 2)).toBe(5);
+    expect(nextScoringCourt(courts, 2, 5)).toBe(2);
+    expect(nextScoringCourt(courts, 1)).toBe(-1);
+    expect(nextScoringCourt([match()], 2, 0)).toBe(-1);
   });
 
   it('only permits a new score on a live, current, unresolved court', () => {

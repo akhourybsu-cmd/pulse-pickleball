@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, Suspense, lazy, type SyntheticEvent } from 'react';
+import { useState, useEffect, useRef, useMemo, Suspense, type SyntheticEvent } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Home, Trophy, UsersRound, UserRound, MessageSquare, MessagesSquare } from 'lucide-react';
 import { createRoutePreloader, playerRouteTemplate } from '@/lib/navigation/routeWarmup';
@@ -6,8 +6,7 @@ import { cn } from '@/lib/utils';
 import { PlayMenu } from '@/components/layout/PlayMenu';
 import { Paddle } from '@/components/layout/Paddle';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { NotificationBell } from '@/components/NotificationBell';
-import { useNotifications } from '@/hooks/useNotifications';
+import { usePlayerNotificationPanel } from '@/components/notifications/usePlayerNotificationPanel';
 import { useDirectMessages } from '@/hooks/useDirectMessages';
 import { GroupInboxProvider, useGroupInboxUnreadCount } from '@/hooks/useSocialInbox';
 import { PageTransition, SetupLoading } from '@/components/layout/PageTransition';
@@ -24,12 +23,6 @@ import { FriendsPresenceProvider } from '@/contexts/FriendsPresenceContext';
 import { useAuthState } from '@/hooks/useAuthState';
 // VenueModeBanner removed during the player-only beta. Component file
 // stays put for easy revival when the venue surface is re-enabled.
-
-const NotificationCenter = lazy(() =>
-  import('@/components/notifications/NotificationCenter').then((module) => ({
-    default: module.NotificationCenter,
-  })),
-);
 
 // Player-first bottom nav. Tab ORDER + labels come from the single
 // authoritative definition (src/lib/navigation/primaryTabs) so the nav and
@@ -233,30 +226,7 @@ function PlayerShellContent() {
         displayName: profile?.display_name || profile?.full_name || 'Player',
       }
     : null;
-  // Keep the current rows until the closing sheet has left the screen.
-  const [notificationPanel, setNotificationPanel] = useState<'closed' | 'open' | 'closing'>('closed');
-  
-  useEffect(() => {
-    if (!location.state?.openNotifications) return;
-    setNotificationPanel('open');
-    // Consume this once so returning from a notification won't reopen the sheet.
-    navigate(location.pathname + location.search + location.hash, { replace: true, state: null });
-  }, [location, navigate]);
-
-  // Real-time notifications
-  const {
-    notifications,
-    loading: notificationsLoading,
-    error: notificationsError,
-    refetch: retryNotifications,
-    unreadCount,
-    markAsRead,
-    markAllAsRead,
-    deleteNotification,
-    clearAll,
-    restoreNotification,
-    groupedByTime,
-  } = useNotifications(user?.id, { loadDetails: notificationPanel !== 'closed', onNavigate: navigate });
+  const { bell, panel } = usePlayerNotificationPanel(user?.id);
 
   // Chats is a unified inbox: both direct and group unread messages surface
   // in the header and on the Social tab, backed by one shared provider each.
@@ -393,7 +363,7 @@ function PlayerShellContent() {
                 if (location.pathname === '/player/social' || location.pathname === '/player/messages') window.scrollTo(0, 0);
                 else navigate(lists.get('/player/messages') ?? '/player/social');
               }} />
-              <NotificationBell unreadCount={unreadCount} onOpen={() => setNotificationPanel('open')} />
+              {bell}
               {/* Avatar → Profile tab (was the public /profile/:id view,
                   which surprised users expecting to land in their own hub). */}
               <button
@@ -414,28 +384,7 @@ function PlayerShellContent() {
         </header>
       )}
 
-      {/* Notification Center */}
-      {notificationPanel !== 'closed' && (
-        <Suspense fallback={null}>
-          <NotificationCenter
-            key={user?.id}
-            isOpen={notificationPanel === 'open'}
-            error={notificationsError}
-            onRetry={retryNotifications}
-            onClose={() => setNotificationPanel('closing')}
-            onAfterClose={() => setNotificationPanel(state => state === 'closing' ? 'closed' : state)}
-            notifications={notifications}
-            loading={notificationsLoading}
-            unreadCount={unreadCount}
-            onMarkAsRead={markAsRead}
-            onMarkAllAsRead={markAllAsRead}
-            onDelete={deleteNotification}
-            onClearAll={clearAll}
-            onUndo={restoreNotification}
-            groupedByTime={groupedByTime}
-          />
-        </Suspense>
-      )}
+      {panel}
 
       {/* Main Content — the ONLY region that moves during a tab change. The
           header (above) and bottom nav (below) are siblings, so they stay

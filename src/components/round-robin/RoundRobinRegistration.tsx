@@ -7,7 +7,8 @@ import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinB
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { stashPostAuthRedirect } from "@/lib/authRedirect";
-import { copyRoundRobinLink, roundRobinJoinAction, roundRobinPath, shareRoundRobin } from "@/lib/roundRobin/sharing";
+import { withAuthDeadline } from "@/lib/authDeadline";
+import { parseRoundRobinInvite, copyRoundRobinLink, roundRobinJoinAction, roundRobinPath, shareRoundRobin } from "@/lib/roundRobin/sharing";
 import { useRoundRobinEntry } from "@/hooks/useRoundRobinEntry";
 import { toast } from "sonner";
 
@@ -32,10 +33,17 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
     <Trophy className="mx-auto h-10 w-10 text-primary" />
     <h1 className="text-xl font-semibold">Have an invitation?</h1>
     <p className="text-sm text-muted-foreground">This event may be private, or the link may be outdated. Enter the host’s invite code or sign in with your registered account.</p>
-    <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (code.trim()) navigate(roundRobinPath(eventId, code)); }}>
-      <Input aria-label="Invite code" placeholder="Invite code" value={code} maxLength={20} onChange={e => setCode(e.target.value)} />
+    <form className="flex flex-col gap-2 sm:flex-row" onSubmit={e => {
+      e.preventDefault();
+      const parsed = parseRoundRobinInvite(code);
+      if (!parsed) { setJoinError("Check the invite code or paste a PULSE event link."); return; }
+      navigate("path" in parsed ? parsed.path : roundRobinPath(eventId, parsed.code));
+    }}>
+      <Input aria-label="Invite code or link" placeholder="Invite code or link" className="min-h-11 min-w-0 text-base"
+        value={code} maxLength={2048} onChange={e => { setCode(e.target.value); setJoinError(null); }} />
       <Button disabled={!code.trim()} type="submit">View Event</Button>
     </form>
+    {joinError && <p role="alert" className="text-sm text-destructive">{joinError}</p>}
     {inviteCode && <p role="alert" className="text-sm text-destructive">That invitation did not open this event. Ask the host for a new link.</p>}
     {!entry.auth.isAuthenticated && <Button variant="outline" onClick={signIn}>Sign in</Button>}
   </div>;
@@ -52,11 +60,17 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
     joiningRef.current = true;
     setJoining(true); setJoinError(null);
     try {
-      const { data, error } = await supabase.rpc("join_round_robin_event", { p_event_id: eventId, p_invite_code: inviteCode || undefined });
+      const { data, error } = await withAuthDeadline(signal =>
+        supabase.rpc("join_round_robin_event", { p_event_id: eventId, p_invite_code: inviteCode || undefined }).abortSignal(signal)
+      );
       if (error) throw error;
       const result = data as { registration_status: string; message: string };
-      toast.success(result.message);
+      if (!result || !["confirmed", "waitlisted"].includes(result.registration_status)) {
+        throw new Error("Couldn’t confirm your registration. Check your place before trying again.");
+      }
+      toast.success(result.message || (result.registration_status === "confirmed" ? "You’re registered" : "You’re on the waitlist"));
       await Promise.all([
+        cache.invalidateQueries({ queryKey: ["player-round-robins"] }),
         cache.invalidateQueries({ queryKey: ["available-round-robin-events"] }),
         cache.invalidateQueries({ queryKey: ["event-registrations", eventId] }),
         cache.invalidateQueries({ queryKey: ["round-robin-entry", eventId] }),
@@ -76,12 +90,12 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
   return <article className="overflow-hidden rounded-3xl border border-border bg-card shadow-xl shadow-black/5">
     <div className="relative border-b bg-gradient-to-br from-primary/15 via-primary/5 to-card p-6 sm:p-8">
       <div className="mb-5 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-primary"><Trophy className="h-4 w-4" />PULSE Round Robin</div>
-      <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{event.name}</h1>
+      <h1 className="break-words text-3xl font-bold tracking-tight sm:text-4xl">{event.name}</h1>
       <p className="mt-2 text-sm text-muted-foreground">Hosted by {event.organizer_name || "your organizer"}</p>
       <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
         <div className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-primary" />{isValid(date) ? format(date, "EEEE, MMMM d, yyyy") : event.date}</div>
         <div className="flex items-center gap-2"><Clock3 className="h-4 w-4 text-primary" />{event.start_time && isValid(date) ? `${format(date, "h:mm a")} · event local time` : "Time to be announced"}</div>
-        {event.location && <div className="flex items-start gap-2 sm:col-span-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />{event.location}</div>}
+        {event.location && <div className="flex items-start gap-2 sm:col-span-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span className="min-w-0 break-words">{event.location}</span></div>}
       </div>
     </div>
     <div className="space-y-6 p-6 sm:p-8">

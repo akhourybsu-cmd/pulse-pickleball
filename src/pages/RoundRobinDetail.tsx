@@ -276,7 +276,7 @@ function RoundRobinWorkspace() {
   };
   const [playerSearch, setPlayerSearch] = useViewState(`round-robin-search:${id}`, "");
   // Don't carry a score draft into a regenerated schedule.
-  const [scores, setScores] = useViewState<Record<string, ScoreDraft>>(`round-robin-scores:${id}:${event?.schedule_version}`, {});
+  const [scores, setScores] = useViewState<Record<string, ScoreDraft>>(`round-robin-scores:${authUser?.id}:${id}:${event?.schedule_version}`, {});
   const [savingScore, setSavingScore] = useState<string | null>(null);
   const scoreActionRef = useRef(false);
   const startingEventRef = useRef(false);
@@ -295,6 +295,7 @@ function RoundRobinWorkspace() {
   const [regenConfirmOpen, setRegenConfirmOpen] = useState(false);
   const [deleteMode, setDeleteMode] = useState<'void' | 'hard'>('void');
   const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [removeReview, setRemoveReview] = useState<{ id: string; name: string; version: number } | null>(null);
   const [playerManagementOpen, setPlayerManagementOpen] = useState(false);
   const [courtsRoundsOpen, setCourtsRoundsOpen] = useState(false);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
@@ -608,7 +609,7 @@ function RoundRobinWorkspace() {
     }
   });
 
-  const getPlayerName = (playerId: string | null, matchData?: ScheduleMatch) => {
+  const getPlayerName = useCallback((playerId: string | null, matchData?: ScheduleMatch) => {
     if (!playerId) return "—";
 
     // Prefer joined data on the match row (handles both profiles and guests).
@@ -643,15 +644,15 @@ function RoundRobinWorkspace() {
       return `${player.guest_name} (G)`;
     }
     return "Unknown Player";
-  };
+  }, [players]);
 
   // Resolve a seat's display name regardless of whether it's filled by a
   // registered player or a guest. Use this in render paths where we'd
   // previously have hard-coded `match.<seat>_player_id`.
-  const getSeatName = (match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2') => {
+  const getSeatName = useCallback((match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2') => {
     const id = match?.[`${seat}_player_id`] ?? match?.[`${seat}_guest_id`] ?? null;
     return getPlayerName(id, match);
-  };
+  }, [getPlayerName]);
 
   // Resolve a seat's avatar URL. Registered players carry an avatar via
   // the joined profile; guests have none (initials fallback handles it).
@@ -669,9 +670,25 @@ function RoundRobinWorkspace() {
     return null;
   };
 
-  const getRoundMatches = (roundNo: number) => {
-    return schedule.filter((s) => s.round_no === roundNo && !s.voided_at && !s.superseded_by_schedule_id).sort((a, b) => a.court_no - b.court_no);
-  };
+  // Reuse sorted courts and resolved team names while typing scores.
+  const { matchesByRound, commandMatches } = useMemo(() => {
+    const matchesByRound = new Map<number, ScheduleMatch[]>();
+    for (const row of schedule) {
+      if (row.voided_at || row.superseded_by_schedule_id) continue;
+      const bucket = matchesByRound.get(row.round_no) ?? [];
+      bucket.push(row);
+      matchesByRound.set(row.round_no, bucket);
+    }
+    for (const rows of matchesByRound.values()) rows.sort((a, b) => a.court_no - b.court_no);
+    const commandMatches = isOrganizer ? schedule.map(match => ({
+      ...match,
+      team1: (['a1', 'a2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
+      team2: (['b1', 'b2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
+    })) : [];
+    return { matchesByRound, commandMatches };
+  }, [schedule, isOrganizer, getSeatName]);
+
+  const getRoundMatches = (roundNo: number) => matchesByRound.get(roundNo) ?? [];
 
   const handleScoreChange = (matchId: string, team: 'team1' | 'team2', value: string) => {
     const numValue = value.trim() === '' ? undefined : Number(value);
@@ -2063,11 +2080,7 @@ function RoundRobinWorkspace() {
                 currentRound={currentRound}
                 totalRounds={event.num_rounds}
                 canStart={canGenerate}
-                matches={schedule.map(match => ({
-                  ...match,
-                  team1: (['a1', 'a2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
-                  team2: (['b1', 'b2'] as const).filter(seat => match[`${seat}_player_id`] || match[`${seat}_guest_id`]).map(seat => getSeatName(match, seat)),
-                }))}
+                matches={commandMatches}
                 scores={scores}
                 savingScore={savingScore}
                 busy={!!eventAction.label}
@@ -2186,6 +2199,7 @@ function RoundRobinWorkspace() {
                                           inputMode="numeric"
                                           className="w-16 h-11 text-center text-lg font-bold tabular-nums ml-1 flex-shrink-0 focus-visible:ring-2 focus-visible:ring-primary"
                                           placeholder="—"
+                                          disabled={!!eventAction.label || !!loadError}
                                           aria-label={`Court ${match.court_no}, team one score`}
                                           value={scores[match.id]?.team1_score ?? ''}
                                           onChange={(e) => handleScoreChange(match.id, 'team1', e.target.value)}
@@ -2221,6 +2235,7 @@ function RoundRobinWorkspace() {
                                           inputMode="numeric"
                                           className="w-16 h-11 text-center text-lg font-bold tabular-nums ml-1 flex-shrink-0 focus-visible:ring-2 focus-visible:ring-primary"
                                           placeholder="—"
+                                          disabled={!!eventAction.label || !!loadError}
                                           aria-label={`Court ${match.court_no}, team two score`}
                                           value={scores[match.id]?.team2_score ?? ''}
                                           onChange={(e) => handleScoreChange(match.id, 'team2', e.target.value)}
@@ -2234,9 +2249,10 @@ function RoundRobinWorkspace() {
 
                                   {canEnter && (
                                     <ScoreAction
+                                      onChange={(team, value) => handleScoreChange(match.id, team, value)}
                                       draft={scores[match.id]}
                                       onSave={() => void handleSaveScore(match)}
-                                      disabled={!!savingScore || closingRound || completingEvent || !!loadError}
+                                      disabled={!!eventAction.label || !!loadError}
                                       saving={savingScore === match.id}
                                     />
                                   )}
@@ -2267,12 +2283,8 @@ function RoundRobinWorkspace() {
                 const name = player.profiles?.display_name || player.profiles?.full_name || guest?.display_name || player.guest_name || "Guest";
                 return <>
                   {player.guest_player_id && !guest?.linked_user_id && <Button size="sm" variant="outline" aria-label={`Invite ${name}`} onClick={() => setInviteGuest({ id: player.guest_player_id!, name, email: guest?.email ?? null })}><Send className="h-3.5 w-3.5" />Invite</Button>}
-                  {viewPlayer.rosterStatus === 'active' && !event.voided && event.status !== 'completed' && <Button size="sm" variant="ghost" aria-label={`Remove ${name}`} onClick={async () => {
-                    if (eventAction.isBusy()) return;
-                    if (!confirm(`Remove ${name} from this event?`)) return;
-                    try { await handleMarkInactive(player.id); }
-                    catch (error) { toast.error(getErrorMessage(error, "Could not remove this player.")); }
-                  }}><UserMinus className="h-3.5 w-3.5" />Remove</Button>}
+                  {viewPlayer.rosterStatus === 'active' && !event.voided && event.status !== 'completed' && <Button size="sm" variant="ghost" aria-label={`Remove ${name}`} disabled={!!loadError}
+                    onClick={() => setRemoveReview({ id: player.id, name, version: event.schedule_version })}><UserMinus className="h-3.5 w-3.5" />Remove</Button>}
                 </>;
               } : undefined}
             />
@@ -2311,6 +2323,30 @@ function RoundRobinWorkspace() {
       </main>
 
       {/* One schedule-review surface for first generation and later rebuilds. */}
+      {removeReview && <AlertDialog open onOpenChange={next => { if (!next) setRemoveReview(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="break-words">Remove {removeReview.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {loadError || (removeReview.version !== event.schedule_version
+                ? "The schedule changed. Close this dialog and check the roster again."
+                : "Remaining rounds will be rebalanced. Saved results stay in place. If this player is on court, you’ll choose how to handle their game next.")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2">
+            <AlertDialogCancel>Keep player</AlertDialogCancel>
+            <Button variant="destructive"
+              disabled={!!loadError || !!eventAction.label || event.voided || event.status === "completed" ||
+                removeReview.version !== event.schedule_version || !players.some(p => p.id === removeReview.id && p.active)}
+              onClick={() => {
+                setRemoveReview(null);
+                void handleMarkInactive(removeReview.id, false, removeReview.version)
+                  .catch(error => toast.error(getErrorMessage(error, "Could not remove this player.")));
+              }}>Remove player</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>}
+
       <AlertDialog open={regenConfirmOpen} onOpenChange={setRegenConfirmOpen}>
         <AlertDialogContent className="max-h-[min(90dvh,760px)] overflow-y-auto sm:max-w-xl">
           <AlertDialogHeader>

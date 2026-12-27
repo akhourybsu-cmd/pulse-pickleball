@@ -88,6 +88,29 @@ export function wizardSchedule(data: WizardFormData) {
   return { playerCount, creationPlan, projectedRounds };
 }
 
+/** Match the local calendar and time fields that the create request will save.
+ * Comparing invalid dates alone accepts impossible times and restored drafts. */
+export function registrationTimingIssue(
+  { eventDate, startTime, registrationDeadline }: Pick<WizardFormData, "eventDate" | "startTime" | "registrationDeadline">,
+  now = Date.now(),
+) {
+  const toLocalMinute = (raw: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(raw)) return NaN;
+    const date = new Date(raw);
+    if (!Number.isFinite(date.getTime())) return NaN;
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    return local === raw ? date.getTime() : NaN;
+  };
+  const start = toLocalMinute(eventDate);
+  const cutoff = toLocalMinute(registrationDeadline);
+  if (!Number.isFinite(start) || eventDate.slice(11) !== startTime) return "Choose a valid event date and start time.";
+  if (start <= now) return "Choose a start time in the future for open registration.";
+  if (!Number.isFinite(cutoff)) return "Choose a valid registration deadline.";
+  if (cutoff >= start) return "The deadline must be before the event starts.";
+  if (cutoff <= now) return "That deadline has passed. Choose a later cutoff or use immediate play.";
+  return null;
+}
+
 export function wizardEventDetails(data: WizardFormData, today = new Date()) {
   // Both the date picker and the database time column use local wall time.
   return {
@@ -135,6 +158,7 @@ export function useWizardSteps(formData: WizardFormData) {
           if (formData.playerInputMethod === "add") {
             return (
               formData.selectedPlayers.length >= 4 &&
+              new Set(formData.selectedPlayers.map(p => p.id)).size === formData.selectedPlayers.length &&
               (formData.allowGuests || !formData.selectedPlayers.some(p => p.isGuest)) &&
               rosterGenderIssue(
                 formData.format,
@@ -158,16 +182,7 @@ export function useWizardSteps(formData: WizardFormData) {
         if (formData.eventMode === "immediate") {
           return !!formData.startTime;
         }
-        // For open registration: need date, time, and valid deadline (deadline before event)
-        if (!formData.eventDate || !formData.startTime || !formData.registrationDeadline) {
-          return false;
-        }
-        // Validate deadline is before event
-        try {
-          return new Date(formData.registrationDeadline) < new Date(formData.eventDate);
-        } catch {
-          return false;
-        }
+        return !registrationTimingIssue(formData);
       case "ratings":
         if (formData.ratingEligible) {
           return !!formData.ratingType;

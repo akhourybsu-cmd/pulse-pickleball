@@ -7,7 +7,13 @@ import {
 const seats = ["a1", "a2", "b1", "b2"] as const;
 export type ScheduleSeat = (typeof seats)[number];
 export function hasAssignedPlayers(match: StandingsSeatRow) {
-  return seats.every(seat => !!(match[`${seat}_player_id`] ?? match[`${seat}_guest_id`]));
+  const ids = seats.map(seat => {
+    const player = match[`${seat}_player_id`];
+    const guest = match[`${seat}_guest_id`];
+    if (!!player === !!guest) return null;
+    return player ? `p:${player}` : `g:${guest}`;
+  });
+  return !ids.includes(null) && new Set(ids).size === seats.length;
 }
 
 export function restingPlayers<T extends StandingsSeatRow>(matches: T[]) {

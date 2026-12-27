@@ -44,17 +44,20 @@ const ContextMenuSubContent = React.forwardRef<
 >(({ className, ...props }, ref) => {
   const scopedTheme = useScopedTheme();
   return (
-    <ContextMenuPrimitive.SubContent
-      ref={ref}
-      collisionPadding={10}
-      className={cn(
-        scopedTheme?.className,
-        "pulse-flyout pulse-choice-menu z-50 min-w-[8rem] overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg",
-        className,
-      )}
-      {...props}
-      style={{ ...scopedTheme?.style, ...props.style }}
-    />
+    <ContextMenuPrimitive.Portal>
+      <ContextMenuPrimitive.SubContent
+        ref={ref}
+        collisionPadding={10}
+        sideOffset={5}
+        className={cn(
+          scopedTheme?.className,
+          "pulse-flyout pulse-choice-menu z-50 min-w-[8rem] overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg",
+          className,
+        )}
+        {...props}
+        style={{ ...scopedTheme?.style, ...props.style }}
+      />
+    </ContextMenuPrimitive.Portal>
   );
 });
 ContextMenuSubContent.displayName = ContextMenuPrimitive.SubContent.displayName;

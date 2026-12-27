@@ -1,7 +1,7 @@
 import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useViewState } from "@/hooks/useNavigationTrail";
-import { lazy, Suspense, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { lazy, Suspense, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Compass, History, ListChecks, Repeat, Trophy } from "lucide-react";
 import { toast } from "sonner";
@@ -47,13 +47,27 @@ function RoundRobins({ userId }: { userId: string }) {
   const client = useQueryClient();
   const { data, isLoading, isError, refetch } = usePlayerRoundRobins(userId);
   const { active = [], past = [], liveCount = 0, hostingCount = 0 } = data ?? {};
-  const [tab, setTab] = useViewState<"active" | "past" | "browse">("my-round-robins", "active");
+  const [params, setParams] = useSearchParams();
+  const [savedTab, rememberTab] = useViewState<"active" | "past" | "browse">("my-round-robins", "active");
+  const requested = params.get("tab");
+  const tab = requested === "history" || requested === "past" ? "past"
+    : requested === "browse" || requested === "active" ? requested : savedTab;
+  const setTab = (value: typeof tab) => {
+    rememberTab(value);
+    if (params.has("tab")) {
+      const next = new URLSearchParams(params);
+      next.set("tab", value);
+      setParams(next, { replace: true });
+    }
+  };
+  const leaveInFlight = useRef(false);
   const [selected, setSelected] = useState<RoundRobinUserEvent | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [leaveError, setLeaveError] = useState(false);
 
   async function leaveEvent() {
-    if (!selected || leaving) return;
+    if (!selected || leaving || leaveInFlight.current || selected.status !== "draft" || selected.voided) return;
+    leaveInFlight.current = true;
     setLeaving(true);
     setLeaveError(false);
     try {
@@ -69,10 +83,13 @@ function RoundRobins({ userId }: { userId: string }) {
       }
       toast.success(`You left ${selected.name}`);
       setSelected(null);
+      void client.invalidateQueries({ queryKey: ["round-robin-entry", selected.id] });
+      void client.invalidateQueries({ queryKey: ["event-registrations", selected.id] });
       void client.invalidateQueries({ queryKey: ["available-round-robin-events", userId] });
     } catch {
       setLeaveError(true);
     } finally {
+      leaveInFlight.current = false;
       setLeaving(false);
       void refetch();
     }

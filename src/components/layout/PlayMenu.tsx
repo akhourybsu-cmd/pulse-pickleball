@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom";
-import { CalendarDays, ChevronDown, ChevronRight, Compass, Repeat2, UserRoundPlus, Plus } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronRight, Compass, Repeat2, UserRoundPlus, Plus } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -20,8 +20,15 @@ const schedule = [
 
 /** Quick access without adding a seventh tab or replacing the user's saved tab destinations. */
 export function PlayMenu() {
-  const { pathname } = useLocation();
-  const current = pathname.startsWith("/player/play/") ? "/player/play" : pathname;
+  const { pathname, search } = useLocation();
+  const path = pathname.replace(/\/+$/, "");
+  const findingPlayers = (path === "/player/friends" || path === "/player/social") &&
+    new URLSearchParams(search).get("connect") === "1";
+  const viewingEvent = path === "/round-robin" || (path.startsWith("/round-robin/") && path !== "/round-robin/create")
+    || /^\/player\/community\/group\/[^/]+\/competitions\/round-robins\//.test(path);
+  const current = findingPlayers ? "/player/friends?connect=1"
+    : viewingEvent ? "/player/round-robins"
+    : path.startsWith("/player/play/") ? "/player/play" : path;
   const inPlay = [...actions, ...schedule].some(item => item.to === current);
   const rows = (items: typeof actions) => items.map(({ to, label, hint, icon: Icon }) => (
     <DropdownMenuItem asChild key={to} textValue={label}>
@@ -30,7 +37,8 @@ export function PlayMenu() {
         <span className="min-w-0 flex-1">{label}
           {hint && <span className="mt-0.5 block text-xs font-normal leading-snug text-muted-foreground">{hint}</span>}
         </span>
-        <ChevronRight aria-hidden className="h-4 w-4 text-muted-foreground" />
+        {current === to ? <Check aria-hidden className="h-4 w-4" strokeWidth={3} />
+          : <ChevronRight aria-hidden className="h-4 w-4 text-muted-foreground" />}
       </Link>
     </DropdownMenuItem>
   ));

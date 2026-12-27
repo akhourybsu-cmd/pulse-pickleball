@@ -27,6 +27,15 @@ export function commandRoundAction(rounds: number[], currentRound: number, total
   return null;
 }
 
+/** Skip results, bye rows and incomplete lineups. Wrap without losing the current draft. */
+export function nextScoringCourt(courts: CommandMatch[], currentRound: number, after = -1) {
+  for (let step = 1; step <= courts.length; step++) {
+    const index = (after + step) % courts.length;
+    if (index !== after && canScoreCommandMatch(courts[index], 'live', currentRound, false)) return index;
+  }
+  return -1;
+}
+
 /** Only saved, canonical rounds belong in the host's navigation. */
 export function commandSchedule(matches: CommandMatch[], currentRound: number) {
   const active = matches.filter(match => !match.voided_at && !match.superseded_by_schedule_id);
