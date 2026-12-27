@@ -18,26 +18,7 @@ import { outgoingBubble, incomingBubble } from '@/lib/chat/bubbleStyles';
 import { MessageReactions } from './MessageReactions';
 import type { GroupMessage } from '@/hooks/useGroupChat';
 
-const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
-
-function linkifyContent(content: string) {
-  const parts = content.split(URL_RE);
-  if (parts.length === 1) return content;
-  return parts.map((part, index) =>
-    /^https?:\/\//.test(part) ? (
-      <a
-        key={`${part}-${index}`}
-        href={part}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="break-all underline underline-offset-2"
-        onClick={(event) => event.stopPropagation()}
-      >
-        {part}
-      </a>
-    ) : part,
-  );
-}
+import { MessageText } from "@/components/messaging/MessageText";
 
 interface ChatMessageProps {
   message: GroupMessage;
@@ -301,7 +282,7 @@ export const ChatMessage = memo(function ChatMessage({
                     message._status === 'failed' && 'ring-1 ring-destructive/60',
                   )}
                 >
-                  {linkifyContent(message.content)}
+                  <MessageText content={message.content} />
                 </div>
               </div>
             ) : null}

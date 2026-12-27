@@ -35,6 +35,8 @@ beforeAll(async () => {
     GRANT SELECT, INSERT ON group_messages TO authenticated;
     CREATE TABLE friendships(user_id uuid, friend_id uuid, status text);
     CREATE TABLE user_blocks(blocker_id uuid, blocked_id uuid);
+    CREATE TABLE group_notification_prefs(group_id uuid, user_id uuid, muted_all boolean, chat boolean);
+    GRANT SELECT ON group_notification_prefs TO authenticated;
     CREATE TABLE user_messaging_prefs(user_id uuid, dm_privacy text);
     CREATE FUNCTION enforce_rpc_rate_limit(text, int, int) RETURNS void LANGUAGE sql AS $$ SELECT NULL::void $$;
     CREATE FUNCTION normalize_invite_code(text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
@@ -167,6 +169,9 @@ it("lets the owner start alone, then lets a non-friend opt in exactly once with 
     .toEqual([{ member_count: 2, unread_count: 0 }]);
   expect(await as(other, "SELECT content FROM group_messages WHERE group_id=$1", [circle])).toEqual([{ content: "See you at 9" }]);
   expect(await as(other, "SELECT are_friends($1,$2) AS friends", [other, owner])).toEqual([{ friends: false }]);
+  await db.query("INSERT INTO group_notification_prefs VALUES ($1,$2,true,true)", [circle, other]);
+  expect(await as(other, "SELECT is_muted FROM social_group_inbox() WHERE id=$1", [circle])).toEqual([{ is_muted: true }]);
+  expect(await as(owner, "SELECT is_muted FROM social_group_inbox() WHERE id=$1", [circle])).toEqual([{ is_muted: false }]);
   await expect(manage(other, circle)).rejects.toThrow(/owner/);
   await expect(manage(other, circle, "disable")).rejects.toThrow(/owner/);
   await expect(as(owner, "SELECT * FROM private.circle_invitations")).rejects.toThrow();

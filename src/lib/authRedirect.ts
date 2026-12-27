@@ -1,3 +1,5 @@
+import { circleTokenPattern } from "./social/circleInvite";
+
 export const DEFAULT_AUTH_DESTINATION = "/player/dashboard";
 
 const AUTH_RETURN_STORAGE_KEY = "pulse_oauth_return";
@@ -47,6 +49,7 @@ export const isRoundRobinReturnPath = (
 export const isSharedPageReturnPath = (
   path: string | null | undefined
 ): boolean =>
+  (!!path && circleTokenPattern.test(/^\/player\/circles\/join\/([^/?#]+)\/?(?:[?#]|$)/.exec(path)?.[1] ?? "")) ||
   isCommunityReturnPath(path) ||
   isRoundRobinReturnPath(path) ||
   (!!path &&

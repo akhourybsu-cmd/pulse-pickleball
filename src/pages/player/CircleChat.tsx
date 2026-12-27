@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bell, LogOut, UserMinus, UserPlus, Users } from "lucide-react";
+import { CircleInviteDialog } from "@/components/social/CircleInviteDialog";
+import { Bell, QrCode, LogOut, UserMinus, UserPlus, Users } from "lucide-react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { GroupChat } from "@/components/community/GroupChat";
 import { GroupNotificationSettingsSheet } from "@/components/community/GroupNotificationSettingsSheet";
@@ -59,6 +60,14 @@ function CircleThread({ id, name, userId, owner, lastRead, onBack }: ThreadProps
   const cache = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [panel, setPanel] = useState<"members" | "add" | "settings" | null>(params.has("members") ? "members" : null);
+  const [inviting, setInviting] = useState(owner && location.state?.inviteOnArrival === true);
+  // Consume the one-time handoff so returning to the thread doesn't reopen the QR.
+  useEffect(() => {
+    if (!location.state?.inviteOnArrival) return;
+    navigate(location.pathname + location.search, {
+      replace: true, state: { ...location.state, inviteOnArrival: false }, preventScrollReset: true,
+    });
+  }, [location.pathname, location.search, location.state, navigate]);
   const [confirm, setConfirm] = useState<"leave" | GroupMemberWithProfile | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(false);
@@ -66,7 +75,7 @@ function CircleThread({ id, name, userId, owner, lastRead, onBack }: ThreadProps
   const button = useRef<HTMLButtonElement>(null);
   const { members, loading, isError, refetch, removeMember } = useGroupMembers(id);
   const presence = useGroupPresence(id);
-  const connection = useGroupRealtime(id);
+  const connection = useGroupRealtime(id, true);
   const count = members.length;
   const closePanel = () => {
     setPanel(null);
@@ -102,12 +111,17 @@ function CircleThread({ id, name, userId, owner, lastRead, onBack }: ThreadProps
   return <div className="mx-auto flex min-h-0 w-full max-w-4xl flex-col bg-background" style={viewport}>
     <h1 className="sr-only">{name}</h1>
     <GroupChat groupId={id} currentUserId={userId} title={name} immersive onBack={onBack} isAdmin={owner}
+      circle onInvite={owner ? () => setInviting(true) : undefined}
       subtitle={count ? `Circle · ${count} ${count === 1 ? "player" : "players"}` : "Circle"}
       connection={connection} lastReadAt={lastRead} onlineCount={presence.onlineCount} isConnected={presence.isConnected}
       headerAction={<Button ref={button} variant="ghost" size="icon" className="h-11 w-11 shrink-0 rounded-full"
         aria-label="Circle members and settings" onClick={() => setPanel("members")}><Users className="h-5 w-5" /></Button>} />
 
-    <Sheet open={panel === "members"} onOpenChange={open => { if (!open) closePanel(); }}>
+    {owner && inviting && <CircleInviteDialog id={id} name={name} count={count} onClose={() => {
+      setInviting(false);
+      if (!panel) button.current?.focus({ preventScroll: true });
+    }} />}
+    <Sheet open={panel === "members" && !inviting} onOpenChange={open => { if (!open) closePanel(); }}>
       <SheetContent side="bottom" className={cn(socialSheetClassName, "max-h-[85dvh]")}
         onCloseAutoFocus={event => { event.preventDefault(); if (!panel) button.current?.focus(); }}>
         <SheetHeader className="border-b bg-primary/10 py-5 pl-5 pr-14 text-left">
@@ -115,8 +129,11 @@ function CircleThread({ id, name, userId, owner, lastRead, onBack }: ThreadProps
           <SheetDescription>Private circle{count > 0 && ` · ${count} of 32 players`}</SheetDescription>
         </SheetHeader>
         <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {owner && <Button className="play-action mb-2 min-h-12 w-full gap-2 rounded-full" onClick={() => setInviting(true)}>
+            <QrCode className="h-4 w-4" aria-hidden />Invite by link or QR
+          </Button>}
           <div className="flex flex-wrap gap-2">
-            {owner && <Button disabled={loading || isError || count >= 32} className="play-action min-h-11 flex-1 gap-2 rounded-full" onClick={() => setPanel("add")}>
+            {owner && <Button disabled={loading || isError || count >= 32} variant="outline" className="min-h-11 flex-1 gap-2 rounded-full px-3" onClick={() => setPanel("add")}>
               <UserPlus className="h-4 w-4" />Add friends
             </Button>}
             <Button variant="outline" className="min-h-11 flex-1 gap-2 rounded-full" onClick={() => setPanel("settings")}>
@@ -129,11 +146,18 @@ function CircleThread({ id, name, userId, owner, lastRead, onBack }: ThreadProps
             {members.map(member => {
               const label = friendName(member.profile);
               return <li key={member.id} className="flex min-h-14 items-center gap-3 py-2">
+                <div className="relative shrink-0">
                 <Avatar className="h-9 w-9">
                   <AvatarImage src={member.profile.avatar_url || undefined} alt="" />
                   <AvatarFallback>{label[0]}</AvatarFallback>
                 </Avatar>
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{label}{member.user_id === userId && " (you)"}</span>
+                {presence.isConnected && presence.isOnline(member.user_id) &&
+                  <span className="absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-background"><span className="sr-only">Online</span></span>}
+                </div>
+                <button type="button" onClick={() => navigate("/profile/" + member.user_id)}
+                  aria-label={"View " + label + "'s profile"} className="min-h-11 min-w-0 flex-1 truncate text-left text-sm font-semibold hover:underline">
+                  {label}{member.user_id === userId && " (you)"}
+                </button>
                 {member.role === "owner" ? <span className="text-xs text-muted-foreground">Owner</span> : owner &&
                   <Button aria-label={`Remove ${label}`} variant="ghost" size="icon" className="h-11 w-11 rounded-full" onClick={() => { setFailure(false); setConfirm(member); }}>
                     <UserMinus className="h-4 w-4" />
@@ -155,8 +179,8 @@ function CircleThread({ id, name, userId, owner, lastRead, onBack }: ThreadProps
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{confirm === "leave" ? "Leave this circle?" : `Remove ${target}?`}</AlertDialogTitle>
-          <AlertDialogDescription>{confirm !== "leave" ? "This player will lose access to the chat. Previous messages stay in the circle."
-            : owner ? "The longest-standing remaining member becomes the owner. If you’re the last member, the circle and its messages will be deleted."
+          <AlertDialogDescription>{confirm !== "leave" ? "This player will lose access. Earlier messages stay. The current invite link and QR code will stop working for everyone."
+            : owner ? "The longest-standing remaining member becomes the owner and the current invitation closes. If you’re the last member, the circle and its messages will be deleted."
             : "The group chat will leave your inbox. The owner can add you back."}</AlertDialogDescription>
         </AlertDialogHeader>
         {failure && <p role="alert" className="text-sm text-destructive">Couldn’t confirm that change. Please try again.</p>}

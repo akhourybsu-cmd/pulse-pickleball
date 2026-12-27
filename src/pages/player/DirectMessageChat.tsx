@@ -42,32 +42,7 @@ import {
 } from '@/lib/chat/scroll';
 
 
-// Render http(s) URLs in message text as tappable links — invite links
-// shared in DMs were dead plain text otherwise. Text-only splitting
-// (no HTML injection); everything that isn't a URL passes through as a
-// plain string.
-const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
-
-function linkifyContent(content: string) {
-  const parts = content.split(URL_RE);
-  if (parts.length === 1) return content;
-  return parts.map((part, i) =>
-    /^https?:\/\//.test(part) ? (
-      <a
-        key={i}
-        href={part}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="underline underline-offset-2 break-all"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {part}
-      </a>
-    ) : (
-      part
-    )
-  );
-}
+import { MessageText } from "@/components/messaging/MessageText";
 
 const getInitials = (n: string | null) =>
   (n || 'U').split(' ').map(s => s[0]).join('').toUpperCase().slice(0, 2);
@@ -170,7 +145,7 @@ const MessageThread = memo(function MessageThread({
                   message._status === 'sending' && 'opacity-70',
                 )}>
                   <p className="select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
-                    {linkifyContent(message.content)}
+                    <MessageText content={message.content} />
                   </p>
                 </div>
 

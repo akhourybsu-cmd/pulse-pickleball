@@ -63,7 +63,7 @@ function useGroupInboxState(enabled: boolean): GroupInboxState {
   const client = useQueryClient();
   const key = useMemo(() => ['group-inbox', userId], [userId]);
   const query = useQuery({
-    queryKey: key, enabled: enabled && !!userId, staleTime: 30_000, refetchOnWindowFocus: false,
+    queryKey: key, enabled: enabled && !!userId, staleTime: 30_000, refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
       const { data, error } = await supabase.rpc('social_group_inbox' as never).abortSignal(signal);
       if (error) throw error;

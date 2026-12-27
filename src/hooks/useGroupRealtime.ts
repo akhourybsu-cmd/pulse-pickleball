@@ -19,7 +19,7 @@ import { useAuthState } from '@/hooks/useAuthState';
  * Messages from this sender also arrive on other devices. Reconcile them
  * by durable message id instead of discarding self-originated inserts.
  */
-export function useGroupRealtime(groupId: string | undefined) {
+export function useGroupRealtime(groupId: string | undefined, circle = false) {
   const queryClient = useQueryClient();
   const { user } = useAuthState();
   const currentUserId = user?.id ?? null;
@@ -53,6 +53,17 @@ export function useGroupRealtime(groupId: string | undefined) {
         .abortSignal(signal)
         .maybeSingle()).catch(() => ({ data: undefined }));
       return data || undefined;
+    };
+
+    const membersKey = ['group-members', groupId, currentUserId];
+    const detailKey = ['group-detail', groupId, currentUserId];
+    type Member = { id: string; user_id: string; role: string; status: string };
+    const roster = () => queryClient.getQueryData<{ members: Member[] }>(membersKey)?.members;
+    const refreshRoster = () => {
+      if (disposed) return;
+      void queryClient.invalidateQueries({ queryKey: ['group-members', groupId] });
+      void queryClient.invalidateQueries({ queryKey: ['group-detail', groupId] });
+      if (circle) void queryClient.invalidateQueries({ queryKey: ['group-inbox', currentUserId] });
     };
 
     const channel = supabase
@@ -352,18 +363,41 @@ export function useGroupRealtime(groupId: string | undefined) {
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'group_members',
         filter: `group_id=eq.${groupId}`,
-      }, () => {
-        queryClient.invalidateQueries({ queryKey: ['group-members', groupId] });
-        queryClient.invalidateQueries({ queryKey: ['group-detail', groupId] });
-      })
-      .subscribe(live.status);
+      }, payload => {
+        // A read receipt is also a membership update. Skip two full roster
+        // requests for each reader when neither their role nor status changed.
+        if (circle && payload.eventType === 'UPDATE') {
+          const row = payload.new as Member;
+          const prior = roster()?.find(member => member.id === row.id);
+          if (prior && row.status === prior.status && row.role === prior.role) return;
+        }
+        refreshRoster();
+      });
+
+    if (circle) {
+      // DELETE may carry only the primary key and miss the group_id filter.
+      channel.on('postgres_changes', {
+        event: 'DELETE', schema: 'public', table: 'group_members',
+      }, payload => {
+        const id = (payload.old as { id?: string }).id;
+        if (disposed || !id) return;
+        const detail = queryClient.getQueryData<{ membership?: Member | null }>(detailKey);
+        if (detail?.membership?.id === id) {
+          queryClient.setQueryData(detailKey, { ...detail, membership: null });
+          queryClient.removeQueries({ queryKey: messagesKey, exact: true });
+          queryClient.removeQueries({ queryKey: membersKey, exact: true });
+        } else if (!roster()?.some(member => member.id === id)) return;
+        refreshRoster();
+      });
+    }
+    channel.subscribe(live.status);
 
     return () => {
       disposed = true;
       live.close();
       void supabase.removeChannel(channel);
     };
-  }, [currentUserId, groupId, queryClient]);
+  }, [currentUserId, groupId, queryClient, circle]);
 
   return connection;
 }

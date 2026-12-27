@@ -146,5 +146,21 @@ REVOKE ALL ON FUNCTION public.manage_circle_invite(uuid,text), public.visit_circ
   FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.manage_circle_invite(uuid,text), public.visit_circle_invite(uuid,boolean)
   TO authenticated;
+-- Return the current viewer's actual mute setting in the existing inbox fetch.
+-- PostgreSQL requires recreating the wrapper to extend the result columns.
+DROP FUNCTION public.social_group_inbox();
+CREATE FUNCTION public.social_group_inbox()
+RETURNS TABLE(id uuid, name text, icon_url text, member_count integer, updated_at timestamptz,
+  last_message jsonb, unread_count integer, is_circle boolean, is_muted boolean)
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = '' AS $$
+  SELECT p.*, g.is_circle, coalesce(pref.muted_all OR NOT pref.chat, false)
+  FROM public.social_group_previews() p
+  JOIN public.groups g ON g.id = p.id
+  LEFT JOIN public.group_notification_prefs pref ON pref.group_id = p.id AND pref.user_id = (SELECT auth.uid())
+  ORDER BY coalesce((p.last_message->>'created_at')::timestamptz, p.updated_at) DESC, p.id
+$$;
+REVOKE ALL ON FUNCTION public.social_group_inbox() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.social_group_inbox() TO authenticated;
+
 NOTIFY pgrst, 'reload schema';
 COMMIT;

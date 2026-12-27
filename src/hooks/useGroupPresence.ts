@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuthState } from '@/hooks/useAuthState';
 
 interface OnlineUser {
   user_id: string;
@@ -8,94 +9,62 @@ interface OnlineUser {
   avatar_url?: string;
 }
 
+// A player can have a phone and a desktop session on the same court.
+export function distinctOnlinePlayers(state: Record<string, OnlineUser[]>) {
+  const players = new Map<string, OnlineUser>();
+  for (const connections of Object.values(state)) {
+    for (const player of connections) {
+      if (player.user_id) players.set(player.user_id, player);
+    }
+  }
+  return Array.from(players.values());
+}
+
 export function useGroupPresence(groupId: string | undefined) {
+  const { user, profile } = useAuthState();
+  const userId = user?.id;
+  const displayName = profile?.display_name || profile?.full_name || 'Player';
+  const avatar = profile?.avatar_url;
   const [onlineUsers, setOnlineUsers] = useState<OnlineUser[]>([]);
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    if (!groupId) return;
+    setOnlineUsers([]);
+    setIsConnected(false);
+    if (!groupId || !userId) return;
 
-    let mounted = true;
-
-    const initPresence = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user || !mounted) return;
-
-      // Get user profile for display name
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('display_name, full_name, avatar_url')
-        .eq('id', user.id)
-        .single();
-
-      const channel = supabase.channel(`group-presence-${groupId}`, {
-        config: {
-          presence: {
-            key: user.id,
-          },
-        },
-      });
-
-      channel
-        .on('presence', { event: 'sync' }, () => {
-          if (!mounted) return;
-          const state = channel.presenceState();
-          const users: OnlineUser[] = [];
-          
-          Object.values(state).forEach((presences: any[]) => {
-            presences.forEach((presence) => {
-              users.push({
-                user_id: presence.user_id,
-                online_at: presence.online_at,
-                display_name: presence.display_name,
-                avatar_url: presence.avatar_url,
-              });
-            });
-          });
-          
-          setOnlineUsers(users);
-        })
-        .on('presence', { event: 'join' }, ({ newPresences }) => {
-          // Handled by sync
-        })
-        .on('presence', { event: 'leave' }, ({ leftPresences }) => {
-          // Handled by sync
-        })
-        .subscribe(async (status) => {
-          if (status === 'SUBSCRIBED' && mounted) {
-            setIsConnected(true);
-            await channel.track({
-              user_id: user.id,
-              online_at: new Date().toISOString(),
-              display_name: profile?.display_name || profile?.full_name || 'User',
-              avatar_url: profile?.avatar_url,
-            });
-          }
-        });
-
-      return () => {
-        mounted = false;
+    let active = true;
+    const channel = supabase.channel(`group-presence-${groupId}`, {
+      config: { presence: { key: userId } },
+    });
+    channel.on('presence', { event: 'sync' }, () => {
+      if (!active) return;
+      setOnlineUsers(distinctOnlinePlayers(channel.presenceState<OnlineUser>()));
+    }).subscribe(status => {
+      if (!active) return;
+      const reset = () => {
+        if (!active) return;
+        setOnlineUsers([]);
         setIsConnected(false);
-        supabase.removeChannel(channel);
       };
-    };
-
-    const cleanup = initPresence();
+      if (status !== 'SUBSCRIBED') return reset();
+      setIsConnected(true);
+      void channel.track({
+        user_id: userId,
+        online_at: new Date().toISOString(),
+        display_name: displayName,
+        avatar_url: avatar,
+      }).then(result => { if (result !== 'ok') reset(); }).catch(reset);
+    });
 
     return () => {
-      mounted = false;
-      cleanup?.then(fn => fn?.());
+      active = false;
+      void supabase.removeChannel(channel);
     };
-  }, [groupId]);
+  }, [groupId, userId, displayName, avatar]);
 
-  const isOnline = useCallback((userId: string) => {
-    return onlineUsers.some(u => u.user_id === userId);
-  }, [onlineUsers]);
+  const isOnline = useCallback((userId: string) =>
+    onlineUsers.some(player => player.user_id === userId), [onlineUsers]);
 
-  return {
-    onlineUsers,
-    onlineCount: onlineUsers.length,
-    isOnline,
-    isConnected,
-  };
+  return { onlineUsers, onlineCount: onlineUsers.length, isOnline, isConnected };
 }
