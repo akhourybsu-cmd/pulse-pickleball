@@ -54,6 +54,12 @@ BEGIN
       AND voided_at IS NULL AND superseded_by_schedule_id IS NULL
   )) THEN RAISE EXCEPTION 'RR_STALE_VERSION'; END IF;
 
+  -- Match the rebuild's lock order. Two hosts on different events must
+  -- not both take a row-exclusive lock and then try to upgrade it.
+  IF NOT p_draft_only THEN
+    LOCK TABLE public.round_robin_players IN SHARE ROW EXCLUSIVE MODE;
+  END IF;
+
   IF p_remove IS NOT NULL THEN
     UPDATE public.round_robin_players
        SET active=false, status='removed', registration_status=NULL, withdrawn_at=now(),

@@ -70,8 +70,13 @@ async function rpc(name: string, args: Record<string, unknown>) {
     return key + " => $" + (i + 1);
   });
   const values = Object.values(args).map(v => v && typeof v === "object" ? JSON.stringify(v) : v);
-  const result = await db.query("SELECT " + name + "(" + params.join(",") + ") AS result", values);
-  return { data: result.rows[0].result };
+  try {
+    const result = await db.query("SELECT " + name + "(" + params.join(",") + ") AS result", values);
+    return { data: result.rows[0].result };
+  } catch (error) {
+    // Match PostgREST's error channel, including the database error code.
+    return { data: null, error };
+  }
 }
 
 beforeAll(async () => {
@@ -88,7 +93,7 @@ afterAll(async () => { vi.unstubAllGlobals(); await db?.close(); });
 beforeEach(async () => {
   failPlan = false;
   actor = host;
-  await db.exec("TRUNCATE round_robin_events,round_robin_players,round_robin_schedule,round_robin_audit,rr_schedule_mutation_requests,profiles,matches,match_participants,match_approvals CASCADE");
+  await db.exec("TRUNCATE round_robin_events,round_robin_players,round_robin_schedule,round_robin_audit,rr_schedule_mutation_requests,profiles,guest_players,matches,match_participants,match_approvals CASCADE");
   await db.query("SELECT set_config('test.uid',$1,false)", [host]);
   await db.query("INSERT INTO round_robin_events(id,organizer_id,status,num_courts,games_per_player,max_players,equal_games,rating_eligible) VALUES($1,$2,'draft',2,3,12,true,true)", [eventId, host]);
   for (const person of people) await db.query("INSERT INTO profiles(id) VALUES($1)", [person]);
@@ -139,10 +144,22 @@ it("leaves both views unchanged on denied, stale, impossible or failed additions
   await change({ ...add, draft_roster_only: true }, 409);
   await change({ roster_additions: [seats[8], seats[8]] }, 422);
   failPlan = true;
-  const failure = await change({ ...add, allow_balanced: true }, 500);
-  expect(failure.error).toContain("RR_INVALID_PLAN");
+  const failure = await change({ ...add, allow_balanced: true }, 422);
+  expect(failure.code).toBe("RR_INVALID_PLAN");
   expect(await snapshot()).toEqual(before);
   expect((await db.query("SELECT * FROM round_robin_audit WHERE change_type='player_add'")).rows).toHaveLength(1);
+});
+
+it("admits a host’s saved guest and rolls back the whole batch when a guest is unavailable", async () => {
+  const guest = id(300);
+  await db.query("INSERT INTO guest_players(id,created_by) VALUES($1,$2)", [guest, people[11]]);
+  const add = { draft_roster_only: true, roster_additions: [seats[0], "g:" + guest] };
+  await change(add, 403);
+  expect((await snapshot()).players).toHaveLength(0);
+  await db.query("UPDATE guest_players SET created_by=$1 WHERE id=$2", [host, guest]);
+  await change(add);
+  expect((await snapshot()).players).toHaveLength(2);
+  expect((await db.query("SELECT rating_eligible FROM round_robin_events")).rows[0].rating_eligible).toBe(false);
 });
 
 it("runs two courts from draft through a late arrival, substitution, departure, correction and final standings", async () => {
