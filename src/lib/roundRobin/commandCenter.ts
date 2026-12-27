@@ -21,9 +21,9 @@ export interface CommandMatch extends StandingsSeatRow {
 /** Mutations advance consecutive rounds; browsing can still inspect sparse history. */
 export function commandRoundAction(rounds: number[], currentRound: number, totalRounds: number) {
   if (!rounds.includes(currentRound)) return null;
-  const next = rounds.find(round => round > currentRound);
-  if (next === currentRound + 1 && currentRound < totalRounds) return 'advance';
-  if (next === undefined && currentRound === totalRounds) return 'complete';
+  if (rounds.some(round => round > totalRounds)) return null;
+  if (currentRound < totalRounds && rounds.includes(currentRound + 1)) return 'advance';
+  if (currentRound === totalRounds) return 'complete';
   return null;
 }
 

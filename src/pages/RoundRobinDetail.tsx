@@ -27,7 +27,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Trophy, AlertCircle, Trash2, Ban, CheckCircle, Edit, Users, UserMinus, Zap, RefreshCw, ShieldCheck, ChevronRight, Send } from "lucide-react";
+import { Trophy, AlertCircle, Trash2, Ban, CheckCircle, Edit, Users, UserMinus, Zap, RefreshCw, ShieldCheck, Send } from "lucide-react";
 import { motion, MotionConfig } from "framer-motion";
 import { ScheduleRoundCarousel } from "@/components/round-robin/ScheduleRoundCarousel";
 import { TeamNamesStack } from "@/components/round-robin/TeamNamesStack";
@@ -56,7 +56,9 @@ import { PlayerRoundRobinView } from "@/components/round-robin/PlayerRoundRobinV
 import { PageHeader } from "@/components/PageHeader";
 import { useQueryClient } from "@tanstack/react-query";
 import { ScoreAction } from "@/components/round-robin/ScoreAction";
-import { canScoreCommandMatch } from "@/lib/roundRobin/commandCenter";
+import { CompletionReviewDialog } from "@/components/round-robin/CompletionReviewDialog";
+import { completionReview } from "@/lib/roundRobin/completionReview";
+import { commandRoundAction, canScoreCommandMatch } from "@/lib/roundRobin/commandCenter";
 import { scoreSubmission, type ScoreDraft } from "@/lib/roundRobin/scoreSubmission";
 import { cn } from "@/lib/utils";
 import {
@@ -232,6 +234,12 @@ function SeatAvatars({
 }
 
 export default function RoundRobinDetail() {
+  const { id } = useParams();
+  const { user } = useAuthState();
+  return <RoundRobinWorkspace key={`${id}:${user?.id}`} />;
+}
+
+function RoundRobinWorkspace() {
   const eventAction = useRoundRobinAction();
   const queryClient = useQueryClient();
   const { id, groupId } = useParams();
@@ -278,10 +286,11 @@ export default function RoundRobinDetail() {
   const [closingRound, setClosingRound] = useState(false);
   const closingRoundRef = useRef(false);
   const completingEventRef = useRef(false);
+  const [reviewKey, setReviewKey] = useState<string | null>(null);
   const [completingEvent, setCompletingEvent] = useState(false);
   const fetchRequestRef = useRef(0);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const lastEventReadRef = useRef<{ version: number; rows: ScheduleMatch[]; error: unknown }>({ version: 0, rows: [], error: new Error("Refresh the event before editing.") });
+  const lastEventReadRef = useRef<{ event?: Event; manager?: boolean; version: number; rows: ScheduleMatch[]; error: unknown }>({ version: 0, rows: [], error: new Error("Refresh the event before editing.") });
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [regenConfirmOpen, setRegenConfirmOpen] = useState(false);
   const [deleteMode, setDeleteMode] = useState<'void' | 'hard'>('void');
@@ -385,6 +394,7 @@ export default function RoundRobinDetail() {
 
         const { data: eventData, error: eventError } = eventResult;
         if (eventError) throw eventError;
+        if (managerResult.error) throw managerResult.error;
 
         const { data: playersData, error: playersError } = playersResult;
         if (playersError) throw playersError;
@@ -415,7 +425,9 @@ export default function RoundRobinDetail() {
           guestIds.size > 0
             ? supabase
                 .from("guest_players")
-                .select("id, display_name, linked_user_id, email, gender")
+                .select(managerResult.data === true
+                  ? "id, display_name, linked_user_id, email, gender"
+                  : "id, display_name, linked_user_id, gender")
                 .in("id", [...guestIds]).abortSignal(signal)
             : Promise.resolve({ data: [], error: null }),
         ]);
@@ -484,7 +496,7 @@ export default function RoundRobinDetail() {
         setEvent(eventData as Event);
         setIsOrganizer(!managerResult.error && managerResult.data === true);
         setLoadError(null);
-        lastEventReadRef.current = { version: eventData.schedule_version ?? 0, rows: hydratedSchedule, error: null };
+        lastEventReadRef.current = { event: eventData as Event, manager: managerResult.data === true, version: eventData.schedule_version ?? 0, rows: hydratedSchedule, error: null };
         setUpdatedAt(new Date());
         setPlayers(hydratedPlayers);
         setSchedule(hydratedSchedule);
@@ -541,7 +553,7 @@ export default function RoundRobinDetail() {
   };
 
   const handleStartEvent = eventAction.guardClick("Starting event…", async () => {
-    if (!event || startingEventRef.current) return;
+    if (!event || startingEventRef.current || loadError || !isOrganizer || event.voided || event.status !== "draft") return;
     startingEventRef.current = true;
     setStartingEvent(true);
     try {
@@ -563,7 +575,8 @@ export default function RoundRobinDetail() {
   });
 
   const handleCloseRound = eventAction.guardClick("Advancing the round…", async (roundNo: number) => {
-    if (!event || closingRoundRef.current) return;
+    if (!event || closingRoundRef.current || loadError || !isOrganizer || event.voided ||
+        event.status !== "live" || roundNo !== currentRound || !progress.canClose || roundAction !== "advance") return;
     if (scoreActionRef.current) {
       toast.info("Wait for the score to finish saving before closing the round.");
       return;
@@ -580,7 +593,7 @@ export default function RoundRobinDetail() {
       // This is a server-confirmed change, not an optimistic advance. Keep it
       // visible even if roster hydration fails during the following refresh.
       fetchRequestRef.current += 1;
-      setEvent(current => current?.id === event.id && current.current_round === roundNo
+      setEvent(current => current?.id === event.id && (current.current_round ?? 1) === roundNo
         ? { ...current, current_round: nextRound }
         : current);
       toast.success(`Round ${roundNo} closed! Round ${nextRound} is now active.`);
@@ -744,31 +757,58 @@ export default function RoundRobinDetail() {
     }
   });
 
-  const handleCompleteEvent = eventAction.guardClick("Completing event & syncing results…", async () => {
-    if (!event || completingEventRef.current) return;
-    if (scoreActionRef.current || closingRoundRef.current) {
-      toast.error("Wait for the current save to finish before completing the event.");
-      return;
-    }
-    const playable = schedule.filter(m => !m.is_bye && !m.abandoned);
-    const unscored = playable.filter(m => m.team1_score === null || m.team2_score === null).length;
-    if (unscored && !confirm(`You have ${unscored} unscored match(es). Only the ${playable.length - unscored} completed match(es) will be saved to match history.\n\nComplete the event?`)) return;
+  const review = useMemo(() => event && isOrganizer && event.status === "live" && !event.voided
+    ? completionReview(event, schedule) : null, [event, isOrganizer, schedule]);
+
+  const handleCompleteEvent = async () => {
+    if (review && !eventAction.isBusy()) setReviewKey(review.key);
+  };
+
+  const confirmCompletion = eventAction.guardClick("Finishing event…", async () => {
+    if (!event || !review || review.key !== reviewKey || loadError || completingEventRef.current) return;
     completingEventRef.current = true;
     setCompletingEvent(true);
     try {
+      // Recheck even when realtime has been quiet. Another host could have
+      // corrected a result without changing the number of unscored courts.
+      const previous = lastEventReadRef.current;
+      await fetchEventDetails();
+      const fresh = lastEventReadRef.current;
+      if (fresh === previous || fresh.error || !fresh.manager || !fresh.event) {
+        toast.error("Couldn’t verify the latest results. Refresh before finishing.");
+        return;
+      }
+      if (completionReview(fresh.event, fresh.rows).key !== reviewKey) {
+        toast.info("The event changed. Check the latest results.");
+        return;
+      }
       const { data, error } = await supabase.rpc("rr_complete_event", {
         p_event_id: event.id,
         p_expected_version: event.schedule_version ?? 0,
-        p_expected_unscored: unscored,
+        p_expected_unscored: review.pending,
       });
       if (error) throw error;
+      if (!data) throw new Error("The server didn’t confirm completion.");
+      fetchRequestRef.current += 1;
+      setEvent(current => current?.id === event.id && current.status === "live"
+        ? { ...current, status: "completed" } : current);
+      setReviewKey(null);
+      setActiveTab("standings");
       void queryClient.invalidateQueries({ queryKey: ["match-history"] });
-      const result = data as { synced_total?: number } | null;
-      toast.success(result?.synced_total !== undefined ? `Event completed - ${result.synced_total} matches in history` : "Event completed");
+      toast.success("Event complete", { description: "Final standings are ready." });
       await fetchEventDetails();
     } catch (error: unknown) {
-      toast.error(`Failed to complete event: ${getErrorMessage(error)}`);
-      console.error(error);
+      const previous = lastEventReadRef.current;
+      await fetchEventDetails();
+      const fresh = lastEventReadRef.current;
+      if (fresh !== previous && !fresh.error && fresh.event?.id === event.id && fresh.event.status === "completed" && !fresh.event.voided) {
+        setReviewKey(null);
+        setActiveTab("standings");
+        void queryClient.invalidateQueries({ queryKey: ["match-history"] });
+        toast.success("Event is complete");
+      } else {
+        toast.error(getErrorMessage(error, "Couldn’t verify completion. Check the latest results."));
+      }
     } finally {
       completingEventRef.current = false;
       setCompletingEvent(false);
@@ -1705,7 +1745,8 @@ export default function RoundRobinDetail() {
   // Organizers and admins see full view
   const canGenerate = activeRoster.length >= 4;
   const hasScores = schedule.some(m => m.team1_score !== null || m.team2_score !== null);
-  const progress = roundProgress(schedule.filter(m => m.round_no === currentRound));
+  const progress = roundProgress(getRoundMatches(currentRound));
+  const roundAction = commandRoundAction(eventSnapshot.roundNumbers, currentRound, event.num_rounds);
 
   const getImpactPlayerName = (seatId: SeatId) => getPlayerName(seatId.slice(2));
 
@@ -1998,8 +2039,9 @@ export default function RoundRobinDetail() {
               hasSchedule={hasSchedule}
               playerCount={activeRoster.length}
               courtCount={event.num_courts}
-              currentRound={event.current_round}
+              currentRound={currentRound}
               totalRounds={event.num_rounds}
+              roundAction={roundAction}
               currentRoundScoredCount={progress.resolved}
               currentRoundTotalCount={progress.total}
               busy={startingEvent || closingRound || completingEvent || !!savingScore || !!loadError}
@@ -2008,7 +2050,7 @@ export default function RoundRobinDetail() {
               onAddPlayers={() => setPlayerManagementOpen(true)}
               onGenerateSchedule={handleGenerateSchedule}
               onStartEvent={handleStartEvent}
-              onCloseRound={() => event.current_round && handleCloseRound(event.current_round)}
+              onCloseRound={() => handleCloseRound(currentRound)}
               onCompleteEvent={handleCompleteEvent}
             />
             {hasSchedule && (
@@ -2240,6 +2282,10 @@ export default function RoundRobinDetail() {
           </TabsContent>
         </Tabs>
         </div>
+          {review && review.scored > 0 && review.pending === 0 && roundAction === "complete" && (
+            <Button onClick={handleCompleteEvent} disabled={!!eventAction.label || !!loadError}
+              className="mt-4 min-h-12 w-full"><Trophy size={18} />Review final results</Button>
+          )}
           </div>{/* /center column */}
 
           {/* RIGHT — roster summary, next steps, event details (desktop only) */}
@@ -2551,42 +2597,13 @@ export default function RoundRobinDetail() {
       )}
       </div>
 
-      {/* Sticky "Review & Submit Event" action bar — only shown to the host
-          when every match across every round has a score and the event is
-          still live. Mirrors the mockup's final-action surface. */}
-      {isOrganizer && event.status === "live" && !event.voided && hasSchedule && (() => {
-        const playableMatches = schedule.filter((m) => !m.is_bye && !m.abandoned);
-        const allScored =
-          playableMatches.length > 0 &&
-          playableMatches.every(
-            (m) => m.team1_score !== null && m.team2_score !== null,
-          );
-        if (!allScored) return null;
-        return (
-          <div className="fixed bottom-0 inset-x-0 z-40 px-3 pb-3 pt-2 pointer-events-none">
-            <div className="container max-w-2xl mx-auto pointer-events-auto">
-              <button
-                type="button"
-                onClick={handleCompleteEvent}
-                disabled={completingEvent || !!savingScore}
-                className="w-full flex items-center gap-3 rounded-2xl bg-primary text-primary-foreground px-4 py-3.5 shadow-[0_10px_30px_-10px_hsl(var(--primary)/0.6)] hover:bg-primary/90 active:scale-[0.99] transition-all"
-                aria-label="Review and submit event"
-              >
-                <div className="h-11 w-11 rounded-xl bg-primary-foreground/95 text-primary flex items-center justify-center flex-shrink-0">
-                  <ShieldCheck className="h-5 w-5" />
-                </div>
-                <div className="flex-1 text-left min-w-0">
-                  <div className="text-base font-bold leading-tight">Review & Submit Event</div>
-                  <div className="text-xs opacity-90 mt-0.5 truncate">
-                    All rounds complete · Ready to submit
-                  </div>
-                </div>
-                <ChevronRight className="h-5 w-5 flex-shrink-0 opacity-90" />
-              </button>
-            </div>
-          </div>
-        );
-      })()}
+      {reviewKey !== null && review && (
+        <CompletionReviewDialog name={event.name} review={review} stale={reviewKey !== review.key}
+          busy={completingEvent || refreshing} loadError={loadError} onCancel={() => setReviewKey(null)}
+          onRefresh={() => void fetchEventDetails()} onReview={() => setReviewKey(review.key)}
+          onRound={round => { setReviewKey(null); viewRound(round); openTab("schedule"); }}
+          onConfirm={confirmCompletion} />
+      )}
     </div>
     </MotionConfig>
   );

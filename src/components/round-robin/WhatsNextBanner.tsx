@@ -25,6 +25,7 @@ interface WhatsNextBannerProps {
   currentRound: number | null;
   /** Total rounds in the event. */
   totalRounds: number;
+  roundAction?: "advance" | "complete" | null;
   /** Whether the viewer is the host/organizer. Players see no banner. */
   isOrganizer: boolean;
   busy?: boolean;
@@ -77,6 +78,7 @@ export function WhatsNextBanner({
   currentRoundTotalCount,
   currentRound,
   totalRounds,
+  roundAction,
   isOrganizer,
   busy = false,
   previewing = false,
@@ -226,7 +228,14 @@ export function WhatsNextBanner({
       };
     }
     if (currentRoundTotalCount > 0 && currentRoundScoredCount >= currentRoundTotalCount) {
-      // Every match in the current round has a score.
+      if (roundAction === null) {
+        return {
+          icon: ClipboardCheck, pill: "CHECK SCHEDULE",
+          title: "Check the saved rounds",
+          hint: "The schedule and event settings disagree. Check the courts and rounds before advancing.",
+          cta: "", informational: true,
+        };
+      }
       if (currentRound != null && currentRound >= totalRounds) {
         // Last round complete — invite to submit.
         return {
@@ -234,7 +243,7 @@ export function WhatsNextBanner({
           pill: "FINAL",
           title: "Final round resolved",
           hint: "Submit to lock in standings. Scored matches are already in players' history.",
-          cta: "Complete event",
+          cta: "Review results",
           onClick: onCompleteEvent,
         };
       }

@@ -8,6 +8,8 @@ function match(overrides: Partial<CommandMatch> = {}): CommandMatch {
 describe('organizer command center', () => {
   it('only offers advancement or completion when saved rounds agree with event settings', () => {
     expect(commandRoundAction([1,2,3],2,3)).toBe('advance');
+    expect(commandRoundAction([3,1,2],1,3)).toBe('advance');
+    expect(commandRoundAction([1,2,4],1,3)).toBeNull();
     expect(commandRoundAction([1,2,3],3,3)).toBe('complete');
     expect(commandRoundAction([1,4,7],4,3)).toBeNull();
     expect(commandRoundAction([1,2],2,3)).toBeNull();

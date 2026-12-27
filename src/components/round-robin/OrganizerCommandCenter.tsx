@@ -59,7 +59,10 @@ export function OrganizerCommandCenter(props: Props) {
       <Dialog.Portal>
         <Dialog.Overlay className={cn(theme?.className,"rr-command-overlay")} style={theme?.style} />
         <Dialog.Content className={cn(theme?.className,"rr-command")} style={theme?.style} onOpenAutoFocus={event => event.preventDefault()}>
-          <CommandPanel {...props} busy={props.busy || actionBusy} runAction={runAction}
+          <CommandPanel {...props} onComplete={async () => {
+            setOpen(false);
+            await props.onComplete();
+          }} busy={props.busy || actionBusy} runAction={runAction}
             courtsByRound={courtsByRound}
             onCourtChange={(round, id) => setCourtsByRound(prev => ({ ...prev, [round]: id }))}
           />
@@ -141,7 +144,7 @@ function CommandPanel(props: Props & {
 
   const roundAction = commandRoundAction(data.rounds, currentRound, totalRounds);
   const primaryAction = status === 'draft' ? props.onStart : roundAction === 'advance' ? props.onAdvance : props.onComplete;
-  const primaryLabel = status === 'draft' ? 'Start event' : roundAction === 'advance' ? `Start round ${data.nextRound}` : 'Complete event';
+  const primaryLabel = status === 'draft' ? 'Start event' : roundAction === 'advance' ? `Start round ${data.nextRound}` : roundAction === 'complete' ? 'Review results' : 'Check schedule';
 
   return (
     <div ref={panelRef} className="rr-command-frame">
