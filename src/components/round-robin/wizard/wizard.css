@@ -209,3 +209,32 @@
   }
   .rr-wizard .setup-option:not(:disabled):active, .rr-wizard .rr-choice-grid button:active { transform: scale(.98); }
 }
+/* Let long names use the available width in the organizer's review. */
+.rr-review-section { align-self: start; }
+.rr-review-section h3 {
+  padding: .375rem .25rem;
+  font-size: .6875rem;
+  font-weight: 750;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: hsl(var(--muted-foreground));
+}
+.rr-review-row {
+  grid-template-columns: 1rem minmax(0,1fr) 1rem;
+  padding-inline: .375rem;
+  border-radius: .625rem;
+}
+.rr-review-row > svg { grid-row: 1 / span 2; }
+.rr-review-row > svg:last-child { grid-column: 3; }
+.rr-review-row > span { grid-column: 2; }
+.rr-review-row[data-incomplete] {
+  background: hsl(var(--primary) / .12);
+  box-shadow: inset 3px 0 hsl(var(--primary));
+}
+.rr-review-row[data-incomplete] .rr-review-label { color: hsl(var(--foreground)); }
+@container rr-step ((min-width: 21rem) and (max-width: 569px)) or (min-width: 46rem) {
+  .rr-review-row { grid-template-columns: 1rem 5.625rem minmax(0,1fr) 1rem; }
+  .rr-review-row > svg { grid-row: 1; }
+  .rr-review-row > svg:last-child { grid-column: 4; }
+  .rr-review-row > .rr-review-value { grid-column: 3; text-align: right; }
+}

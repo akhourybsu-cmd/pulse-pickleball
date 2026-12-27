@@ -144,6 +144,7 @@ const ProfileEditor = () => {
     "profile-photo-fit",
     "contain"
   );
+  const [resolvingCity, setResolvingCity] = useState(false);
   const [savingSection, setSavingSection] = useState<SectionKey | null>(null);
   const [confirmingName, setConfirmingName] = useState(false);
   const savingLock = useRef(false);
@@ -331,7 +332,7 @@ const ProfileEditor = () => {
     section: SectionKey,
     payload: Partial<ProfileData>
   ) => {
-    if (!user?.id || savingLock.current) return;
+    if (!user?.id || savingLock.current || (section === "discovery" && resolvingCity)) return;
 
     // First/last are only in the payload while the name is still editable
     // (unlocked). Once locked, the identity save carries display_name only,
@@ -466,8 +467,8 @@ const ProfileEditor = () => {
     <Button
       size="sm"
       onClick={onClick}
-      disabled={!!savingSection || uploading || confirmingName}
-      className="min-h-10 w-full rounded-xl px-6 sm:w-auto"
+      disabled={!!savingSection || uploading || confirmingName || (section === "discovery" && resolvingCity)}
+      className="min-h-11 w-full rounded-xl px-6 sm:w-auto"
     >
       {savingSection === section ? (
         <>
@@ -526,6 +527,7 @@ const ProfileEditor = () => {
               variant="outline"
               size="sm"
               disabled={!!savingSection || uploading || confirmingName}
+              className="min-h-11"
               onClick={() => setDraft({})}
             >
               Discard edits
@@ -704,7 +706,7 @@ const ProfileEditor = () => {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 text-xs shrink-0"
+                          className="min-h-11 shrink-0 text-sm"
                           onClick={() =>
                             handleFormChange({
                               location_name: null,
@@ -719,6 +721,7 @@ const ProfileEditor = () => {
                       </div>
                     ) : (
                       <CityAutocomplete
+                        onResolvingChange={setResolvingCity}
                         onSelect={(c) =>
                           handleFormChange({
                             location_name: c.name,

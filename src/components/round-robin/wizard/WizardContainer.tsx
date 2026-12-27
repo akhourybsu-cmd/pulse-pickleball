@@ -1,3 +1,4 @@
+import { useReviewReady } from "@/hooks/useReviewReady";
 import { useBackAction } from "@/hooks/useBackAction";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useSetupDraft } from "@/hooks/useSetupDraft";
@@ -38,6 +39,7 @@ export function WizardContainer() {
   // group and default to "shared_group" visibility.
   const presetGroupId = searchParams.get("groupId");
   const [loading, setLoading] = useState(false);
+  const [resolvingCity, setResolvingCity] = useState(false);
   const [createError, setCreateError] = useState(false);
   const creatingRef = useRef(false);
   const back = useReturnNavigation("/player/round-robins", "Round robins");
@@ -86,8 +88,11 @@ export function WizardContainer() {
   const { steps, totalSteps, isStepValid } = useWizardSteps(formData);
   const currentStepIndex = savedStep < totalSteps ? savedStep : 0;
   const currentStep = steps[currentStepIndex];
-  const isValid = isStepValid(currentStep.id);
+  const isValid = isStepValid(currentStep.id) && !resolvingCity;
   const isLastStep = currentStepIndex === totalSteps - 1;
+  const reviewReady = useReviewReady(isLastStep);
+  // An edit can change the required steps, e.g. switching to Plan ahead.
+  const incomplete = isLastStep ? steps.findIndex(item => !isStepValid(item.id)) : -1;
 
   const namedRoster = hasNamedRoster(formData);
   const hasGuests = formData.selectedPlayers.some(player => player.isGuest);
@@ -132,9 +137,20 @@ export function WizardContainer() {
     } else goBack();
   } : undefined);
 
+  const editStep = (index: number) => {
+    if (loading || index === currentStepIndex) return;
+    setEditingFromReview(true);
+    goToStep(index);
+  };
+
   const handleContinue = async () => {
     if (loading || !isValid) return;
     if (isLastStep) {
+      if (!reviewReady) return;
+      if (incomplete >= 0) {
+        editStep(incomplete);
+        return;
+      }
       await handleCreate();
     } else {
       goNext();
@@ -147,15 +163,7 @@ export function WizardContainer() {
 
   const handleCreate = async () => {
     if (creatingRef.current) return;
-    // Review and step-menu edits can invalidate an earlier choice. Reuse
-    // the existing validations before invoking the unchanged creation flow.
-    const incomplete = steps.findIndex((step) => !isStepValid(step.id));
-    if (incomplete >= 0) {
-      setEditingFromReview(true);
-      goToStep(incomplete);
-      toast.error(`Complete ${steps[incomplete].label.toLowerCase()} before creating your event`, { position: "top-center" });
-      return;
-    }
+    if (!isLastStep || !reviewReady || incomplete >= 0) return;
     const name = formData.eventName.trim();
     const locationLabel = formData.locationLabel.trim();
 
@@ -395,6 +403,7 @@ export function WizardContainer() {
             onLocationLabelChange={(v) => updateFormData("locationLabel", v)}
             cityLabel={formData.cityLabel}
             cityPlaceId={formData.cityPlaceId}
+            onResolvingChange={setResolvingCity}
             onCityChange={(label, placeId) => {
               updateFormData("cityLabel", label);
               updateFormData("cityPlaceId", placeId);
@@ -482,7 +491,8 @@ export function WizardContainer() {
         return (
           <ReviewStep
             formData={formData}
-            onEdit={(index) => { setEditingFromReview(true); goToStep(index); }}
+            incomplete={incomplete}
+            onEdit={editStep}
           />
         );
       default:
@@ -508,7 +518,12 @@ export function WizardContainer() {
 
   const menuProps = {
     steps, current: currentStepIndex, furthest: furthestStep, isStepValid, disabled: loading,
-    onSelect: (index: number) => { setEditingFromReview(false); goToStep(index); },
+    onSelect: (index: number) => {
+      if (index === currentStepIndex) return;
+      if (isLastStep) return editStep(index);
+      setEditingFromReview(false);
+      goToStep(index);
+    },
   };
 
   return (
@@ -557,8 +572,9 @@ export function WizardContainer() {
         createError={createError}
         onSkip={steps[currentStepIndex + 1]?.isOptional && currentStep.isOptional && !editingFromReview ? handleSkip : undefined}
         onReturnToReview={editingFromReview && !isLastStep ? () => { setEditingFromReview(false); goToStep(totalSteps - 1); } : undefined}
-        isValid={isValid} isOptional={currentStep.isOptional} isLastStep={isLastStep} isLoading={loading}
-        nextLabel={steps[currentStepIndex + 1]?.label} hint={validationHints[currentStep.id]} />
+        incompleteLabel={steps[incomplete]?.label}
+        isValid={isValid && (!isLastStep || reviewReady)} isOptional={currentStep.isOptional} isLastStep={isLastStep} isLoading={loading}
+        nextLabel={steps[currentStepIndex + 1]?.label} hint={resolvingCity ? "Verifying city…" : validationHints[currentStep.id]} />
     </div>
     </>
   );

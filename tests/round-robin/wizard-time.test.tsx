@@ -8,7 +8,7 @@ function PlannedEvent() {
   const [date, setDate] = useState("2027-01-18T10:00");
   const [time, setTime] = useState("10:00");
   const [deadline, setDeadline] = useState("2027-01-18T08:00");
-  const [preset, setPreset] = useState<DeadlinePreset | null>(DEFAULT_DEADLINE);
+  const [preset, setPreset] = useState<DeadlinePreset | null>(() => JSON.parse(JSON.stringify(DEFAULT_DEADLINE)));
   return (
     <DateTimeStep
       eventMode="open_registration"
@@ -35,6 +35,9 @@ it("moves registration presets with the start time and preserves a custom cutoff
     input(id).props.onChange({ target: { value } });
   });
   try {
+    // Reloading a draft retains values, but creates a new object instance.
+    const preset = view.root.findAllByType("button").find(node => node.children.includes("2 hours before"));
+    expect(preset?.props["aria-pressed"]).toBe(true);
     press("7 PM");
     expect(input("rr-deadline").props.value).toBe("2027-01-18T17:00");
     change("rr-start-time", "");

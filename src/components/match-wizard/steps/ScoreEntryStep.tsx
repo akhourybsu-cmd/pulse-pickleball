@@ -89,7 +89,7 @@ export function ScoreEntryStep({ formData, updateFormData }: {
           initial={reduced ? false : { opacity: 0, y: 7 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.17 }}
-          className="space-y-3 rounded-3xl border border-white/10 bg-secondary p-4 text-secondary-foreground shadow-sm sm:p-5"
+          className="match-board space-y-3 rounded-3xl p-3 min-[375px]:p-4 sm:p-5"
         >
           <p role="status" className="sr-only">
             {isFinalScoreValid(winnerScore, loserScore) ? `Team ${winner} wins ${winnerScore} to ${loserScore}` : `Team ${winner} wins`}
@@ -98,7 +98,7 @@ export function ScoreEntryStep({ formData, updateFormData }: {
             <h3 className="font-semibold">Winning score</h3>
             <p className="text-xs text-secondary-foreground/80">Win by 2</p>
           </div>
-          <div role="group" aria-label="Winning score presets" className="grid grid-cols-[1fr_1fr_1fr_1.35fr] gap-1.5 sm:gap-2">
+          <div role="group" aria-label="Winning score presets" className="grid grid-cols-[repeat(3,minmax(0,1fr))_minmax(max-content,1.35fr)] gap-1.5 sm:gap-2">
             {[...SCORE_PRESETS, "custom" as const].map((preset) => (
               <button
                 key={preset}
@@ -111,7 +111,7 @@ export function ScoreEntryStep({ formData, updateFormData }: {
                     "border-white/25 bg-white/5 hover:bg-white/15",
                 )}
               >
-                {preset === "custom" ? "Custom" : preset}
+                {preset === "custom" ? <span className="text-sm">Custom</span> : preset}
               </button>
             ))}
           </div>

@@ -3,15 +3,17 @@ import { format } from "date-fns";
 import { Calendar, MapPin, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Calendar as CalendarComponent } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SetupDatePopover } from "@/components/layout/SetupDatePopover";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { supabase } from "@/integrations/supabase/client";
 import { MatchWizardFormData } from "../hooks/useMatchWizardSteps";
 import { CityAutocomplete, VerifiedCity } from "../CityAutocomplete";
-import { todayInEasternTime, parseDateLocal, formatDateLocal, cn } from "@/lib/utils";
+import { todayInEasternTime, parseDateLocal, formatDateLocal } from "@/lib/utils";
 
 interface DateLocationStepProps {
   formData: MatchWizardFormData;
+  resolvingCity: boolean;
+  onResolvingChange: (pending: boolean) => void;
   updateFormData: <K extends keyof MatchWizardFormData>(field: K, value: MatchWizardFormData[K]) => void;
 }
 
@@ -22,7 +24,7 @@ interface RecentLocation {
   state: string | null;
 }
 
-export function DateLocationStep({ formData, updateFormData }: DateLocationStepProps) {
+export function DateLocationStep({ formData, updateFormData, resolvingCity, onResolvingChange }: DateLocationStepProps) {
   const [recentLocations, setRecentLocations] = useState<RecentLocation[]>([]);
   const [loading, setLoading] = useState(true);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -100,7 +102,7 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
         When &amp; Where
       </h2>
       {/* Date Selection */}
-      <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <div className="space-y-3 rounded-2xl border border-border/70 bg-card p-3 sm:p-4">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Calendar aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
           When did you play?
@@ -111,7 +113,7 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
             variant={!isCustomDate ? "default" : "outline"}
             aria-pressed={!isCustomDate}
             onClick={() => handleDateSelect(todayStr)}
-            className="flex-1"
+            className="h-auto min-h-11 min-w-0 flex-[.8] px-2"
           >
             Today
           </Button>
@@ -119,29 +121,25 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
             <PopoverTrigger asChild>
               <Button
                 variant={isCustomDate ? "default" : "outline"}
-                className="flex-1"
+                className="h-auto min-h-11 min-w-0 flex-[1.2] whitespace-normal px-2"
               >
                 {isCustomDate
-                  ? format(parseDateLocal(formData.matchDate), "MMM d")
+                  ? format(parseDateLocal(formData.matchDate), "MMM d, yyyy")
                   : "Select a date"}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="center">
-              <CalendarComponent
-                mode="single"
-                selected={parseDateLocal(formData.matchDate)}
-                onSelect={handleCustomDateSelect}
-                disabled={(date) => date > todayDate}
-                initialFocus
-                className={cn("p-3 pointer-events-auto")}
-              />
-            </PopoverContent>
+            <SetupDatePopover
+              label="Match date"
+              selected={parseDateLocal(formData.matchDate)}
+              onSelect={handleCustomDateSelect}
+              toDate={todayDate}
+            />
           </Popover>
         </div>
       </div>
 
       {/* Location Selection */}
-      <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <div className="space-y-3 rounded-2xl border border-border/70 bg-card p-3 sm:p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <MapPin aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
@@ -170,7 +168,7 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
 
         {/* Autocomplete search */}
         {!isVerifiedSelection && (
-          <CityAutocomplete onSelect={handleVerifiedSelect} />
+          <CityAutocomplete onSelect={handleVerifiedSelect} onResolvingChange={onResolvingChange} />
         )}
 
         {/* Recent locations */}
@@ -188,6 +186,7 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
                 <button
                   key={location.id}
                   type="button"
+                  disabled={resolvingCity}
                   aria-pressed={isRecentSelected(location.id)}
                   className={`p-3 cursor-pointer transition-all ${
                     isRecentSelected(location.id)
@@ -211,7 +210,7 @@ export function DateLocationStep({ formData, updateFormData }: DateLocationStepP
         )}
 
         {selected && (
-          <Button variant="ghost" size="sm" onClick={clearLocation} className="w-full text-muted-foreground">
+          <Button variant="ghost" size="sm" disabled={resolvingCity} onClick={clearLocation} className="min-h-11 w-full text-muted-foreground">
             <X className="h-4 w-4 mr-2" />
             Clear location
           </Button>
