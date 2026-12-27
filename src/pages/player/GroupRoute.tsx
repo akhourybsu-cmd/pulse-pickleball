@@ -1,7 +1,7 @@
 import { useMarkCommunityRead } from '@/hooks/useMarkCommunityRead';
 import { VenueTheme } from '@/components/venue/VenueTheme';
 import { lazy, Suspense } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGroupDetail } from '@/hooks/useGroupDetail';
 import { isVenueCommunitiesEnabled } from '@/lib/venues/featureFlag';
@@ -55,6 +55,9 @@ export default function GroupRoute() {
       </div>
     );
   }
+
+  // Older notifications link to the community path for all group messages.
+  if (group?.is_circle) return <Navigate replace to={`/player/messages/circle/${group.id}`} state={location.state} />;
 
   // Signing in alone does not expose conversations or member data. Keep the
   // same public overview until joining, while preserving staff operations.

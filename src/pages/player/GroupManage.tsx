@@ -164,6 +164,10 @@ export default function GroupManage() {
       if (groupResult.error) throw groupResult.error;
       if (membershipResult.error) throw membershipResult.error;
       const groupData = groupResult.data as typeof groupResult.data & { venues?: Group['venue'] };
+      if ((groupData as Group).is_circle) {
+        navigate(`/player/messages/circle/${groupId}`, { replace: true });
+        return;
+      }
       const membership = membershipResult.data?.status === 'active' ? membershipResult.data : null;
       const communityAccess = membership?.role === 'owner' || membership?.role === 'moderator';
 
@@ -613,6 +617,7 @@ export default function GroupManage() {
             {privateSample ? <p className="rounded-2xl border bg-card p-5 text-sm leading-6">Only your account can access this sample. Its visibility, membership and ownership are locked so your testing stays private.</p> : <>
             {showsVenueAdmin && <PanelSaveBar onSave={() => void handleSave('privacy')} saving={saving} disabled={!isOwner || !name.trim()} />}
             <AdminPrivacyTab
+              playerCommunity={playerCommunity}
               visibility={visibility}
               joinMethod={joinMethod}
               inviteCode={playerCommunity ? invite.rawInviteCode : group.invite_code}

@@ -21,12 +21,13 @@ export const GROUP_VENUE_SELECT =
   'secondary_color, accent_color, background_color, surface_color, text_color, logo_background_color, chat_background_color, chat_incoming_color, chat_outgoing_color, tagline, welcome_headline, welcome_message, city, state, phone, ' +
   'email, website_url, hours_of_operation, timezone, amenities)';
 
-export function useGroupDetail(groupId: string | undefined) {
+export function useGroupDetail(groupId: string | undefined, verifyMembership = false) {
   const { user, loading: authLoading } = useAuthState();
   const query = useQuery({
     queryKey: [...GROUP_DETAIL_KEY(groupId), user?.id],
     enabled: !!groupId && !!user,
-    staleTime: 60 * 1000,
+    staleTime: verifyMembership ? 0 : 60 * 1000,
+    refetchOnMount: verifyMembership ? 'always' : true,
     queryFn: async () => {
       if (!user) throw new Error('not-authenticated');
 
@@ -58,7 +59,8 @@ export function useGroupDetail(groupId: string | undefined) {
   return {
     group: query.data?.group ?? null,
     membership: query.data?.membership ?? null,
-    loading: authLoading || query.isLoading,
+    // Do not display a cached thread on re-entry before confirming access.
+    loading: authLoading || query.isLoading || (verifyMembership && !!user && !!groupId && !query.isFetchedAfterMount && !query.isError),
     isError: query.isError,
     refetch: query.refetch,
   };

@@ -278,7 +278,7 @@ export function AdminGeneralTab({
             />
           </div>
 
-          {type!=='venue_official' && onCityChange && onStateChange && <div className="space-y-2"><p className="text-xs text-muted-foreground">Optional home area for local discovery. This is shown on public community cards.</p><div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-sm">City / town<Input value={city??''} onChange={e=>onCityChange(e.target.value)} maxLength={80}/></label><label className="space-y-1 text-sm">State / region<Input value={state??''} onChange={e=>onStateChange(e.target.value)} maxLength={80}/></label></div></div>}
+          {type!=='venue_official' && onCityChange && onStateChange && <div className="space-y-2"><p className="text-xs text-muted-foreground">Optional home area for your members.</p><div className="grid gap-3 sm:grid-cols-2"><label className="space-y-1 text-sm">City / town<Input value={city??''} onChange={e=>onCityChange(e.target.value)} maxLength={80}/></label><label className="space-y-1 text-sm">State / region<Input value={state??''} onChange={e=>onStateChange(e.target.value)} maxLength={80}/></label></div></div>}
           <div className="space-y-1.5">
             <Label htmlFor="group-type">Group Type</Label>
             <Select value={type} onValueChange={onTypeChange} disabled={!editable || type === 'venue_official'}>

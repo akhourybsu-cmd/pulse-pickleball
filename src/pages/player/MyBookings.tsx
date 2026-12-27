@@ -88,7 +88,7 @@ export default function MyBookings() {
           <PlayerEmptyState
             icon={Ticket} title="Nothing booked"
             description="Book a court or join a session at one of your venues."
-            action={<Button className="play-action" onClick={() => navigate("/player/community?view=explore")}>Find a venue</Button>}
+            action={<Button className="play-action" onClick={() => navigate("/player/community?view=venues")}>Find a venue</Button>}
           />
         ) : (
           <PlayerEmptyState icon={CalendarX2} title="No past bookings" description="Your previous court bookings and sessions will appear here." />

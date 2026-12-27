@@ -71,12 +71,14 @@ export function CommunityInvitation({ code }: { code: string }) {
   );
   const [result, setResult] = useState<CommunityJoinResult | null>(null);
   const [joinError, setJoinError] = useState("");
+  const [acceptedBy, setAcceptedBy] = useState<string>();
+  const needsConfirmation = group?.type !== "venue_official" && acceptedBy !== userId;
   const [attempt, setAttempt] = useState(0);
   const joining = useRef<{ key: string; promise: Promise<CommunityJoinResult> } | null>(
     null
   );
   useEffect(() => {
-    if (!isAuthenticated || !userId || !group || group.is_expired) return;
+    if (!isAuthenticated || !userId || !group || group.is_expired || needsConfirmation) return;
     let active = true;
     const key = `${userId}:${code}:${attempt}`;
     setJoinError("");
@@ -126,7 +128,7 @@ export function CommunityInvitation({ code }: { code: string }) {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, userId, group, code, path, attempt, cache, navigate]);
+  }, [isAuthenticated, userId, group, code, path, attempt, cache, navigate, needsConfirmation]);
 
   if (preview.isLoading)
     return (
@@ -188,6 +190,19 @@ export function CommunityInvitation({ code }: { code: string }) {
           }
           returnTo={path}
         />
+      ) : needsConfirmation ? (
+        <section className="space-y-3 rounded-2xl border bg-card p-5">
+          <h2 className="font-semibold">Private community</h2>
+          <p className="text-sm leading-6 text-muted-foreground">
+            {group.join_method === "request_to_join" ? "An organizer will review your request." : "Join to see posts, games and group chat."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button className="play-action min-h-11" onClick={() => setAcceptedBy(userId)}>
+              {group.join_method === "request_to_join" ? "Request to join" : "Join community"}
+            </Button>
+            <Button asChild variant="ghost" className="min-h-11"><Link to="/player/community">Not now</Link></Button>
+          </div>
+        </section>
       ) : (
         <section
           className="space-y-3 rounded-2xl border bg-card p-5"

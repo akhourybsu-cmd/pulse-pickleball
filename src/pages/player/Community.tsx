@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { isVenueCommunitiesEnabled } from "@/lib/venues/featureFlag";
-import { Clock3, Users, Compass } from "lucide-react";
+import { Clock3, Users, Store, QrCode, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GroupCard } from "@/components/community/GroupCard";
@@ -16,13 +16,13 @@ import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedContr
 import { useGroups } from "@/hooks/useGroups";
 import { useAuthState } from "@/hooks/useAuthState";
 import { useCommunityDiscovery } from "@/hooks/useCommunityDiscovery";
+import { SearchField } from "@/components/ui/search-field";
 import { useDebounce } from "@/hooks/useDebounce";
 import { communityPath } from "@/lib/communityShare";
 import { returnContextState } from "@/lib/navigation/returnContext";
 import type { CommunityJoinRequest } from "@/lib/community/membership";
 import {
   matchesCommunity,
-  nearbyCommunities,
   type CommunityArea,
 } from "@/lib/community/discovery";
 export default function Community() {
@@ -38,13 +38,14 @@ export default function Community() {
     joinRequestsError,
     refetchJoinRequests,
     withdrawJoinRequest,
-  } = useGroups({ includePublic: false, includeRequests: true });
+  } = useGroups({ includeRequests: true });
   const { user, profile } = useAuthState();
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const view = params.get("view") === "explore" ? "explore" : "mine";
-  const returnState = returnContextState(location, view === "explore" ? "Discover" : "My communities");
+  const venuesEnabled = isVenueCommunitiesEnabled();
+  const view = venuesEnabled && ["venues", "explore"].includes(params.get("view") ?? "") ? "venues" : "mine";
+  const returnState = returnContextState(location, view === "venues" ? "Venues" : "My communities");
   const search = params.get("q") || "";
   const debounced = useDebounce(search, 250);
   const page = Math.max(
@@ -59,7 +60,7 @@ export default function Community() {
     debounced,
     page,
     area,
-    view === "explore",
+    view === "venues",
   );
   const [createOpen, setCreateOpen] = useState(false),
     [joinOpen, setJoinOpen] = useState(false),
@@ -81,10 +82,8 @@ export default function Community() {
       state: value?.state || null,
       page: null,
     });
-  const mine = nearbyCommunities(
-    myGroups.filter((group) => matchesCommunity(group, search)),
-    area,
-  );
+  const mine = myGroups.filter(group => matchesCommunity(group, search));
+  const venues = discovery.data?.items.filter(group => group.type === "venue_official" || !!group.venue_id);
   const busy = search !== debounced || discovery.isFetching;
   const join = async (id: string) => {
     if (joinLock.current) return;
@@ -97,8 +96,8 @@ export default function Community() {
       setJoining(null);
     }
   };
-  const open = (id: string) => navigate(communityPath(id), {
-    state: returnContextState(location, view === "explore" ? "Discover" : "My communities"),
+  const open = (id: string, invite = false) => navigate(communityPath(id), {
+    state: { ...returnState, inviteOnArrival: invite },
   });
   const withdraw = async (request: CommunityJoinRequest) => {
     setWithdrawing(request.id);
@@ -123,11 +122,11 @@ export default function Community() {
       />
       <PlayerSegmentedControl
         value={view}
-        onValueChange={(value) => change({ view: value === "mine" ? null : value, page: null })}
-        options={[
+        onValueChange={(value) => change({ view: value === "mine" ? null : value, page: null, q: null })}
+        options={venuesEnabled ? [
           { value: "mine", label: "Joined", icon: Users, count: myGroups.length },
-          { value: "explore", label: "Discover", icon: Compass },
-        ]}
+          { value: "venues", label: "Find a venue", icon: Store },
+        ] : []}
         ariaLabel="Community views"
         className="sm:max-w-sm"
       >
@@ -160,25 +159,19 @@ export default function Community() {
             )}
           </section>
         )}
-        <CommunitySearchControls
-          search={search}
-          onSearch={(value) => change({ q: value, page: null })}
-          area={area}
-          onArea={changeArea}
-          savedArea={savedArea}
-        />
         {view === "mine" ? (
           <>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold tracking-tight">Your communities</h2>
-              {search && (
-                <Button
-                  variant="link"
-                  onClick={() => change({ view: "explore", page: null })}
-                >
-                  Search all communities →
-                </Button>
-              )}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="font-display text-lg font-semibold tracking-tight">Your communities</h2>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden /> Player communities are invite-only.
+                </p>
+              </div>
+              {(myGroups.length > 3 || search) && <SearchField value={search}
+                onValueChange={value => change({ q: value })} aria-label="Search your communities"
+                placeholder="Search your communities" containerClassName="w-full sm:max-w-xs"
+                className="h-11 rounded-full bg-card text-base sm:text-sm" />}
             </div>
             {loading ? (
               <CommunitySkeleton />
@@ -188,34 +181,24 @@ export default function Community() {
               <ReorderableGroupList groups={mine} returnState={returnState} />
             ) : (
               <SocialEmptyState
-                icon={Users}
-                title={
-                  search ? "No joined communities match" : "Find your community"
-                }
-                description={
-                  search
-                    ? "Try another name or search all public communities."
-                    : "Discover a player community or join one with an invite code."
-                }
-                action={
-                  <Button
-                    onClick={() => change({ view: "explore", page: null })}
-                  >
-                    Explore communities
-                  </Button>
-                }
+                icon={search ? Users : QrCode}
+                title={search ? "No joined communities match" : "Bring your crew together"}
+                description={search ? "Try another name or town." : "Use a code or invite link, or scan a member’s QR code with your camera. Starting your own community? Create one and share your invite."}
+                action={search ? <Button variant="outline" onClick={() => change({ q: null })}>Clear search</Button> : undefined}
               />
             )}
           </>
         ) : (
           <>
+            <CommunitySearchControls search={search} onSearch={value => change({ q: value, page: null })}
+              area={area} onArea={changeArea} savedArea={savedArea} />
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-lg font-semibold tracking-tight">
-                {search ? "Search results" : "Discover communities"}
+                {search ? "Search results" : "Find a venue"}
               </h2>
               <p className="text-xs text-muted-foreground" role="status">
                 {busy
-                  ? "Finding communities…"
+                  ? "Finding venues…"
                   : area.state
                     ? "Your town and state first"
                     : "All areas"}
@@ -225,9 +208,9 @@ export default function Community() {
               <CommunitySkeleton />
             ) : discovery.isError ? (
               <LoadError onRetry={() => void discovery.refetch()} />
-            ) : discovery.data?.items.length ? (
+            ) : venues?.length ? (
               <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {discovery.data.items.map((group) => {
+                {venues.map((group) => {
                   const member = myGroups.find((item) => item.id === group.id);
                   const requestPending = joinRequests.some((request) => request.group_id === group.id);
                   return (
@@ -250,8 +233,8 @@ export default function Community() {
               </div>
             ) : (
               <SocialEmptyState
-                icon={Compass}
-                title="No communities found"
+                icon={Store}
+                title="No venues found"
                 description="Try another name, town, or state."
                 action={
                   search ? (
@@ -301,7 +284,7 @@ export default function Community() {
         open={createOpen}
         onOpenChange={setCreateOpen}
         onSubmit={createGroup}
-        onCreated={(group) => open(group.id)}
+        onCreated={(group) => open(group.id, true)}
         onRequestVenue={() => navigate("/player/venue-requests?new=1")}
       />
       <JoinGroupDialog

@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import {
   ArrowLeft, Settings, Users, MessageSquare, MessageCircle, Calendar, ChartNoAxesColumn,
@@ -89,6 +89,13 @@ export default function GroupDetail() {
   // Modal states
   const [eventEditorGroup, setEventEditorGroup] = useState<string>();
   const [inviteModalOpen, setInviteModalOpen] = useState(false);
+  useEffect(() => {
+    if (!location.state?.inviteOnArrival || !isPlayerCommunity || !activeMember) return;
+    setInviteModalOpen(true);
+    navigate(location.pathname + location.search, {
+      replace: true, state: { ...location.state, inviteOnArrival: false },
+    });
+  }, [location, navigate, isPlayerCommunity, activeMember]);
   const [quickPostOpen, setQuickPostOpen] = useState(false);
   const [quickPostType, setQuickPostType] = useState<PostType>('post');
 
@@ -218,9 +225,9 @@ export default function GroupDetail() {
   }
 
   const inviteCode = isPlayerCommunity ? playerInvite.inviteCode : group.invite_code;
-  const canShare = !!inviteCode || group.visibility === 'public';
-  const canInvite = canShare && (!isPlayerCommunity || group.join_method !== 'invite_only' || !!inviteCode);
-  const shareUrl = group.visibility === 'public' && !(isPlayerCommunity && group.join_method === 'invite_only' && inviteCode)
+  const canShare = !!inviteCode || (!isPlayerCommunity && group.visibility === 'public');
+  const canInvite = canShare;
+  const shareUrl = !isPlayerCommunity && group.visibility === 'public'
     ? communityUrl(group.id)
     : undefined;
   const shareCommunity = () => setInviteModalOpen(true);
@@ -267,7 +274,7 @@ export default function GroupDetail() {
                 <Settings className="h-4 w-4" aria-hidden />Manage community
               </Button>
             )}
-            {canShare && <Button variant="ghost" size="icon" className="h-11 w-11" aria-label={`Share ${group.name}`} onClick={shareCommunity}><Share2 className="h-4 w-4" aria-hidden /></Button>}
+            {canShare && <Button variant="ghost" className="min-h-11 gap-1.5 px-2.5" aria-label={`Invite players to ${group.name}`} onClick={shareCommunity}><Share2 className="h-4 w-4" aria-hidden />Invite</Button>}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="ghost" size="icon" className="h-11 w-11" aria-label="Community options"><MoreHorizontal className="h-5 w-5" aria-hidden /></Button>
@@ -698,6 +705,7 @@ export default function GroupDetail() {
         open={inviteModalOpen}
         onOpenChange={setInviteModalOpen}
         inviteCode={inviteCode}
+        requiresApproval={group.join_method === 'request_to_join'}
         shareUrl={shareUrl}
         groupName={group.name}
       />

@@ -16,6 +16,7 @@ import type { Group } from '@/hooks/useGroups';
 import { communityInviteUrl, copyCommunityText } from '@/lib/communityShare';
 
 interface AdminPrivacyTabProps {
+  playerCommunity?: boolean;
   visibility: Group['visibility'];
   joinMethod: Group['join_method'];
   inviteCode: string | null;
@@ -40,7 +41,7 @@ const EXPIRY_OPTIONS = [
 ] as const;
 
 const VISIBILITY_OPTIONS = [
-  { value: 'public', label: 'Public', description: 'Discoverable in community search', icon: Globe },
+  { value: 'public', label: 'Public', description: 'Players can find your venue', icon: Globe },
   { value: 'unlisted', label: 'Unlisted', description: 'Hidden from search. Share a link or invite.', icon: EyeOff },
   { value: 'private', label: 'Private', description: 'Available to members and players with an invitation', icon: Lock },
 ] satisfies { value: Group['visibility']; label: string; description: string; icon: typeof Globe }[];
@@ -52,6 +53,7 @@ const JOIN_OPTIONS = [
 ] satisfies { value: Group['join_method']; label: string; description: string; icon: typeof Globe }[];
 
 export function AdminPrivacyTab({
+  playerCommunity = false,
   visibility,
   joinMethod,
   inviteCode,
@@ -100,8 +102,15 @@ export function AdminPrivacyTab({
 
   return (
     <div className="space-y-6">
-      {/* Visibility */}
-      <Card>
+      {playerCommunity ? (
+        <div className="flex gap-3 rounded-2xl bg-emerald-600/10 p-4">
+          <Lock className="mt-0.5 h-5 w-5 shrink-0 text-emerald-800 dark:text-emerald-300" aria-hidden />
+          <div>
+            <p className="font-semibold">Private community</p>
+            <p className="mt-1 text-sm leading-5">Only members can see this community. Members can share the invite code, link or QR code.</p>
+          </div>
+        </div>
+      ) : <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Eye className="h-5 w-5" />
@@ -130,7 +139,7 @@ export function AdminPrivacyTab({
             ))}
           </RadioGroup>
         </CardContent>
-      </Card>
+      </Card>}
 
       {/* Join Method */}
       <Card>
@@ -140,7 +149,7 @@ export function AdminPrivacyTab({
             Join Method
           </CardTitle>
           <CardDescription>
-            How can new members join your group?
+            {playerCommunity ? 'Choose whether players with an invite also need approval.' : 'How can new members join your group?'}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -148,7 +157,7 @@ export function AdminPrivacyTab({
             const next = JOIN_OPTIONS.find(option => option.value === value);
             if (next) onJoinMethodChange(next.value);
           }} className="gap-2" aria-label="Join method">
-            {JOIN_OPTIONS.map((option) => (
+            {JOIN_OPTIONS.filter(option => !playerCommunity || option.value !== 'open').map((option) => (
               <div key={option.value} className="flex min-h-11 items-start gap-2.5">
                 <RadioGroupItem value={option.value} id={`join-${option.value}`} className="mt-1" />
                 <Label htmlFor={`join-${option.value}`} className="flex flex-col cursor-pointer">
@@ -156,7 +165,7 @@ export function AdminPrivacyTab({
                     <option.icon className="h-4 w-4" />
                     {option.label}
                   </span>
-                  <span className="text-sm text-muted-foreground">{option.description}</span>
+                  <span className="text-sm text-muted-foreground">{playerCommunity && option.value === 'invite_only' ? 'A valid invitation lets players in right away' : option.description}</span>
                 </Label>
               </div>
             ))}

@@ -301,6 +301,7 @@ const PlayerTabsPreview = import.meta.env.DEV
 const JoinGroupByCode = lazy(() => import("./pages/player/JoinGroupByCode"));
 const JoinLeagueByCode = lazy(() => import("./pages/player/JoinLeagueByCode"));
 const GroupManage = lazy(() => import("./pages/player/GroupManage"));
+const CircleChat = lazy(() => import("./pages/player/CircleChat"));
 const DirectMessageChat = lazy(
   () => import("./pages/player/DirectMessageChat")
 );
@@ -764,6 +765,7 @@ const AppContent = () => {
               />
             </Route>
             <Route path="messages" element={<Social />} />
+            <Route path="messages/circle/:groupId" element={<CircleChat />} />
             <Route
               path="messages/:conversationId"
               element={<DirectMessageChat />}

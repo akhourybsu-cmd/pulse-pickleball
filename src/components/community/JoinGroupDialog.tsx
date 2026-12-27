@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Key, Loader2 } from "lucide-react";
+import { communityCodeFromInput } from "@/lib/communityShare";
+import { QrCode, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -45,12 +46,17 @@ export function JoinGroupDialog({
 
   const handleJoin = async () => {
     if (!code.trim() || busy.current) return;
+    const inviteCode = communityCodeFromInput(code);
+    if (!inviteCode) {
+      setError("Enter an invite code or paste a PULSE community invitation.");
+      return;
+    }
     busy.current = true;
     const request = generation.current;
     setLoading(true);
     setError("");
     try {
-      const result = await onJoin(code.trim());
+      const result = await onJoin(inviteCode);
       if (request !== generation.current) return;
       if (result && communityJoinSucceeded(result)) {
         onOpenChange(false);
@@ -88,29 +94,30 @@ export function JoinGroupDialog({
       >
         <DialogHeader className="pr-7 text-left">
           <DialogTitle ref={title} tabIndex={-1} className="flex items-center gap-2 focus:outline-none">
-            <Key className="h-5 w-5 text-primary" aria-hidden />
+            <QrCode className="h-5 w-5" aria-hidden />
             Join a community
           </DialogTitle>
           <DialogDescription>
-            Enter the code shared by a community member.
+            Paste an invitation or enter a code. For a QR code, open your phone’s camera and scan it.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
           <div className="space-y-2">
-            <Label htmlFor="code">Invite code</Label>
+            <Label htmlFor="code">Invite code or link</Label>
             <Input
               id="code"
-              placeholder="e.g. A4K9-7P2M"
+              placeholder="A4K9-7P2M-6W3N"
               value={code}
               disabled={loading}
-              autoCapitalize="characters"
+              autoComplete="off"
+              autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              onChange={(e) => { setCode(e.target.value); setError(""); }}
               onKeyDown={handleKeyDown}
-              className="h-11 font-mono text-base tracking-wider"
-              maxLength={20}
+              className="h-12 font-mono text-base"
+              maxLength={1024}
             />
           </div>
 

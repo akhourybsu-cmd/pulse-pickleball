@@ -2,7 +2,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { returnContextState } from "@/lib/navigation/returnContext";
 import { memo } from "react";
 import {
-  Users, BellOff, MoreHorizontal, Check, ArrowUpRight,
+  Users, MessagesSquare, BellOff, MoreHorizontal, Check, ArrowUpRight,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -54,23 +54,23 @@ export const ConversationRow = memo(function ConversationRow({
     <li className="conversation-row group relative flex items-center rounded-2xl transition-colors hover:bg-muted/55 focus-within:bg-muted/55">
       <button
         onClick={open}
-        data-chat={c.type}
+        data-chat={c.isCircle ? "circle" : c.type}
         className="pulse-press flex min-h-[78px] min-w-0 flex-1 items-center gap-3 rounded-2xl py-3 pl-1 text-left sm:pl-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:gap-3"
         type="button"
-        aria-label={`Open ${isGroup ? "group" : "conversation"}: ${c.title}${hasUnread ? `, ${inboxCount(c.unreadCount)} unread messages` : ''}${c.isMuted ? ', muted' : ''}`}
+        aria-label={`Open ${c.isCircle ? "circle" : isGroup ? "group" : "conversation"}: ${c.title}${hasUnread ? `, ${inboxCount(c.unreadCount)} unread messages` : ''}${c.isMuted ? ', muted' : ''}`}
       >
         <div className="relative shrink-0">
           <Avatar className={cn("h-12 w-12 ring-1 ring-inset ring-foreground/5", isGroup && "rounded-2xl")}>
             <AvatarImage src={c.avatarUrl || undefined} alt="" className="object-cover" />
             <AvatarFallback className={cn("font-display text-sm font-semibold",
-              isGroup ? "rounded-2xl bg-teal-500/15 text-teal-800 dark:text-teal-200"
+              c.isCircle ? "rounded-2xl bg-primary/25 text-foreground" : isGroup ? "rounded-2xl bg-teal-500/15 text-teal-800 dark:text-teal-200"
                 : "bg-primary/20 text-foreground")}>
               {initials(c.title)}
             </AvatarFallback>
           </Avatar>
           {isGroup && (
             <span aria-hidden className="absolute -bottom-1 -right-1 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-background bg-teal-800 text-white dark:bg-teal-200 dark:text-teal-950">
-              <Users className="h-3 w-3" />
+              {c.isCircle ? <MessagesSquare className="h-3 w-3" /> : <Users className="h-3 w-3" />}
             </span>
           )}
         </div>
@@ -80,6 +80,7 @@ export const ConversationRow = memo(function ConversationRow({
             <p className={cn("truncate text-base leading-5 tracking-tight", hasUnread ? "font-bold" : "font-semibold")}>
               {c.title}
             </p>
+            {c.isCircle && <span className="shrink-0 rounded-full bg-primary/20 px-2 py-0.5 text-[10px] font-semibold">Circle</span>}
             {c.isMuted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden />}
             <time dateTime={time.iso} title={time.full} className="ml-auto shrink-0 pl-1 text-[11px] tabular-nums text-muted-foreground sm:text-xs">
               {time.short}
@@ -111,7 +112,11 @@ export const ConversationRow = memo(function ConversationRow({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
-          {isGroup ? (
+          {c.isCircle ? (
+            <DropdownMenuItem onClick={() => navigate(c.route + "?members=1", { state: returnContextState(location, "Chats") })}>
+              <Users className="mr-2 h-4 w-4" /> Circle members
+            </DropdownMenuItem>
+          ) : isGroup ? (
             <DropdownMenuItem
               onClick={() => navigate(`/player/community/group/${c.relatedCommunityId ?? c.id}`, { state: returnContextState(location, 'Chats') })}
             >

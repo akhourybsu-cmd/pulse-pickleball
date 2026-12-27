@@ -8,10 +8,8 @@ import { cn } from "@/lib/utils";
 const MAX_VISIBLE = 8;
 
 export function MyCommunitiesRail() {
-  // Home only needs joined-group identity. Public discovery and one unread
-  // count query per group belong to the Community screen, not app startup.
+  // Home only needs joined community identity.
   const { myGroups, loading } = useGroups({
-    includePublic: false,
     includeUnreadCounts: false,
   });
 
@@ -35,9 +33,9 @@ export function MyCommunitiesRail() {
           <Users className="h-5 w-5" />
         </div>
         <div className="flex-1">
-          <p className="font-semibold text-foreground">Find a community</p>
+          <p className="font-semibold text-foreground">Join or create a community</p>
           <p className="text-sm text-muted-foreground">
-            Join a crew, league, or open-play group near you
+            Use an invite code or bring your own crew together.
           </p>
         </div>
       </Link>
@@ -81,7 +79,7 @@ export function MyCommunitiesRail() {
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-muted/50">
           <Plus className="h-5 w-5" />
         </div>
-        <p className="text-center text-xs font-medium leading-tight">Find more</p>
+        <p className="text-center text-xs font-medium leading-tight">Join or create</p>
       </Link>
     </div>
   );

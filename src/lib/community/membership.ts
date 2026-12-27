@@ -42,6 +42,7 @@ export const playerCommunityRequestsKey = (userId: string | null) =>
 
 export function invalidateCommunityMembership(cache: QueryClient, userId: string, groupId: string) {
   void cache.invalidateQueries({ queryKey: ["groups", "joined", userId] });
+  void cache.invalidateQueries({ queryKey: ["group-inbox", userId] });
   void cache.invalidateQueries({ queryKey: playerCommunityRequestsKey(userId) });
   void cache.invalidateQueries({ queryKey: ["group-detail", groupId] });
   void cache.invalidateQueries({ queryKey: ["group-members", groupId] });
@@ -67,15 +68,7 @@ type JoinableCommunity = Pick<Group, "id" | "name" | "type" | "venue_id" | "visi
 
 export async function joinVisibleCommunity(group: JoinableCommunity, userId: string): Promise<CommunityJoinResult> {
   if (group.visibility !== "public" || group.join_method === "invite_only") return { status: "invite_required" };
-  if (group.type !== "venue_official" && !group.venue_id) {
-    const { data, error } = await withAuthDeadline((signal) =>
-      supabase.rpc("join_player_community" as never, { p_group_id: group.id } as never).abortSignal(signal)
-    );
-    if (error) throw error;
-    const result = readJoinResult(data);
-    if (communityJoinSucceeded(result) && result.group_id !== group.id) return { status: "error" };
-    return result;
-  }
+  if (group.type !== "venue_official" && !group.venue_id) return { status: "invite_required" };
 
   const status = group.join_method === "request_to_join" ? "pending" : "active";
   const insert = await withAuthDeadline((signal) =>

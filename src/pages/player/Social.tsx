@@ -1,50 +1,53 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useNavigationTrail } from "@/hooks/useNavigationTrail";
 import { useLocation, useNavigate } from "react-router-dom";
-import { MessageCircle, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { MessageFriendPickerSheet } from "@/components/messaging/MessageFriendPickerSheet";
+import { MessageCircle, MessagesSquare, Plus, Users } from "lucide-react";
 import Friends from "./Friends";
 import { SocialInbox } from "@/components/social/SocialInbox";
 import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
 import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
 import { useFriends } from "@/hooks/useFriends";
 
-/**
- * Unified Social hub. One destination for Chats (direct + group) and Friends,
- * so a player can move between conversations and their network in one place.
- *
- * The two views render the existing surfaces in `embedded` mode (standalone
- * hero headers suppressed) — one source of truth per surface, no duplicated
- * logic. Active view is derived from the path (/player/friends → Friends;
- * everything else → Chats), so old links keep working and the Friends
- * sub-tab deep-link is untouched.
- */
 export default function Social() {
   const location = useLocation();
   const navigate = useNavigate();
   const { pendingRequests } = useFriends();
-  const view: "chats" | "friends" =
-    location.pathname.startsWith("/player/friends") ? "friends" : "chats";
+  const [composing, setComposing] = useState(false);
+  const createRef = useRef<HTMLButtonElement>(null);
+  const view = location.pathname.startsWith("/player/friends") ? "friends"
+    : new URLSearchParams(location.search).get("filter") === "circles" ? "circles" : "chats";
   const { lists } = useNavigationTrail();
+  const inbox = lists.get('/player/messages') ?? '/player/social';
+  const lastCircles = new URLSearchParams(inbox.split('?')[1]).get('filter') === 'circles';
   const destinations = useRef({
-    chats: lists.get('/player/messages') ?? '/player/social',
+    chats: lastCircles ? '/player/social' : inbox,
+    circles: lastCircles ? inbox : '/player/social?filter=circles',
     friends: lists.get('/player/friends') ?? '/player/friends',
   });
   destinations.current[view] = location.pathname + location.search;
 
   return (
     <div className="player-page">
-      <PlayerPageHeader icon={MessageCircle} title="Social" />
+      <PlayerPageHeader icon={MessageCircle} title="Social" action={
+        <Button ref={createRef} className="play-action min-h-11 gap-1.5 rounded-full px-3.5" onClick={() => setComposing(true)}>
+          <Plus className="h-4 w-4" aria-hidden />New circle
+        </Button>
+      } />
+      <MessageFriendPickerSheet open={composing} onOpenChange={setComposing} returnFocusRef={createRef} mode="circle" />
       <PlayerSegmentedControl
         value={view}
         onValueChange={(next) => navigate(destinations.current[next])}
         options={[
           { value: "chats", label: "Chats", icon: MessageCircle },
+          { value: "circles", label: "Circles", icon: MessagesSquare },
           { value: "friends", label: "Friends", icon: Users, count: pendingRequests.length, accentCount: true },
         ]}
         ariaLabel="Social views"
-        className="sm:max-w-sm"
+        className="sm:max-w-lg"
       >
-        {view === "chats" ? <SocialInbox /> : <Friends embedded />}
+        {view === "friends" ? <Friends embedded /> : <SocialInbox />}
       </PlayerSegmentedControl>
     </div>
   );

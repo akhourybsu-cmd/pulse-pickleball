@@ -1,6 +1,6 @@
 import { useViewState } from "@/hooks/useNavigationTrail";
 import { useId, useRef, useState } from "react";
-import { Building2, Calendar, Eye, Globe, Lock, Mail, ShieldCheck, Store, Trophy, UserPlus, Users } from "lucide-react";
+import { Building2, Calendar, Lock, QrCode, ShieldCheck, Store, Trophy, Users } from "lucide-react";
 import { CreationChoices, CreationDialog, CreationRecap } from "@/components/layout/CreationFlow";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,7 +27,7 @@ interface CreateGroupDialogProps {
 }
 
 const INITIAL_DRAFT: CommunityDraft = {
-  name: "", description: "", type: "crew", visibility: "unlisted", join_method: "open", city: "", state: "",
+  name: "", description: "", type: "crew", visibility: "private", join_method: "invite_only", city: "", state: "",
 };
 const TYPES = [
   { value: "crew", label: "Player crew", description: "Friends and regular games", icon: Users },
@@ -38,15 +38,9 @@ const TYPES = [
 const VENUE_OPTION = {
   value: "venue_official", label: "I’m a venue", description: "Request a facility community", icon: Store,
 } as const;
-const VISIBILITY = [
-  { value: "public", label: "Public", description: "Anyone can find your community in Discover.", icon: Globe },
-  { value: "unlisted", label: "Unlisted", description: "Players need a link or code to find it.", icon: Eye },
-  { value: "private", label: "Private", description: "Only members see the clubhouse. Joining always requires approval or an invite.", icon: Lock },
-] as const;
 const JOINING = [
-  { value: "open", label: "Instant", description: "Players can join right away.", icon: UserPlus },
-  { value: "request_to_join", label: "Approval", description: "An organizer approves each request to join.", icon: ShieldCheck },
-  { value: "invite_only", label: "Invite code", description: "Players need your invitation code to join.", icon: Mail },
+  { value: "invite_only", label: "Join with an invite", description: "An invite code, link or QR code lets players in right away.", icon: QrCode },
+  { value: "request_to_join", label: "Approve each player", description: "Invited players wait for organizer approval.", icon: ShieldCheck },
 ] as const;
 const STEPS = ["Type", "Details", "Access"];
 
@@ -75,7 +69,8 @@ export function CreateGroupDialog({ open, onOpenChange, onSubmit, onCreated, onR
     setFailed(false);
     try {
       const result = await onSubmit({
-        ...draft, name: draft.name.trim(), city: draft.city.trim(),
+        ...draft, visibility: "private", join_method: draft.join_method === "request_to_join" ? "request_to_join" : "invite_only",
+        name: draft.name.trim(), city: draft.city.trim(),
         state: draft.state.trim(), description: draft.description.trim(),
       });
       if (!result) {
@@ -160,20 +155,14 @@ export function CreateGroupDialog({ open, onOpenChange, onSubmit, onCreated, onR
       {step === 2 && (
         <>
           <CreationRecap icon={type.icon} label={type.label} value={draft.name.trim()} onEdit={() => { setFailed(false); setStep(1); }} />
+          <div className="flex gap-2.5 rounded-2xl bg-emerald-600/10 p-3.5 text-sm leading-5">
+            <Lock className="mt-0.5 h-4 w-4 shrink-0 text-emerald-800 dark:text-emerald-300" aria-hidden />
+            <p><strong>Private community.</strong> Only members can see posts and chat. You’ll get an invite to share next.</p>
+          </div>
           <CreationChoices
             compact
-            legend="Who can find it?"
-            options={VISIBILITY}
-            value={draft.visibility}
-            onChange={visibility => setDraft({
-              ...draft, visibility,
-              join_method: visibility === "private" && draft.join_method === "open" ? "invite_only" : draft.join_method,
-            })}
-          />
-          <CreationChoices
-            compact
-            legend="How do people join?"
-            options={draft.visibility === "private" ? JOINING.filter(option => option.value !== "open") : JOINING}
+            legend="How do invited players join?"
+            options={JOINING}
             value={draft.join_method}
             onChange={join_method => setDraft({ ...draft, join_method })}
           />
