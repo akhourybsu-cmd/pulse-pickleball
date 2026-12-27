@@ -34,11 +34,11 @@ export function ScoreAction({ draft, disabled, saving, onChange, onSave }: Score
   }
 
   return (
-    <div className="space-y-2">
+    <div className="rr-score-action space-y-2">
       <div className="grid grid-cols-2 gap-2">
         <Button type="button" variant="outline" size="sm" className="gap-1 px-1 text-xs" disabled={locked}
           aria-expanded={open} aria-controls={pad} onClick={() => setOpen(!open)}>
-          <Zap size={14} aria-hidden />Quick score<ChevronDown size={14} className={open ? "rotate-180" : ""} aria-hidden />
+          <Zap size={14} aria-hidden />Quick score<ChevronDown size={14} className={open ? "rr-score-chevron rotate-180" : "rr-score-chevron"} aria-hidden />
         </Button>
         <Button type="button" onClick={onSave} disabled={locked || !valid} busy={saving}
           size="sm" className="bg-primary px-1 text-xs text-primary-foreground hover:bg-primary/90">

@@ -197,6 +197,11 @@
   }
 }
 
+.rr-score-action { container: score-action / inline-size; }
+@container score-action (max-width: 265px) {
+  .rr-score-action .rr-score-chevron { display: none; }
+  .rr-score-action .rr-button { padding-inline: 2px; gap: 4px; white-space: normal; height: auto; }
+}
 .rr-quick-score {
   min-width: 0;
   display: grid;

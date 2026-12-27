@@ -24,7 +24,7 @@ export function CompletionReviewDialog({
   const { pending, scored, excluded, rounds } = review;
   return (
     <AlertDialog open onOpenChange={next => { if (!next && !busy) onCancel(); }}>
-      <AlertDialogContent className="min-w-0 gap-3 p-4 sm:p-6" aria-busy={busy}>
+      <AlertDialogContent className="min-w-0 grid-cols-1 gap-3 p-4 sm:p-6" aria-busy={busy}>
         <AlertDialogHeader className="min-w-0 text-left">
           <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">
             <Flag size={16} aria-hidden /><span className="truncate">{name}</span>
@@ -63,7 +63,7 @@ export function CompletionReviewDialog({
           <AlertDialogCancel disabled={busy} className="m-0 min-h-11">Keep playing</AlertDialogCancel>
           {loadError ? <Button disabled={busy} onClick={onRefresh}>Refresh results</Button>
             : stale ? <Button disabled={busy} onClick={onReview}>Review updated results</Button>
-            : <Button busy={busy} disabled={!rounds.length} onClick={onConfirm}>
+            : <Button className="h-auto min-h-11 whitespace-normal text-center" busy={busy} disabled={!rounds.length} onClick={onConfirm}>
               {busy ? "Checking results…" : pending ? "Finish without missing scores" : "Finish event"}
             </Button>}
         </div>
