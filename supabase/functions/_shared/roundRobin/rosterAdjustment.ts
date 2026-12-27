@@ -67,13 +67,13 @@ export function projectRosterAdjustment(
   };
 }
 
-/** A departure can make exact totals mathematically impossible. Only relax
+/** A roster change can make exact totals mathematically impossible. Only relax
  * that constraint when the host explicitly opted in, and report the change. */
 export function planWithRosterFallback(input: ScheduleAdjustmentInput, allowBalanced = false) {
   const plan = planScheduleAdjustment(input);
   if (plan.ok || !input.equalGames || !allowBalanced || plan.code !== "equal_games_unavailable") return plan;
   const balanced = planScheduleAdjustment({ ...input, equalGames: false });
   if (balanced.ok) balanced.warnings.push({ code: "equal_games_relaxed", severity: "warning",
-    message: "Equal totals are no longer possible with the departures and saved results. Remaining games were balanced with your permission; this event now uses balanced games." });
+    message: "Equal totals aren’t possible after this roster change. Remaining rounds now use balanced games. Saved results stay intact." });
   return balanced;
 }

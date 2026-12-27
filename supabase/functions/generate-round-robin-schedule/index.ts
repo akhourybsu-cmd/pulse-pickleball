@@ -41,6 +41,9 @@ interface ScheduleRequest {
    * future-only schedule rebuild. It affects allocation credit, never standings. */
   substitutions?: ScheduleSubstitution[];
   roster_change?: RosterAdjustment;
+  roster_additions?: SeatId[];
+  allow_balanced?: boolean;
+  draft_roster_only?: boolean;
 }
 
 interface EventSnapshot {
@@ -328,9 +331,29 @@ serve(async (req) => {
           .sort((left, right) => left.localeCompare(right))
       : activeSeatIds;
 
+    const additions = body.roster_additions ?? [];
+    if (!Array.isArray(additions) || (body.roster_additions != null &&
+      (!additions.length || body.roster_change || substitutions.length ||
+       additions.some(seat => typeof seat !== "string" || !seatPattern.test(seat) || seat !== seat.toLowerCase()) ||
+       new Set(additions).size !== additions.length))) {
+      return respond(422, { error: "Choose each new player once, separately from a substitution.", code: "RR_INVALID_ROSTER" });
+    }
+    if (additions.some(seat => activeSeatIds.includes(seat))) {
+      return respond(409, { error: "A selected player is already active. Review the latest roster.", code: "RR_STALE_VERSION" });
+    }
+    if (additions.length) nextSeatIds = [...activeSeatIds, ...additions].sort();
+
     const canonical = persisted.filter(
       (row) => row.voided_at == null && row.superseded_by_schedule_id == null,
     );
+    const draftOnly = body.draft_roster_only === true;
+    if ((additions.length || draftOnly) && (body.expected_version == null ||
+        draftOnly !== (event.status === "draft" && canonical.length === 0))) {
+      return respond(409, { error: "The event changed. Review the latest roster and courts.", code: "RR_STALE_VERSION" });
+    }
+    if (draftOnly && !additions.length && (!body.roster_change || body.roster_change.resolution === "abandon")) {
+      return respond(422, { error: "Select a draft roster change." });
+    }
     let fairnessRows = canonical.filter((row) => !row.abandoned).map(coreMatch);
     if (body.roster_change) {
       if (substitutions.length || (body.roster_change.includeCurrent && event.status !== "live")) {
@@ -383,7 +406,7 @@ serve(async (req) => {
     // define `currentSeatIds` even when the outgoing seat has only abandoned
     // history or no generated row. Otherwise the pure planner would reject
     // the inheritance relationship and silently drop durable fairness credit.
-    const currentSeatIds = requestedSubstitution
+    const currentSeatIds = requestedSubstitution || additions.length
       ? activeSeatIds
       : scheduledSeatIds.length > 0
         ? scheduledSeatIds
@@ -448,6 +471,22 @@ serve(async (req) => {
       if (!genders.has(`g:${guestId}`)) genders.set(`g:${guestId}`, gender);
     });
 
+    if (draftOnly) {
+      const change = body.roster_change;
+      const { data, error } = await supabase.rpc("rr_apply_roster_selection", {
+        p_request_id: body.request_id || crypto.randomUUID(), p_event_id: eventId,
+        p_actor_id: authData.user.id, p_expected_version: event.schedule_version ?? 0,
+        p_additions: change?.incomingSeatId ? [change.incomingSeatId] : additions,
+        p_remove: change?.outgoingSeatId ?? null, p_draft_only: true,
+        p_reason: body.reason?.trim() || "Draft roster updated",
+      });
+      if (error) return respond(errorStatus(error.message), {
+        error: "Could not update this roster. Review the latest players and try again.",
+        code: error.message.split(":", 1)[0],
+      });
+      return respond(200, { success: true, roster_committed: true, schedule_version: data.schedule_version });
+    }
+
     // Scheduling credits and availability boundaries are durable roster
     // metadata, not standings. Carry them into every later court/game change
     // so a fair late-join or substitution allocation is never forgotten.
@@ -490,7 +529,7 @@ serve(async (req) => {
       substitutions,
       existingGameCredits,
       existingFirstEligibleRounds,
-    }, body.roster_change?.allowBalanced === true);
+    }, body.roster_change?.allowBalanced === true || (additions.length > 0 && body.allow_balanced === true));
 
     if (!plan.ok) {
       return respond(422, {
@@ -500,6 +539,15 @@ serve(async (req) => {
       });
     }
 
+    if (additions.length) {
+      const playing = new Set(plan.generatedMatches.filter(m => !m.is_bye).flatMap(seatsOf));
+      if (additions.some(seat => !playing.has(seat))) {
+        return respond(422, {
+          error: "There isn’t a game left for every new player. Increase the game target or substitute into an unscored court.",
+          code: "RR_NO_REMAINING_GAMES",
+        });
+      }
+    }
     const replacementRows = plan.generatedMatches.map(insertableMatch);
     const serializedPlan = publicPlan(plan);
     const reason = body.reason?.trim() || plan.impact.summary;
@@ -528,12 +576,14 @@ serve(async (req) => {
         p_schedule: replacementRows,
         p_impact: serializedPlan,
         p_reason: reason,
-        p_substitution: requestedSubstitution,
         p_allocation: allocation,
     };
-    const { data: applyResult, error: applyError } = body.roster_change
-      ? await supabase.rpc("rr_apply_roster_adjustment", { ...applyArgs, p_change: body.roster_change })
-      : await supabase.rpc("rr_apply_schedule_rebuild", applyArgs);
+    const rebuildArgs = { ...applyArgs, p_substitution: requestedSubstitution };
+    const { data: applyResult, error: applyError } = additions.length
+      ? await supabase.rpc("rr_apply_roster_selection", { ...applyArgs, p_additions: additions })
+      : body.roster_change
+        ? await supabase.rpc("rr_apply_roster_adjustment", { ...rebuildArgs, p_change: body.roster_change })
+        : await supabase.rpc("rr_apply_schedule_rebuild", rebuildArgs);
     if (applyError) {
       const message = applyError.message || "Schedule update failed";
       console.error("[generate-rr] atomic apply failed", {
@@ -565,6 +615,7 @@ serve(async (req) => {
     return respond(200, {
       success: true,
       request_id: requestId,
+      roster_committed: additions.length > 0 || !!body.roster_change,
       matches_created: replacementRows.filter((row) => !row.is_bye).length,
       schedule_rows_created: replacementRows.length,
       num_rounds: plan.capacity.recommendedTotalRounds,
