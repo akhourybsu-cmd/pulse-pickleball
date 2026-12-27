@@ -43,6 +43,7 @@ const preview = (code: string) => ({
   name: code === "RALLY" ? "Rally House Sports" : "11-0 Pickleball",
   description: "Your community on court.",
   visibility: "private",
+  type: "venue_official",
   member_count: 42,
   join_method: "open",
   is_expired: false,
@@ -194,6 +195,21 @@ describe("guest community invite flow", () => {
   it('removes the signed-out Explore directory while preserving the signed-in destination', async () => {
     await mount('/player/community');
     expect(path).toBe('/auth?mode=signin&redirect=%2Fplayer%2Fcommunity');
+  });
+  it("waits for explicit acceptance on a signed-in player invitation", async () => {
+    state.authenticated = true;
+    const base = state.rpc.getMockImplementation()!;
+    state.rpc.mockImplementation((name, args) => name === "find_group_by_invite_code"
+      ? { abortSignal: async () => ({ data: [{ ...preview("RALLY"), type: "crew", join_method: "invite_only" }], error: null }) }
+      : base(name, args));
+    await mount();
+    await flush();
+    expect(joins()).toHaveLength(0);
+    const accept = renderer.root.findAllByType("button").find(button => button.children.includes("Join community"));
+    await act(async () => accept!.props.onClick());
+    await flush();
+    expect(joins()).toHaveLength(1);
+    expect(path).toBe("/player/community/group/RALLY");
   });
   it("keeps approval requests distinct from successful membership", async () => {
     state.authenticated = true;

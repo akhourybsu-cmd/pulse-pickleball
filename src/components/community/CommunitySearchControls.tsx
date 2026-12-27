@@ -29,14 +29,14 @@ export function CommunitySearchControls({
     if (areaPanel.current) areaPanel.current.open = false;
   };
   return (
-    <section aria-label="Find communities" className="mb-4 grid min-w-0 gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(16rem,34%)] md:items-start md:gap-x-3">
+    <section aria-label="Find venues" className="mb-4 grid min-w-0 gap-2.5 md:grid-cols-[minmax(0,1fr)_minmax(16rem,34%)] md:items-start md:gap-x-3">
       <label className="block text-sm font-semibold md:col-span-2" htmlFor="community-search">
-        Search communities
+        Search venues
       </label>
       <SearchField
         id="community-search"
         autoComplete="off"
-        placeholder="Name, venue, or town"
+        placeholder="Venue name or town"
         maxLength={100}
         value={search}
         onValueChange={onSearch}
@@ -61,7 +61,7 @@ export function CommunitySearchControls({
           }}
         >
           <p className="text-xs leading-5 text-muted-foreground">
-            Communities in this town and state appear first, followed by other
+            Venues in this town and state appear first, followed by other
             areas. This does not change your profile.
           </p>
           <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">

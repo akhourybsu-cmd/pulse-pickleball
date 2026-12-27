@@ -504,7 +504,8 @@ function AddMemberDialog({
         // Community members (groups current user belongs to)
         const { data: myMems } = await supabase
           .from("group_members")
-          .select("group_id")
+          .select("group_id,groups!inner(is_circle)")
+          .eq("groups.is_circle", false)
           .eq("user_id", uid)
           .eq("status", "active");
         const groupIds = ((myMems ?? []) as Array<{ group_id: string }>).map((m) => m.group_id);

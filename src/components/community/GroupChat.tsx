@@ -61,6 +61,7 @@ interface GroupChatProps {
   /** False when venue/community settings make the thread read-only for this viewer. */
   canSendMessages?: boolean;
   communityLayout?: boolean;
+  headerAction?: React.ReactNode;
 }
 
 export const GroupChat = memo(function GroupChat(props: GroupChatProps) {
@@ -85,6 +86,7 @@ function GroupThread({
   immersive = false,
   canSendMessages = true,
   communityLayout = false,
+  headerAction,
 }: GroupChatProps) {
   const {
     messages, loading, isError, refetch, hasOlder, loadingOlder, loadOlder,
@@ -363,7 +365,8 @@ function GroupThread({
     togglePinMessage, retryMessage, toggleReaction,
   ]);
 
-  if (isError && messages.length === 0) return <div className="p-4"><CommunityLoadError subject="the conversation" onRetry={refetch} /></div>;
+  if (isError && messages.length === 0) return <div className="p-4">
+    {onBack && <Button variant="ghost" onClick={onBack}><ArrowLeft className="mr-2 h-4 w-4" />Back from chat</Button>}<CommunityLoadError subject="the conversation" onRetry={refetch} /></div>;
 
   if (loading) {
     return (
@@ -403,7 +406,7 @@ function GroupThread({
         {venueIdentity ? <VenueBrandMark {...venueIdentity} className="h-9 w-9 bg-muted text-[36px] text-foreground ring-1 ring-border/70" /> : title ? (
           <Avatar className="h-9 w-9 shrink-0 rounded-xl ring-1 ring-border/70">
             <AvatarImage src={avatarUrl || undefined} alt="" />
-            <AvatarFallback className="rounded-xl bg-primary/10 text-xs font-bold text-primary">
+            <AvatarFallback className="rounded-xl bg-primary/10 text-xs font-bold text-foreground">
               {title.trim().slice(0, 2).toUpperCase()}
             </AvatarFallback>
           </Avatar>
@@ -436,9 +439,9 @@ function GroupThread({
             </span>
           </div>
         )}
-        {title && !status && (
+        {headerAction ?? (title && !status && (
           <OnlineIndicator isOnline={isConnected} size="sm" showPulse={false} />
-        )}
+        ))}
       </div>
 
       {/* Pinned banner — sticks to the top of the chat. Single pinned
@@ -612,7 +615,7 @@ function GroupThread({
               onFocus={handleComposerFocus}
               onBlur={() => void stopTyping()}
               placeholder={pendingImage ? 'Add a caption (optional)…' : 'Message...'}
-              aria-label={communityLayout ? 'Message' : undefined}
+              aria-label={communityLayout || headerAction ? 'Message' : undefined}
               disabled={uploading}
               rows={1}
               enterKeyHint="send"

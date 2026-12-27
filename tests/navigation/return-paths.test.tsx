@@ -115,6 +115,17 @@ describe('return paths', () => {
     expect(trail.lists.get('/player/friends')).toBe('/player/friends?q=lee&tab=requests');
   });
 
+  it('restores circle and inbox searches separately after opening a group chat', () => {
+    mount('/player/social?q=robin&filter=groups');
+    go('/player/social?filter=circles&q=friday');
+    go('/player/messages/circle/crew?members=1');
+    expect(trail.lists.get('/player/social?filter=chats')).toBe('/player/social?q=robin&filter=groups');
+    expect(trail.lists.get('/player/social?filter=circles')).toBe('/player/social?filter=circles&q=friday');
+    expect(trail.lists.get('/player/messages')).toBe('/player/social?filter=circles&q=friday');
+    act(back.goBack);
+    expect(url()).toBe('/player/social?filter=circles&q=friday');
+  });
+
   it('recognizes match details as a separate visit from the list on the same path', () => {
     mount('/player/matches?tab=pending');
     go('/player/matches?tab=pending&match=example');

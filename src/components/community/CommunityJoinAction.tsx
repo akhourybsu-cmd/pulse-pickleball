@@ -6,7 +6,7 @@ import { useAuthState } from "@/hooks/useAuthState";
 import type { Group, GroupMember } from "@/hooks/useGroups";
 import { communityJoinMessage, communityJoinSucceeded, invalidateCommunityMembership, joinVisibleCommunity } from "@/lib/community/membership";
 
-/** The same join action works after signup from a public community or venue link. */
+/** Public venue pages can offer direct access. Player communities always require a code. */
 export function CommunityJoinAction({
   group,
   membership,
@@ -36,7 +36,7 @@ export function CommunityJoinAction({
         This account cannot join this community. Contact a community admin.
       </p>
     );
-  if (group.visibility !== "public" || group.join_method === "invite_only")
+  if ((!group.venue_id && group.type !== "venue_official") || group.visibility !== "public" || group.join_method === "invite_only")
     return (
       <p className="text-sm leading-6 text-muted-foreground">
         Ask a member for an invitation link to join this community.

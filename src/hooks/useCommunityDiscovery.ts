@@ -14,7 +14,7 @@ export function useCommunityDiscovery(
   enabled = true,
 ) {
   return useQuery({
-    queryKey: ["community-discovery", search, page, area.city, area.state],
+    queryKey: ["venue-discovery", search, page, area.city, area.state],
     enabled,
     staleTime: 30000,
     retry: 1,

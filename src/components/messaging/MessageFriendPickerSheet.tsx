@@ -1,6 +1,11 @@
 import { useState, useMemo, useRef, useEffect, type RefObject } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, MessageCircle, Loader2, Search, UserPlus } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { withAuthDeadline } from "@/lib/authDeadline";
+import { useToast } from "@/hooks/use-toast";
+import { Input } from "@/components/ui/input";
+import { Check, ChevronRight, MessageCircle, Loader2, Search, UserPlus, MessagesSquare, X } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -19,6 +24,8 @@ import { SocialEmptyState, socialPrimaryAction, socialSheetClassName } from "@/c
 import { cn } from "@/lib/utils";
 
 interface Props {
+  mode?: "direct" | "circle";
+  circle?: { id: string; memberIds: string[] };
   open: boolean;
   onOpenChange: (v: boolean) => void;
   returnFocusRef: RefObject<HTMLButtonElement>;
@@ -32,11 +39,21 @@ const initials = (n: string | null) =>
     .toUpperCase()
     .slice(0, 2);
 
-export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }: Props) {
+export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef, mode = "direct", circle }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { friends, loading, error, refetch } = useFriends({ enabled: open });
+  const cache = useQueryClient();
+  const { toast } = useToast();
+  const { friends, loading, error, refetch, currentUserId } = useFriends({ enabled: open });
   const { startConversation } = useDirectMessages();
+  const [multi, setMulti] = useState(false);
+  const [name, setName] = useState("");
+  const [selected, setSelected] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState("");
+  const isCircle = !!circle || multi || mode === "circle";
+  const minimum = circle ? 1 : 2;
+  const capacity = 32 - (circle?.memberIds.length ?? 1);
   const [query, setQuery] = useState("");
   const [opening, setOpening] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -47,8 +64,14 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
   useEffect(() => {
     if (!open) {
       requestVersion.current++;
+    } else {
+      setMulti(false);
+      setName("");
+      setQuery("");
+      setSelected([]);
+      setFailure("");
     }
-  }, [open]);
+  }, [open, currentUserId]);
   useEffect(
     () => () => {
       active.current = false;
@@ -57,11 +80,60 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
     []
   );
 
-  const filtered = useMemo(() => {
-    return friends.filter((f) => matchesFriend(f.profile, query));
-  }, [friends, query]);
+  const available = useMemo(() => friends.filter(f => !circle?.memberIds.includes(f.profile.id)), [friends, circle]);
+  const filtered = useMemo(() => available.filter(f => matchesFriend(f.profile, query)), [available, query]);
+  const chosen = available.filter(f => selected.includes(f.profile.id));
+  const valid = chosen.length >= minimum && chosen.length <= capacity && (circle || name.trim());
+  const toggle = (id: string) => {
+    if (busy.current) return;
+    setFailure("");
+    setSelected(ids => ids.includes(id) ? ids.filter(value => value !== id)
+      : ids.length < capacity ? [...ids, id] : ids);
+  };
+
+  const saveCircle = async () => {
+    if (!valid || !currentUserId || busy.current) return;
+    busy.current = true;
+    setSaving(true);
+    setFailure("");
+    const version = ++requestVersion.current;
+    const ids = chosen.map(f => f.profile.id);
+    try {
+      let id = circle?.id;
+      if (circle) {
+        const result = await withAuthDeadline(signal => supabase.rpc("add_circle_friends", {
+          p_group_id: circle.id, p_friend_ids: ids,
+        }).abortSignal(signal));
+        if (result.error) throw result.error;
+      } else {
+        const result = await withAuthDeadline(signal => supabase.rpc("create_friend_circle", {
+          p_name: name.trim(), p_friend_ids: ids,
+        }).abortSignal(signal));
+        if (result.error || !result.data) throw result.error;
+        id = result.data;
+      }
+      void cache.invalidateQueries({ queryKey: ["group-members", id] });
+      void cache.invalidateQueries({ queryKey: ["group-detail", id] });
+      if (!active.current || version !== requestVersion.current) return;
+      onOpenChange(false);
+      if (circle) toast({ title: ids.length === 1 ? "Friend added" : "Friends added" });
+      else navigate(`/player/messages/circle/${id}`, {
+        state: returnContextState(location, location.pathname.startsWith("/player/friends") ? "Friends" : "Chats"),
+      });
+    } catch (cause) {
+      if (!active.current || version !== requestVersion.current) return;
+      setFailure(cause && typeof cause === "object" && "code" in cause && cause.code === "42501"
+        ? "Some players can’t join this chat. Check your selection and try again."
+        : "Couldn’t confirm this change. Check your circles before trying again.");
+    } finally {
+      busy.current = false;
+      setSaving(false);
+      void cache.invalidateQueries({ queryKey: ["group-inbox", currentUserId] });
+    }
+  };
 
   const handleSelect = async (userId: string) => {
+    if (isCircle) return toggle(userId);
     if (busy.current) return;
     busy.current = true;
     const version = ++requestVersion.current;
@@ -79,9 +151,10 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
   };
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={next => { if (!saving) onOpenChange(next); }}>
       <SheetContent
         side="bottom"
+        hideCloseButton={saving}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           headingRef.current?.focus({ preventScroll: true });
@@ -95,14 +168,33 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
         }}
         className={cn(socialSheetClassName, "h-[85dvh]")}
       >
-        <div className="shrink-0 border-b border-border/60 bg-[linear-gradient(135deg,hsl(var(--primary)/0.13),transparent_64%)]">
+        <div className="max-h-[min(50dvh,23rem)] shrink-0 overflow-y-auto overscroll-contain border-b border-border/60 bg-[linear-gradient(135deg,hsl(var(--primary)/0.13),transparent_64%)]">
           <SheetHeader className="space-y-1 px-4 pb-4 pr-16 pt-5 text-left sm:px-5">
-            <SheetTitle ref={headingRef} tabIndex={-1} className="font-display text-2xl font-semibold tracking-tight focus:outline-none">New message</SheetTitle>
-            <SheetDescription>Choose a friend to open your conversation.</SheetDescription>
+            <SheetTitle ref={headingRef} tabIndex={-1} className="font-display text-2xl font-semibold tracking-tight focus:outline-none">{circle ? "Add friends" : isCircle ? "New circle" : "New message"}</SheetTitle>
+            <SheetDescription>{circle ? "New players can see earlier messages." : isCircle
+              ? "Start a private group chat with at least two friends." : "Choose a friend to open your conversation."}</SheetDescription>
           </SheetHeader>
-          <div className="px-4 pb-3 sm:px-5">
+          <div className="space-y-2 px-4 pb-3 sm:px-5">
+            {!isCircle && <Button variant="outline" className="min-h-11 w-full justify-start gap-2 rounded-xl"
+              disabled={!!opening} onClick={() => { setMulti(true); setQuery(""); }}>
+              <MessagesSquare className="h-4 w-4" aria-hidden />New group chat
+            </Button>}
+            {isCircle && !circle && <label className="block space-y-1 text-sm font-semibold">
+              <span>Circle name</span>
+              <Input value={name} onChange={e => setName(e.target.value)} disabled={saving}
+                className="h-11 rounded-xl bg-background/70 text-base font-normal" autoComplete="off" maxLength={50} placeholder="Friday doubles" />
+            </label>}
+            {isCircle && !!chosen.length && <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain" aria-label="Selected friends">
+              {chosen.map(({ profile }) => (
+                <button type="button" key={profile.id} onClick={() => toggle(profile.id)} disabled={saving}
+                  aria-label={`Deselect ${friendName(profile)}`}
+                  className="pulse-press inline-flex min-h-11 max-w-40 shrink-0 items-center gap-1 rounded-full bg-primary/20 px-3 text-sm font-medium">
+                  <span className="truncate">{friendName(profile)}</span><X className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                </button>
+              ))}
+            </div>}
             <SearchField
-              placeholder="Name or @handle"
+              placeholder={isCircle ? "Search friends" : "Name or @handle"}
               value={query}
               onValueChange={setQuery}
               className="h-12 rounded-xl border-border/70 bg-background/60 text-base shadow-none"
@@ -124,10 +216,10 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
             </div>
           ) : filtered.length === 0 ? (
             <SocialEmptyState
-              icon={friends.length === 0 ? MessageCircle : Search}
-              title={friends.length === 0 ? "No friends yet" : "No matching friends"}
-              description={friends.length === 0 ? "Add a friend to start a conversation." : "Try a different name or handle."}
-              action={friends.length === 0 ? (
+              icon={available.length === 0 ? MessageCircle : Search}
+              title={available.length === 0 ? (circle ? "No more friends to add" : "No friends yet") : "No matching friends"}
+              description={available.length === 0 ? "Find players to add to your friends." : "Try a different name or handle."}
+              action={available.length === 0 ? (
                 <Button
                   className={cn(socialPrimaryAction, "h-11 gap-2 rounded-xl")}
                   onClick={() => {
@@ -144,13 +236,15 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
             <ul className="space-y-0.5">
               {filtered.map((f) => {
                 const name = friendName(f.profile);
+                const checked = chosen.includes(f);
                 return (
                   <li key={f.id}>
                     <button
                       onClick={() => handleSelect(f.profile.id)}
-                      disabled={!!opening}
-                      aria-label={`Message ${name}`}
-                      data-chat="direct"
+                      disabled={!!opening || saving || (isCircle && !checked && chosen.length >= capacity)}
+                      aria-label={isCircle ? name : `Message ${name}`}
+                      aria-pressed={isCircle ? checked : undefined}
+                      data-chat={isCircle ? "circle" : "direct"}
                       className="pulse-press flex min-h-16 w-full items-center gap-3 rounded-2xl border border-transparent px-3 py-2.5 text-left hover:border-border/60 hover:bg-background/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60"
                     >
                       <Avatar className="h-10 w-10 ring-1 ring-border/60">
@@ -167,7 +261,12 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
                           </p>
                         )}
                       </div>
-                      {opening === f.profile.id ? (
+                      {isCircle ? (
+                        <span aria-hidden className={cn("grid h-6 w-6 shrink-0 place-items-center rounded-full border border-muted-foreground/50",
+                          checked && "border-transparent bg-primary text-primary-foreground")}>
+                          {checked && <Check className="h-4 w-4 motion-safe:animate-in motion-safe:zoom-in-50" />}
+                        </span>
+                      ) : opening === f.profile.id ? (
                         <Loader2 className="h-4 w-4 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden />
                       ) : (
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -179,6 +278,16 @@ export function MessageFriendPickerSheet({ open, onOpenChange, returnFocusRef }:
             </ul>
           )}
         </div>
+        {isCircle && <div className="max-h-[28dvh] shrink-0 space-y-2 overflow-y-auto border-t bg-card px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
+          {!loading && !error && available.length === 1 && !circle &&
+            <Button variant="link" className="min-h-11 w-full" onClick={() => { onOpenChange(false); navigate("/player/friends?connect=1"); }}>Find another friend</Button>}
+          <Button disabled={!valid || saving || loading || !!error} onClick={() => void saveCircle()} className="play-action min-h-12 w-full gap-2 rounded-full">
+            {saving ? <Loader2 aria-hidden className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : <MessagesSquare aria-hidden className="h-4 w-4" />}
+            {circle ? "Add friends" : "Start group chat"}
+            <span className="rounded-full bg-black/10 px-2 py-0.5 text-xs tabular-nums">{chosen.length}/{capacity}</span>
+          </Button>
+        </div>}
       </SheetContent>
     </Sheet>
   );

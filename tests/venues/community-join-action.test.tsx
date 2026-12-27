@@ -78,13 +78,12 @@ describe("joining after signup from a public community page", () => {
     expect(mocks.insert.mock.calls[0][0].status).toBe("pending");
     expect(text()).toContain("pending approval");
   });
-  it("uses the server-confirmed result when requesting a player community", async () => {
-    mocks.rpc.mockResolvedValue({ data: { status: "pending", group_id: "rally" }, error: null });
+  it("requires an invitation even for a cached public player community", () => {
     mount({ type: "crew", join_method: "request_to_join" });
-    await join();
-    expect(mocks.rpc).toHaveBeenCalledWith("join_player_community", { p_group_id: "rally" });
+    expect(renderer.root.findAllByType("button")).toHaveLength(0);
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.insert).not.toHaveBeenCalled();
-    expect(text()).toContain("pending approval");
+    expect(text()).toContain("invitation link");
   });
   it.each(["active", "pending", "banned"])(
     "does not assume a duplicate membership row is active: %s",

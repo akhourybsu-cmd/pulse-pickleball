@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   communityInvitePath,
+  communityCodeFromInput,
   communityInviteUrl,
   communityShareTarget,
   communityShareData,
@@ -13,6 +14,13 @@ describe("community invitations", () => {
     expect(communityShareTarget(communityUrl('venue'), 'CODE')).toBe(communityUrl('venue'));
     expect(communityShareTarget(undefined, 'CODE')).toBe(communityInviteUrl('CODE'));
     expect(communityShareTarget()).toBeUndefined();
+  });
+  it("reads a bare code or a shared PULSE link and rejects unrelated links", () => {
+    expect(communityCodeFromInput(" ab12-34cd ")).toBe("AB12-34CD");
+    expect(communityCodeFromInput("Join our crew! https://pulsepb.com/player/community/join/ab12-34cd?share=1")).toBe("AB12-34CD");
+    expect(communityCodeFromInput("https://www.pulsepb.com/player/community?join=F0F0")).toBe("F0F0");
+    expect(communityCodeFromInput("https://example.org/player/community/join/X")).toBeNull();
+    expect(communityCodeFromInput("https://pulsepb.com/player/community/group/CODE")).toBeNull();
   });
   it("creates branded external links even inside a native WebView", () => {
     vi.stubGlobal("window", { location: { origin: "capacitor://localhost" } });

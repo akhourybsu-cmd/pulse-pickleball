@@ -26,9 +26,10 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   groupId: string;
   groupName?: string;
+  circle?: boolean;
 }
 
-function Preferences({ groupId, userId }: { groupId: string; userId: string }) {
+function Preferences({ groupId, userId, circle }: { groupId: string; userId: string; circle?: boolean }) {
   const { toast } = useToast();
   const client = useQueryClient();
   const queryKey = ['group-notification-prefs', groupId, userId];
@@ -96,6 +97,14 @@ function Preferences({ groupId, userId }: { groupId: string; userId: string }) {
     />
   );
 
+  if (circle) return (
+    <label className="flex min-h-14 items-center gap-3 rounded-xl bg-muted/70 p-3">
+      <BellOff aria-hidden className="h-5 w-5 shrink-0" />
+      <span className="flex-1 text-sm font-semibold">Mute circle notifications</span>
+      {toggle('muted_all', 'Mute circle notifications')}
+    </label>
+  );
+
   return (
     <>
       <label className="flex min-h-14 cursor-pointer items-center gap-3 rounded-xl bg-muted/70 p-3">
@@ -124,7 +133,7 @@ function Preferences({ groupId, userId }: { groupId: string; userId: string }) {
   );
 }
 
-export function GroupNotificationSettingsSheet({ open, onOpenChange, groupId, groupName }: Props) {
+export function GroupNotificationSettingsSheet({ open, onOpenChange, groupId, groupName, circle }: Props) {
   const { user, loading } = useAuthState();
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -138,8 +147,8 @@ export function GroupNotificationSettingsSheet({ open, onOpenChange, groupId, gr
           {!user && !loading && <p role="alert" className="p-3 text-sm">Sign in to manage community notifications.</p>}
           {user && groupId && (
             <>
-              <VenueEmailPreference groupId={groupId} />
-              <Preferences key={`${groupId}:${user.id}`} groupId={groupId} userId={user.id} />
+              {!circle && <VenueEmailPreference groupId={groupId} />}
+              <Preferences circle={circle} key={`${groupId}:${user.id}`} groupId={groupId} userId={user.id} />
             </>
           )}
         </div>

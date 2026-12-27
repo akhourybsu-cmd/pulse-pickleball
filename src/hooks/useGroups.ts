@@ -1,5 +1,4 @@
 import { withAuthDeadline } from "@/lib/authDeadline";
-import { useState, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -23,6 +22,7 @@ export interface Group {
     | "venue_official"
     | "tournament"
     | "club";
+  is_circle?: boolean;
   visibility: "public" | "unlisted" | "private";
   join_method: "open" | "request_to_join" | "invite_only";
   invite_code: string | null;
@@ -100,15 +100,13 @@ export interface GroupWithMembership extends Group {
 }
 
 interface UseGroupsOptions {
-  includePublic?: boolean;
   includeUnreadCounts?: boolean;
   includeRequests?: boolean;
 }
 
 export function useGroups(options: UseGroupsOptions = {}) {
-  const { includePublic = false, includeUnreadCounts = true, includeRequests = false } = options;
+  const { includeUnreadCounts = true, includeRequests = false } = options;
   const { user } = useAuthState();
-  const [publicGroups, setPublicGroups] = useState<Group[]>([]);
   const currentUserId = user?.id ?? null;
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -148,10 +146,6 @@ export function useGroups(options: UseGroupsOptions = {}) {
     queryClient.invalidateQueries({
       queryKey: ["groups", "joined", currentUserId],
     });
-  useEffect(() => {
-    if (currentUserId && includePublic) void fetchPublicGroups();
-    else setPublicGroups([]);
-  }, [currentUserId, includePublic]);
 
   async function loadMyGroups() {
     if (!currentUserId) return [];
@@ -173,7 +167,7 @@ export function useGroups(options: UseGroupsOptions = {}) {
     if (memberError) throw memberError;
 
     const groups: GroupWithMembership[] = (memberships || [])
-      .filter((m: any) => m.groups)
+      .filter((m: any) => m.groups && !m.groups.is_circle)
       .map((m: any) => ({
         ...m.groups,
         venue: m.groups.venues || null,
@@ -232,16 +226,6 @@ export function useGroups(options: UseGroupsOptions = {}) {
     return groups;
   }
 
-  const fetchPublicGroups = async () => {
-    if (!includePublic) return;
-    const { data, error } = await supabase.rpc("discover_communities", {});
-    if (error) {
-      console.error("Error fetching public groups", error);
-      return;
-    }
-    setPublicGroups((data as unknown as { items: Group[] })?.items ?? []);
-  };
-
   const createGroup = async (groupData: {
     name: string;
     description?: string;
@@ -256,8 +240,8 @@ export function useGroups(options: UseGroupsOptions = {}) {
       const { data, error } = await supabase.rpc("create_player_community" as never, {
         p_name: groupData.name,
         p_type: groupData.type,
-        p_visibility: groupData.visibility,
-        p_join_method: groupData.join_method,
+        p_visibility: "private",
+        p_join_method: groupData.join_method === "request_to_join" ? "request_to_join" : "invite_only",
         p_description: groupData.description || null,
         p_city: groupData.city || null,
         p_state: groupData.state || null,
@@ -266,8 +250,6 @@ export function useGroups(options: UseGroupsOptions = {}) {
       const group = data as unknown as Group | null;
       if (!group?.id) throw new Error("The community could not be confirmed.");
       void fetchMyGroups();
-      void queryClient.invalidateQueries({ queryKey: ["community-discovery"] });
-      toast({ title: "Community created", description: group.name });
       return group;
     } catch (error) {
       toast({ title: "Couldn’t create community", description: getErrorMessage(error), variant: "destructive" });
@@ -343,7 +325,6 @@ export function useGroups(options: UseGroupsOptions = {}) {
       const result = await joinVisibleCommunity(group, currentUserId);
       if (!communityJoinSucceeded(result)) throw new Error(communityJoinMessage(result) || "Your membership could not be confirmed.");
       joinedCommunity(result);
-      void fetchPublicGroups();
       return result;
     } catch (error) {
       toast({ title: "Couldn’t join community", description: getErrorMessage(error), variant: "destructive" });
@@ -385,7 +366,6 @@ export function useGroups(options: UseGroupsOptions = {}) {
 
   return {
     myGroups,
-    publicGroups,
     loading,
     currentUserId,
     error: joined.error,

@@ -53,6 +53,7 @@ const prefetchPage = createRoutePreloader({
   '/round-robin/create': () => import('@/pages/CreateRoundRobin'),
   '/player/leagues': () => import('@/pages/player/PlayerLeagues'),
   '/player/social': () => import('@/pages/player/Social'),
+  '/player/messages/circle/:groupId': () => import('@/pages/player/CircleChat'),
   '/player/messages/:conversationId': () => import('@/pages/player/DirectMessageChat'),
   '/player/community/group/:groupId': () => Promise.all([
     import('@/pages/public/PublicCommunityLayout'),
@@ -81,7 +82,7 @@ function prefetchLink(event: SyntheticEvent) {
   if (!(event.target instanceof Element)) return;
   const chat = event.target.closest<HTMLElement>('[data-chat]')?.dataset.chat;
   if (chat && canPrefetch()) {
-    void prefetchPage(chat === 'group' ? '/player/community/group/:groupId' : '/player/messages/:conversationId');
+    void prefetchPage(chat === 'circle' ? '/player/messages/circle/:groupId' : chat === 'group' ? '/player/community/group/:groupId' : '/player/messages/:conversationId');
     return;
   }
   const link = event.target.closest<HTMLAnchorElement>('a[href]');

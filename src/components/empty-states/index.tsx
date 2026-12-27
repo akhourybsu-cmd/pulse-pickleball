@@ -74,7 +74,7 @@ export function NoCommunityEmptyState({ onAction, className }: EmptyStateConfigP
       description="Join a group to connect with other players, organize games, and participate in events."
       actions={[
         {
-          label: 'Browse Communities',
+          label: 'Join or create a community',
           onClick: onAction || (() => navigate('/player/community')),
           icon: Search,
         },

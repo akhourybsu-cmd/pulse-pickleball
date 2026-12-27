@@ -13,6 +13,7 @@ import { compareChatTime } from '../chat/history';
 export type ConversationType = "dm" | "group";
 
 export interface SocialConversation {
+  isCircle?: boolean;
   id: string;
   type: ConversationType;
   title: string;
@@ -43,6 +44,7 @@ export interface DmSource {
 
 /** Minimal shape of a group + its latest chat message. */
 export interface GroupSource {
+  is_circle?: boolean;
   id: string;
   name: string;
   icon_url: string | null;
@@ -114,8 +116,9 @@ export function groupToConversation(
     unreadCount: chatUnread ?? g.unread_count ?? 0,
     isMuted: false,
     participantCount: g.member_count,
-    route: `/player/community/group/${g.id}?tab=chat`,
-    relatedCommunityId: g.id,
+    isCircle: g.is_circle,
+    route: g.is_circle ? `/player/messages/circle/${g.id}` : `/player/community/group/${g.id}?tab=chat`,
+    relatedCommunityId: g.is_circle ? undefined : g.id,
   };
 }
 
@@ -127,7 +130,7 @@ export function sortConversations(list: SocialConversation[]): SocialConversatio
   });
 }
 
-export type InboxFilter = "all" | "unread" | "direct" | "groups" | "muted";
+export type InboxFilter = "all" | "unread" | "direct" | "groups" | "circles" | "muted";
 
 /** Apply the active filter + a case-insensitive title/preview search. */
 export function filterConversations(
@@ -139,6 +142,7 @@ export function filterConversations(
   if (filter === "unread") out = out.filter((c) => c.unreadCount > 0);
   else if (filter === "direct") out = out.filter((c) => c.type === "dm");
   else if (filter === "groups") out = out.filter((c) => c.type === "group");
+  else if (filter === "circles") out = out.filter((c) => c.isCircle);
   else if (filter === "muted") out = out.filter((c) => c.isMuted);
   const q = query.trim().toLowerCase();
   if (q) {
@@ -156,7 +160,7 @@ export function totalUnread(list: SocialConversation[]): number {
   return list.reduce((sum, c) => sum + (c.unreadCount || 0), 0);
 }
 
-export const INBOX_FILTERS: readonly InboxFilter[] = ['all', 'unread', 'direct', 'groups', 'muted'];
+export const INBOX_FILTERS: readonly InboxFilter[] = ['all', 'unread', 'direct', 'groups', 'circles', 'muted'];
 export function inboxFilter(value: string | null): InboxFilter {
   return INBOX_FILTERS.includes(value as InboxFilter) ? value as InboxFilter : 'all';
 }

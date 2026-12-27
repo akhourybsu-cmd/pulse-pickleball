@@ -89,7 +89,7 @@ describe("organizer drafts", () => {
 
   beforeEach(() => { vi.clearAllMocks(); });
 
-  it("requires a name, prevents instant joining for private communities and retains a failed draft", async () => {
+  it("requires a name, only offers invitation access and retains a failed draft", async () => {
     const save = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ id: "club" });
     const created = vi.fn();
     act(() => { view = create(<CreateGroupDialog open onOpenChange={vi.fn()} onSubmit={save} onCreated={created} />); });
@@ -100,10 +100,9 @@ describe("organizer drafts", () => {
     expect(dialog().hint).toBeTruthy();
     enterName("  Friday crew  ");
     await advance();
-    act(() => choices().onChange("private"));
-    expect(choices(1).value).toBe("invite_only");
-    expect(choices(1).options).not.toContainEqual(expect.objectContaining({ value: "open" }));
-    act(() => choices(1).onChange("request_to_join"));
+    expect(choices().value).toBe("invite_only");
+    expect(choices().options.map((option: { value: string }) => option.value)).toEqual(["invite_only", "request_to_join"]);
+    act(() => choices().onChange("request_to_join"));
     await advance();
     expect(dialog().error).toBeTruthy();
     expect(created).not.toHaveBeenCalled();

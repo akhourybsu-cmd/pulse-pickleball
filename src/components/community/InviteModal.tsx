@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Copy, Share2, MessageSquare } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -23,6 +23,7 @@ interface InviteModalProps {
   inviteCode: string | null;
   groupName: string;
   shareUrl?: string;
+  requiresApproval?: boolean;
 }
 
 export function InviteModal({
@@ -31,8 +32,10 @@ export function InviteModal({
   inviteCode,
   groupName,
   shareUrl,
+  requiresApproval,
 }: InviteModalProps) {
   const { toast } = useToast();
+  const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   // Public shares open the overview. Private communities still use an invitation.
   const url = communityShareTarget(shareUrl, inviteCode);
@@ -70,30 +73,34 @@ export function InviteModal({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl p-5 sm:max-w-md sm:p-6">
+      <DialogContent
+        onOpenAutoFocus={event => { event.preventDefault(); heading.current?.focus({ preventScroll: true }); }}
+        className="max-h-[92dvh] w-[calc(100%-1.5rem)] gap-3 overflow-y-auto rounded-2xl p-4 sm:max-w-md sm:p-6"
+      >
         <DialogHeader className="min-w-0 pr-5 text-left">
-          <DialogTitle className="text-xl leading-tight [overflow-wrap:anywhere]">
-            Join {groupName}
+          <DialogTitle ref={heading} tabIndex={-1} className="text-xl leading-tight [overflow-wrap:anywhere] focus:outline-none">
+            Invite to {groupName}
           </DialogTitle>
           <DialogDescription>
-            Send an invitation. Friends can see the community before creating an
-            account.
+            {shareUrl ? "Share the public page or scan to open it on another phone."
+              : requiresApproval ? "Scan or share to request access. An organizer approves each player."
+              : "Anyone with this invitation can join. Share it with your players."}
           </DialogDescription>
         </DialogHeader>
-        <div className="min-w-0 space-y-4">
-          <div className="rounded-xl border bg-muted/40 p-4">
-            <p className="text-sm leading-6 [overflow-wrap:anywhere]">
-              {data.text}
-            </p>
-            <a
-              className="mt-2 block break-all text-xs leading-5 text-muted-foreground underline"
-              href={url}
-            >
-              {url}
-            </a>
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-col items-center gap-2.5 rounded-2xl bg-[linear-gradient(150deg,hsl(var(--primary)/0.17),hsl(var(--muted)/0.5))] p-3 sm:p-4">
+            <div className="rounded-2xl bg-white p-3.5 ring-1 ring-foreground/5">
+              <QRCodeSVG value={url} size={172} level="M" title={`Join ${groupName}`} className="h-auto max-w-full" />
+            </div>
+            {inviteCode && <Button variant="outline" className="h-auto min-h-11 max-w-full gap-2 whitespace-normal rounded-xl bg-card px-3 py-2.5"
+              aria-label={`Copy invite code ${inviteCode}`} onClick={() => void copy(inviteCode, "Invite code")}>
+              <span className="break-all font-mono text-base font-bold tracking-wide sm:text-lg">{inviteCode}</span>
+              <Copy className="h-4 w-4 shrink-0" aria-hidden />
+            </Button>}
+            <p className="text-center text-xs text-muted-foreground">{inviteCode ? "Scan to join or tap the code to copy" : "Scan with your camera"}</p>
           </div>
           <Button
-            className="min-h-12 w-full gap-2"
+            className="play-action min-h-12 w-full gap-2"
             onClick={() => void share()}
             disabled={busy}
           >
@@ -120,29 +127,7 @@ export function InviteModal({
               </a>
             </Button>
           </div>
-          <div className="flex flex-col items-center gap-3 border-t pt-4">
-            <div className="rounded-xl bg-white p-3">
-              <QRCodeSVG
-                value={url}
-                size={136}
-                level="M"
-                title={`Join ${groupName}`}
-              />
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Scan to open the community
-            </p>
-            {inviteCode && (
-              <Button
-                variant="ghost"
-                className="h-auto min-h-11 max-w-full gap-2 whitespace-normal text-xs"
-                onClick={() => void copy(inviteCode, "Invite code")}
-              >
-                <Copy className="h-4 w-4 shrink-0" />
-                <span className="break-all">Code: {inviteCode}</span>
-              </Button>
-            )}
-          </div>
+          <p className="select-all break-all text-center text-xs leading-5 text-muted-foreground">{url}</p>
         </div>
       </DialogContent>
     </Dialog>

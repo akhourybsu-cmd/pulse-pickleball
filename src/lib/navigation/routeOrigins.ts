@@ -102,6 +102,9 @@ export function recordVisit(
         // The Social tab remembers the last section. Within it, each list
         // keeps its own filters even if a visit to a profile unmounted it.
         lists.set(pathname === '/player/friends' ? pathname : '/player/messages', list);
+        if (pathname !== '/player/friends') {
+          lists.set(params.get('filter') === 'circles' ? '/player/social?filter=circles' : '/player/social?filter=chats', list);
+        }
       }
       lists.set(root, list);
     }

@@ -2268,6 +2268,7 @@ export type Database = {
           id: string
           invite_code: string | null
           invite_code_expires_at: string | null
+          is_circle: boolean
           is_venue_verified: boolean | null
           join_method: Database["public"]["Enums"]["group_join_method"]
           member_count: number | null
@@ -2290,6 +2291,7 @@ export type Database = {
           id?: string
           invite_code?: string | null
           invite_code_expires_at?: string | null
+          is_circle?: boolean
           is_venue_verified?: boolean | null
           join_method?: Database["public"]["Enums"]["group_join_method"]
           member_count?: number | null
@@ -2312,6 +2314,7 @@ export type Database = {
           id?: string
           invite_code?: string | null
           invite_code_expires_at?: string | null
+          is_circle?: boolean
           is_venue_verified?: boolean | null
           join_method?: Database["public"]["Enums"]["group_join_method"]
           member_count?: number | null
@@ -9777,6 +9780,18 @@ export type Database = {
           team_b_id: string
           team_b_name: string
         }[]
+      }
+      create_friend_circle: {
+        Args: { p_name: string; p_friend_ids: string[] }
+        Returns: string
+      }
+      add_circle_friends: {
+        Args: { p_group_id: string; p_friend_ids: string[] }
+        Returns: undefined
+      }
+      leave_friend_circle: {
+        Args: { p_group_id: string }
+        Returns: undefined
       }
       get_or_create_dm_conversation: {
         Args: { other_user_id: string }

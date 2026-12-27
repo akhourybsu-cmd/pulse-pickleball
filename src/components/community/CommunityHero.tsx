@@ -31,7 +31,9 @@ export function CommunityHero({
   const chrome = venueChrome(venue);
   return (
     <>
-      {!venue ? <div className="overflow-hidden rounded-2xl sm:rounded-3xl"><CommunityIdentity group={group} label={inviteCode ? 'You’re invited' : 'Pickleball community'}><Button variant="outline" className="h-11 w-11 rounded-full border-white/30 bg-white/10 p-0 text-white hover:bg-white/20 hover:text-white" aria-label={`Share ${name}`} onClick={() => setSharing(true)}><Share2 className="h-4 w-4" /></Button></CommunityIdentity></div> : <section
+      {!venue ? <div className="overflow-hidden rounded-2xl sm:rounded-3xl"><CommunityIdentity group={group} label={inviteCode ? 'You’re invited' : 'Pickleball community'}>
+        {!inviteCode && <Button variant="outline" className="h-11 w-11 rounded-full border-white/30 bg-white/10 p-0 text-white hover:bg-white/20 hover:text-white" aria-label={`Share ${name}`} onClick={() => setSharing(true)}><Share2 className="h-4 w-4" /></Button>}
+      </CommunityIdentity></div> : <section
         className="overflow-hidden rounded-2xl border bg-card shadow-sm sm:rounded-3xl"
         aria-label={name}
       >
