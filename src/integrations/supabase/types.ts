@@ -9781,6 +9781,14 @@ export type Database = {
           team_b_name: string
         }[]
       }
+      manage_circle_invite: {
+        Args: { p_action: string; p_group_id: string }
+        Returns: Json
+      }
+      visit_circle_invite: {
+        Args: { p_join: boolean; p_token: string }
+        Returns: Json
+      }
       create_friend_circle: {
         Args: { p_name: string; p_friend_ids: string[] }
         Returns: string
