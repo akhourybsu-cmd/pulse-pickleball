@@ -34,6 +34,13 @@ describe("playerRoundFocus", () => {
     expect(playerRoundFocus([match(1)], ids, 1).next).toBeUndefined();
     expect(playerRoundFocus([match(2)], ids, 1).resting).toBe(false);
   });
+  it("chooses the full court over a bye and ignores partial and duplicate future pairings", () => {
+    const current = match(1, { court_no: 3 });
+    const next = match(4);
+    const schedule = [match(1, { is_bye: true }), current, match(2, { a2_player_id: null }), match(3, { b2_player_id: "me" }), next];
+    expect(playerRoundFocus(schedule, ids, 1)).toMatchObject({ current, next, resting: false });
+    expect(playerRoundFocus(schedule, ids, 2).current).toBeUndefined();
+  });
   it("does not reorder the saved schedule", () => {
     const schedule = [match(4), match(2), match(3)];
     playerRoundFocus(schedule, ids, 2);

@@ -16,10 +16,12 @@ beforeAll(async () => {
     CREATE TABLE profiles(id uuid PRIMARY KEY,gender text,display_name text,full_name text);
     CREATE TABLE guest_players(id uuid PRIMARY KEY,linked_user_id uuid);
     CREATE TABLE round_robin_events(id uuid PRIMARY KEY,organizer_id uuid,status round_robin_status DEFAULT 'draft',voided boolean DEFAULT false,
+      schedule_version integer DEFAULT 0,
       registration_mode text DEFAULT 'open_registration',is_published boolean DEFAULT true,invite_code text,registration_deadline timestamptz,
       venue_id uuid,group_id uuid,group_visibility text DEFAULT 'personal',date date DEFAULT CURRENT_DATE,start_time time,name text DEFAULT 'Friday Lights',
       location text,notes text,format text DEFAULT 'open',num_courts integer DEFAULT 4,num_rounds integer DEFAULT 5,max_players integer DEFAULT 4);
     CREATE TABLE round_robin_players(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),event_id uuid,player_id uuid,guest_player_id uuid,
+      withdrawn_at timestamptz, withdrawal_reason text,
       registration_status text DEFAULT 'confirmed',active boolean DEFAULT true,status rr_participant_status DEFAULT 'active',joined_at timestamptz DEFAULT now(),
       UNIQUE(event_id,player_id),CHECK(active=(status='active')));
     CREATE TABLE venue_round_robin_links(event_id uuid,round_robin_id uuid);
@@ -39,6 +41,9 @@ beforeAll(async () => {
   const migration = readFileSync("supabase/migrations/20261001230000_round_robin_shared_registration.sql", "utf8");
   await db.exec(migration);
   await db.exec(migration);
+  const withdrawal = readFileSync("supabase/migrations/20261228130000_round_robin_withdrawal.sql", "utf8");
+  await db.exec(withdrawal);
+  await db.exec(withdrawal);
   const guestMigration = readFileSync('supabase/migrations/20261003181000_guest_registration_links.sql', 'utf8');
   await db.exec(guestMigration);
   await db.exec(guestMigration);
@@ -153,4 +158,69 @@ it('reuses a claimed guest registration when rejoining, including waitlists', as
   await asUser();
   expect(await join()).toMatchObject({ registration_status: 'waitlisted' });
   expect(await preview()).toMatchObject({ registration_status: 'waitlisted', waitlist_position: 1, can_open: false });
+});
+
+const withdraw = (expected = "confirmed") =>
+  db.query<{ ok: boolean }>("SELECT rr_withdraw_registration($1, $2) AS ok", [event, expected]);
+
+it("withdraws one direct seat, invalidates the host preview once and allows rejoining", async () => {
+  await asUser();
+  await join();
+  expect((await withdraw()).rows[0].ok).toBe(true);
+  await withdraw();
+  expect(await preview()).toMatchObject({ confirmed_count: 0, registration_status: null, can_open: false });
+  await db.exec("RESET ROLE");
+  expect((await db.query("SELECT schedule_version FROM round_robin_events")).rows).toEqual([{ schedule_version: 1 }]);
+  expect((await db.query("SELECT active,status FROM round_robin_players")).rows).toEqual([{ active: false, status: "withdrawn" }]);
+  await asUser();
+  expect(await join()).toMatchObject({ registration_status: "confirmed" });
+});
+
+it("handles a linked guest and never gives up a seat after an unseen promotion", async () => {
+  await db.query("INSERT INTO guest_players VALUES($1,$2)", [id(80), player]);
+  await db.query("INSERT INTO round_robin_players(event_id,guest_player_id) VALUES($1,$2)", [event, id(80)]);
+  await asUser();
+  await expect(withdraw("waitlisted")).rejects.toThrow(/registration changed/);
+  expect((await withdraw()).rows[0].ok).toBe(true);
+});
+
+it("releases a waitlist place without changing playing assignments", async () => {
+  await db.query("INSERT INTO round_robin_players(event_id,player_id,status,active,registration_status) VALUES($1,$2,'removed',false,'waitlisted')", [event,player]);
+  await asUser();
+  await expect(withdraw()).rejects.toThrow(/registration changed/);
+  expect((await withdraw("waitlisted")).rows[0].ok).toBe(true);
+  expect(await preview()).toMatchObject({ waitlisted_count: 0, registration_status: null });
+  await db.exec("RESET ROLE");
+  expect((await db.query("SELECT schedule_version FROM round_robin_events")).rows).toEqual([{ schedule_version: 0 }]);
+});
+
+it("rejects anonymous, unrelated, unverified and organizer withdrawals", async () => {
+  await db.query("INSERT INTO round_robin_players(event_id,player_id) VALUES($1,$2),($1,$3)", [event, player, owner]);
+  await asUser(null);
+  await expect(withdraw()).rejects.toThrow(/permission denied/);
+  await asUser(id(75));
+  await expect(withdraw()).rejects.toThrow(/eligible/);
+  await asUser(owner);
+  await expect(withdraw()).rejects.toThrow(/eligible/);
+  await asUser();
+  await db.exec("SELECT set_config('test.mfa','false',false)");
+  await expect(withdraw()).rejects.toThrow(/verify/);
+});
+
+it.each(["status='live'", "status='completed'", "voided=true", "registration_deadline=now()-interval '1 minute'"])(
+  "leaves the seat untouched once play or the cutoff wins the race (%s)", async update => {
+    await asUser(); await join();
+    await db.exec("RESET ROLE; UPDATE round_robin_events SET " + update);
+    await asUser();
+    await expect(withdraw()).rejects.toThrow(/closed/);
+    await db.exec("RESET ROLE");
+    expect((await db.query("SELECT active FROM round_robin_players")).rows[0]).toMatchObject({ active: true });
+  });
+
+it("keeps venue registration and payment flows separate", async () => {
+  await asUser(); await join();
+  await db.exec("RESET ROLE");
+  await db.query("INSERT INTO venue_round_robin_links(event_id,round_robin_id) VALUES($1,$2)", [id(77),event]);
+  await asUser();
+  await expect(withdraw()).rejects.toThrow(/venue/);
 });

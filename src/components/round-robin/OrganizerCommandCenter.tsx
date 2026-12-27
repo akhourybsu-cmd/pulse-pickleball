@@ -10,7 +10,7 @@ import { Activity, ArrowRight, Check, ChevronLeft, ChevronRight, Coffee, ListOrd
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Input } from '@/components/ui/input';
-import { canScoreCommandMatch, commandRoundAction, commandSchedule, type CommandMatch } from '@/lib/roundRobin/commandCenter';
+import { nextScoringCourt, canScoreCommandMatch, commandRoundAction, commandSchedule, type CommandMatch } from '@/lib/roundRobin/commandCenter';
 import './command-center.css';
 
 type Mode = 'live' | 'next' | 'schedule';
@@ -59,7 +59,10 @@ export function OrganizerCommandCenter(props: Props) {
       <Dialog.Portal>
         <Dialog.Overlay className={cn(theme?.className,"rr-command-overlay")} style={theme?.style} />
         <Dialog.Content className={cn(theme?.className,"rr-command")} style={theme?.style} onOpenAutoFocus={event => event.preventDefault()}>
-          <CommandPanel {...props} busy={props.busy || actionBusy} runAction={runAction}
+          <CommandPanel {...props} onComplete={async () => {
+            setOpen(false);
+            await props.onComplete();
+          }} busy={props.busy || actionBusy} runAction={runAction}
             courtsByRound={courtsByRound}
             onCourtChange={(round, id) => setCourtsByRound(prev => ({ ...prev, [round]: id }))}
           />
@@ -83,7 +86,8 @@ function CommandPanel(props: Props & {
   const panelRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const data = commandSchedule(props.matches, currentRound);
-  const showNext = !ended && status === 'live' && data.nextRound !== null;
+  const roundAction = commandRoundAction(data.rounds, currentRound, totalRounds);
+  const showNext = !ended && status === 'live' && roundAction === "advance";
   const mode = chosenMode === 'next' && !showNext ? 'live' : chosenMode;
   const round = mode === 'live' ? currentRound : mode === 'next' ? data.nextRound
     : data.rounds.includes(browsedRound) ? browsedRound : data.rounds[0] ?? null;
@@ -99,7 +103,9 @@ function CommandPanel(props: Props & {
   const pages = courts.length + (resting.length > 0 ? 1 : 0);
   const selectedCourt = round === null ? undefined : props.courtsByRound[round];
   const selectedIndex = selectedCourt === 'rest' && resting.length ? courts.length : courts.findIndex(match => match.id === selectedCourt);
-  const courtIndex = Math.max(0, selectedIndex);
+  const scoring = !ended && status === "live" && round === currentRound;
+  const courtIndex = selectedIndex >= 0 ? selectedIndex : scoring ? Math.max(0, nextScoringCourt(courts, currentRound)) : 0;
+  const nextCourt = scoring ? nextScoringCourt(courts, currentRound, courtIndex) : -1;
   const match = courts[courtIndex];
   const waiting = busy;
   const runAction = props.runAction;
@@ -139,9 +145,8 @@ function CommandPanel(props: Props & {
     if (round !== null) props.onCourtChange(round, courts[index]?.id ?? 'rest');
   }
 
-  const roundAction = commandRoundAction(data.rounds, currentRound, totalRounds);
   const primaryAction = status === 'draft' ? props.onStart : roundAction === 'advance' ? props.onAdvance : props.onComplete;
-  const primaryLabel = status === 'draft' ? 'Start event' : roundAction === 'advance' ? `Start round ${data.nextRound}` : 'Complete event';
+  const primaryLabel = status === 'draft' ? 'Start event' : roundAction === 'advance' ? `Start round ${data.nextRound}` : roundAction === 'complete' ? 'Review results' : 'Check schedule';
 
   return (
     <div ref={panelRef} className="rr-command-frame">
@@ -180,15 +185,19 @@ function CommandPanel(props: Props & {
                       const other = team === 1 ? match.team2_score : match.team1_score;
                       return <div key={team} className="rr-command-team" data-winner={result && score! > other!}>
                         <div><span className="rr-command-team-label">TEAM {team}</span>{names.map((player, index) => <p key={index}>{player}</p>)}</div>
-                        {canScore ? <Input type="number" inputMode="numeric" min={0} max={99} placeholder="—" aria-label={`Court ${match.court_no}, team ${team} score`} value={scores[match.id]?.[team === 1 ? 'team1_score' : 'team2_score'] ?? ''} disabled={waiting} onChange={event => props.onScoreChange(match.id, team === 1 ? 'team1' : 'team2', event.target.value)} />
+                        {canScore ? <Input type="number" inputMode="numeric" min={0} max={99} placeholder="—" aria-label={`Court ${match.court_no}, team ${team} score`} value={scores[match.id]?.[team === 1 ? 'team1_score' : 'team2_score'] ?? ''} disabled={waiting || !!loadError} onChange={event => props.onScoreChange(match.id, team === 1 ? 'team1' : 'team2', event.target.value)} />
                           : <strong className="rr-command-score">{match.abandoned ? '—' : score ?? '—'}</strong>}
                       </div>;
                     })}
                     <span className="rr-command-versus" aria-hidden="true">VS</span>
                   </div>
                   <div className="rr-command-court-action">
-                    {canScore ? <ScoreAction draft={scores[match.id]} disabled={waiting || !!loadError}
-                      saving={savingScore === match.id} onSave={() => void runAction(() => props.onSaveScore(match.id))} />
+                    {canScore ? <ScoreAction onChange={(team, value) => props.onScoreChange(match.id, team, value)} draft={scores[match.id]} disabled={waiting || !!loadError}
+                      saving={savingScore === match.id} onSave={() => {
+                        // Stay on this result so the host can verify it before moving on.
+                        props.onCourtChange(currentRound, match.id);
+                        void runAction(() => props.onSaveScore(match.id));
+                      }} />
                       : <p>{match.abandoned ? 'This court is resolved. Its result is excluded from standings and player totals.' : result ? 'Result recorded. Browse the next court when ready.' : ended ? 'Event closed · schedule kept for reference.' : status === 'draft' ? 'Start the event when your players are ready.' : !hasAssignedPlayers(match) ? 'Fill all four spots before entering a result.' : round != null && round < currentRound ? 'No result recorded for this court.' : `Saved assignment · starts when round ${round} goes live.`}</p>}
                   </div>
                 </article>
@@ -208,12 +217,15 @@ function CommandPanel(props: Props & {
         ))}
         <footer className="rr-command-footer">
           {!ended && <div className="rr-command-mission">
-            <div aria-live="polite"><strong>{status === 'draft' ? props.canStart ? 'Your courts are ready' : 'Confirm at least 4 players' : `${data.progress.resolved} / ${data.progress.total} courts resolved`}</strong><small>{status === 'draft' ? `${totalRounds} rounds planned` : `Live round ${currentRound}`}</small></div>
+            <div aria-live="polite"><strong>{status === 'draft' ? props.canStart ? 'Your courts are ready' : 'Check roster and schedule' : `${data.progress.resolved} / ${data.progress.total} courts resolved`}</strong><small>{status === 'draft' ? `${totalRounds} rounds planned` : `Live round ${currentRound}`}</small></div>
             {round !== currentRound ? (
               <Button variant="outline" onClick={() => setMode('live')}>
                 {status === 'draft' ? 'First round' : 'Back to live'}<Activity size={16} />
               </Button>
             ) : (status === 'draft' || data.progress.canClose) ? <Button disabled={waiting || !!loadError || !data.rounds.length || (status === 'draft' ? !props.canStart : !roundAction)} onClick={() => void runAction(primaryAction)}>{waiting ? 'Working…' : primaryLabel}<ArrowRight size={16} /></Button>
+              : nextCourt >= 0 && !canScore ? <Button aria-label={`Next unscored court, court ${courts[nextCourt].court_no}`} onClick={() => changeCourt(nextCourt)}>
+                Score court {courts[nextCourt].court_no}<ArrowRight size={16} />
+              </Button>
               : <span className="rr-command-pending">{data.progress.pending} to go</span>}
           </div>}
           <TabsList className="rr-command-nav" aria-label="Command center views">

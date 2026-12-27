@@ -149,3 +149,29 @@ it('uses distinct labels for voided, deleted and abandoned results', () => {
   expect(resolvedMatchLabel({ abandoned: true, abandoned_reason: 'Player departure' })).toBe('Abandoned');
   expect(resolvedMatchLabel({ abandoned: false })).toBeNull();
 });
+
+it('lets invite-only hosts adjust registration and blocks a deadline after the start', async () => {
+  const save = vi.fn();
+  await act(async () => { root = create(<EditEventDialog open event={{ ...event, registration_mode: 'invite_only', registration_deadline: null }}
+    onOpenChange={vi.fn()} onSave={save} />); });
+  const deadline = () => root.root.findByProps({ id: 'registration-deadline' });
+  await act(async () => deadline().props.onChange({ target: { value: '2026-10-04T09:30' } }));
+  await act(async () => button('Save changes').props.onClick());
+  expect(save).not.toHaveBeenCalled();
+  expect(text(root.root)).toContain('before the start time');
+  await act(async () => deadline().props.onChange({ target: { value: '2026-10-04T08:30' } }));
+  await act(async () => button('Save changes').props.onClick());
+  expect(save).toHaveBeenCalledWith({ registration_deadline: new Date('2026-10-04T08:30').toISOString() });
+});
+
+it('preserves unsaved edits when the host tries to switch to rotation tools', async () => {
+  const swap = vi.fn(); const close = vi.fn();
+  await act(async () => { root = create(<EditEventDialog open event={{ ...event, allow_guests: true, rating_eligible: false }}
+    onOpenSchedule={swap} onOpenChange={close} onSave={vi.fn()} />); });
+  expect(root.root.findByProps({ id: 'rr-rating' }).props.disabled).toBe(true);
+  await act(async () => root.root.findByProps({ id: 'name' }).props.onChange({ target: { value: 'New title' } }));
+  await act(async () => button('Open Courts & games').props.onClick());
+  expect(swap).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+  expect(root.root.findByProps({ id: 'name' }).props.value).toBe('New title');
+});

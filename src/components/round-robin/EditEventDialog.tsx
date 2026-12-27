@@ -31,7 +31,11 @@ interface Event {
   num_rounds: number;
   games_per_player?: number;
   max_players?: number | null;
-  registration_mode?: string;
+  registration_mode?: string | null;
+  allow_guests?: boolean;
+  venue_id?: string | null;
+  status?: string;
+  voided?: boolean;
   registration_deadline?: string | null;
 }
 
@@ -61,6 +65,9 @@ export function EditEventDialog({
   playerCount = 4,
   onOpenSchedule,
 }: EditEventDialogProps) {
+  const rotationLocked = event.status === "completed" || event.status === "voided" || event.voided;
+  const hasSignups = !rotationLocked && !event.venue_id &&
+    (event.registration_mode === "open_registration" || event.registration_mode === "invite_only");
   const normalizedMaxPlayers = Math.max(playerCount, event.max_players ?? 4);
   const [name, setName] = useState(event.name);
   const [date, setDate] = useState(event.date);
@@ -109,8 +116,8 @@ export function EditEventDialog({
     notes !== (event.notes || "") ||
     ratingEligible !== event.rating_eligible ||
     ratingType !== event.rating_type ||
-    (event.registration_mode === "open_registration" && maxPlayers !== normalizedMaxPlayers) ||
-    (event.registration_mode === 'open_registration' && registrationDeadline !== (event.registration_deadline ? format(new Date(event.registration_deadline), "yyyy-MM-dd'T'HH:mm") : ""));
+    (hasSignups && maxPlayers !== normalizedMaxPlayers) ||
+    (hasSignups && registrationDeadline !== (event.registration_deadline ? format(new Date(event.registration_deadline), "yyyy-MM-dd'T'HH:mm") : ""));
 
   const handleSave = async () => {
     if (!hasChanges || savingRef.current || !name.trim() || !date) return;
@@ -123,6 +130,10 @@ export function EditEventDialog({
         throw new Error("The event changed elsewhere. Close and reopen settings to review the latest values before saving.");
       }
       const updates: Partial<Event> = {};
+      if (!startTime) throw new Error("Choose a start time.");
+      if (hasSignups && maxPlayers < playerCount) {
+        throw new Error("Capacity can’t be lower than the confirmed roster.");
+      }
       if (name !== event.name) updates.name = name.trim();
       if (date !== event.date) updates.date = date;
       if (startTime !== (event.start_time || "09:00")) updates.start_time = startTime;
@@ -130,13 +141,18 @@ export function EditEventDialog({
       if (ratingEligible !== event.rating_eligible) updates.rating_eligible = ratingEligible;
       if (ratingType !== event.rating_type) updates.rating_type = ratingType;
       if (
-        event.registration_mode === "open_registration" &&
+        hasSignups &&
         maxPlayers !== normalizedMaxPlayers
       ) {
         updates.max_players = maxPlayers;
       }
-      if (event.registration_mode === 'open_registration') {
+      if (hasSignups) {
         const previous = event.registration_deadline ? format(new Date(event.registration_deadline), "yyyy-MM-dd'T'HH:mm") : "";
+        if (registrationDeadline && (registrationDeadline !== previous || updates.date || updates.start_time)) {
+          const end = new Date(registrationDeadline).getTime();
+          const start = new Date(`${date}T${startTime}`).getTime();
+          if (!(end < start)) throw new Error("Set the registration deadline before the start time.");
+        }
         if (registrationDeadline !== previous) updates.registration_deadline = registrationDeadline ? new Date(registrationDeadline).toISOString() : null;
       }
       await onSave(updates);
@@ -167,7 +183,7 @@ export function EditEventDialog({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid min-w-0 gap-2.5 min-[420px]:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="date">Date</Label>
           <Input
@@ -191,7 +207,7 @@ export function EditEventDialog({
         </div>
       </div>
 
-      {event.registration_mode === "open_registration" && (
+      {hasSignups && (
         <div className="space-y-3 rounded-xl border border-border/70 bg-muted/20 p-3">
           <NumericStepper
             value={maxPlayers}
@@ -236,15 +252,15 @@ export function EditEventDialog({
       <SectionHeading>Rating</SectionHeading>
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
         <div className="space-y-0.5 min-w-0">
-          <Label className="text-sm font-semibold">Rating eligible</Label>
+          <Label htmlFor="rr-rating" className="text-sm font-semibold">Rating eligible</Label>
           <p className="text-[11px] text-muted-foreground leading-snug">
-            Future matches only — past scores aren't affected
+            {event.allow_guests ? "Events with guests are excluded from PULSE Ratings." : "Applies to future matches. Past scores stay the same."}
           </p>
         </div>
-        <Switch checked={ratingEligible} onCheckedChange={setRatingEligible} />
+        <Switch id="rr-rating" disabled={!!event.allow_guests} checked={ratingEligible && !event.allow_guests} onCheckedChange={setRatingEligible} />
       </div>
 
-      {ratingEligible && (
+      {ratingEligible && !event.allow_guests && (
         <div className="space-y-1.5">
           <Label htmlFor="rating-type">Match type</Label>
           <Select
@@ -299,7 +315,7 @@ export function EditEventDialog({
                 onClick={() => setSection(s.key)}
                 aria-current={isActive}
                 className={cn(
-                  "h-10 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors",
+                  "min-h-11 rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors",
                   isActive
                     ? "bg-background text-foreground shadow-sm ring-1 ring-border"
                     : "text-muted-foreground active:bg-background/60",
@@ -317,7 +333,7 @@ export function EditEventDialog({
       <fieldset disabled={saving} className="space-y-4 sm:space-y-5 pb-2">
         {basics}
         {rating}
-        <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/[0.055] p-3.5 sm:mt-4">
+        {!rotationLocked && <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/[0.055] p-3.5 sm:mt-4">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/15 bg-background/70 text-primary">
             <Grid3x3 className="h-4 w-4" />
           </span>
@@ -330,17 +346,21 @@ export function EditEventDialog({
               <button
                 type="button"
                 onClick={() => {
+                  if (hasChanges) {
+                    setSaveError("Save your changes before opening Courts & games.");
+                    return;
+                  }
                   onOpenChange(false);
                   onOpenSchedule();
                 }}
-                className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                className="mt-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
               >
                 Open Courts & games
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
-        </div>
+        </div>}
       </fieldset>
     </ResponsiveSettingsModal>
   );

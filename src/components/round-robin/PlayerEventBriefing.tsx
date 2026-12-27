@@ -7,6 +7,7 @@ interface PlayerEventBriefingProps {
   totalRounds: number;
   court?: number;
   resting?: boolean;
+  waitlisted?: boolean;
   completedMatch?: boolean;
   resolvedLabel?: string | null;
   team?: string[];
@@ -19,15 +20,17 @@ interface PlayerEventBriefingProps {
 }
 
 /** A glanceable courtside summary, derived only from the saved event and schedule. */
-export function PlayerEventBriefing({ status, round, totalRounds, court, resting, completedMatch, resolvedLabel, team, opponents, score, next, wins = 0, gamesPlayed = 0, onExplore }: PlayerEventBriefingProps) {
+export function PlayerEventBriefing({ status, round, totalRounds, court, resting, waitlisted, completedMatch, resolvedLabel, team, opponents, score, next, wins = 0, gamesPlayed = 0, onExplore }: PlayerEventBriefingProps) {
   const finished = status === "completed";
   const voided = status === "voided";
   const live = status === "live";
-  const assigned = court != null && !resting && !finished && !voided && !resolvedLabel;
-  const title = voided ? "Event voided" : finished ? "That's a wrap." : resolvedLabel ? resolvedLabel : live && resting ? "Take a breather." : assigned ? `Court ${court}` : live ? "Stay ready." : "See you on court.";
+  const assigned = !waitlisted && court != null && !resting && !finished && !voided && !resolvedLabel;
+  const title = voided ? "Event voided" : finished ? "That's a wrap." : waitlisted ? "You’re on the waitlist" : resolvedLabel ? resolvedLabel : live && resting ? "Take a breather." : assigned ? `Court ${court}` : live ? "Stay ready." : "See you on court.";
   const instruction = voided ? "This event is no longer active." : finished ? "Your final results are ready."
+    : waitlisted ? "Your place on the waitlist is saved. Wait for confirmation before heading to a court."
     : resolvedLabel ? "This court is resolved and the result does not count. Follow your host's next round announcement."
     : live && resting ? next ? "Rest this round. Your next assignment is below." : "Rest this round. Follow your host's next update."
+    : assigned && completedMatch && round >= totalRounds ? "Score recorded. Check standings while the host finishes the event."
     : assigned && completedMatch ? "Score recorded. Wait for the host to start the next round."
     : assigned && live ? "Head to your court. Your host records the score."
     : assigned ? "Your opening matchup is ready. Wait for your host to start."
@@ -48,7 +51,7 @@ export function PlayerEventBriefing({ status, round, totalRounds, court, resting
       )}
       <div className="rr-mission-body" key={`${status}-${round}-${court}-${resting}-${completedMatch}`}>
         <div className="rr-mission-heading" aria-live="polite" aria-atomic="true">
-          <span className="rr-mission-kicker">{assigned ? completedMatch ? "Round complete" : live ? "You're up" : "Opening assignment" : "Your next step"}</span>
+          <span className="rr-mission-kicker">{assigned ? completedMatch ? "Score saved" : live ? "You're up" : "Opening assignment" : "Your next step"}</span>
           <h2>{title}</h2>
           <p>{instruction}</p>
         </div>
@@ -74,11 +77,12 @@ export function PlayerEventBriefing({ status, round, totalRounds, court, resting
           <div className="min-w-0 flex-1"><span>{finished ? "Your event" : voided ? "Event record" : "Up next"}</span>
             <p>{finished ? `${wins} ${wins === 1 ? "win" : "wins"} · ${gamesPlayed} ${gamesPlayed === 1 ? "game" : "games"} played`
               : voided ? "Schedule and results remain available."
+              : waitlisted ? "Your assignment will appear once you’re confirmed."
               : next ? `Round ${next.round} · Court ${next.court}`
               : completedMatch ? "Wait for your host's next update."
               : "Follow your host's round announcements."}</p>
           </div>
-          {next && !finished && !voided && (
+          {next && !waitlisted && !finished && !voided && (
             <button type="button" aria-label={`View round ${next.round}, court ${next.court}`}
               className="rr-open-next" onClick={() => onExplore("schedule", next.round)}>
               <ArrowRight size={18} aria-hidden />

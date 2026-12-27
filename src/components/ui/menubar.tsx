@@ -22,7 +22,7 @@ const Menubar = React.forwardRef<
   <MenubarPrimitive.Root
     ref={ref}
     className={cn(
-      "flex h-10 items-center space-x-1 rounded-md border bg-background p-1",
+      "flex min-h-11 max-w-full items-center gap-1 overflow-x-auto overscroll-x-contain rounded-xl border bg-background p-1",
       className,
     )}
     {...props}
@@ -37,7 +37,7 @@ const MenubarTrigger = React.forwardRef<
   <MenubarPrimitive.Trigger
     ref={ref}
     className={cn(
-      "flex cursor-default select-none items-center rounded-sm px-3 py-1.5 text-sm font-medium outline-none data-[state=open]:bg-accent data-[state=open]:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
+      "pulse-menu-trigger flex min-h-11 shrink-0 cursor-pointer select-none items-center rounded-lg px-3 py-1.5 text-sm font-medium outline-none data-[state=open]:bg-accent data-[state=open]:text-accent-foreground focus:bg-accent focus:text-accent-foreground",
       className,
     )}
     {...props}
@@ -72,17 +72,20 @@ const MenubarSubContent = React.forwardRef<
 >(({ className, ...props }, ref) => {
   const scopedTheme = useScopedTheme();
   return (
-    <MenubarPrimitive.SubContent
-      ref={ref}
-      collisionPadding={10}
-      className={cn(
-        scopedTheme?.className,
-        "pulse-flyout pulse-choice-menu z-50 min-w-[8rem] overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground",
-        className,
-      )}
-      {...props}
-      style={{ ...scopedTheme?.style, ...props.style }}
-    />
+    <MenubarPrimitive.Portal>
+      <MenubarPrimitive.SubContent
+        ref={ref}
+        collisionPadding={10}
+        sideOffset={5}
+        className={cn(
+          scopedTheme?.className,
+          "pulse-flyout pulse-choice-menu z-50 min-w-[8rem] overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground",
+          className,
+        )}
+        {...props}
+        style={{ ...scopedTheme?.style, ...props.style }}
+      />
+    </MenubarPrimitive.Portal>
   );
 });
 MenubarSubContent.displayName = MenubarPrimitive.SubContent.displayName;

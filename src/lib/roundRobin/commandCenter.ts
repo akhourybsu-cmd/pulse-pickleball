@@ -21,10 +21,19 @@ export interface CommandMatch extends StandingsSeatRow {
 /** Mutations advance consecutive rounds; browsing can still inspect sparse history. */
 export function commandRoundAction(rounds: number[], currentRound: number, totalRounds: number) {
   if (!rounds.includes(currentRound)) return null;
-  const next = rounds.find(round => round > currentRound);
-  if (next === currentRound + 1 && currentRound < totalRounds) return 'advance';
-  if (next === undefined && currentRound === totalRounds) return 'complete';
+  if (rounds.some(round => round > totalRounds)) return null;
+  if (currentRound < totalRounds && rounds.includes(currentRound + 1)) return 'advance';
+  if (currentRound === totalRounds) return 'complete';
   return null;
+}
+
+/** Skip results, bye rows and incomplete lineups. Wrap without losing the current draft. */
+export function nextScoringCourt(courts: CommandMatch[], currentRound: number, after = -1) {
+  for (let step = 1; step <= courts.length; step++) {
+    const index = (after + step) % courts.length;
+    if (index !== after && canScoreCommandMatch(courts[index], 'live', currentRound, false)) return index;
+  }
+  return -1;
 }
 
 /** Only saved, canonical rounds belong in the host's navigation. */

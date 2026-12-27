@@ -25,9 +25,11 @@ interface WhatsNextBannerProps {
   currentRound: number | null;
   /** Total rounds in the event. */
   totalRounds: number;
+  roundAction?: "advance" | "complete" | null;
   /** Whether the viewer is the host/organizer. Players see no banner. */
   isOrganizer: boolean;
   busy?: boolean;
+  readyToStart?: boolean;
   previewing?: boolean;
 
   /** Host-action callbacks the banner invokes when its primary CTA fires. */
@@ -77,8 +79,10 @@ export function WhatsNextBanner({
   currentRoundTotalCount,
   currentRound,
   totalRounds,
+  roundAction,
   isOrganizer,
   busy = false,
+  readyToStart = true,
   previewing = false,
   onAddPlayers,
   onGenerateSchedule,
@@ -204,6 +208,14 @@ export function WhatsNextBanner({
           onClick: onGenerateSchedule,
         };
       }
+      if (!readyToStart) {
+        return {
+          icon: ClipboardCheck, pill: "CHECK ROSTER",
+          title: "Refresh the matchups before play",
+          hint: "The current roster and the saved courts no longer match. Repair the schedule above before starting.",
+          cta: "", informational: true,
+        };
+      }
       return {
         icon: Play,
         pill: "READY TO START",
@@ -226,7 +238,14 @@ export function WhatsNextBanner({
       };
     }
     if (currentRoundTotalCount > 0 && currentRoundScoredCount >= currentRoundTotalCount) {
-      // Every match in the current round has a score.
+      if (roundAction === null) {
+        return {
+          icon: ClipboardCheck, pill: "CHECK SCHEDULE",
+          title: "Check the saved rounds",
+          hint: "The schedule and event settings disagree. Check the courts and rounds before advancing.",
+          cta: "", informational: true,
+        };
+      }
       if (currentRound != null && currentRound >= totalRounds) {
         // Last round complete — invite to submit.
         return {
@@ -234,7 +253,7 @@ export function WhatsNextBanner({
           pill: "FINAL",
           title: "Final round resolved",
           hint: "Submit to lock in standings. Scored matches are already in players' history.",
-          cta: "Complete event",
+          cta: "Review results",
           onClick: onCompleteEvent,
         };
       }

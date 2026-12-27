@@ -20,7 +20,7 @@ import { WizardEventPreview, EventPreviewButton } from "./WizardEventPreview";
 import "./wizard.css";
 import { WizardCard } from "./WizardCard";
 import { WizardNavigation } from "./WizardNavigation";
-import { useWizardSteps, WizardFormData, hasNamedRoster, wizardPlayerCount, wizardSchedule, wizardEventDetails, DEFAULT_DEADLINE, type DeadlinePreset } from "./hooks/useWizardSteps";
+import { registrationTimingIssue, useWizardSteps, WizardFormData, hasNamedRoster, wizardPlayerCount, wizardSchedule, wizardEventDetails, DEFAULT_DEADLINE, type DeadlinePreset } from "./hooks/useWizardSteps";
 import { EventModeStep } from "./steps/EventModeStep";
 import { FormatStep } from "./steps/FormatStep";
 import { DetailsStep } from "./steps/DetailsStep";
@@ -184,12 +184,10 @@ export function WizardContainer() {
     }
 
     if (formData.eventMode === "open_registration") {
-      if (!formData.eventDate || !formData.registrationDeadline) {
-        toast.error("Event date and registration deadline are required");
-        return;
-      }
-      if (new Date(formData.registrationDeadline) >= new Date(formData.eventDate)) {
-        toast.error("Registration deadline must be before event date");
+      const issue = registrationTimingIssue(formData);
+      if (issue) {
+        toast.error(issue);
+        editStep(steps.findIndex(step => step.id === "datetime"));
         return;
       }
     }

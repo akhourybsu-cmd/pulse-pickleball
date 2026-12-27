@@ -10210,6 +10210,10 @@ export type Database = {
         Returns: undefined
       }
       resolved_profile_name: { Args: { p_user_id: string }; Returns: string }
+      rr_withdraw_registration: {
+        Args: { p_event_id: string; p_expected_registration: string }
+        Returns: boolean
+      }
       rr_start_event: {
         Args: { p_event_id: string; p_expected_version: number }
         Returns: Json

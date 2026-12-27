@@ -196,3 +196,46 @@
     animation: none;
   }
 }
+
+.rr-score-action { container: score-action / inline-size; }
+@container score-action (max-width: 265px) {
+  .rr-score-action .rr-score-chevron { display: none; }
+  .rr-score-action .rr-button { padding-inline: 2px; gap: 4px; white-space: normal; height: auto; }
+}
+.rr-quick-score {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 16px;
+  color: hsl(var(--foreground));
+  background: hsl(var(--muted) / .5);
+}
+.rr-quick-score legend { padding: 0 4px; font-size: .75rem; font-weight: 700; }
+.rr-score-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr)); gap: 5px; }
+.rr-quick-score button[aria-pressed] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  width: 100%;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.rr-quick-score button[aria-pressed=true] {
+  background: hsl(var(--primary));
+  border-color: transparent;
+  color: hsl(var(--rr-action-ink, var(--primary-foreground)));
+}
+.rr-quick-score button:focus-visible { outline: 2px solid hsl(var(--foreground)); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  .rr-quick-score, .rr-score-options { animation: rr-quick-open .16s ease-out; }
+  .rr-quick-score button { transition: background-color .14s, transform .14s; }
+  .rr-quick-score button:enabled:active { transform: scale(.95); }
+}
+@keyframes rr-quick-open { from { opacity: .6; transform: translateY(-3px); } }

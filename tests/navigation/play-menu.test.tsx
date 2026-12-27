@@ -39,12 +39,18 @@ describe('Play shortcuts', () => {
       ['My events', '/player/my-events'],
     ]);
     expect(menu.some(item => item.current)).toBe(false);
+    expect(links('/player/friends?connect=0').some(item => item.current)).toBe(false);
   });
 
   it.each([
     ['/player/play/event/weekly-ladder', '/player/play'],
     ['/player/round-robins?tab=history', '/player/round-robins'],
     ['/player/my-events', '/player/my-events'],
+    ['/player/friends?connect=1', '/player/friends?connect=1'],
+    ['/player/social?from=play&connect=1', '/player/friends?connect=1'],
+    ['/round-robin/create', '/round-robin/create'],
+    ['/round-robin/event-id', '/player/round-robins'],
+    ['/player/community/group/a/competitions/round-robins/abc', '/player/round-robins'],
   ])('marks only the matching destination at %s', (path, target) => {
     expect(links(path).filter(item => item.current).map(item => item.to)).toEqual([target]);
   });

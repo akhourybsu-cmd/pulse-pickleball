@@ -50,6 +50,14 @@
 .rr-command-score { font-size: 32px; font-variant-numeric: tabular-nums; min-width: 48px; text-align: center; }
 .rr-command-versus { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 11px; font-weight: 800; letter-spacing: .1em; color: hsl(var(--muted-foreground)); background: hsl(var(--card)); padding: 2px 10px; }
 .rr-command-court-action { margin-top: 16px; flex-shrink: 0; }
+.rr-command-court-action .rr-score-action { max-width: 36rem; margin-inline: auto; }
+.rr-command-court-action .rr-score-options { grid-template-columns: repeat(auto-fit, minmax(43px, 1fr)); }
+.rr-command-team { min-width: 0; }
+.rr-command .rr-command-team { min-height: min-content; }
+.rr-command .rr-command-teams { grid-template-rows: repeat(2, minmax(min-content, 1fr)); }
+@media (min-width: 768px) {
+  .rr-command .rr-command-teams { grid-template-rows: minmax(min-content, 1fr); }
+}
 .rr-command-court-action button { min-height: 44px; width: 100%; gap: 8px; border-radius: 12px; }
 .rr-command-court-action p { text-align: center; font-size: 11px; color: hsl(var(--muted-foreground)); line-height: 1.4; }
 .rr-command-court-nav { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 6px 20px 12px; gap: 8px; }

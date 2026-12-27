@@ -35,6 +35,8 @@ import {
   type CanonicalStandingsRow,
 } from "@/lib/roundRobin/standings";
 import { fetchRoundRobinKioskSnapshot } from "@/lib/roundRobin/kioskData";
+import { hasAssignedPlayers } from "@/lib/roundRobin/scheduleDisplay";
+import { commandRoundAction } from "@/lib/roundRobin/commandCenter";
 import { roundProgress } from "@/lib/roundRobin/roundProgress";
 import "@/components/round-robin/kiosk.css";
 
@@ -198,9 +200,7 @@ function Court({
   upcoming?: boolean;
 }) {
   const scored = countsTowardScore(match);
-  const assigned = (["a1", "a2", "b1", "b2"] as const).every(
-    (seat) => match[`${seat}_player_id`] || match[`${seat}_guest_id`]
-  );
+  const assigned = hasAssignedPlayers(match);
   const label =
     resolvedMatchLabel(match) ??
     (scored
@@ -425,6 +425,8 @@ export default function RoundRobinKiosk() {
   const complete = event?.status === "completed";
   const currentRound = event?.current_round || 1;
   const progress = roundProgress(data?.current ?? []);
+  const checkSchedule = !!data && !complete &&
+    commandRoundAction(data.rounds, currentRound, data.event.num_rounds) === null;
   const pause = () => setCycling(false);
   const ticker = !data
     ? ""
@@ -434,6 +436,8 @@ export default function RoundRobinKiosk() {
     ? `${progress.pending} court${
         progress.pending === 1 ? "" : "s"
       } awaiting a result`
+    : checkSchedule
+    ? "Courts resolved · Waiting for the host to confirm the schedule"
     : data.nextRound
     ? `Courts resolved · Waiting for the host to start round ${data.nextRound}`
     : "Courts resolved · Waiting for the host to complete the event";
@@ -658,9 +662,11 @@ export default function RoundRobinKiosk() {
             </section>
             <section className="rr-kiosk-section">
               <h2>
-                Next up{data.nextRound ? ` · Round ${data.nextRound}` : ""}
+                Next up{!checkSchedule && data.nextRound ? ` · Round ${data.nextRound}` : ""}
               </h2>
-              {data.nextRound ? (
+              {checkSchedule ? (
+                <p className="rr-kiosk-note">Check with the host for the next round. The saved schedule needs review.</p>
+              ) : data.nextRound ? (
                 <>
                   <Pages
                     key={`${eventId}-${data.nextRound}`}

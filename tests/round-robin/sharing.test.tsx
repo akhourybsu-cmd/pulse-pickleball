@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RoundRobinRegistration } from "@/components/round-robin/RoundRobinRegistration";
 import { useRoundRobinEntry } from "@/hooks/useRoundRobinEntry";
 import { clearPostAuthRedirect, consumePostAuthRedirect, DEFAULT_AUTH_DESTINATION, isRoundRobinReturnPath } from "@/lib/authRedirect";
-import { roundRobinUrl, roundRobinPath, roundRobinJoinAction, shareRoundRobin, type RoundRobinEntryData } from "@/lib/roundRobin/sharing";
+import { parseRoundRobinInvite, roundRobinUrl, roundRobinPath, roundRobinJoinAction, shareRoundRobin, type RoundRobinEntryData } from "@/lib/roundRobin/sharing";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), auth: { user: null as { id: string } | null, loading: false, isAuthenticated: false }, toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: { rpc: mocks.rpc } }));
@@ -44,7 +44,8 @@ async function mount() {
   await act(async () => { root = create(<QueryClientProvider client={cache}><MemoryRouter><Fixture /></MemoryRouter></QueryClientProvider>); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
 }
-const button = (label: string) => root!.root.findAllByType("button").find(b => JSON.stringify(b.props.children).includes(label))!;
+const button = (label: string) => root!.root.findAllByType("button").find(b =>
+  b.children.some(child => typeof child === "string" && child.includes(label)))!;
 
 describe("shared round robin entry", () => {
   it("opens event details before sign-in and preserves the invitation through repeated auth resolution", async () => {
@@ -86,10 +87,33 @@ describe("shared round robin entry", () => {
     expect(root!.root.findByType("h1").children).toContain("Have an invitation?");
     expect(roundRobinJoinAction({ ...sample, closed_reason: "Registration closed" })).toEqual({ label: "Registration Closed", disabled: true });
   });
+  it("keeps the user on the event if a write returns no confirmed status", async () => {
+    mocks.auth.user = { id: "player" }; mocks.auth.isAuthenticated = true;
+    await mount();
+    mocks.rpc.mockImplementationOnce(() => ({ abortSignal: () => Promise.resolve({ data: null, error: null }) }));
+    await act(async () => { await button("Join the Event").props.onClick(); });
+    expect(JSON.stringify(root!.toJSON())).toContain("Couldn’t confirm");
+    expect(mocks.toast.success).not.toHaveBeenCalled();
+    expect(root!.root.findByType("output").children.join("")).toBe("/");
+  });
+  it("accepts codes, official links and shared messages and only builds local destinations", () => {
+    const path = roundRobinPath(eventId, "ABC-1234");
+    expect(parseRoundRobinInvite(" abc-1234 ")).toEqual({ code: "ABC-1234" });
+    expect(parseRoundRobinInvite("Join Friday Night on PULSE. " + roundRobinUrl(eventId, "abc-1234"))).toEqual({ path });
+    expect(parseRoundRobinInvite(path + "&redirect=external")).toEqual({ path });
+    expect(parseRoundRobinInvite(roundRobinUrl(eventId))).toEqual({ path: roundRobinPath(eventId) });
+    expect(parseRoundRobinInvite("https://pulsepb.com/player/play?invite=abc-1234")).toEqual({ code: "ABC-1234" });
+    for (const invalid of ["", "https://example.org" + path, "//example.org" + path, "/round-robin/create", path + "&invite=OTHER",
+      "https://pulsepb.com.example.org" + path, "https://pulsepb.com/round-robin/invalid?invite=code"]) {
+      expect(parseRoundRobinInvite(invalid)).toBeNull();
+    }
+  });
   it("shows actionable registration errors without claiming success", async () => {
     mocks.auth.user = { id: "player" }; mocks.auth.isAuthenticated = true;
     await mount();
-    mocks.rpc.mockImplementationOnce(() => Promise.resolve({ data: null, error: { message: "Registration has closed for this event." } }));
+    mocks.rpc.mockImplementationOnce(() => ({
+      abortSignal: () => Promise.resolve({ data: null, error: { message: "Registration has closed for this event." } }),
+    }));
     await act(async () => { button("Join the Event").props.onClick(); await new Promise(resolve => setTimeout(resolve, 20)); });
     expect(JSON.stringify(root!.toJSON())).toContain("Registration has closed for this event.");
     expect(mocks.toast.success).not.toHaveBeenCalled();
@@ -102,7 +126,10 @@ it.each([false, true])('submits one delayed signup (waitlist=%s) and allows retr
   let finish!: (value: unknown) => void;
   const original = mocks.rpc.getMockImplementation()!;
   mocks.rpc.mockImplementation((name: string, ...args: unknown[]) => name === 'join_round_robin_event'
-    ? new Promise(resolve => { finish = resolve; }) : original(name, ...args));
+    ? { abortSignal: (signal: AbortSignal) => new Promise((resolve, reject) => {
+      finish = resolve;
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }) } : original(name, ...args));
   const label = full ? 'Join the Waitlist' : 'Join the Event';
   const click = button(label).props.onClick;
   await act(async () => { click(); click(); click(); });

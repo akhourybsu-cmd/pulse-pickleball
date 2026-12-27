@@ -1,24 +1,18 @@
 import { PlayerEmptyState } from "@/components/layout/PlayerEmptyState";
 import { useViewState } from "@/hooks/useNavigationTrail";
 import { lazy, Suspense, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Compass, History, ListChecks, Repeat, Trophy } from "lucide-react";
-import { toast } from "sonner";
 import { JoinCreateActions, PlayerPageHeader, PlayerStatTile } from "@/components/layout/PlayerPageHeader";
 import { PlayerSegmentedControl } from "@/components/layout/PlayerSegmentedControl";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { WithdrawRegistration } from "@/components/round-robin/WithdrawRegistration";
 import { useAuthState } from "@/hooks/useAuthState";
 import { usePlayerRoundRobins } from "@/hooks/usePlayerRoundRobins";
 import { EventListError, PlayerEventList } from "@/components/round-robin/PlayerEventList";
 import { JoinByInviteCodeDialog } from "@/components/round-robin/JoinByInviteCodeDialog";
 import { RoundRobinGuide } from "@/components/round-robin/RoundRobinGuide";
-import { supabase } from "@/integrations/supabase/client";
 import type { RoundRobinUserEvent, RoundRobinUserEventEntry, RoundRobinUserRole } from "@/lib/roundRobin/userEvents";
 
 const Browse = lazy(() => import("@/components/round-robin/AvailableRoundRobinEvents")
@@ -44,39 +38,22 @@ function Loading() {
 function RoundRobins({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const [joining, setJoining] = useState(false);
-  const client = useQueryClient();
   const { data, isLoading, isError, refetch } = usePlayerRoundRobins(userId);
   const { active = [], past = [], liveCount = 0, hostingCount = 0 } = data ?? {};
-  const [tab, setTab] = useViewState<"active" | "past" | "browse">("my-round-robins", "active");
-  const [selected, setSelected] = useState<RoundRobinUserEvent | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  const [leaveError, setLeaveError] = useState(false);
-
-  async function leaveEvent() {
-    if (!selected || leaving) return;
-    setLeaving(true);
-    setLeaveError(false);
-    try {
-      const { data: changed, error } = await supabase.from("round_robin_players")
-        .update({ active: false })
-        .eq("event_id", selected.id)
-        .eq("player_id", userId)
-        .eq("active", true)
-        .select("id");
-      if (error || !changed.length) {
-        setLeaveError(true);
-        return;
-      }
-      toast.success(`You left ${selected.name}`);
-      setSelected(null);
-      void client.invalidateQueries({ queryKey: ["available-round-robin-events", userId] });
-    } catch {
-      setLeaveError(true);
-    } finally {
-      setLeaving(false);
-      void refetch();
+  const [params, setParams] = useSearchParams();
+  const [savedTab, rememberTab] = useViewState<"active" | "past" | "browse">("my-round-robins", "active");
+  const requested = params.get("tab");
+  const tab = requested === "history" || requested === "past" ? "past"
+    : requested === "browse" || requested === "active" ? requested : savedTab;
+  const setTab = (value: typeof tab) => {
+    rememberTab(value);
+    if (params.has("tab")) {
+      const next = new URLSearchParams(params);
+      next.set("tab", value);
+      setParams(next, { replace: true });
     }
-  }
+  };
+  const [selected, setSelected] = useState<RoundRobinUserEvent | null>(null);
 
   return (
     <>
@@ -120,35 +97,8 @@ function RoundRobins({ userId }: { userId: string }) {
         )}
       </PlayerSegmentedControl>
       <RoundRobinGuide userId={userId} />
-      <AlertDialog open={!!selected} onOpenChange={open => {
-        if (!open && !leaving) {
-          setSelected(null);
-          setLeaveError(false);
-        }
-      }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Leave this round robin?</AlertDialogTitle>
-            <AlertDialogDescription className="break-words">
-              You’ll give up your place in {selected?.name}. You may need to register again to rejoin.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {leaveError && (
-            <p role="alert" className="text-sm text-destructive">
-              Couldn’t confirm your withdrawal. Check your registration with the host or try again.
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={leaving}>Keep my place</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={leaving}
-              onClick={event => { event.preventDefault(); void leaveEvent(); }}
-            >
-              {leaving ? "Leaving…" : "Leave event"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {selected && <WithdrawRegistration eventId={selected.id} name={selected.name}
+        onCancel={() => setSelected(null)} onLeft={() => setSelected(null)} />}
     </>
   );
 }
