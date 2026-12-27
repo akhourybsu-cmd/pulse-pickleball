@@ -9,6 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { stashPostAuthRedirect } from "@/lib/authRedirect";
 import { withAuthDeadline } from "@/lib/authDeadline";
 import { parseRoundRobinInvite, copyRoundRobinLink, roundRobinJoinAction, roundRobinPath, shareRoundRobin } from "@/lib/roundRobin/sharing";
+import { WithdrawRegistration } from "./WithdrawRegistration";
 import { useRoundRobinEntry } from "@/hooks/useRoundRobinEntry";
 import { toast } from "sonner";
 
@@ -17,6 +18,7 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
 }) {
   const navigate = useNavigate();
   const cache = useQueryClient();
+  const [withdrawing, setWithdrawing] = useState(false);
   const [joining, setJoining] = useState(false);
   const joiningRef = useRef(false);
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -103,17 +105,25 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
         <div><p className="flex items-center gap-2 font-semibold"><Users className="h-4 w-4 text-primary" />{event.confirmed_count}{event.max_players !== null ? ` / ${event.max_players}` : ""} registered</p><p className="mt-1 text-xs text-muted-foreground">{event.num_courts} courts · {event.num_rounds} rounds{event.waitlisted_count > 0 ? ` · ${event.waitlisted_count} on the waitlist` : ""}</p></div>
         {event.max_players !== null && <span className="text-sm font-semibold text-primary">{Math.max(0, event.max_players - event.confirmed_count)} spots open</span>}
       </div>
-      {event.notes && <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{event.notes}</p>}
+      {event.notes && <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-muted-foreground">{event.notes}</p>}
       {(registered || waitlisted) && <div role="status" className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" /><div><p className="font-semibold">{waitlisted ? "You're on the waitlist" : "You're registered"}</p><p className="mt-1 text-sm text-muted-foreground">{waitlisted ? `Your place is saved${event.waitlist_position ? ` · position ${event.waitlist_position}` : ""}. A waitlist place is not a confirmed playing spot.` : "Your place in this event is confirmed."}</p></div></div>}
       {event.closed_reason && !registered && !waitlisted && <p className="text-sm text-muted-foreground">{event.closed_reason}</p>}
       {joinError && <p role="alert" className="text-sm text-destructive">{joinError}</p>}
       <div className="space-y-3">
         {event.price_cents != null && event.price_cents > 0 && <p className="text-sm font-semibold">{new Intl.NumberFormat("en-US", { style: "currency", currency: event.currency || "USD" }).format(event.price_cents / 100)} per player</p>}
-        <Button size="lg" className="h-12 w-full text-base" busy={joining} disabled={joining || action.disabled} onClick={() => void join()}>{joining ? "Saving your place…" : action.label}</Button>
+        <Button size="lg" className="min-h-12 h-auto w-full whitespace-normal px-3 text-base" busy={joining} disabled={joining || action.disabled} onClick={() => void join()}>{joining ? "Saving your place…" : action.label}</Button>
+        {waitlisted && event.status === "draft" && !event.venue_registration_path &&
+          (!event.registration_deadline || new Date(event.registration_deadline).getTime() > Date.now()) && (
+          <>
+            <Button variant="ghost" className="w-full" onClick={() => setWithdrawing(true)}>Leave waitlist</Button>
+            {withdrawing && <WithdrawRegistration waitlisted eventId={eventId} name={event.name}
+              onCancel={() => setWithdrawing(false)} onLeft={() => setWithdrawing(false)} />}
+          </>
+        )}
         {!entry.auth.isAuthenticated && !action.disabled && <p className="text-center text-xs text-muted-foreground">Sign in or create a free PULSE account to continue. We’ll bring you back to this event.</p>}
         {event.venue_registration_path && !event.can_open && <p className="text-center text-xs text-muted-foreground">Complete registration, payment and any waiver through the venue.</p>}
       </div>
-      <div className="flex gap-3 border-t pt-5"><Button variant="outline" className="flex-1 gap-2" onClick={() => void share(false)}><Share2 className="h-4 w-4" />Share Event</Button><Button variant="outline" className="flex-1 gap-2" onClick={() => void share(true)}><Copy className="h-4 w-4" />Copy Link</Button></div>
+      <div className="grid gap-3 border-t pt-5 min-[390px]:grid-cols-2"><Button variant="outline" className="flex-1 gap-2" onClick={() => void share(false)}><Share2 className="h-4 w-4" />Share Event</Button><Button variant="outline" className="flex-1 gap-2" onClick={() => void share(true)}><Copy className="h-4 w-4" />Copy Link</Button></div>
     </div>
   </article>;
 }

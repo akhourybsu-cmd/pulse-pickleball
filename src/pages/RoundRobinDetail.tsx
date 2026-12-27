@@ -93,7 +93,7 @@ import {
 import { participantGenderEligibility } from "@/lib/roundRobin/participantGender";
 import { fetchCanonicalRoundRobinSchedule } from "@/lib/roundRobin/fetchScheduleRows";
 import { useAuthState } from "@/hooks/useAuthState";
-import { scheduleMatchLabel } from "@/lib/roundRobin/scheduleDisplay";
+import { draftCourtsReady, scheduleMatchLabel } from "@/lib/roundRobin/scheduleDisplay";
 import { roundProgress } from "@/lib/roundRobin/roundProgress";
 
 
@@ -258,7 +258,6 @@ function RoundRobinWorkspace() {
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isParticipant, setIsParticipant] = useState(false);
-  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
   // Controlled tab state — lets the custom strip animate a sliding
   // underline indicator (the uncontrolled shadcn TabsList can't).
   const [selectedTab, setActiveTab] = useViewState<"schedule" | "players" | "standings" | null>(`round-robin-tab:${id}`, null);
@@ -554,7 +553,7 @@ function RoundRobinWorkspace() {
   };
 
   const handleStartEvent = eventAction.guardClick("Starting event…", async () => {
-    if (!event || startingEventRef.current || loadError || !isOrganizer || event.voided || event.status !== "draft") return;
+    if (!event || !readyToStart || startingEventRef.current || loadError || !isOrganizer || event.voided || event.status !== "draft") return;
     startingEventRef.current = true;
     setStartingEvent(true);
     try {
@@ -833,7 +832,8 @@ function RoundRobinWorkspace() {
   });
 
   const handleDeleteEvent = eventAction.guardClick("Updating event status…", async () => {
-    if (!event || deletingEventRef.current) return;
+    if (!event || deletingEventRef.current || event.venue_id || !isOrganizer || event.voided ||
+        loadError || (deleteMode === "hard" && hasScores && !isAdmin)) return;
     deletingEventRef.current = true;
     setDeletingEvent(true);
 
@@ -849,7 +849,7 @@ function RoundRobinWorkspace() {
         // event itself is now read-only and there's nothing more to do
         // on the detail page in the moment.
         setDeleteDialogOpen(false);
-        navigate(backHref, { replace: true });
+        navigate(venueGroup ? backHref : "/player/round-robins?tab=history", { replace: true });
         return;
       } else {
         const { error } = await supabase.rpc('delete_round_robin_event', {
@@ -1574,51 +1574,11 @@ function RoundRobinWorkspace() {
   const handleVoidMatch = (matchId: string) => removeMatchResult(matchId, "void");
   const handleDeleteMatch = (matchId: string) => removeMatchResult(matchId, "delete");
 
-  const handleLeaveEvent = eventAction.guardClick("Leaving event…", async () => {
-    if (!userId || !event) return;
-
-    // Validation checks
-    if (isOrganizer) {
-      toast.error("Organizers cannot leave their own events");
-      return;
-    }
-
-    if (event.status === 'live' || event.status === 'completed') {
-      toast.error("Cannot leave event that has already started");
-      return;
-    }
-
-    if (event.registration_deadline && new Date() > new Date(event.registration_deadline)) {
-      toast.error("Registration deadline has passed");
-      return;
-    }
-
-    try {
-      const { error } = await supabase
-        .from('round_robin_players')
-        .update({
-          status: 'withdrawn' as never,
-          withdrawn_at: new Date().toISOString(),
-          withdrawal_reason: 'Player left before the event started',
-        })
-        .eq('event_id', event.id)
-        .eq('player_id', userId);
-
-      if (error) throw error;
-
-      toast.success(`You have left ${event.name}`);
-      setLeaveDialogOpen(false);
-      navigate(backHref, { replace: true });
-    } catch (error: unknown) {
-      console.error('Leave error:', error);
-      toast.error('Failed to leave event');
-    }
-  });
-
-  // UI-only changes (score drafts, tabs, menus) must not regenerate a rotation.
   const activeRoster = useMemo(() => players.filter((player) => player.active !== false), [players]);
   const hasSchedule = schedule.length > 0;
   const currentRound = event?.current_round || 1;
+  const readyToStart = useMemo(() => !!event && event.status === "draft" && !event.voided &&
+    draftCourtsReady(activeRoster, schedule, event.num_rounds), [activeRoster, event, schedule]);
 
   const buildScheduleImpactPlan = useCallback(({
     numCourts,
@@ -1805,6 +1765,7 @@ function RoundRobinWorkspace() {
     return actualGames !== (event.games_per_player || 3);
   });
   const needsScheduleRepair = hasSchedule && (
+    (event.status === "draft" && !readyToStart) ||
     currentSchedulePlan?.ok === false ||
     mutableShapeDrift ||
     scheduleRoundDrift ||
@@ -1917,7 +1878,10 @@ function RoundRobinWorkspace() {
                 window.open(kioskUrl, "_blank", "width=1920,height=1080");
               }}
               onFinishEarly={hasSchedule && (!progress.canClose || currentRound < event.num_rounds) ? handleCompleteEvent : undefined}
-              onDeleteOrVoid={() => setDeleteDialogOpen(true)}
+              onDeleteOrVoid={() => {
+                setDeleteMode("void");
+                setDeleteDialogOpen(true);
+              }}
             />
           ) : undefined
         }
@@ -1946,25 +1910,6 @@ function RoundRobinWorkspace() {
           canEditLocation={isOrganizer}
           onUpdateLocation={location => handleSaveEventSettings({ location })}
         />
-
-        {/* Leave button for participants — kept here, just out of the hero.
-            Compact, only shown when relevant. */}
-        {!isOrganizer &&
-          isParticipant &&
-          !event.voided &&
-          event.status === "draft" &&
-          (!event.registration_deadline || new Date() < new Date(event.registration_deadline)) && (
-            <div className="container max-w-2xl mx-auto px-4 mt-3 mb-4">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setLeaveDialogOpen(true)}
-                className="border-destructive/50 text-destructive hover:bg-destructive/10"
-              >
-                Leave Event
-              </Button>
-            </div>
-          )}
 
       <main className="rr-event-width rr-event-main" aria-label="Manage event">
         {/* Desktop management console: 3-column grid at lg+.
@@ -2053,6 +1998,7 @@ function RoundRobinWorkspace() {
               status={event.status}
               voided={event.voided}
               hasPlayers={activeRoster.length >= 4}
+              readyToStart={readyToStart}
               hasSchedule={hasSchedule}
               playerCount={activeRoster.length}
               courtCount={event.num_courts}
@@ -2079,7 +2025,7 @@ function RoundRobinWorkspace() {
                 voided={event.voided}
                 currentRound={currentRound}
                 totalRounds={event.num_rounds}
-                canStart={canGenerate}
+                canStart={readyToStart}
                 matches={commandMatches}
                 scores={scores}
                 savingScore={savingScore}
@@ -2392,10 +2338,10 @@ function RoundRobinWorkspace() {
       <AlertDialog open={deleteDialogOpen} onOpenChange={next => { if (!deletingEventRef.current) setDeleteDialogOpen(next); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Cancel this Round Robin?</AlertDialogTitle>
+            <AlertDialogTitle>{event.status === "completed" ? "Void this Round Robin?" : "Cancel this Round Robin?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              Pick how to handle the event. Both options remove it from
-              your active list.
+              <span className="block break-words font-semibold text-foreground">{event.name}</span>
+              {loadError || "Voiding keeps the event in history. Permanent deletion cannot be undone."}
             </AlertDialogDescription>
           </AlertDialogHeader>
 
@@ -2406,6 +2352,7 @@ function RoundRobinWorkspace() {
             {/* VOID — soft cancel. Always available to the host. */}
             <button
               type="button"
+              aria-pressed={deleteMode === "void"} disabled={deletingEvent}
               onClick={() => setDeleteMode('void')}
               className={cn(
                 "text-left rounded-lg border-2 p-3 transition-all",
@@ -2440,7 +2387,8 @@ function RoundRobinWorkspace() {
             <button
               type="button"
               onClick={() => setDeleteMode('hard')}
-              disabled={hasScores && !isAdmin}
+              aria-pressed={deleteMode === "hard"}
+              disabled={deletingEvent || (hasScores && !isAdmin)}
               className={cn(
                 "text-left rounded-lg border-2 p-3 transition-all",
                 deleteMode === 'hard'
@@ -2473,10 +2421,10 @@ function RoundRobinWorkspace() {
           </div>
 
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={deletingEvent}>Keep event</AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => { e.preventDefault(); void handleDeleteEvent(); }}
-              disabled={deletingEvent || (deleteMode === 'hard' && hasScores && !isAdmin)}
+              disabled={deletingEvent || !!loadError || event.voided || (deleteMode === 'hard' && hasScores && !isAdmin)}
               className={deleteMode === 'hard' ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90' : ''}
             >
               {deletingEvent ? 'Updating event…' : deleteMode === 'void' ? 'Void event' : 'Delete permanently'}
@@ -2635,7 +2583,7 @@ function RoundRobinWorkspace() {
 
       {reviewKey !== null && review && (
         <CompletionReviewDialog name={event.name} review={review} stale={reviewKey !== review.key}
-          busy={completingEvent || refreshing} loadError={loadError} onCancel={() => setReviewKey(null)}
+          busy={completingEvent} loadError={loadError} onCancel={() => setReviewKey(null)}
           onRefresh={() => void fetchEventDetails()} onReview={() => setReviewKey(review.key)}
           onRound={round => { setReviewKey(null); viewRound(round); openTab("schedule"); }}
           onConfirm={confirmCompletion} />

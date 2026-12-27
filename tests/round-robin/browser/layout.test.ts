@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 // Exercise real portals, responsive CSS and event handlers without a live session.
 // Use the system Chrome available on GitHub's Ubuntu runner with its normal sandbox.
@@ -11,12 +11,13 @@ const chrome = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"].find(
 it.skipIf(!chrome)("fits and operates the Play menu, host menu, live scorer, player court and results in both themes", async () => {
   const out = mkdtempSync(resolve(tmpdir(), "pulse-courtside-"));
   try {
+    vi.stubEnv("NODE_ENV", "production");
     const { build } = await import("vite");
     await build({
       configFile: false, publicDir: false, logLevel: "error",
       resolve: { alias: { "@": resolve("src") } },
       define: { "process.env.NODE_ENV": JSON.stringify("production") },
-      esbuild: { jsx: "automatic" },
+      esbuild: { jsx: "automatic", jsxDev: false },
       build: {
         outDir: out, emptyOutDir: false, minify: false,
         lib: { entry: resolve("tests/round-robin/browser/courtside.tsx"), name: "Courtside", formats: ["iife"], fileName: () => "fixture.js" },
@@ -50,6 +51,7 @@ it.skipIf(!chrome)("fits and operates the Play menu, host menu, live scorer, pla
     ], { encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
     expect(dom.match(/data-result="ok"/g)?.length, dom).toBe(frames.length);
   } finally {
+    vi.unstubAllEnvs();
     rmSync(out, { recursive: true, force: true, maxRetries: 3 });
   }
 }, 60000);

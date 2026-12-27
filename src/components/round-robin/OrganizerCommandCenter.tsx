@@ -86,7 +86,8 @@ function CommandPanel(props: Props & {
   const panelRef = useRef<HTMLDivElement>(null);
   const tabsRef = useRef<HTMLDivElement>(null);
   const data = commandSchedule(props.matches, currentRound);
-  const showNext = !ended && status === 'live' && data.nextRound !== null;
+  const roundAction = commandRoundAction(data.rounds, currentRound, totalRounds);
+  const showNext = !ended && status === 'live' && roundAction === "advance";
   const mode = chosenMode === 'next' && !showNext ? 'live' : chosenMode;
   const round = mode === 'live' ? currentRound : mode === 'next' ? data.nextRound
     : data.rounds.includes(browsedRound) ? browsedRound : data.rounds[0] ?? null;
@@ -144,7 +145,6 @@ function CommandPanel(props: Props & {
     if (round !== null) props.onCourtChange(round, courts[index]?.id ?? 'rest');
   }
 
-  const roundAction = commandRoundAction(data.rounds, currentRound, totalRounds);
   const primaryAction = status === 'draft' ? props.onStart : roundAction === 'advance' ? props.onAdvance : props.onComplete;
   const primaryLabel = status === 'draft' ? 'Start event' : roundAction === 'advance' ? `Start round ${data.nextRound}` : roundAction === 'complete' ? 'Review results' : 'Check schedule';
 
@@ -217,7 +217,7 @@ function CommandPanel(props: Props & {
         ))}
         <footer className="rr-command-footer">
           {!ended && <div className="rr-command-mission">
-            <div aria-live="polite"><strong>{status === 'draft' ? props.canStart ? 'Your courts are ready' : 'Confirm at least 4 players' : `${data.progress.resolved} / ${data.progress.total} courts resolved`}</strong><small>{status === 'draft' ? `${totalRounds} rounds planned` : `Live round ${currentRound}`}</small></div>
+            <div aria-live="polite"><strong>{status === 'draft' ? props.canStart ? 'Your courts are ready' : 'Check roster and schedule' : `${data.progress.resolved} / ${data.progress.total} courts resolved`}</strong><small>{status === 'draft' ? `${totalRounds} rounds planned` : `Live round ${currentRound}`}</small></div>
             {round !== currentRound ? (
               <Button variant="outline" onClick={() => setMode('live')}>
                 {status === 'draft' ? 'First round' : 'Back to live'}<Activity size={16} />

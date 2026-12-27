@@ -29,6 +29,7 @@ interface WhatsNextBannerProps {
   /** Whether the viewer is the host/organizer. Players see no banner. */
   isOrganizer: boolean;
   busy?: boolean;
+  readyToStart?: boolean;
   previewing?: boolean;
 
   /** Host-action callbacks the banner invokes when its primary CTA fires. */
@@ -81,6 +82,7 @@ export function WhatsNextBanner({
   roundAction,
   isOrganizer,
   busy = false,
+  readyToStart = true,
   previewing = false,
   onAddPlayers,
   onGenerateSchedule,
@@ -204,6 +206,14 @@ export function WhatsNextBanner({
               : "Locks in rounds and matchups so you can start play.",
           cta: "Generate schedule",
           onClick: onGenerateSchedule,
+        };
+      }
+      if (!readyToStart) {
+        return {
+          icon: ClipboardCheck, pill: "CHECK ROSTER",
+          title: "Refresh the matchups before play",
+          hint: "The current roster and the saved courts no longer match. Repair the schedule above before starting.",
+          cta: "", informational: true,
         };
       }
       return {

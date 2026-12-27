@@ -50,7 +50,8 @@ export function PlayerEventList({ entries, onLeave, showDetails }: PlayerEventLi
               </span>
               <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5" />
             </Link>
-            {onLeave && role === "player" && status === "draft" && (
+            {onLeave && role === "player" && status === "draft" && !event.venue_id &&
+              (!event.registration_deadline || new Date(event.registration_deadline).getTime() > Date.now()) && (
               <Button
                 variant="ghost"
                 size="icon"

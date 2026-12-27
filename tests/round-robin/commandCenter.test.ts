@@ -1,3 +1,4 @@
+import { draftCourtsReady } from '../../src/lib/roundRobin/scheduleDisplay';
 import { describe, expect, it } from 'vitest';
 import { nextScoringCourt, canScoreCommandMatch, commandRoundAction, commandSchedule, type CommandMatch } from '../../src/lib/roundRobin/commandCenter';
 
@@ -6,6 +7,19 @@ function match(overrides: Partial<CommandMatch> = {}): CommandMatch {
 }
 
 describe('organizer command center', () => {
+  it("requires the saved draft courts to match the roster even when headcount stays the same", () => {
+    const roster = ["a", "c", "d"].map(player_id => ({ player_id, guest_player_id: null as string | null }));
+    const four = [...roster, { player_id: null, guest_player_id: "b" }];
+    const rows = [match({round_no: 1}), match()];
+    expect(draftCourtsReady(four, rows, 2)).toBe(true);
+    expect(draftCourtsReady(roster, rows, 2)).toBe(false);
+    expect(draftCourtsReady([...roster, { player_id: "new", guest_player_id: null }], rows, 2)).toBe(false);
+    expect(draftCourtsReady(four, [...rows, match({court_no: 2})], 2)).toBe(false);
+    expect(draftCourtsReady(four, rows, 3)).toBe(false);
+    expect(draftCourtsReady(four, [match({round_no: 1, is_bye: true}), match()], 2)).toBe(false);
+    expect(draftCourtsReady([...four, {player_id: "rest", guest_player_id: null}], [rows[0],
+      match({ round_no: 1, is_bye: true, a1_player_id: "rest", b1_player_id: "rest", a2_guest_id: null, b2_player_id: null })], 1)).toBe(true);
+  });
   it('only offers advancement or completion when saved rounds agree with event settings', () => {
     expect(commandRoundAction([1,2,3],2,3)).toBe('advance');
     expect(commandRoundAction([3,1,2],1,3)).toBe('advance');

@@ -40,14 +40,20 @@ function get(selector: string) {
   if (!node) throw Error("Missing " + selector);
   return node;
 }
+const layoutErrors: string[] = [];
 function bounds(selector: string, checkHeight = false) {
+  // Chrome's virtual clock advances timers separately from compositor frames.
+  // Measure the settled layout, including sheets translated during their intro.
+  for (const animation of document.getAnimations()) {
+    if (animation.effect?.getComputedTiming().iterations === 1) animation.finish();
+  }
   const node = get(selector);
   const rect = node.getBoundingClientRect();
   const width = document.documentElement.clientWidth;
   if (rect.width < 1 || rect.left < -1 || rect.right > width + 1 ||
       node.scrollWidth > node.clientWidth + 2 ||
       (checkHeight && (rect.top < -1 || rect.bottom > innerHeight + 1))) {
-    throw Error([selector, rect.left, rect.right, width, node.scrollWidth, node.clientWidth, rect.top, rect.bottom].join(" "));
+    layoutErrors.push([selector, rect.left, rect.right, width, node.scrollWidth, node.clientWidth, rect.top, rect.bottom].join(" "));
   }
 }
 async function mount(tree: React.ReactNode) {
@@ -104,6 +110,7 @@ async function exercise() {
   last.scrollIntoView({ block: "nearest" });
   last.click();
   if (reviewed !== 30) throw Error("Could not reach round 30");
+  if (layoutErrors.length) throw Error(layoutErrors.join(", "));
 }
 
 const report = (result: string) => parent.postMessage({ test: window.name, result }, "*");

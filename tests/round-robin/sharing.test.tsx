@@ -44,7 +44,8 @@ async function mount() {
   await act(async () => { root = create(<QueryClientProvider client={cache}><MemoryRouter><Fixture /></MemoryRouter></QueryClientProvider>); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
 }
-const button = (label: string) => root!.root.findAllByType("button").find(b => JSON.stringify(b.props.children).includes(label))!;
+const button = (label: string) => root!.root.findAllByType("button").find(b =>
+  b.children.some(child => typeof child === "string" && child.includes(label)))!;
 
 describe("shared round robin entry", () => {
   it("opens event details before sign-in and preserves the invitation through repeated auth resolution", async () => {
@@ -125,7 +126,10 @@ it.each([false, true])('submits one delayed signup (waitlist=%s) and allows retr
   let finish!: (value: unknown) => void;
   const original = mocks.rpc.getMockImplementation()!;
   mocks.rpc.mockImplementation((name: string, ...args: unknown[]) => name === 'join_round_robin_event'
-    ? new Promise(resolve => { finish = resolve; }) : original(name, ...args));
+    ? { abortSignal: (signal: AbortSignal) => new Promise((resolve, reject) => {
+      finish = resolve;
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    }) } : original(name, ...args));
   const label = full ? 'Join the Waitlist' : 'Join the Event';
   const click = button(label).props.onClick;
   await act(async () => { click(); click(); click(); });

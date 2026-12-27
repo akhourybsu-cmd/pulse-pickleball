@@ -3,7 +3,9 @@ import { useRoundSelection } from "./useRoundSelection";
 import { RoundRobinTopBar } from "./RoundRobinTopBar";
 import { scheduleMatchLabel } from "@/lib/roundRobin/scheduleDisplay";
 import { resolvedMatchLabel } from "@/lib/roundRobin/standings";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { WithdrawRegistration } from "./WithdrawRegistration";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -54,6 +56,8 @@ interface Event {
   format?: string;
   allow_guests?: boolean;
   registration_mode?: string | null;
+  registration_deadline?: string | null;
+  venue_id?: string | null;
   invite_code?: string | null;
   voided?: boolean;
 }
@@ -61,6 +65,8 @@ interface Event {
 type ScheduleMatch = ReturnType<typeof buildPlayerEventSnapshot>['schedule'][number];
 
 export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, loadError, refreshing, updatedAt, onRefresh }: PlayerRoundRobinViewProps) {
+  const navigate = useNavigate();
+  const [withdrawing, setWithdrawing] = useState(false);
   const [playerSearch, setPlayerSearch] = useViewState(`round-robin-player-search:${event.id}`, "");
   const [activeView, setActiveView] = useViewState(`round-robin-player-tab:${event.id}`, "court");
   const { players, byId, schedule, standings, groupedSchedule, roundNumbers } = useMemo(
@@ -90,6 +96,9 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
     schedule, waitlisted ? new Set<string>() : myIds, event.current_round || 1,
   );
   const { viewedRound, viewRound } = useRoundSelection(event.id, event.current_round || 1, roundNumbers);
+  const canWithdraw = event.status === "draft" && !event.voided && !event.venue_id && !waitlisted &&
+    userId && userId !== event.organizer_id && myRoster.some(player => player.rosterStatus === "active") &&
+    (!event.registration_deadline || new Date(event.registration_deadline).getTime() > Date.now());
   const myStats = standings.find(row => myIds.has(row.playerId));
 
   return (
@@ -147,6 +156,11 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
                   setActiveView(view);
                 }}
               />
+              {canWithdraw && <Button variant="ghost" className="mt-2 self-center text-muted-foreground" disabled={!!loadError}
+                onClick={() => setWithdrawing(true)}>Leave event</Button>}
+              {canWithdraw && withdrawing && <WithdrawRegistration eventId={event.id} name={event.name}
+                onCancel={() => setWithdrawing(false)}
+                onLeft={() => { setWithdrawing(false); navigate(backHref || "/player/round-robins", { replace: true }); }} />}
               {event.notes && <details className="rr-host-note"><summary>From your host</summary><p>{event.notes}</p></details>}
             </TabsContent>
 
