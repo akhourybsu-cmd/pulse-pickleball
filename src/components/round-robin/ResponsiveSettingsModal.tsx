@@ -130,11 +130,19 @@ export function ResponsiveSettingsModal({
 /** Two-button action bar: stacked & full-width on mobile, inline on desktop. */
 export function ModalActions({
   children,
+  pairedSecondary = false,
 }: {
   children: React.ReactNode;
+  /** Keep Back and Cancel together below the primary action on small screens. */
+  pairedSecondary?: boolean;
 }) {
   return (
-    <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 [&>button]:h-11 [&>button]:w-full sm:[&>button]:w-auto">
+    <div className={cn(
+      "gap-2 [&>button]:h-11 [&>button]:w-full sm:flex sm:flex-row sm:justify-end sm:[&>button]:w-auto",
+      pairedSecondary
+        ? "grid grid-cols-2 [&>button:last-child]:col-span-2 [&>button:last-child]:row-start-1"
+        : "flex flex-col-reverse",
+    )}>
       {children}
     </div>
   );

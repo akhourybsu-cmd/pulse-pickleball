@@ -16,7 +16,7 @@ vi.mock('@/components/round-robin/ResponsiveSettingsModal',()=>({
 }));
 vi.mock('@/components/round-robin/PlayerPickerSheet',()=>({
   PlayerPickerSheet:({excludePlayerIds,onPlayersChange}: {excludePlayerIds:string[];onPlayersChange:(p:unknown[])=>void})=>
-    <button data-excluded={excludePlayerIds} onClick={()=>onPlayersChange([{id:'p5',isGuest:false,full_name:'John',display_name:'John'}])}>Pick John</button>,
+    <button data-excluded={excludePlayerIds} onClick={()=>onPlayersChange([{id:excludePlayerIds.includes('p5')?'p6':'p5',isGuest:false,full_name:'John',display_name:'John'}])}>Pick John</button>,
 }));
 vi.mock('@/components/ui/select',()=>{
   const Box=({children}: {children:React.ReactNode})=><>{children}</>;
@@ -72,15 +72,16 @@ it('leaves failed substitutions ready to retry without a success animation',asyn
 });
 it('previews a promotion before committing and keeps balancing consent specific to this selection', async () => {
   const waiting = { ...props.players[5], active: false, registration_status: "waitlisted" };
-  const preview = vi.fn().mockReturnValue({ games: 4, rounds: 8, equalGames: true, firstRound: 5 });
+  const preview = vi.fn().mockReturnValue({ games: 4, previousGames: 3, rounds: 8, equalGames: true, firstRound: 5, firstCourt: 2 });
   await act(async () => {
     root = create(<PlayerManagementDialog {...props} scheduleVersion={6} equalGames previewAdditions={preview}
       players={[...props.players.slice(0, 5), waiting]} />);
   });
   await act(async () => button("Add to roster").props.onClick());
   expect(props.onAddPlayers).not.toHaveBeenCalled();
-  expect(text(root.root)).toContain("First game in Round 5");
-  expect(text(root.root)).toContain("4 games each");
+  expect(text(root.root)).toContain("First game in Round 5 · Court 2");
+  expect(text(root.root)).toContain("3 to 4 games each");
+  expect(text(root.root)).toContain("7 to 8 rounds");
   const checkbox = () => root.root.findAllByType("input").find(i => i.props.type === "checkbox")!;
   await act(async () => checkbox().props.onChange({ target: { checked: true } }));
   await act(async () => button("Add Player").props.onClick());
@@ -143,6 +144,19 @@ it.each(['add', 'substitute'] as const)('locks %s inputs and dismissal, suppress
   }
   await act(async () => button(label).props.onClick());
   expect(mutation).toHaveBeenCalledTimes(2);
+});
+
+it("removes a concurrent arrival from the preview and prevents a second addition after review", async () => {
+  await openMode("Add player");
+  await act(async () => button("Pick John").props.onClick());
+  expect(text(root.root)).toContain("7 players after this change");
+  const arrival = { ...props.players[0], id: "r6", player_id: "p6" };
+  await act(async () => root.update(<PlayerManagementDialog {...props}
+    players={[...props.players, arrival]} scheduleVersion={1} />));
+  expect(text(root.root)).not.toContain("8 players after this change");
+  await act(async () => button("Review latest").props.onClick());
+  expect(button("Add Player").props.disabled).toBe(true);
+  expect(props.onAddPlayers).not.toHaveBeenCalled();
 });
 
 it('never widens a one-round replacement when live play advances', async () => {
