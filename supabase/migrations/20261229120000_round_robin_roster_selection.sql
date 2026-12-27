@@ -96,6 +96,13 @@ BEGIN
       'player_id',player,'guest_player_id',guest,'was_reactivated',existing.id IS NOT NULL));
   END LOOP;
 
+  IF EXISTS (SELECT 1 FROM jsonb_array_elements_text(p_additions) AS added(identity_key)
+             WHERE added.identity_key LIKE 'g:%') THEN
+    UPDATE public.round_robin_events SET rating_eligible=false,
+      rating_exclusion_reason=coalesce(rating_exclusion_reason,'Guest added to Round Robin'),updated_at=now()
+      WHERE id=p_event_id;
+  END IF;
+
   IF p_draft_only THEN
     UPDATE public.round_robin_events SET schedule_version=p_expected_version+1, updated_at=now()
       WHERE id=p_event_id;

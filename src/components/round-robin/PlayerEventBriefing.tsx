@@ -8,6 +8,7 @@ interface PlayerEventBriefingProps {
   court?: number;
   resting?: boolean;
   waitlisted?: boolean;
+  outOfRotation?: boolean;
   completedMatch?: boolean;
   resolvedLabel?: string | null;
   team?: string[];
@@ -20,15 +21,27 @@ interface PlayerEventBriefingProps {
 }
 
 /** A glanceable courtside summary, derived only from the saved event and schedule. */
-export function PlayerEventBriefing({ status, round, totalRounds, court, resting, waitlisted, completedMatch, resolvedLabel, team, opponents, score, next, wins = 0, gamesPlayed = 0, onExplore }: PlayerEventBriefingProps) {
+export function PlayerEventBriefing({ status, round, totalRounds, court, resting, waitlisted, outOfRotation, completedMatch, resolvedLabel, team, opponents, score, next, wins = 0, gamesPlayed = 0, onExplore }: PlayerEventBriefingProps) {
   const finished = status === "completed";
   const voided = status === "voided";
   const live = status === "live";
   const assigned = !waitlisted && court != null && !resting && !finished && !voided && !resolvedLabel;
-  const title = voided ? "Event voided" : finished ? "That's a wrap." : waitlisted ? "You’re on the waitlist" : resolvedLabel ? resolvedLabel : live && resting ? "Take a breather." : assigned ? `Court ${court}` : live ? "Stay ready." : "See you on court.";
+  // A host can keep a player's current court while releasing their future spot.
+  // Give the saved assignment priority until this round closes.
+  const released = outOfRotation && !assigned;
+  const upcoming = live && !resting && !assigned && next && !released;
+  const title = voided ? "Event voided" : finished ? "That's a wrap."
+    : waitlisted ? "You’re on the waitlist" : resolvedLabel || (released ? "Off the rotation"
+    : live && resting ? "Take a breather." : assigned ? `Court ${court}`
+    : upcoming ? `You play in Round ${next.round}` : live ? "Stay ready." : "See you on court.");
   const instruction = voided ? "This event is no longer active." : finished ? "Your final results are ready."
     : waitlisted ? "Your place on the waitlist is saved. Wait for confirmation before heading to a court."
+    : released ? "You have no more court assignments. Your recorded games still count."
     : resolvedLabel ? "This court is resolved and the result does not count. Follow your host's next round announcement."
+    : assigned && outOfRotation ? completedMatch
+      ? "Score recorded. This was your last scheduled game."
+      : "Finish this game on your current court. You’re off the rotation after this round."
+    : upcoming ? "You’re on the roster. Wait for your host to start your round."
     : live && resting ? next ? "Rest this round. Your next assignment is below." : "Rest this round. Follow your host's next update."
     : assigned && completedMatch && round >= totalRounds ? "Score recorded. Check standings while the host finishes the event."
     : assigned && completedMatch ? "Score recorded. Wait for the host to start the next round."
@@ -36,7 +49,7 @@ export function PlayerEventBriefing({ status, round, totalRounds, court, resting
     : assigned ? "Your opening matchup is ready. Wait for your host to start."
     : live ? "Your host will confirm your assignment. Check the schedule for updates."
     : "Your court appears here when the host prepares the schedule.";
-  const StateIcon = voided || resolvedLabel ? Flag : finished ? Trophy : resting ? Coffee : completedMatch ? Check : Activity;
+  const StateIcon = voided || resolvedLabel || released ? Flag : finished ? Trophy : resting ? Coffee : completedMatch ? Check : Activity;
   const showScore = assigned && completedMatch && score?.every(value => value != null);
   return (
     <section className="rr-player-mission" aria-label="Your event at a glance">
@@ -74,15 +87,16 @@ export function PlayerEventBriefing({ status, round, totalRounds, court, resting
         )}
         <div className="rr-mission-next">
           <span className="rr-mission-next-icon"><StateIcon size={18} aria-hidden="true" /></span>
-          <div className="min-w-0 flex-1"><span>{finished ? "Your event" : voided ? "Event record" : "Up next"}</span>
+          <div className="min-w-0 flex-1"><span>{finished || outOfRotation ? "Your event" : voided ? "Event record" : "Up next"}</span>
             <p>{finished ? `${wins} ${wins === 1 ? "win" : "wins"} · ${gamesPlayed} ${gamesPlayed === 1 ? "game" : "games"} played`
               : voided ? "Schedule and results remain available."
               : waitlisted ? "Your assignment will appear once you’re confirmed."
+              : outOfRotation ? "No further games scheduled."
               : next ? `Round ${next.round} · Court ${next.court}`
               : completedMatch ? "Wait for your host's next update."
               : "Follow your host's round announcements."}</p>
           </div>
-          {next && !waitlisted && !finished && !voided && (
+          {next && !outOfRotation && !waitlisted && !finished && !voided && (
             <button type="button" aria-label={`View round ${next.round}, court ${next.court}`}
               className="rr-open-next" onClick={() => onExplore("schedule", next.round)}>
               <ArrowRight size={18} aria-hidden />
@@ -92,8 +106,8 @@ export function PlayerEventBriefing({ status, round, totalRounds, court, resting
       </div>
       <div className="rr-mission-footer">
         <span>{!voided && !finished ? `${wins} ${wins === 1 ? "win" : "wins"} · ${gamesPlayed} played` : "Made for the court."}</span>
-        <Button variant="ghost" onClick={() => onExplore(finished ? "standings" : "schedule")}>
-          {finished ? "View standings" : "Full schedule"}<ArrowRight size={16} aria-hidden="true" />
+        <Button variant="ghost" onClick={() => onExplore(finished || released ? "standings" : "schedule")}>
+          {finished || released ? "View standings" : "Full schedule"}<ArrowRight size={16} aria-hidden="true" />
         </Button>
       </div>
     </section>

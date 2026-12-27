@@ -564,7 +564,7 @@ serve(async (req) => {
       first_eligible_round:
         plan.firstEligibleRounds.get(player.seatId) ?? player.firstEligibleRound,
     }));
-    const applyArgs = {
+    const selectionArgs = {
         p_request_id: requestId,
         p_event_id: eventId,
         p_actor_id: authData.user.id,
@@ -578,12 +578,12 @@ serve(async (req) => {
         p_reason: reason,
         p_allocation: allocation,
     };
-    const rebuildArgs = { ...applyArgs, p_substitution: requestedSubstitution };
+    const applyArgs = { ...selectionArgs, p_substitution: requestedSubstitution };
     const { data: applyResult, error: applyError } = additions.length
-      ? await supabase.rpc("rr_apply_roster_selection", { ...applyArgs, p_additions: additions })
+      ? await supabase.rpc("rr_apply_roster_selection", { ...selectionArgs, p_additions: additions })
       : body.roster_change
-        ? await supabase.rpc("rr_apply_roster_adjustment", { ...rebuildArgs, p_change: body.roster_change })
-        : await supabase.rpc("rr_apply_schedule_rebuild", rebuildArgs);
+        ? await supabase.rpc("rr_apply_roster_adjustment", { ...applyArgs, p_change: body.roster_change })
+        : await supabase.rpc("rr_apply_schedule_rebuild", applyArgs);
     if (applyError) {
       const message = applyError.message || "Schedule update failed";
       console.error("[generate-rr] atomic apply failed", {

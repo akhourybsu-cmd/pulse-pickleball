@@ -48,6 +48,20 @@ describe("courtside score entry", () => {
     expect(render(true).match(/disabled=""/g)).toHaveLength(2);
   });
 
+  it("tells a late arrival when to play and keeps a departing player on their last court", () => {
+    const props = { status: "live", round: 2, totalRounds: 6, onExplore: vi.fn() };
+    const late = renderToStaticMarkup(<PlayerEventBriefing {...props} next={{ round: 4, court: 2 }} />);
+    expect(late).toContain("You play in Round 4");
+    expect(late).toContain("View round 4, court 2");
+    const last = renderToStaticMarkup(<PlayerEventBriefing {...props} outOfRotation court={3} />);
+    expect(last).toContain("Court 3");
+    expect(last).toContain("Finish this game");
+    const left = renderToStaticMarkup(<PlayerEventBriefing {...props} outOfRotation resting />);
+    expect(left).toContain("No further games scheduled");
+    expect(left).toContain("View standings");
+    expect(left).not.toContain("Take a breather");
+  });
+
   it("keeps waitlisted players off court and gives final-round instructions after scoring", () => {
     const props = { status: "live", round: 4, totalRounds: 4, onExplore: vi.fn(), court: 7 };
     const waiting = renderToStaticMarkup(<PlayerEventBriefing {...props} waitlisted />);

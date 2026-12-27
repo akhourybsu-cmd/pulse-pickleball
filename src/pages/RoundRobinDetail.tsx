@@ -45,6 +45,7 @@ import { RoundRobinHostHero } from "@/components/round-robin/RoundRobinHostHero"
 import { OrganizerCommandCenter } from "@/components/round-robin/OrganizerCommandCenter";
 import { HostControlsMenu } from "@/components/round-robin/HostControlsMenu";
 import type { RosterAdjustment } from "../../supabase/functions/_shared/roundRobin/rosterAdjustment";
+import type { PickerPlayer } from "@/components/round-robin/PlayerPickerSheet";
 import { PlayerManagementDialog } from "@/components/round-robin/PlayerManagementDialog";
 import { CourtsRoundsDialog } from "@/components/round-robin/CourtsRoundsDialog";
 import { ScheduleImpactPreview } from "@/components/round-robin/ScheduleImpactPreview";
@@ -298,7 +299,7 @@ function RoundRobinWorkspace() {
   const [regenConfirmOpen, setRegenConfirmOpen] = useState(false);
   const [deleteMode, setDeleteMode] = useState<'void' | 'hard'>('void');
   const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const [removeReview, setRemoveReview] = useState<{ id: string; name: string; version: number } | null>(null);
+  const [removeReview, setRemoveReview] = useState<{ id: string; name: string; version: number; allowBalanced?: boolean } | null>(null);
   const [playerManagementOpen, setPlayerManagementOpen] = useState(false);
   const [courtsRoundsOpen, setCourtsRoundsOpen] = useState(false);
   const [scheduleEditorOpen, setScheduleEditorOpen] = useState(false);
@@ -972,6 +973,8 @@ function RoundRobinWorkspace() {
     const targetRounds = result?.num_rounds ?? previousRounds;
     const relaxed = result?.warnings?.find(warning => warning.code === "equal_games_relaxed");
     if (relaxed) toast.warning(relaxed.message, { duration: 10000 });
+    const adjusted = result?.warnings?.find(warning => warning.code === "equal_target_adjusted");
+    if (adjusted) toast.info(adjusted.message, { duration: 10000 });
 
     await fetchEventDetails();
     return {
@@ -1544,10 +1547,12 @@ function RoundRobinWorkspace() {
     draftCourtsReady(activeRoster, schedule, event.num_rounds), [activeRoster, event, schedule]);
 
   const buildScheduleImpactPlan = useCallback(({
+    additions = [],
     numCourts,
     gamesPerPlayer,
     equalGames = event?.equal_games ?? false,
   }: {
+    additions?: PickerPlayer[];
     numCourts: number;
     gamesPerPlayer: number;
     equalGames?: boolean;
@@ -1570,7 +1575,9 @@ function RoundRobinWorkspace() {
         b2: toSeatId(match.b2_player_id, match.b2_guest_id),
       }));
     const scheduledSeats = [...new Set(coreMatches.flatMap(seatsOf))];
-    const previousSeatIds = scheduledSeats.length > 0 ? scheduledSeats : activeSeatIds;
+    const previousSeatIds = !additions.length && scheduledSeats.length ? scheduledSeats : activeSeatIds;
+    const nextSeatIds = [...activeSeatIds];
+    for (const pick of additions) nextSeatIds.push(pick.isGuest ? `g:${pick.id}` : `p:${pick.id}`);
     const protectedRounds = schedule
       .filter((match) =>
         match.locked_at != null ||
@@ -1583,13 +1590,16 @@ function RoundRobinWorkspace() {
       .map((match) => match.round_no);
     const protectedThrough = Math.max(0, ...protectedRounds);
     const firstMutableRound = Math.max(
-      event.status === "draft" ? 1 : currentRound,
+      event.status === "draft" ? 1 : currentRound + 1,
       protectedThrough + 1,
     );
     const genders = new Map<SeatId, string>();
     const existingGameCredits = new Map<SeatId, number>();
     const existingFirstEligibleRounds = new Map<SeatId, number>();
-    activeRoster.forEach((player) => {
+    for (const pick of additions) {
+      if (pick.gender) genders.set(pick.isGuest ? `g:${pick.id}` : `p:${pick.id}`, pick.gender);
+    }
+    players.forEach((player) => {
       const seat = toSeatId(player.player_id, player.guest_player_id);
       if (player.player_id && player.profiles?.gender) {
         genders.set(`p:${player.player_id}`, player.profiles.gender);
@@ -1613,7 +1623,7 @@ function RoundRobinWorkspace() {
       seed: event.id,
       currentMatches: coreMatches,
       currentSeatIds: previousSeatIds,
-      nextSeatIds: activeSeatIds,
+      nextSeatIds,
       currentNumCourts: event.num_courts,
       currentGamesPerPlayer: event.games_per_player || 3,
       currentTotalRounds: event.num_rounds,
@@ -1628,7 +1638,28 @@ function RoundRobinWorkspace() {
       existingGameCredits,
       existingFirstEligibleRounds,
     });
-  }, [event, activeRoster, schedule, currentRound]);
+  }, [event, activeRoster, players, schedule, currentRound]);
+
+  const previewAdditions = useCallback((picks: PickerPlayer[], allowBalanced: boolean) => {
+    if (!event) return null;
+    const options = { numCourts: event.num_courts, gamesPerPlayer: event.games_per_player || 3, additions: picks };
+    let plan = buildScheduleImpactPlan(options);
+    if (plan?.code === "equal_games_unavailable" && allowBalanced) {
+      plan = buildScheduleImpactPlan({ ...options, equalGames: false });
+    }
+    if (!plan?.ok) return null;
+    const seat: SeatId = picks[0].isGuest ? `g:${picks[0].id}` : `p:${picks[0].id}`;
+    const first = picks.length === 1
+      ? plan.generatedMatches.find(m => !m.is_bye && seatsOf(m).includes(seat))
+      : undefined;
+    return {
+      rounds: plan.capacity.recommendedTotalRounds,
+      games: plan.capacity.gamesPerPlayerTarget,
+      equalGames: !!plan.capacity.equalGames,
+      firstRound: first?.round_no,
+      note: plan.warnings.find(w => w.code === "equal_target_adjusted")?.message,
+    };
+  }, [event, buildScheduleImpactPlan]);
 
   const currentSchedulePlan = useMemo(() => event && hasSchedule && (isOrganizer || isAdmin)
     ? buildScheduleImpactPlan({
@@ -2244,6 +2275,13 @@ function RoundRobinWorkspace() {
                 : "Remaining rounds will be rebalanced. Saved results stay in place. If this player is on court, you’ll choose how to handle their game next.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {event.equal_games && hasSchedule && activeRoster.length > 4 && !loadError && removeReview.version === event.schedule_version && (
+            <label className="flex items-center gap-3 rounded-xl bg-muted/40 p-3 text-sm">
+              <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={!!removeReview.allowBalanced}
+                onChange={e => setRemoveReview({ ...removeReview, allowBalanced: e.target.checked })} />
+              Allow balanced games if equal totals become impossible
+            </label>
+          )}
           <AlertDialogFooter className="gap-2">
             <AlertDialogCancel>Keep player</AlertDialogCancel>
             <Button variant="destructive"
@@ -2251,7 +2289,7 @@ function RoundRobinWorkspace() {
                 (hasSchedule && activeRoster.length <= 4) || removeReview.version !== event.schedule_version || !players.some(p => p.id === removeReview.id && p.active)}
               onClick={() => {
                 setRemoveReview(null);
-                void handleMarkInactive(removeReview.id, false, removeReview.version)
+                void handleMarkInactive(removeReview.id, !!removeReview.allowBalanced, removeReview.version)
                   .catch(error => toast.error(getErrorMessage(error, "Could not remove this player.")));
               }}>Remove player</Button>
           </AlertDialogFooter>
@@ -2429,6 +2467,7 @@ function RoundRobinWorkspace() {
             eventFormat={(event.format || "open") as EventFormat}
             ratingEligible={event.rating_eligible}
             equalGames={event.equal_games}
+            previewAdditions={previewAdditions}
             onAddPlayers={handleAddPlayers}
             onMarkInactive={handleMarkInactive}
             onSubstitute={handleSubstitute}

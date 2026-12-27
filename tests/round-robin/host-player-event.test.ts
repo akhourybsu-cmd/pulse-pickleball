@@ -26,7 +26,7 @@ let run: (req: Request) => Promise<Response>;
 let failPlan = false;
 let actor = host;
 type Court = HydratedEventMatch & { match_id: string | null };
-type Event = { status: string; schedule_version: number; current_round: number; num_rounds: number; equal_games: boolean };
+type Event = { status: string; schedule_version: number; current_round: number; num_rounds: number; games_per_player: number; equal_games: boolean };
 
 async function snapshot() {
   const event = (await db.query<Event>("SELECT * FROM round_robin_events")).rows[0];
@@ -99,7 +99,7 @@ async function change(params: Record<string, unknown>, status = 200) {
   const res = await run(new Request("http://localhost/schedule", {
     method: "POST", headers: { Authorization: "Bearer fixture" },
     body: JSON.stringify({ event_id: eventId, expected_version: event.schedule_version, num_courts: 2,
-      games_per_player: 3, equal_games: event.equal_games, ...params }),
+      games_per_player: event.games_per_player, equal_games: event.equal_games, ...params }),
   }));
   const body = await res.json();
   expect(res.status, JSON.stringify(body)).toBe(status);
@@ -138,7 +138,6 @@ it("leaves both views unchanged on denied, stale, impossible or failed additions
   await change({ ...add, expected_version: 0 }, 409);
   await change({ ...add, draft_roster_only: true }, 409);
   await change({ roster_additions: [seats[8], seats[8]] }, 422);
-  expect((await change(add, 422)).code).toBe("equal_games_unavailable");
   failPlan = true;
   const failure = await change({ ...add, allow_balanced: true }, 500);
   expect(failure.error).toContain("RR_INVALID_PLAN");
@@ -153,8 +152,9 @@ it("runs two courts from draft through a late arrival, substitution, departure, 
   const matchId = await score(first, opening.event.schedule_version, 11, 0);
   const corrected = await snapshot();
   expect(await score(corrected.courts[0], corrected.event.schedule_version, 9, 11)).toBe(matchId);
-  const added = await change({ roster_additions: [seats[8]], allow_balanced: true });
-  expect(added.warnings.some((warning: { code: string }) => warning.code === "equal_games_relaxed")).toBe(true);
+  const added = await change({ roster_additions: [seats[8]] });
+  expect(added.capacity.gamesPerPlayerTarget).toBe(4);
+  expect(added.warnings.some((warning: { code: string }) => warning.code === "equal_target_adjusted")).toBe(true);
   const late = await snapshot();
   const focus = playerRoundFocus(late.schedule, new Set([people[8]]), 1);
   expect(focus.current).toBeUndefined();
@@ -167,7 +167,13 @@ it("runs two courts from draft through a late arrival, substitution, departure, 
   expect(playerRoundFocus(swapped.schedule, new Set([outgoing]), 1).next).toBeUndefined();
   expect(swapped.courts[0]).toMatchObject({ match_id: matchId, team1_score: 9, team2_score: 11 });
   const leaving = swapped.courts[1].b1_player_id!;
-  await change({ roster_change: { outgoingSeatId: "p:" + leaving, resolution: "keep_current" } });
+  const departure = { outgoingSeatId: "p:" + leaving, resolution: "keep_current" };
+  // Seven of the remaining eight have a protected game. No common target
+  // can fill the remaining courts exactly unless the host allows balancing.
+  expect((await change({ roster_change: departure }, 422)).code).toBe("equal_games_unavailable");
+  expect(await snapshot()).toEqual(swapped);
+  const balanced = await change({ roster_change: { ...departure, allowBalanced: true } });
+  expect(balanced.warnings.some((warning: { code: string }) => warning.code === "equal_games_relaxed")).toBe(true);
   const kept = await snapshot();
   const last = playerRoundFocus(kept.schedule, new Set([leaving]), 1);
   expect(last.current?.court_no).toBe(2);

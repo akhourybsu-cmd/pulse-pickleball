@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Label } from "@/components/ui/label";
@@ -7,7 +6,6 @@ import { Badge } from "@/components/ui/badge";
 import { PlayerPickerSheet, type PickerPlayer } from "./PlayerPickerSheet";
 import {
   ArrowRight,
-  Ban,
   ChevronLeft,
   ChevronRight,
   LockKeyhole,
@@ -84,6 +82,13 @@ interface PlayerManagementDialogProps {
    *  the host that adding a guest substitute will drop that eligibility. */
   ratingEligible?: boolean;
   equalGames?: boolean;
+  previewAdditions?: (picks: PickerPlayer[], allowBalanced: boolean) => {
+    rounds: number;
+    games: number;
+    equalGames: boolean;
+    firstRound?: number;
+    note?: string;
+  } | null;
   onAddPlayers: (inputs: Array<{
     playerId: string | null;
     guestPlayerId?: string | null;
@@ -124,6 +129,7 @@ export function PlayerManagementDialog({
   ratingEligible = false,
   equalGames = false,
   onAddPlayers,
+  previewAdditions,
   onMarkInactive,
   onSubstitute,
 }: PlayerManagementDialogProps) {
@@ -136,10 +142,11 @@ export function PlayerManagementDialog({
   const [allowBalanced, setAllowBalanced] = useState(false);
   const [loading, setLoading] = useState(false);
   const savingRef = useRef(false);
-  const [promotingId, setPromotingId] = useState<string | null>(null);
   const [confirmingRemoveId, setConfirmingRemoveId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [justRemovedId, setJustRemovedId] = useState<string | null>(null);
+  const preview = useMemo(() => open && mode === "add" && hasSchedule && addPicks.length
+    ? previewAdditions?.(addPicks, allowBalanced) : null,
+    [open, mode, hasSchedule, addPicks, allowBalanced, previewAdditions]);
   const [saveError, setSaveError] = useState<string | null>(null);
   const review = useRoundRobinEditReview(open, mode !== null, scheduleVersion, onRefresh);
   const actionBlocked = loading || review.reviewing || review.needsReview || !!saveError;
@@ -238,7 +245,6 @@ export function PlayerManagementDialog({
       const removed = await onMarkInactive(targetId, allowBalanced, review.reviewedVersion);
       if (!removed) { pulse.done("Removal cancelled"); return; }
       pulse.done("Roster updated");
-      setJustRemovedId(targetId);
       setSelectedPlayer("");
       setConfirmingRemoveId(null);
       setMode(null);
@@ -249,7 +255,6 @@ export function PlayerManagementDialog({
       savingRef.current = false;
       setLoading(false);
       setRemovingId(null);
-      setJustRemovedId(null);
     }
   };
 
@@ -302,7 +307,7 @@ export function PlayerManagementDialog({
     <ResponsiveSettingsModal
       open={open}
       busy={loading || review.reviewing}
-      busyLabel={review.reviewing ? "Loading latest event…" : mode === 'add' || promotingId ? "Adding players & updating rounds…" : mode === 'substitute' ? "Substituting player…" : "Updating roster…"}
+      busyLabel={review.reviewing ? "Loading latest event…" : mode === 'add' ? "Adding players & updating rounds…" : mode === 'substitute' ? "Substituting player…" : "Updating roster…"}
       onOpenChange={(next) => { if (!next) handleClose(); }}
       title="Manage players"
       description="Handle arrivals, dropouts, and substitutes without losing completed play."
@@ -511,18 +516,13 @@ export function PlayerManagementDialog({
               <p className="text-xs text-muted-foreground">Waiting players are not included in the playing schedule. Add a player when a place is available.</p>
               {waitlistedPlayers.map((p, index) => <div key={p.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/30 p-3">
                 <span className="min-w-0 truncate text-sm">{index+1}. {resolveRRParticipant(p).name}</span>
-                <Button size="sm" variant="outline" busy={promotingId === p.id} disabled={actionBlocked || eventLocked || !p.player_id} onClick={async () => {
-                  if (savingRef.current || actionBlocked || eventLocked) return;
-                  savingRef.current = true;
-                  setPromotingId(p.id);
-                  setLoading(true);
-                  try {
-                    const added = await onAddPlayers([{ playerId: p.player_id }], false, scheduleVersion);
-                    if (added) toast.success("Player added to the roster");
-                  }
-                  catch (error) { setSaveError(roundRobinEditError(error)); }
-                  finally { savingRef.current = false; setLoading(false); setPromotingId(null); }
-                }}>{promotingId === p.id ? "Adding…" : "Add to roster"}</Button>
+                <Button size="sm" variant="outline" disabled={actionBlocked || eventLocked || !p.player_id} onClick={() => {
+                  if (!p.player_id || savingRef.current || actionBlocked || eventLocked) return;
+                  setAddPicks([{ id: p.player_id, full_name: resolveRRParticipant(p).name,
+                    display_name: p.profiles?.display_name ?? null, avatar_url: p.profiles?.avatar_url,
+                    gender: p.profiles?.gender }]);
+                  setMode("add");
+                }}>Add to roster</Button>
               </div>)}
             </div>}
 
@@ -646,6 +646,11 @@ export function PlayerManagementDialog({
               />
             </div>
 
+            {ratingEligible && addPicks.some(p => p.isGuest) && (
+              <p role="status" className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-sm">
+                Adding a guest will turn off PULSE Ratings for this event. Saved games stay in player history.
+              </p>
+            )}
             {addPicks.length > 0 && (
               <div className="rounded-xl border border-primary/20 bg-primary/[0.055] px-3.5 py-3">
                 <div className="flex items-center gap-2 text-sm font-semibold">
@@ -653,11 +658,24 @@ export function PlayerManagementDialog({
                   <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
                   <span className="text-primary tabular-nums">{activePlayers.length + addPicks.length} players</span>
                 </div>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  {hasSchedule
-                    ? <>Completed, scored, and live play stays untouched. Rebuilding begins with Round {adjustmentStart}, where game counts, rests, partners, and opponents adapt to the larger roster.</>
-                    : <>The roster updates now. You will review courts, rests, game totals, and fairness before generating the first schedule.</>}
-                </p>
+                <div aria-live="polite" className="mt-2 text-sm">
+                  {preview ? <>
+                    <div className="flex flex-wrap gap-x-3 gap-y-1 font-medium tabular-nums">
+                      <span>{preview.rounds} rounds</span>
+                      <span>{preview.games} {preview.equalGames ? "games each" : "game target"}</span>
+                    </div>
+                    <p className="mt-1 text-muted-foreground">
+                      {preview.firstRound
+                        ? <>First game in Round {preview.firstRound}. </>
+                        : <>Rotation starts in Round {adjustmentStart}. </>}
+                      {preview.note ?? (preview.rounds !== totalRounds
+                        ? `The event changes from ${totalRounds} to ${preview.rounds} rounds.`
+                        : "The total number of rounds stays the same.")}
+                    </p>
+                  </> : hasSchedule
+                    ? <>The host schedule will be checked before saving. Protected courts stay in place.</>
+                    : <>Review the courts and game counts when you generate the first schedule.</>}
+                </div>
               </div>
             )}
           </div>
@@ -681,7 +699,6 @@ export function PlayerManagementDialog({
                     const initials = rrParticipantInitials(resolved);
                     const isConfirming = confirmingRemoveId === p.id;
                     const isRemoving = removingId === p.id;
-                    const isJustRemoved = justRemovedId === p.id;
 
                     return (
                       <motion.div
@@ -689,11 +706,7 @@ export function PlayerManagementDialog({
                         layout
                         initial={{ opacity: 1, scale: 1 }}
                         animate={{
-                          opacity: isJustRemoved ? 0.5 : 1,
-                          scale: isJustRemoved ? 0.97 : 1,
-                          backgroundColor: isJustRemoved
-                            ? 'hsl(var(--destructive) / 0.12)'
-                            : isConfirming
+                          backgroundColor: isConfirming
                               ? 'hsl(var(--destructive) / 0.06)'
                               : 'hsl(var(--muted) / 0.4)',
                         }}
@@ -703,8 +716,7 @@ export function PlayerManagementDialog({
                           "relative flex flex-col gap-2 rounded-xl border p-3",
                           isConfirming
                             ? "border-destructive/40 shadow-sm"
-                            : "border-transparent",
-                          isJustRemoved && "border-destructive/50"
+                            : "border-transparent"
                         )}
                       >
                         <div className="flex items-center gap-2 min-w-0">
@@ -722,12 +734,7 @@ export function PlayerManagementDialog({
                           </div>
                         </div>
 
-                        {isJustRemoved ? (
-                          <div className="flex items-center gap-2 text-destructive text-sm font-semibold">
-                            <Ban className="h-4 w-4" />
-                            {draftOnly ? "Removed from roster" : "Removed from future rounds"}
-                          </div>
-                        ) : isConfirming ? (
+                        {isConfirming ? (
                           <div className="flex flex-col gap-2">
                             <p className="text-xs text-destructive font-medium">
                               Remove {name} from {draftOnly ? "the draft roster" : "future rounds"}?
