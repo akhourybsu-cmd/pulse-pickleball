@@ -20,6 +20,9 @@ export function PageHeader({ userId }: PageHeaderProps) {
   // Use the new real-time notifications hook
   const {
     notifications,
+    loading,
+    error,
+    refetch,
     unreadCount,
     markAsRead,
     markAllAsRead,
@@ -27,7 +30,7 @@ export function PageHeader({ userId }: PageHeaderProps) {
     clearAll,
     restoreNotification,
     groupedByTime,
-  } = useNotifications(userId, { showToasts: true });
+  } = useNotifications(userId, { onNavigate: navigate, loadDetails: isNotificationDrawerOpen });
 
   const handleSignOut = async () => {
     await supabase.auth.signOut();
@@ -70,7 +73,11 @@ export function PageHeader({ userId }: PageHeaderProps) {
       </div>
 
       <NotificationCenter
+        key={userId}
         isOpen={isNotificationDrawerOpen}
+        loading={loading}
+        error={error}
+        onRetry={refetch}
         notifications={notifications}
         unreadCount={unreadCount}
         groupedByTime={groupedByTime}

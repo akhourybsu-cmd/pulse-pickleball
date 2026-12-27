@@ -25,6 +25,8 @@ export function NotificationBell({ unreadCount, onOpen }: NotificationBellProps)
     <button
       onClick={onOpen}
       aria-label="Open notifications"
+      aria-haspopup="dialog"
+      aria-description={hasUnread ? `${unreadCount} unread` : undefined}
       className="pulse-dismiss relative grid h-11 w-11 place-items-center rounded-full hover:bg-white/10"
     >
       <Bell

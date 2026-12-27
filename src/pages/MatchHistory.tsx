@@ -43,6 +43,7 @@ import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
 import { PremiumMatchCard } from "@/components/matches/PremiumMatchCard";
 import { RoundRobinMatchGroup } from "@/components/matches/RoundRobinMatchGroup";
 import { cn } from "@/lib/utils";
+import { useRegisterActiveContext } from '@/contexts/ActiveViewContext';
 import { linkedHistoryMatch, matchHistoryPath } from '@/lib/navigation/matchLink';
 
 const issues = [
@@ -84,6 +85,7 @@ export default function MatchHistory() {
   const fromHistoryList = back.hasSource && back.to.split(/[?#]/)[0] === '/player/matches'
     && !new URLSearchParams(back.to.split('?')[1]).has('match');
   const linked = linkedHistoryMatch(linkedId, matches, pending);
+  useRegisterActiveContext([linked ? `match:${linked.match.match_id}` : null]);
   const linkForMatch = (id: string) => {
     const path = matchHistoryPath(id);
     const context = new URLSearchParams(params);

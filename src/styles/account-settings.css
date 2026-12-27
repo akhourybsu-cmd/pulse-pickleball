@@ -65,11 +65,26 @@
     @apply flex justify-end border-t border-border/40 pt-4;
   }
 
-  .account-privacy-option {
-    @apply flex items-start gap-3 rounded-xl border border-border/60 bg-background/40 p-3 transition-colors sm:p-4;
+  .account-alert-option {
+    @apply flex cursor-pointer items-center gap-3 px-4 py-4 first:rounded-t-2xl last:rounded-b-2xl motion-safe:transition-colors sm:px-6;
   }
 
-  .account-privacy-option:has([data-state="checked"]) {
+  .account-alert-option:not(:has(:disabled)):is(:active, :hover) {
+    @apply bg-primary/[0.06];
+  }
+
+  .account-alert-option:has(:disabled), .account-privacy-option:has(:disabled) { cursor: default; }
+  .account-alert-option:has(:focus-visible) { @apply ring-2 ring-inset ring-ring; }
+
+  .account-privacy-option {
+    @apply flex cursor-pointer items-start gap-3 rounded-xl border border-border/60 bg-background/40 p-3 motion-safe:transition-colors sm:p-4;
+  }
+
+  .account-privacy-option input {
+    @apply mt-0.5 h-4 w-4 shrink-0 cursor-[inherit] accent-primary;
+  }
+
+  .account-privacy-option:has(:checked) {
     @apply border-primary/50 bg-primary/[0.07];
   }
 

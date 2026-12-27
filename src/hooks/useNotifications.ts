@@ -3,6 +3,7 @@ import { withAuthDeadline } from '@/lib/authDeadline';
 import { useState, useEffect, useCallback, useRef, useId, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { notificationPath } from '@/lib/navigation/notificationLink';
 import { useActiveView } from "@/contexts/ActiveViewContext";
 
 export interface Notification {
@@ -37,6 +38,7 @@ export interface NotificationPreference {
 
 interface UseNotificationsOptions {
   showToasts?: boolean;
+  onNavigate?: (path: string) => void;
   categories?: string[];
   /** Fetch full notification rows only when their panel is visible. */
   loadDetails?: boolean;
@@ -50,6 +52,8 @@ export function useNotifications(
   const categoryKey = JSON.stringify([...(options.categories ?? [])].sort());
   const { isContextActive } = useActiveView();
   const channelId = useId();
+  const navigate = useRef(options.onNavigate);
+  navigate.current = options.onNavigate;
   const sequence = useRef(0);
   const scope = JSON.stringify([userId, categoryKey, loadDetails]);
   const currentScope = useRef(scope);
@@ -60,7 +64,11 @@ export function useNotifications(
     count: number;
   }>({ userId, rows: [], count: 0 });
   const [loading, setLoading] = useState(true);
-  const notifications = state.userId === userId ? state.rows : [];
+  const [failedScope, setFailedScope] = useState<string | null>(null);
+  const notifications = useMemo(
+    () => state.userId === userId ? state.rows : [],
+    [state.userId, state.rows, userId],
+  );
   const unreadCount = state.userId === userId ? state.count : 0;
   const fetchNotifications = useCallback(async () => {
     if (currentScope.current !== scope) return;
@@ -85,9 +93,12 @@ export function useNotifications(
     try {
       let rows: Notification[] = [];
       if (loadDetails) {
-        const { data, error } = await visible(selectNotifications())
-          .order("created_at", { ascending: false })
-          .limit(100);
+        const { data, error } = await withAuthDeadline(signal =>
+          visible(selectNotifications())
+            .order("created_at", { ascending: false })
+            .limit(100)
+            .abortSignal(signal));
+        if (currentScope.current !== scope || sequence.current !== request) return;
         if (error) throw error;
         rows = (data ?? []).map((n) => ({
           ...n,
@@ -99,13 +110,13 @@ export function useNotifications(
           .filter((n) => !n.read && isContextActive(n))
           .map((n) => n.id);
         if (ids.length) {
-          const { data: readRows, error: readError } = await supabase
+          const { data: readRows, error: readError } = await withAuthDeadline(signal => supabase
             .from("user_notifications")
             .update({ read: true })
             .eq("user_id", userId)
             .eq("read", false)
             .in("id", ids)
-            .select("id");
+            .select("id").abortSignal(signal));
           if (!readError) {
             const saved = new Set(readRows?.map((n) => n.id));
             rows = rows.map((n) =>
@@ -114,20 +125,90 @@ export function useNotifications(
           }
         }
       }
-      const { count, error } = await visible(selectNotifications(true)).eq(
-        "read",
-        false,
-      );
+      const { count, error } = await withAuthDeadline(signal =>
+        visible(selectNotifications(true)).eq("read", false).abortSignal(signal));
       if (error) throw error;
-      if (request === sequence.current && currentScope.current === scope)
+      if (request === sequence.current && currentScope.current === scope) {
         setState({ userId, rows, count: count ?? 0 });
+        setFailedScope(null);
+      }
     } catch (error) {
+      if (request !== sequence.current || currentScope.current !== scope) return;
+      setFailedScope(scope);
       console.error("Error fetching notifications:", error);
     } finally {
       if (request === sequence.current && currentScope.current === scope)
         setLoading(false);
     }
   }, [userId, categoryKey, isContextActive, loadDetails, scope]);
+  // Following a notification closes the sheet before the read receipt may
+  // finish. Refresh the current count, never the old panel or another user.
+  const latest = useRef({ userId, fetchNotifications });
+  latest.current = { userId, fetchNotifications };
+  const refetch = useCallback(() => {
+    if (currentScope.current !== scope) return Promise.resolve();
+    setLoading(true);
+    return fetchNotifications();
+  }, [fetchNotifications, scope]);
+  const change = useCallback(
+    async (
+      updates: { read?: boolean; dismissed_at?: string | null },
+      id?: string,
+      unreadOnly = false,
+    ) => {
+      if (!userId || latest.current.userId !== userId) return false;
+      try {
+        let query = supabase
+          .from("user_notifications")
+          .update(updates)
+          .eq("user_id", userId);
+        if (id) query = query.eq("id", id);
+        else {
+          const categories = JSON.parse(categoryKey) as string[];
+          query = query.is("dismissed_at", null)
+            .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`);
+          if (categories.length) query = query.in("category", categories);
+        }
+        if (unreadOnly) query = query.eq("read", false);
+        const { data, error } = await withAuthDeadline(signal => query.select("id").abortSignal(signal));
+        if (error) throw error;
+        if (id && !data?.length)
+          throw new Error("This notification is no longer available.");
+        if (latest.current.userId === userId) await latest.current.fetchNotifications();
+        return true;
+      } catch (error) {
+        // Dismiss, undo and bulk failures are shown inline in the open sheet.
+        // A linked read can fail after its destination has already opened.
+        if (id && updates.read && latest.current.userId === userId) {
+          toast.error("Couldn’t mark this notification as read.");
+        }
+        console.error(error);
+        return false;
+      }
+    },
+    [userId, categoryKey],
+  );
+  const markAsRead = useCallback(
+    (id: string) => change({ read: true }, id),
+    [change],
+  );
+  const markAllAsRead = useCallback(
+    () => change({ read: true }, undefined, true),
+    [change],
+  );
+  const deleteNotification = useCallback(
+    (id: string) => change({ dismissed_at: new Date().toISOString() }, id),
+    [change],
+  );
+  const clearAll = useCallback(
+    () => change({ dismissed_at: new Date().toISOString() }),
+    [change],
+  );
+  const restoreNotification = useCallback(
+    (notification: Notification) =>
+      change({ dismissed_at: null }, notification.id),
+    [change],
+  );
   useEffect(() => {
     setLoading(true);
     void fetchNotifications();
@@ -169,18 +250,22 @@ export function useNotifications(
               visible &&
               showToasts &&
               ["urgent", "high"].includes(n.priority)
-            )
+            ) {
+              const path = notificationPath(n.link, n.metadata);
               toast(n.title, {
                 description: n.message,
-                action: n.link
+                action: path && navigate.current
                   ? {
                       label: "View",
                       onClick: () => {
-                        window.location.href = n.link!;
+                        if (latest.current.userId !== userId) return;
+                        navigate.current?.(path);
+                        void markAsRead(n.id);
                       },
                     }
                   : undefined,
               });
+            }
             void fetchNotifications();
           }
         },
@@ -200,57 +285,8 @@ export function useNotifications(
     fetchNotifications,
     isContextActive,
     showToasts,
+    markAsRead,
   ]);
-  const change = useCallback(
-    async (
-      updates: { read?: boolean; dismissed_at?: string | null },
-      id?: string,
-      unreadOnly = false,
-    ) => {
-      if (!userId) return false;
-      try {
-        let query = supabase
-          .from("user_notifications")
-          .update(updates)
-          .eq("user_id", userId);
-        if (id) query = query.eq("id", id);
-        else query = query.is("dismissed_at", null);
-        if (unreadOnly) query = query.eq("read", false);
-        const { data, error } = await query.select("id");
-        if (error) throw error;
-        if (id && !data?.length)
-          throw new Error("This notification is no longer available.");
-        await fetchNotifications();
-        return true;
-      } catch (error) {
-        toast.error("Notification change was not saved. Please try again.");
-        console.error(error);
-        return false;
-      }
-    },
-    [userId, fetchNotifications],
-  );
-  const markAsRead = useCallback(
-    (id: string) => change({ read: true }, id),
-    [change],
-  );
-  const markAllAsRead = useCallback(
-    () => change({ read: true }, undefined, true),
-    [change],
-  );
-  const deleteNotification = useCallback(
-    (id: string) => change({ dismissed_at: new Date().toISOString() }, id),
-    [change],
-  );
-  const clearAll = useCallback(
-    () => change({ dismissed_at: new Date().toISOString() }),
-    [change],
-  );
-  const restoreNotification = useCallback(
-    (notification: Notification) =>
-      change({ dismissed_at: null }, notification.id),
-    [change],
-  );
   // Get notifications by category
   const getByCategory = useCallback(
     (category: string) => {
@@ -297,6 +333,7 @@ export function useNotifications(
   return {
     notifications,
     loading,
+    error: failedScope === scope,
     unreadCount,
     markAsRead,
     markAllAsRead,
@@ -305,7 +342,7 @@ export function useNotifications(
     restoreNotification,
     getByCategory,
     groupedByTime,
-    refetch: fetchNotifications,
+    refetch,
   };
 }
 

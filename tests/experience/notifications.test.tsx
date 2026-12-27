@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   active: vi.fn(),
   error: vi.fn(),
   toast: vi.fn(),
+  navigate: vi.fn(),
   channel: vi.fn(),
   remove: vi.fn(),
 }));
@@ -62,7 +63,7 @@ function InnerHarness({
   user?: string;
   categories?: string[];
 }) {
-  current = useNotifications(user, { categories });
+  current = useNotifications(user, { categories, onNavigate: mocks.navigate });
   prefs = useNotificationPreferences(user);
   return null;
 }
@@ -259,7 +260,13 @@ it("reports failed and zero-row mutations without pretending they succeeded", as
   });
   expect(current.unreadCount).toBe(1);
   expect(rows[0].dismissed_at).toBeNull();
-  expect(mocks.error).toHaveBeenCalled();
+  // The open panel reports dismissal failures inline. Linked reads can
+  // finish after navigating away, so only those need a toast.
+  expect(mocks.error).not.toHaveBeenCalled();
+  await act(async () => {
+    expect(await current.markAsRead("one")).toBe(false);
+  });
+  expect(mocks.error).toHaveBeenCalledTimes(1);
   fail = false;
   await act(async () => {
     expect(await current.markAsRead("missing")).toBe(false);
@@ -292,6 +299,61 @@ it("does not let callbacks from the previous account replace the new account fee
   await act(async () => {
     await oldRefetch();
   });
+  expect(current.loading).toBe(false);
   expect(current.notifications.map((n) => n.id)).toEqual(["other"]);
   expect(prefs.preferences).toEqual([]);
+});
+it("retries a failed load without showing a false empty inbox", async () => {
+  mocks.from.mockImplementationOnce(() => { throw new Error("Unavailable"); });
+  await mount();
+  expect(current.error).toBe(true);
+  expect(current.loading).toBe(false);
+  await act(async () => { await current.refetch(); });
+  expect(current.error).toBe(false);
+  expect(current.unreadCount).toBe(1);
+});
+
+it("keeps bulk changes within the account, expiration and category filters", async () => {
+  rows.push(
+    row("expired", { expires_at: "2000-01-01T00:00:00Z" }),
+    row("other", { user_id: "b" }),
+    row("chat", { category: "messages" }),
+  );
+  await mount({ categories: ["events"] });
+  await act(async () => {
+    expect(await current.markAllAsRead()).toBe(true);
+    expect(await current.clearAll()).toBe(true);
+  });
+  expect(rows[0].read).toBe(true);
+  expect(rows[0].dismissed_at).toBeTruthy();
+  expect(rows.slice(2).every(n => !n.read && !n.dismissed_at)).toBe(true);
+});
+
+async function receiveScore() {
+  const incoming = row("score", {
+    priority: "high", category: "matches",
+    link: "/player/matches?tab=pending", metadata: { match_id: "match-one" },
+  });
+  rows.push(incoming);
+  await act(async () => { listener({ eventType: "INSERT", new: incoming }); });
+  return { incoming, action: mocks.toast.mock.calls[0][1].action };
+}
+
+it("opens the exact score from a live alert and acknowledges just that update", async () => {
+  await mount();
+  const { incoming, action } = await receiveScore();
+  await act(async () => { action.onClick(); });
+  expect(mocks.navigate).toHaveBeenCalledWith("/player/matches?tab=pending&match=match-one");
+  expect(window.location.href).toBe("");
+  expect(incoming.read).toBe(true);
+  expect(rows[0].read).toBe(false);
+});
+
+it("ignores a stale live alert after switching accounts", async () => {
+  await mount();
+  const { incoming, action } = await receiveScore();
+  await act(async () => { renderer.update(<Harness user="b" />); });
+  await act(async () => { action.onClick(); });
+  expect(mocks.navigate).not.toHaveBeenCalled();
+  expect(incoming.read).toBe(false);
 });

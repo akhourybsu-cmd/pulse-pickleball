@@ -23,6 +23,7 @@ import { ActiveViewProvider } from "@/contexts/ActiveViewContext";
 
 import { AuthStateProvider, useAuthState } from "@/hooks/useAuthState";
 import { setPushNavigator, initNativePush } from "@/lib/push";
+import { notificationPath } from "@/lib/navigation/notificationLink";
 import { isSkillAssessmentEnabled } from "@/lib/skill/featureFlag";
 import { isTournamentsEnabled } from "@/lib/tournaments/featureFlag";
 import { AuthGuard, AdminGuard } from "@/components/guards";
@@ -74,6 +75,11 @@ const PickleballGuide = lazy(() => import("./pages/PickleballGuide"));
 function RedirectWithParams({ to }: { to: string }) {
   const location = useLocation();
   return <Navigate to={`${to}${location.search}${location.hash}`} replace />;
+}
+
+function MatchNotificationRedirect() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={notificationPath(pathname + search + hash) ?? "/player/matches"} replace />;
 }
 
 /**
@@ -781,6 +787,7 @@ const AppContent = () => {
           <Route path="/u/:handle" element={<AuthGuard><PlayerByHandle /></AuthGuard>} />
           <Route path="/profile/:userId" element={<ViewProfile />} />
           <Route path="/player/profile/:userId" element={<ViewProfile />} />
+          <Route path="/matches/:matchId" element={<MatchNotificationRedirect />} />
           {/* Match routes: legacy /match/* paths now redirect into the player shell */}
           {/* RedirectWithParams preserves ?onboarding=true and the #matchId hash
               that plain <Navigate> would drop. /match/pending keeps <Navigate>
