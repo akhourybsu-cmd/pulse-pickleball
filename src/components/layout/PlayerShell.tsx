@@ -246,6 +246,8 @@ function PlayerShellContent() {
   const {
     notifications,
     loading: notificationsLoading,
+    error: notificationsError,
+    refetch: retryNotifications,
     unreadCount,
     markAsRead,
     markAllAsRead,
@@ -253,7 +255,7 @@ function PlayerShellContent() {
     clearAll,
     restoreNotification,
     groupedByTime,
-  } = useNotifications(user?.id, { loadDetails: notificationPanel !== 'closed' });
+  } = useNotifications(user?.id, { loadDetails: notificationPanel !== 'closed', onNavigate: navigate });
 
   // Chats is a unified inbox: both direct and group unread messages surface
   // in the header and on the Social tab, backed by one shared provider each.
@@ -415,7 +417,10 @@ function PlayerShellContent() {
       {notificationPanel !== 'closed' && (
         <Suspense fallback={null}>
           <NotificationCenter
+            key={user?.id}
             isOpen={notificationPanel === 'open'}
+            error={notificationsError}
+            onRetry={retryNotifications}
             onClose={() => setNotificationPanel('closing')}
             onAfterClose={() => setNotificationPanel(state => state === 'closing' ? 'closed' : state)}
             notifications={notifications}

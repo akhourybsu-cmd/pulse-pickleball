@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useRef, useState, type MouseEvent } from "react";
+import { Link } from "react-router-dom";
+import { notificationPath } from "@/lib/navigation/notificationLink";
 import { formatDistanceToNow } from "date-fns";
-import { motion, useReducedMotion, useMotionValue, useTransform, PanInfo } from "framer-motion";
+import { motion, useReducedMotion, useMotionValue, useTransform } from "framer-motion";
 import {
   Trophy,
   Calendar,
@@ -13,6 +15,8 @@ import {
   AlertTriangle,
   X,
   ChevronRight,
+  ChevronDown,
+  Loader2,
   Clock,
   Star,
   MapPin,
@@ -24,20 +28,23 @@ import {
   Swords,
   Flag,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Paddle } from "@/components/layout/Paddle";
 import { cn } from "@/lib/utils";
 import type { Notification } from "@/hooks/useNotifications";
 
 interface NotificationItemProps {
   notification: Notification;
-  onSelect: (id: string) => void;
-  onDismiss: (id: string) => void;
+  onSelect: (notification: Notification, linked: boolean) => void;
+  onDismiss: (notification: Notification) => void;
+  dismissing?: boolean;
+  dismissDisabled?: boolean;
+  disabled?: boolean;
 }
 
 // Icon mapping for different notification types
 const typeIcons: Record<string, React.ElementType> = {
   // Match notifications
-  match_recorded: Target,
+  match_recorded: Paddle,
   match_verification_needed: AlertTriangle,
   match_verified: CheckCircle,
   match_contested: AlertTriangle,
@@ -100,6 +107,10 @@ const typeIcons: Record<string, React.ElementType> = {
   
   // Community notifications
   venue_address_live: CheckCircle,
+  friend_request_received: UserPlus,
+  friend_request_accepted: UserCheck,
+  direct_message: MessageCircle,
+  group_message: MessageCircle,
   group_post_new: MessageCircle,
   group_lfg_new: Users,
   group_lfg_joined: UserPlus,
@@ -113,135 +124,94 @@ const typeIcons: Record<string, React.ElementType> = {
   event_registration_confirmed: CheckCircle,
 };
 
-// Category colors for icon backgrounds. The `tournaments` category was
-// dropped during the player-only beta — any tournament notification still
-// in the DB falls back to the system color.
-const categoryColors: Record<string, string> = {
-  matches: "bg-blue-500/20 text-blue-500",
-  events: "bg-indigo-500/20 text-indigo-500",
-  community: "bg-green-500/20 text-green-500",
-  achievements: "bg-amber-500/20 text-amber-500",
-  system: "bg-muted text-muted-foreground",
-  bookings: "bg-purple-500/20 text-purple-500",
+const categoryIcons: Record<string, React.ElementType> = {
+  matches: Paddle, leagues: Trophy, messages: MessageCircle,
+  events: Calendar, community: Users, achievements: Star, bookings: MapPin,
 };
 
-// Priority border colors
-const priorityBorders: Record<string, string> = {
-  urgent: "border-l-4 border-l-destructive",
-  high: "border-l-4 border-l-primary",
-  normal: "border-l-4 border-l-transparent",
-  low: "border-l-4 border-l-transparent",
-};
+const SWIPE_THRESHOLD = 80;
 
-const SWIPE_THRESHOLD = 100;
-
-export function NotificationItem({ notification, onSelect, onDismiss }: NotificationItemProps) {
-  const [isDeleting, setIsDeleting] = useState(false);
+export function NotificationItem({ notification, onSelect, onDismiss, dismissing, dismissDisabled, disabled }: NotificationItemProps) {
+  const [expanded, setExpanded] = useState(false);
+  const dragged = useRef(false);
   const reduceMotion = useReducedMotion();
   const x = useMotionValue(0);
-  const opacity = useTransform(x, [-SWIPE_THRESHOLD, 0], [0.5, 1]);
-  const deleteOpacity = useTransform(x, [-SWIPE_THRESHOLD, -50, 0], [1, 0.5, 0]);
-  
-  const Icon = typeIcons[notification.notification_type] || Bell;
-  const timeAgo = formatDistanceToNow(new Date(notification.created_at), { addSuffix: true });
-  
-  const categoryColor = categoryColors[notification.category] || categoryColors.system;
-  const priorityBorder = priorityBorders[notification.priority] || priorityBorders.normal;
+  const reveal = useTransform(x, [-SWIPE_THRESHOLD, 0], [1, 0]);
+  const { category, notification_type, title, message, read, priority } = notification;
+  const Icon = typeIcons[notification_type] ?? categoryIcons[category] ?? Bell;
+  const date = new Date(notification.created_at);
+  const path = notificationPath(notification.link, notification.metadata);
 
-  const handleClick = () => {
-    onSelect(notification.id);
-  };
-
-  const handleDismiss = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setIsDeleting(true);
-    setTimeout(() => onDismiss(notification.id), reduceMotion ? 0 : 180);
-  };
-
-  const handleDragEnd = (event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
-    if (info.offset.x < -SWIPE_THRESHOLD) {
-      setIsDeleting(true);
-      setTimeout(() => onDismiss(notification.id), reduceMotion ? 0 : 180);
+  function activate(event: MouseEvent) {
+    if (disabled || (dragged.current && event.detail !== 0)) {
+      event.preventDefault();
+      return;
     }
-  };
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!path) setExpanded(value => !value);
+    onSelect(notification, !!path);
+  }
 
-  // Check if notification has an actionable link
-  const hasAction = !!notification.link;
+  const body = (
+    <>
+      <span className="notice-symbol" aria-hidden><Icon className="h-[18px] w-[18px]" /></span>
+      <span className="min-w-0">
+        {!read && <span className="sr-only">Unread. </span>}
+        <span className="notice-title">{title}</span>
+        <span className={cn("notice-message", !expanded && "line-clamp-2")}>{message}</span>
+        <span className="notice-meta">
+          {!read && <span className="notice-dot" aria-hidden />}
+          {Number.isFinite(date.getTime()) && (
+            <time dateTime={notification.created_at}>
+              {expanded ? date.toLocaleString() : formatDistanceToNow(date, { addSuffix: true })}
+            </time>
+          )}
+          {path ? <ChevronRight aria-hidden /> : <ChevronDown aria-hidden className={expanded ? "rotate-180" : ""} />}
+        </span>
+      </span>
+    </>
+  );
 
   return (
-    <div className="relative overflow-hidden">
-      {/* Delete indicator (revealed on swipe) */}
-      <motion.div 
-        className="absolute inset-y-0 right-0 flex items-center justify-end px-4 bg-destructive"
-        style={{ opacity: deleteOpacity }}
-      >
-        <X className="h-5 w-5 text-destructive-foreground" />
+    <div className="notice-row" data-category={category} data-read={read} data-priority={priority}>
+      <motion.div className="notice-swipe" aria-hidden style={{ opacity: reveal }}>
+        <X className="h-5 w-5" />
       </motion.div>
-      
       <motion.div
-        drag="x"
-        dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={0.1}
-        onDragEnd={handleDragEnd}
-        style={{ x, opacity }}
-        animate={isDeleting ? { x: -300, opacity: 0 } : {}}
-        transition={{ duration: reduceMotion ? 0 : 0.18 }}
-        onClick={handleClick}
-        className={cn(
-          "relative flex items-start gap-3 p-3 rounded-lg cursor-pointer motion-safe:transition-colors",
-          "hover:bg-accent/50 active:bg-accent/70 bg-background",
-          priorityBorder,
-          !notification.read && "bg-accent/30"
-        )}
+        className="notice-content"
+        drag={dismissDisabled ? false : "x"}
+        dragConstraints={{ left: -SWIPE_THRESHOLD, right: 0 }}
+        dragElastic={0.05}
+        dragMomentum={false}
+        dragSnapToOrigin
+        style={{ x }}
+        transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 38 }}
+        onPointerDownCapture={() => { dragged.current = false; }}
+        onDragStart={() => { dragged.current = true; }}
+        onDragEnd={(_, { offset }) => {
+          if (offset.x <= -SWIPE_THRESHOLD && Math.abs(offset.x) > Math.abs(offset.y)) onDismiss(notification);
+        }}
       >
-        {/* Icon */}
-        <div className={cn(
-          "flex-shrink-0 w-10 h-10 rounded-full flex items-center justify-center",
-          categoryColor
-        )}>
-          <Icon className="w-5 h-5" />
-        </div>
-
-        {/* Content */}
-        <div className="flex-1 min-w-0 pr-8">
-          <div className="flex items-start justify-between gap-2">
-            <p className={cn(
-              "text-sm font-medium leading-tight",
-              !notification.read && "text-foreground",
-              notification.read && "text-muted-foreground"
-            )}>
-              {notification.title}
-            </p>
-            {!notification.read && (
-              <span className="flex-shrink-0 w-2 h-2 rounded-full bg-primary mt-1.5" />
-            )}
-          </div>
-          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-            {notification.message}
-          </p>
-          <p className="text-[10px] text-muted-foreground/70 mt-1">
-            {timeAgo}
-          </p>
-        </div>
-
-        {/* Right side: Chevron for actionable + Delete button */}
-        <div className="absolute right-2 top-3 flex items-center gap-1">
-          {/* Delete button - always visible on mobile, hover on desktop */}
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 opacity-50 hover:opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 motion-safe:transition-opacity"
-            onClick={handleDismiss}
-          >
-            <X className="h-3.5 w-3.5" />
-            <span className="sr-only">Dismiss</span>
-          </Button>
-          
-          {/* Chevron indicator for actionable notifications */}
-          {hasAction && (
-            <ChevronRight className="h-4 w-4 text-muted-foreground/50" />
-          )}
-        </div>
+        {path ? (
+          <Link to={path} draggable={false} className="notice-open" aria-disabled={disabled} onClick={activate}>
+            {body}
+          </Link>
+        ) : (
+          <button type="button" className="notice-open" disabled={disabled} aria-expanded={expanded} onClick={activate}>
+            {body}
+          </button>
+        )}
+        <button
+          type="button"
+          className="notice-dismiss"
+          aria-label={`Dismiss ${title}`}
+          disabled={dismissDisabled}
+          onClick={event => {
+            if (!dragged.current || event.detail === 0) onDismiss(notification);
+          }}
+        >
+          {dismissing ? <Loader2 className="motion-safe:animate-spin" aria-hidden /> : <X aria-hidden />}
+        </button>
       </motion.div>
     </div>
   );

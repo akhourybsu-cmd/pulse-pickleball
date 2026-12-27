@@ -1,7 +1,7 @@
 import { withAuthDeadline } from "@/lib/authDeadline";
 import { AccountPageHeader } from "@/components/profile/AccountPageHeader";
 import { useAuthState } from "@/hooks/useAuthState";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -26,13 +26,12 @@ import {
   ChevronRight,
   Send,
   Loader2,
+  type LucideIcon,
 } from "lucide-react";
 import { useNotificationPreferences } from "@/hooks/useNotifications";
 import { usePushSubscription } from "@/hooks/usePushSubscription";
 import { useMessagingPrivacy } from "@/hooks/useMessagingSafety";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
 const categoryConfig = [
@@ -64,7 +63,7 @@ const categoryConfig = [
   {
     id: "community",
     label: "Community",
-    description: "Group posts, comments, and LFG alerts",
+    description: "Group posts, comments and requests to play",
     icon: Users,
   },
   {
@@ -142,42 +141,52 @@ export default function NotificationSettings() {
             </p>
           )}
           <Card data-account-card className="divide-y divide-border/40">
-            {categoryConfig.map((cat) => {
-              const Icon = cat.icon;
-              const enabled = isEnabled(cat.id);
-
-              return (
-                <div
-                  key={cat.id}
-                  className="flex items-center justify-between gap-4 p-4 sm:px-6"
-                >
-                  <div className="flex min-w-0 items-start gap-3">
-                    <div className="account-setting-icon">
-                      <Icon className="h-[18px] w-[18px]" aria-hidden />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-semibold">{cat.label}</h3>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                        {cat.description}
-                      </p>
-                    </div>
-                  </div>
-                  <Switch
-                    checked={enabled}
-                    disabled={saving || error || !user}
-                    aria-label={cat.label + " notifications"}
-                    onCheckedChange={(checked) =>
-                      updatePreference(cat.id, { in_app_enabled: checked })
-                    }
-                  />
-                </div>
-              );
-            })}
+            {categoryConfig.map(cat => (
+              <NotificationSwitch
+                key={cat.id}
+                icon={cat.icon}
+                title={cat.label}
+                description={cat.description}
+                name={cat.label + " notifications"}
+                checked={isEnabled(cat.id)}
+                disabled={saving || error || !user}
+                onChange={checked => void updatePreference(cat.id, { in_app_enabled: checked })}
+              />
+            ))}
           </Card>
         </section>
         <TestNotificationCard push={push} />
       </div>
     </div>
+  );
+}
+
+function NotificationSwitch({
+  icon: Icon, title, description, name, checked, disabled, onChange,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  name: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <label className="account-alert-option" htmlFor={id}>
+      <span className="account-setting-icon">
+        <Icon className="h-[18px] w-[18px]" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-semibold">{title}</span>
+        <span id={id + "-hint"} className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+          {description}
+        </span>
+      </span>
+      <Switch id={id} aria-label={name} aria-describedby={id + "-hint"}
+        checked={checked} disabled={disabled} onCheckedChange={onChange} />
+    </label>
   );
 }
 
@@ -207,39 +216,21 @@ function BrowserPushCard({
 
   return (
     <Card data-account-card>
-      <CardHeader className="pb-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-3">
-            <div className="account-setting-icon">
-              <BellRing className="h-[18px] w-[18px]" aria-hidden />
-            </div>
-            <div>
-              <CardTitle className="text-base">
-                Mobile push notifications
-              </CardTitle>
-              {error && (
-                <p role="alert" className="text-xs">
-                  {error}{" "}
-                  <Button variant="link" onClick={() => void refresh()}>
-                    Try again
-                  </Button>
-                </p>
-              )}
-              <CardDescription className="mt-1 text-xs leading-relaxed">
-                {helper}
-              </CardDescription>
-            </div>
-          </div>
-          <Switch
-            aria-label="Mobile push notifications"
-            checked={enabled}
-            disabled={disabledControl}
-            onCheckedChange={(checked) => {
-              void (checked ? enable() : disable());
-            }}
-          />
-        </div>
-      </CardHeader>
+      <NotificationSwitch
+        icon={BellRing}
+        title="Mobile push notifications"
+        name="Mobile push notifications"
+        description={helper}
+        checked={enabled}
+        disabled={disabledControl}
+        onChange={checked => void (checked ? enable() : disable())}
+      />
+      {error && (
+        <p role="alert" className="px-4 pb-3 text-sm">
+          {error}{" "}
+          <Button variant="link" onClick={() => void refresh()}>Try again</Button>
+        </p>
+      )}
     </Card>
   );
 }
@@ -423,7 +414,7 @@ function TestNotificationCard({
       <CardContent data-account-content>
         <Button
           onClick={handleSend}
-          disabled={sending || pushBusy || !supported || isPreview}
+          disabled={sending || pushBusy || !supported || isPreview || !user || state === "denied" || state === "loading"}
           className="w-full"
         >
           {sending ? (
@@ -486,36 +477,32 @@ function MessagingPrivacyCard() {
             </Button>
           </p>
         )}
-        <RadioGroup
-          value={privacy}
-          onValueChange={(v) => update(v as any)}
+        <fieldset
+          aria-label="Who can message me"
           disabled={loading || saving || error}
-          className="gap-2"
+          className="grid min-w-0 gap-2"
         >
-          <div className="account-privacy-option">
-            <RadioGroupItem
-              value="friends"
-              id="dm-friends"
-              className="mt-0.5"
-            />
-            <Label htmlFor="dm-friends" className="flex-1 cursor-pointer">
-              <div className="text-sm font-medium">Friends only</div>
-              <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          <label className="account-privacy-option">
+            <input type="radio" name="dm-privacy" value="friends" checked={privacy === "friends"}
+              onChange={() => void update("friends")} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">Friends only</span>
+              <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
                 Recommended. Only approved friends can DM you.
-              </div>
-            </Label>
-          </div>
-          <div className="account-privacy-option">
-            <RadioGroupItem value="nobody" id="dm-nobody" className="mt-0.5" />
-            <Label htmlFor="dm-nobody" className="flex-1 cursor-pointer">
-              <div className="text-sm font-medium">Nobody</div>
-              <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                No one can start a new DM with you. Existing threads stay
-                visible.
-              </div>
-            </Label>
-          </div>
-        </RadioGroup>
+              </span>
+            </span>
+          </label>
+          <label className="account-privacy-option">
+            <input type="radio" name="dm-privacy" value="nobody" checked={privacy === "nobody"}
+              onChange={() => void update("nobody")} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">Nobody</span>
+              <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                No one can start a new DM with you. Existing threads stay visible.
+              </span>
+            </span>
+          </label>
+        </fieldset>
       </CardContent>
     </Card>
   );

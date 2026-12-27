@@ -64,6 +64,8 @@ export function ActiveViewProvider({ children }: { children: React.ReactNode }) 
     const push = (prefix: string, value: unknown) => {
       if (typeof value === 'string' && value) candidates.push(`${prefix}:${value}`);
     };
+    // The match list and every score share the same pathname.
+    push('match', meta.match_id);
     push('conversation', meta.conversation_id);
     push('group', meta.group_id ?? meta.group);
     push('event', n.event_id ?? meta.event_id);
