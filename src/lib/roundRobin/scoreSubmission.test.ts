@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { scoreSubmission, scoreValidation } from "./scoreSubmission";
+import { courtReviewKey, currentCourtDrafts, scoreSubmission, scoreValidation } from "./scoreSubmission";
 
 const court = {
   id: "game", round_no: 1, court_no: 2, match_id: null, team1_score: null, team2_score: null,
@@ -7,6 +7,18 @@ const court = {
 };
 
 describe("round robin score submission", () => {
+  it("keeps a score in progress only on unchanged courts across a new schedule version", () => {
+    const other = { ...court, id: "other", court_no: 1 };
+    const one = { courtKey: courtReviewKey(court), team1_score: 11, team2_score: 0 };
+    const drafts = { game: one, other: { courtKey: courtReviewKey(other), team1_score: 15 } };
+    expect(currentCourtDrafts(drafts, [court, { ...other, b2_guest_id: "replacement" }])).toEqual({ game: one });
+    expect(scoreSubmission(court, 8, one.team1_score, one.team2_score)).toMatchObject({ p_expected_schedule_version: 8 });
+    for (const changed of [{ team2_score: 4 }, { match_id: "saved" }, { round_no: 3 }, { abandoned: true },
+      { a1_player_id: "sub" }, { b2_guest_id: null, b2_player_id: "profile" }]) {
+      expect(currentCourtDrafts(drafts, [{ ...court, ...changed }])).toEqual({});
+    }
+  });
+
   it("distinguishes an empty field from a shutout", () => {
     expect(scoreValidation("", 11)).toEqual({ valid: false, message: null });
     expect(scoreValidation(11, undefined)).toEqual({ valid: false, message: null });

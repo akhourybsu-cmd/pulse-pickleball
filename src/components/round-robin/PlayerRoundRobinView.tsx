@@ -90,11 +90,15 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
 
   const myIds = new Set(userId ? [userId, ...players.filter(p => p.guest_linked_user_id === userId).map(p => p.player_id)] : []);
   const myRoster = players.filter(player => myIds.has(player.player_id));
-  const waitlisted = !myRoster.some(player => player.rosterStatus === "active") &&
-    myRoster.some(player => player.rosterStatus === "waitlisted");
-  const { current: myMatch, next: nextMatch, onTeamA, resting } = playerRoundFocus(
-    schedule, waitlisted ? new Set<string>() : myIds, event.current_round || 1,
-  );
+  const activePlayer = myRoster.some(player => player.rosterStatus === "active");
+  const focus = playerRoundFocus(schedule, myIds, event.current_round || 1);
+  // A single-round sub can be on the waiting list for a permanent place.
+  // Only an explicit current court overrides their waiting state.
+  const playingNow = event.status === "live" && focus.current && !focus.resting && !focus.current.abandoned;
+  const waitlisted = !activePlayer && !playingNow && myRoster.some(player => player.rosterStatus === "waitlisted");
+  const outOfRotation = !activePlayer && !waitlisted && myRoster.length > 0;
+  const { current: myMatch, next: nextMatch, onTeamA, resting } = waitlisted
+    ? { current: undefined, next: undefined, onTeamA: false, resting: false } : focus;
   const { viewedRound, viewRound } = useRoundSelection(event.id, event.current_round || 1, roundNumbers);
   const canWithdraw = event.status === "draft" && !event.voided && !event.venue_id && !waitlisted &&
     userId && userId !== event.organizer_id && myRoster.some(player => player.rosterStatus === "active") &&
@@ -143,7 +147,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
             <EventTabs value={activeView} playerHome playerCount={players.filter(p => p.rosterStatus === "active").length} />
 
             <TabsContent value="court" className="rr-courtside-panel">
-              <PlayerEventBriefing waitlisted={waitlisted} status={event.voided ? "voided" : event.status} round={event.current_round || 1} totalRounds={event.num_rounds}
+              <PlayerEventBriefing waitlisted={waitlisted} outOfRotation={outOfRotation && !nextMatch} status={event.voided ? "voided" : event.status} round={event.current_round || 1} totalRounds={event.num_rounds}
                 court={myMatch && !resting ? myMatch.court_no : undefined} resting={resting}
                 completedMatch={myMatch?.completed} wins={myStats?.wins} gamesPlayed={myStats?.gamesPlayed}
                 resolvedLabel={myMatch ? resolvedMatchLabel(myMatch) : null}

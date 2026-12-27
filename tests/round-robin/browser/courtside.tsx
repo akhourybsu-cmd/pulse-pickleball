@@ -81,6 +81,18 @@ async function exercise() {
   bounds(".rr-player-mission");
   bounds(".rr-match-court");
 
+  let opened = 0;
+  await mount(<div className="rr-event-page"><PlayerEventBriefing status="live" round={2} totalRounds={8}
+    next={{ round: 4, court: 18 }} onExplore={(_, round) => { opened = round ?? 0; }} /></div>);
+  bounds(".rr-player-mission");
+  get('[aria-label="View round 4, court 18"]').click();
+  if (opened !== 4) throw Error("Late arrival opened the wrong round");
+
+  await mount(<div className="rr-event-page"><PlayerEventBriefing status="live" round={4} totalRounds={8} court={18}
+    outOfRotation team={court.team1} opponents={court.team2} onExplore={noop} /></div>);
+  bounds(".rr-match-court");
+  if (!get(".rr-mission-heading").textContent?.includes("Finish this game")) throw Error("Lost the last assignment");
+
   await mount(<Scorer />);
   get(".rr-command-launch").click();
   await pause(350);

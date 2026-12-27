@@ -16,10 +16,13 @@ beforeAll(async () => {
     CREATE TABLE profiles(id uuid PRIMARY KEY,gender text,display_name text,full_name text);
     CREATE TABLE guest_players(id uuid PRIMARY KEY,linked_user_id uuid);
     CREATE TABLE round_robin_events(id uuid PRIMARY KEY,organizer_id uuid,status round_robin_status DEFAULT 'draft',voided boolean DEFAULT false,
-      schedule_version integer DEFAULT 0,
+      schedule_version integer DEFAULT 0,current_round integer DEFAULT 1,
       registration_mode text DEFAULT 'open_registration',is_published boolean DEFAULT true,invite_code text,registration_deadline timestamptz,
       venue_id uuid,group_id uuid,group_visibility text DEFAULT 'personal',date date DEFAULT CURRENT_DATE,start_time time,name text DEFAULT 'Friday Lights',
       location text,notes text,format text DEFAULT 'open',num_courts integer DEFAULT 4,num_rounds integer DEFAULT 5,max_players integer DEFAULT 4);
+    CREATE TABLE round_robin_schedule(event_id uuid,round_no integer,is_bye boolean DEFAULT false,abandoned boolean DEFAULT false,
+      voided_at timestamptz,superseded_by_schedule_id uuid,a1_player_id uuid,a2_player_id uuid,b1_player_id uuid,b2_player_id uuid,
+      a1_guest_id uuid,a2_guest_id uuid,b1_guest_id uuid,b2_guest_id uuid);
     CREATE TABLE round_robin_players(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),event_id uuid,player_id uuid,guest_player_id uuid,
       withdrawn_at timestamptz, withdrawal_reason text,
       registration_status text DEFAULT 'confirmed',active boolean DEFAULT true,status rr_participant_status DEFAULT 'active',joined_at timestamptz DEFAULT now(),
@@ -47,10 +50,13 @@ beforeAll(async () => {
   const guestMigration = readFileSync('supabase/migrations/20261003181000_guest_registration_links.sql', 'utf8');
   await db.exec(guestMigration);
   await db.exec(guestMigration);
+  const access = readFileSync('supabase/migrations/20261229121000_round_robin_current_court_read.sql', 'utf8');
+  await db.exec(access);
+  await db.exec(access);
   await db.exec('CREATE TRIGGER rr_events_invite_code_trigger BEFORE INSERT OR UPDATE OF registration_mode ON round_robin_events FOR EACH ROW EXECUTE FUNCTION rr_events_set_invite_code()');
 }, 30_000);
 beforeEach(async () => {
-  await db.exec('RESET ROLE; TRUNCATE guest_players;');
+  await db.exec('RESET ROLE; TRUNCATE guest_players,round_robin_schedule;');
   await db.exec("RESET ROLE; SELECT set_config('test.uid','',false); SELECT set_config('test.mfa','true',false); TRUNCATE round_robin_events,round_robin_players,profiles,venue_round_robin_links,group_events,group_event_rsvps;");
   await db.query("INSERT INTO round_robin_events(id,organizer_id) VALUES($1,$2)", [event, owner]);
   await db.query("INSERT INTO profiles(id,display_name,gender) VALUES($1,'Host','male'),($2,'New Player','female')", [owner, player]);
@@ -59,6 +65,49 @@ afterAll(async () => { await db?.close(); });
 async function asUser(user: string | null = player) { await db.query("SELECT set_config('test.uid',$1,false)", [user ?? ""]); await db.exec(`SET ROLE ${user ? "authenticated" : "anon"}`); }
 async function preview(code?: string) { return (await db.query<{ entry: Record<string, unknown> | null }>("SELECT get_round_robin_entry($1,$2) entry", [event, code ?? null])).rows[0].entry; }
 async function join(code?: string) { return (await db.query<{ result: Record<string, unknown> }>("SELECT join_round_robin_event($1,$2) result", [event, code ?? null])).rows[0].result; }
+
+it("gives a substitute read-only access to the assigned private event just for their live round", async () => {
+  await db.exec("BEGIN");
+  try {
+    await db.exec(`
+      ALTER TABLE round_robin_events ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE round_robin_players ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE round_robin_schedule ENABLE ROW LEVEL SECURITY;
+      GRANT SELECT ON round_robin_events,round_robin_players,round_robin_schedule TO authenticated;
+      UPDATE round_robin_events SET status='live',registration_mode='immediate',is_published=false;
+      INSERT INTO round_robin_players(event_id,player_id) VALUES('${event}','${owner}');
+      INSERT INTO round_robin_schedule(event_id,round_no,a1_player_id) VALUES('${event}',1,'${player}');
+    `);
+    const canRead = async (allowed: boolean) => {
+      for (const table of ["round_robin_events","round_robin_schedule","round_robin_players","my_round_robin_registrations(false)"]) {
+        expect((await db.query("SELECT * FROM " + table)).rows, table).toHaveLength(allowed ? 1 : 0);
+      }
+      expect(!!(await preview())?.can_open).toBe(allowed);
+    };
+    await asUser(id(99));
+    await canRead(false);
+    await asUser();
+    await canRead(true);
+    expect((await db.query("SELECT can_manage_round_robin($1,$2) AS host", [event,player])).rows[0].host).toBe(false);
+    await db.exec("RESET ROLE; UPDATE round_robin_events SET current_round=2");
+    await asUser();
+    await canRead(false);
+    await db.exec(`RESET ROLE; UPDATE round_robin_events SET current_round=1;
+      INSERT INTO guest_players VALUES('${id(50)}','${player}');
+      UPDATE round_robin_schedule SET a1_player_id=NULL,b2_guest_id='${id(50)}'`);
+    await asUser();
+    await canRead(true);
+    for (const update of ["is_bye=true", "abandoned=true", "voided_at=now()", "superseded_by_schedule_id=gen_random_uuid()"]) {
+      await db.exec("RESET ROLE; SAVEPOINT before_edit; UPDATE round_robin_schedule SET " + update);
+      await asUser();
+      await canRead(false);
+      await db.exec("ROLLBACK TO SAVEPOINT before_edit");
+    }
+    await db.exec("RESET ROLE; SELECT set_config('test.mfa','false',false)");
+    await asUser();
+    await canRead(false);
+  } finally { await db.exec("ROLLBACK"); }
+});
 
 it("lets a signed-out visitor read only the shared summary, then requires authentication to register", async () => {
   await asUser(null);

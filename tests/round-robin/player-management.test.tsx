@@ -70,6 +70,39 @@ it('leaves failed substitutions ready to retry without a success animation',asyn
   expect(button('Substitute Player').props.disabled).toBe(true);
   expect(text(root.root)).toContain('Review latest');
 });
+it('previews a promotion before committing and keeps balancing consent specific to this selection', async () => {
+  const waiting = { ...props.players[5], active: false, registration_status: "waitlisted" };
+  const preview = vi.fn().mockReturnValue({ games: 4, rounds: 8, equalGames: true, firstRound: 5 });
+  await act(async () => {
+    root = create(<PlayerManagementDialog {...props} scheduleVersion={6} equalGames previewAdditions={preview}
+      players={[...props.players.slice(0, 5), waiting]} />);
+  });
+  await act(async () => button("Add to roster").props.onClick());
+  expect(props.onAddPlayers).not.toHaveBeenCalled();
+  expect(text(root.root)).toContain("First game in Round 5");
+  expect(text(root.root)).toContain("4 games each");
+  const checkbox = () => root.root.findAllByType("input").find(i => i.props.type === "checkbox")!;
+  await act(async () => checkbox().props.onChange({ target: { checked: true } }));
+  await act(async () => button("Add Player").props.onClick());
+  expect(props.onAddPlayers).toHaveBeenCalledWith([expect.objectContaining({ playerId: "p5" })], true, 6);
+  await act(async () => root.root.findAllByType("button").find(b => text(b).includes("Add player"))!.props.onClick());
+  expect(checkbox().props.checked).toBe(false);
+});
+
+it('allows a draft to drop below four without offering schedule actions', async () => {
+  await act(async () => {
+    root = create(<PlayerManagementDialog {...props} eventStatus="draft" currentRound={null}
+      players={props.players.slice(0, 4)} schedule={[]} hasSchedule={false} equalGames />);
+  });
+  const remove = root.root.findAllByType("button").find(b => text(b).includes("Remove from roster"))!;
+  expect(remove.props.disabled).toBeFalsy();
+  await act(async () => remove.props.onClick());
+  expect(text(root.root)).not.toContain("Allow balanced games");
+  await act(async () => button("Remove from roster").props.onClick());
+  await act(async () => button("Remove").props.onClick());
+  expect(props.onMarkInactive).toHaveBeenCalledWith("r0", false, 0);
+});
+
 it('keeps the balanced fallback opt-in and sends it only when checked',async()=>{
   await act(async()=>{root=create(<PlayerManagementDialog {...props} equalGames />)});
   await act(async()=>root.root.findAllByType('button').find(b=>text(b).includes('Substitute player'))!.props.onClick());
