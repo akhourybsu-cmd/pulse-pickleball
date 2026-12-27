@@ -27,6 +27,7 @@ export function useGroupDetail(groupId: string | undefined, verifyMembership = f
     queryKey: [...GROUP_DETAIL_KEY(groupId), user?.id],
     enabled: !!groupId && !!user,
     staleTime: verifyMembership ? 0 : 60 * 1000,
+    refetchOnWindowFocus: verifyMembership,
     refetchOnMount: verifyMembership ? 'always' : true,
     queryFn: async () => {
       if (!user) throw new Error('not-authenticated');

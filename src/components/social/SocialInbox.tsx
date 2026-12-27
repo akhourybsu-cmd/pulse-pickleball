@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { isToday, isThisWeek } from 'date-fns';
-import { AlertCircle, ArrowUpRight, CheckCheck, UsersRound, Loader2, MessageCircle, PenSquare, RefreshCw, Search, UserPlus, Users, type LucideIcon } from 'lucide-react';
+import { GroupNotificationSettingsSheet } from '@/components/community/GroupNotificationSettingsSheet';
+import { JoinCircleDialog } from './JoinCircleDialog';
+import { Link2, AlertCircle, ArrowUpRight, CheckCheck, UsersRound, Loader2, MessageCircle, PenSquare, RefreshCw, Search, UserPlus, Users, type LucideIcon } from 'lucide-react';
 import { useDialogSelection } from '@/components/ui/use-dialog-selection';
 import { Button } from '@/components/ui/button';
 import { SearchField } from '@/components/ui/search-field';
@@ -26,6 +28,8 @@ export function SocialInbox() {
   const circles = filter === 'circles';
   const requestedShown = Number(params.get('shown'));
   const shown = Number.isSafeInteger(requestedShown) && requestedShown >= PAGE_SIZE ? Math.min(requestedShown, 10000) : PAGE_SIZE;
+  const [settings, setSettings] = useState<SocialConversation | null>(null);
+  const [joining, setJoining] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const composeButtonRef = useRef<HTMLButtonElement>(null);
   const { selected: leaving, displayed: leavingChat, select: setLeaving, afterClose } = useDialogSelection<SocialConversation>();
@@ -73,14 +77,16 @@ export function SocialInbox() {
     <div className="grid min-w-0 gap-2 lg:grid-cols-[minmax(0,1fr)_17rem] lg:gap-5">
       <aside aria-label="Connections" className="grid auto-cols-fr grid-flow-col gap-1.5 sm:flex sm:flex-wrap sm:gap-2 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1 lg:flex-col lg:self-start lg:border-l lg:border-border/70 lg:pl-4">
         <h2 className="hidden px-3 pb-1 pt-2 text-sm font-semibold lg:block">Connections</h2>
-        <QuickLink icon={UserPlus} label="Find players" accent onClick={() => navigate('/player/friends?connect=1')} />
-        {pendingRequests.length > 0 && <QuickLink icon={Users} label={`${pendingRequests.length} friend ${pendingRequests.length === 1 ? 'request' : 'requests'}`} onClick={() => navigate('/player/friends?tab=requests')} />}
+        {circles ? <QuickLink icon={Link2} label="Join with link" accent onClick={() => setJoining(true)} />
+          : <QuickLink icon={UserPlus} label="Find players" accent onClick={() => navigate('/player/friends?connect=1')} />}
+        {!circles && pendingRequests.length > 0 && <QuickLink icon={Users} label={`${pendingRequests.length} friend ${pendingRequests.length === 1 ? 'request' : 'requests'}`} onClick={() => navigate('/player/friends?tab=requests')} />}
         <QuickLink icon={UsersRound} label="Communities" onClick={() => navigate('/player/community')} />
       </aside>
+      <JoinCircleDialog open={joining && circles} onOpenChange={setJoining} />
       <section aria-labelledby="social-inbox-title" className="min-w-0 lg:col-start-1 lg:row-start-1">
         <div className="space-y-1.5 pt-1 lg:space-y-2.5 lg:pt-0">
           <h2 id="social-inbox-title" className="sr-only font-display text-xl font-semibold tracking-tight lg:not-sr-only">{circles ? "Your circles" : "Inbox"}</h2>
-          {circles && <p className="px-1 pb-1.5 text-sm leading-5 text-muted-foreground">Private group chats for your pickleball friends.</p>}
+          {circles && <p className="px-1 pb-1.5 text-sm leading-5 text-muted-foreground">Private group chats for your pickleball crew.</p>}
           <div className="flex items-center gap-2.5">
             <SearchField value={query} onValueChange={value => change({ query: value })} placeholder={circles ? "Search circles" : "Search chats"} aria-label={circles ? "Search circles" : "Search chats"}
               containerClassName="min-w-0 flex-1" className="h-11 rounded-full border-transparent bg-muted/75 text-base shadow-none sm:text-sm" />
@@ -109,12 +115,12 @@ export function SocialInbox() {
           </div> : error && !conversations.length ? null : !visible.length ? (
             <SocialEmptyState icon={filter === 'unread' && !query ? CheckCheck : filtered ? Search : MessageCircle}
               title={query.trim() ? 'No matching conversations' : circles ? "Start your first circle" : filter === 'unread' ? "You're all caught up" : filtered ? 'No chats in this view' : 'No conversations yet'}
-              description={query.trim() ? 'Try a name or words from the latest message.' : circles ? 'Tap New circle, name your chat and choose two or more friends.' : filter === 'unread' ? 'New messages will appear here.' : filtered ? 'Switch to All to see your conversations.' : 'Message a friend or tap New circle for a group chat.'}
+              description={query.trim() ? 'Try a name or words from the latest message.' : circles ? 'Name your chat, then invite players by link or QR code. You can add friends directly too.' : filter === 'unread' ? 'New messages will appear here.' : filtered ? 'Switch to All to see your conversations.' : 'Message a friend or tap New circle for a group chat.'}
               action={circles ? (query && <Button variant="outline" className="min-h-11 rounded-xl" onClick={() => change({ query: "" })}>Clear search</Button>) : filtered ? <Button variant="outline" className="min-h-11 rounded-xl" onClick={clearFilters}>Show all chats</Button> : undefined} />
           ) : <div className="space-y-3">
             {sections.map(([label, items]) => <section key={label} aria-label={label}>
               <h3 className="flex items-center gap-3 px-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground after:h-px after:grow after:bg-border/70 sm:px-2">{label}</h3>
-              <ul>{items.map(conversation => <ConversationRow key={conversation.type + ':' + conversation.id} conversation={conversation} showCircleLabel={!circles} onMarkRead={markRead} onToggleMute={setMuted} onLeave={requestLeave} />)}</ul>
+              <ul>{items.map(conversation => <ConversationRow key={conversation.type + ':' + conversation.id} conversation={conversation} showCircleLabel={!circles} onMarkRead={markRead} onToggleMute={setMuted} onCircleSettings={setSettings} onLeave={requestLeave} />)}</ul>
             </section>)}
             {visible.length > shown && <div className="px-4 sm:px-6"><Button variant="ghost" className="min-h-11 w-full rounded-xl" onClick={showMore}>Load more conversations</Button></div>}
           </div>}
@@ -124,6 +130,8 @@ export function SocialInbox() {
           <Button variant="ghost" size="icon" className="h-11 w-11 rounded-xl" aria-label="Refresh conversations" disabled={refreshing || loading} onClick={refetch}><RefreshCw aria-hidden className={cn('h-4 w-4', refreshing && 'animate-spin motion-reduce:animate-none')} /></Button>
         </div>}
       </section>
+      {settings && <GroupNotificationSettingsSheet circle open groupId={settings.id} groupName={settings.title}
+        onOpenChange={open => { if (!open) setSettings(null); }} />}
       <MessageFriendPickerSheet open={pickerOpen} onOpenChange={setPickerOpen} returnFocusRef={composeButtonRef} />
       <AlertDialog open={!!leaving} onOpenChange={open => { if (!open && !leaveLock.current) setLeaving(null); }}>
         <AlertDialogContent onCloseAutoFocus={afterClose}><AlertDialogHeader><AlertDialogTitle>Leave this conversation?</AlertDialogTitle><AlertDialogDescription>The chat with {leavingChat?.title} will leave your inbox and you'll stop receiving its message notifications.</AlertDialogDescription></AlertDialogHeader>

@@ -35,6 +35,8 @@ beforeAll(async () => {
     GRANT SELECT, INSERT ON group_messages TO authenticated;
     CREATE TABLE friendships(user_id uuid, friend_id uuid, status text);
     CREATE TABLE user_blocks(blocker_id uuid, blocked_id uuid);
+    CREATE TABLE group_notification_prefs(group_id uuid, user_id uuid, muted_all boolean, chat boolean);
+    GRANT SELECT ON group_notification_prefs TO authenticated;
     CREATE TABLE user_messaging_prefs(user_id uuid, dm_privacy text);
     CREATE FUNCTION enforce_rpc_rate_limit(text, int, int) RETURNS void LANGUAGE sql AS $$ SELECT NULL::void $$;
     CREATE FUNCTION normalize_invite_code(text) RETURNS text LANGUAGE sql IMMUTABLE AS $$
@@ -70,6 +72,7 @@ beforeAll(async () => {
   await db.query(`INSERT INTO friendships VALUES ($1,$2,'accepted'), ($3,$1,'accepted'), ($1,$4,'accepted'), ($1,$5,'pending')`,
     [owner, alex, sam, taylor, other]);
   await db.exec(migration("20261227170000_private_communities_and_circles.sql"));
+  await db.exec(migration("20261228120000_circle_link_invitations.sql"));
 }, 60000);
 afterAll(async () => { await db?.close(); });
 
@@ -97,7 +100,7 @@ it("normalizes legacy public creation and prevents republishing or converting a 
   await expect(as(owner, "UPDATE groups SET is_circle=true WHERE id=$1", [row.id])).rejects.toThrow();
 });
 
-it("rejects strangers, duplicates, blocks between invitees, disabled messaging and unverified sessions atomically", async () => {
+it("rejects direct adds of strangers or self, blocks between invitees, disabled messaging and unverified sessions atomically", async () => {
   await expect(create([alex, sam], null)).rejects.toThrow();
   await expect(create([alex, alex, owner])).rejects.toThrow(/Choose/);
   await expect(create([alex, other])).rejects.toThrow(/cannot join/);
@@ -141,4 +144,92 @@ it("creates a private chat, limits adds to the owner’s friends, respects block
   await leave(sam);
   await leave(taylor);
   expect((await db.query("SELECT id FROM groups WHERE id=$1", [circle])).rows).toEqual([]);
+});
+
+const manage = async (user: string | null, circle: string, action = "open") =>
+  (await as<{ result: { token: string; status: string; expires_at: string } }>(
+    user, "SELECT manage_circle_invite($1,$2) AS result", [circle, action]))[0].result;
+const visit = async (user: string | null, token: string, join = false) =>
+  (await as<{ result: { status: string; group_id?: string } }>(
+    user, "SELECT visit_circle_invite($1,$2) AS result", [token, join]))[0].result;
+
+it("lets the owner start alone, then lets a non-friend opt in exactly once with no unread backlog", async () => {
+  const circle = await create([]);
+  const invitation = await manage(owner, circle);
+  expect(new Date(invitation.expires_at).getTime()).toBeGreaterThan(Date.now());
+  expect(await manage(owner, circle)).toEqual(invitation);
+  await as(owner, "INSERT INTO group_messages (group_id,user_id,content) VALUES ($1,$2,'See you at 9')", [circle, owner]);
+  await expect(visit(null, invitation.token)).rejects.toThrow();
+  expect(await visit(other, invitation.token)).toEqual({ status: "preview", name: "Friday games", players: 1 });
+  expect(await as(other, "SELECT * FROM groups WHERE id=$1", [circle])).toEqual([]);
+  expect(await as(other, "SELECT * FROM group_messages WHERE group_id=$1", [circle])).toEqual([]);
+  expect(await visit(other, invitation.token, true)).toEqual({ status: "joined", group_id: circle });
+  expect(await visit(other, invitation.token, true)).toMatchObject({ status: "member", group_id: circle });
+  expect(await as(other, "SELECT member_count,unread_count FROM social_group_inbox() WHERE id=$1", [circle]))
+    .toEqual([{ member_count: 2, unread_count: 0 }]);
+  expect(await as(other, "SELECT content FROM group_messages WHERE group_id=$1", [circle])).toEqual([{ content: "See you at 9" }]);
+  expect(await as(other, "SELECT are_friends($1,$2) AS friends", [other, owner])).toEqual([{ friends: false }]);
+  await db.query("INSERT INTO group_notification_prefs VALUES ($1,$2,true,true)", [circle, other]);
+  expect(await as(other, "SELECT is_muted FROM social_group_inbox() WHERE id=$1", [circle])).toEqual([{ is_muted: true }]);
+  expect(await as(owner, "SELECT is_muted FROM social_group_inbox() WHERE id=$1", [circle])).toEqual([{ is_muted: false }]);
+  await expect(manage(other, circle)).rejects.toThrow(/owner/);
+  await expect(manage(other, circle, "disable")).rejects.toThrow(/owner/);
+  await expect(as(owner, "SELECT * FROM private.circle_invitations")).rejects.toThrow();
+  await expect(manage(owner, crew)).rejects.toThrow(/owner/);
+  expect(await as(other, "SELECT join_group_by_code($1)->>'status' AS status", [invitation.token]))
+    .toEqual([{ status: "not_found" }]);
+});
+
+it("rejects revoked, replaced and expired links, blocked pairs and unverified sessions without disclosing membership", async () => {
+  const circle = await create([alex]);
+  const old = await manage(owner, circle);
+  const current = await manage(owner, circle, "replace");
+  expect(current.token).not.toBe(old.token);
+  const hidden = { status: "unavailable" };
+  expect(await visit(other, old.token, true)).toEqual(hidden);
+  await db.exec("SELECT set_config('test.mfa','unverified',false)");
+  await expect(visit(other, current.token, true)).rejects.toThrow(/Sign in/);
+  await expect(manage(owner, circle, "replace")).rejects.toThrow(/Sign in/);
+  await db.exec("SELECT set_config('test.mfa','verified',false)");
+  await db.query("INSERT INTO user_blocks VALUES ($1,$2)", [other, alex]);
+  expect(await visit(other, current.token)).toEqual(hidden);
+  expect(await visit(other, current.token, true)).toEqual(hidden);
+  await db.exec("DELETE FROM user_blocks");
+  await db.query("UPDATE private.circle_invitations SET expires_at=now() WHERE group_id=$1", [circle]);
+  expect(await visit(other, current.token, true)).toEqual(hidden);
+  const next = await manage(owner, circle);
+  expect(next.token).not.toBe(current.token);
+  expect(await manage(owner, circle, "disable")).toEqual({ status: "disabled" });
+  expect(await visit(other, next.token, true)).toEqual(hidden);
+});
+
+it("keeps a link on voluntary exit, shuts it off on removal and resets it when the owner changes", async () => {
+  const circle = await create([alex]);
+  const { token } = await manage(owner, circle);
+  await visit(other, token, true);
+  await as(other, "SELECT leave_friend_circle($1)", [circle]);
+  expect(await visit(other, token, true)).toMatchObject({ status: "joined" });
+  await as(owner, "DELETE FROM group_members WHERE group_id=$1 AND user_id=$2", [circle, other]);
+  expect(await visit(other, token, true)).toEqual({ status: "unavailable" });
+  const fresh = await manage(owner, circle);
+  await as(owner, "SELECT leave_friend_circle($1)", [circle]);
+  expect(await visit(other, fresh.token, true)).toEqual({ status: "unavailable" });
+  await expect(manage(owner, circle)).rejects.toThrow(/owner/);
+  expect((await manage(alex, circle)).token).not.toBe(fresh.token);
+  await as(alex, "SELECT leave_friend_circle($1)", [circle]);
+  expect((await db.query("SELECT * FROM private.circle_invitations WHERE group_id=$1", [circle])).rows).toEqual([]);
+});
+
+it("checks the last seat again on acceptance, while existing members can always open a full circle", async () => {
+  const circle = await create([]);
+  const { token } = await manage(owner, circle);
+  const ids = Array.from({ length: 30 }, (_, i) => id(100 + i));
+  await db.query("INSERT INTO auth.users SELECT unnest($1::uuid[])", [ids]);
+  await db.query("INSERT INTO group_members(group_id,user_id,status) SELECT $1,unnest($2::uuid[]),'active'", [circle, ids]);
+  expect(await visit(other, token)).toMatchObject({ status: "preview", players: 31 });
+  expect(await visit(sam, token, true)).toMatchObject({ status: "joined" });
+  expect(await visit(other, token, true)).toEqual({ status: "full" });
+  expect(await visit(owner, token)).toMatchObject({ status: "member" });
+  expect(await visit(sam, token, true)).toMatchObject({ status: "member" });
+  await expect(as(owner, "SELECT add_circle_friends($1,ARRAY[$2::uuid])", [circle, alex])).rejects.toThrow(/32/);
 });

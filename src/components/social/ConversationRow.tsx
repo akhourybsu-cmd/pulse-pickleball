@@ -31,6 +31,7 @@ export const ConversationRow = memo(function ConversationRow({
   showCircleLabel = true,
   onMarkRead,
   onToggleMute,
+  onCircleSettings,
   onLeave,
 }: {
   conversation: SocialConversation;
@@ -38,6 +39,7 @@ export const ConversationRow = memo(function ConversationRow({
   onMarkRead?: (id: string) => void;
   onToggleMute: (id: string, muted: boolean) => void;
   onLeave: (id: string) => void;
+  onCircleSettings?: (circle: SocialConversation) => void;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -115,9 +117,14 @@ export const ConversationRow = memo(function ConversationRow({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           {c.isCircle ? (
-            <DropdownMenuItem onClick={() => navigate(c.route + "?members=1", { state: returnContextState(location, "Chats") })}>
-              <Users className="mr-2 h-4 w-4" /> Circle members
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem onClick={() => navigate(c.route + "?members=1", { state: returnContextState(location, "Chats") })}>
+                <Users className="mr-2 h-4 w-4" /> Circle members
+              </DropdownMenuItem>
+              {onCircleSettings && <DropdownMenuItem onClick={() => onCircleSettings(c)}>
+                <BellOff className="mr-2 h-4 w-4" /> Notifications
+              </DropdownMenuItem>}
+            </>
           ) : isGroup ? (
             <DropdownMenuItem
               onClick={() => navigate(`/player/community/group/${c.relatedCommunityId ?? c.id}`, { state: returnContextState(location, 'Chats') })}

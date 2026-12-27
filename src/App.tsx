@@ -301,6 +301,7 @@ const PlayerTabsPreview = import.meta.env.DEV
 const JoinGroupByCode = lazy(() => import("./pages/player/JoinGroupByCode"));
 const JoinLeagueByCode = lazy(() => import("./pages/player/JoinLeagueByCode"));
 const GroupManage = lazy(() => import("./pages/player/GroupManage"));
+const CircleInvitation = lazy(() => import("./pages/player/CircleInvitation"));
 const CircleChat = lazy(() => import("./pages/player/CircleChat"));
 const DirectMessageChat = lazy(
   () => import("./pages/player/DirectMessageChat")
@@ -577,6 +578,7 @@ const AppContent = () => {
               shared invite links keep working. Must be declared
               BEFORE the /player block so it wins the URL match. */}
           <Route element={<PublicCommunityLayout />}>
+            <Route path="/player/circles/join/:token" element={<CircleInvitation />} />
             <Route
               path="/player/community/join/:code"
               element={<JoinGroupByCode />}

@@ -1,3 +1,4 @@
+import { circleTokenFromText } from './circleInvite';
 import { compareChatTime } from '../chat/history';
 
 /**
@@ -45,6 +46,7 @@ export interface DmSource {
 /** Minimal shape of a group + its latest chat message. */
 export interface GroupSource {
   is_circle?: boolean;
+  is_muted?: boolean;
   id: string;
   name: string;
   icon_url: string | null;
@@ -65,6 +67,7 @@ const dmName = (p: DmSource["participant"]) => p.display_name || p.full_name || 
 /** Human preview for a message body, handling empty / attachment-only cases. */
 export function messagePreview(content: string | null | undefined, hasImage = false): string {
   const text = (content ?? "").trim();
+  if (circleTokenFromText(text)) return "Circle invitation";
   if (text) return text;
   if (hasImage) return "📷 Photo";
   return "";
@@ -114,7 +117,7 @@ export function groupToConversation(
     lastMessagePreview: preview,
     lastActivityAt: latest?.created_at ?? g.updated_at,
     unreadCount: chatUnread ?? g.unread_count ?? 0,
-    isMuted: false,
+    isMuted: g.is_muted ?? false,
     participantCount: g.member_count,
     isCircle: g.is_circle,
     route: g.is_circle ? `/player/messages/circle/${g.id}` : `/player/community/group/${g.id}?tab=chat`,

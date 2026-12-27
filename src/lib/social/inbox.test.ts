@@ -66,10 +66,11 @@ describe("social inbox — normalization", () => {
   });
 
   it("routes circles to their private threads and keeps community chats out of Circles", () => {
-    const chat = groupToConversation(group({ id: "crew", is_circle: true }), null, 2);
+    const chat = groupToConversation(group({ id: "crew", is_circle: true, is_muted: true }), null, 2);
     expect(chat).toMatchObject({ isCircle: true, route: "/player/messages/circle/crew", unreadCount: 2 });
     const list = [chat, dmToConversation(dm(), ME), groupToConversation(group())];
     expect(filterConversations(list, inboxFilter("circles"), "")).toEqual([chat]);
+    expect(filterConversations(list, "muted", "")).toEqual([chat]);
     expect(filterConversations(list, "groups", "")).toHaveLength(2);
   });
 

@@ -55,7 +55,7 @@ afterEach(() => {
   cache.clear();
 });
 
-it("keeps selections across searches, requires a name and two friends, and only sends one create request", async () => {
+it("keeps selections across searches, requires a name, and only sends one create request", async () => {
   mount("direct");
   tap("New group chat");
   tap("Sam");
@@ -64,7 +64,7 @@ it("keeps selections across searches, requires a name and two friends, and only 
   expect(button("Start group chat").props.disabled).toBe(true);
   type("Friday doubles", "  Friday crew  ");
   tap("Deselect Sam");
-  expect(button("Start group chat").props.disabled).toBe(true);
+  expect(button("Create & invite").props.disabled).toBe(false);
   type("Search friends", "");
   tap("Sam");
   const submit = button("Start group chat");
@@ -98,4 +98,17 @@ it("still opens a one-on-one chat from New message", async () => {
   expect(mock.dm).toHaveBeenCalledWith("Sam");
   expect(mock.rpc).not.toHaveBeenCalled();
   expect(destination.pathname).toBe("/player/messages/dm-1");
+});
+
+it.each([{ ids: [] }, { ids: ["Sam"] }])("allows the host to start with $ids and opens the invitation once", async ({ ids }) => {
+  mount("circle");
+  expect(button("Create & invite").props.disabled).toBe(true);
+  type("Friday doubles", "Saturday crew");
+  for (const id of ids) tap(id);
+  const submit = button("Create & invite");
+  await act(async () => { submit.props.onClick(); submit.props.onClick(); });
+  expect(mock.rpc).toHaveBeenCalledTimes(1);
+  expect(mock.rpc).toHaveBeenCalledWith("create_friend_circle", { p_name: "Saturday crew", p_friend_ids: ids });
+  expect(destination.pathname).toBe("/player/messages/circle/crew");
+  expect(destination.state.inviteOnArrival).toBe(true);
 });

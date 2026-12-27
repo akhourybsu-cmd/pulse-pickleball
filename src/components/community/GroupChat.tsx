@@ -2,7 +2,7 @@ import { useViewState } from "@/hooks/useNavigationTrail";
 import { useState, useRef, useEffect, useLayoutEffect, memo, useMemo, useCallback } from 'react';
 import { useRegisterActiveContext } from '@/contexts/ActiveViewContext';
 
-import { Send, Loader2, Image as ImageIcon, Pin, X, ArrowDown, MessageCircle, ArrowLeft } from 'lucide-react';
+import { Send, Loader2, Image as ImageIcon, Pin, X, ArrowDown, MessageCircle, ArrowLeft, QrCode, Zap } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -62,6 +62,8 @@ interface GroupChatProps {
   canSendMessages?: boolean;
   communityLayout?: boolean;
   headerAction?: React.ReactNode;
+  circle?: boolean;
+  onInvite?: () => void;
 }
 
 export const GroupChat = memo(function GroupChat(props: GroupChatProps) {
@@ -87,6 +89,8 @@ function GroupThread({
   canSendMessages = true,
   communityLayout = false,
   headerAction,
+  circle = false,
+  onInvite,
 }: GroupChatProps) {
   const {
     messages, loading, isError, refetch, hasOlder, loadingOlder, loadOlder,
@@ -100,6 +104,8 @@ function GroupThread({
 
 
   const [newMessage, setNewMessage] = useViewState(`group-draft:${currentUserId}:${groupId}`, '');
+  const submittedDraft = useRef(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const [pendingImage, setPendingImage] = useState<File | null>(null);
   const [pendingImagePreview, setPendingImagePreview] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
@@ -273,7 +279,10 @@ function GroupThread({
   const handleSend = async () => {
     if (!canSendMessages) return;
     const trimmed = newMessage.trim();
-    if ((!trimmed && !pendingImage) || uploading) return;
+    if ((!trimmed && !pendingImage) || uploading || submittedDraft.current) return;
+    // Guard two events on one draft without locking the next message on a slow connection.
+    submittedDraft.current = true;
+    setQuickOpen(false);
 
     // Clear the caption immediately, but keep an attachment preview visible
     // throughout upload so progress never disappears behind a blank composer.
@@ -288,6 +297,7 @@ function GroupThread({
       if (!result) {
         // Upload errors should not eat a caption or force the member to choose
         // the image again. Restore the complete draft for a one-tap retry.
+        submittedDraft.current = false;
         setNewMessage(content);
         setPendingImage(stagedImage);
         return; // toast surfaced inside hook
@@ -303,6 +313,8 @@ function GroupThread({
 
 
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    submittedDraft.current = false;
+    setQuickOpen(false);
     setNewMessage(e.target.value);
     if (e.target.value.trim()) {
       startTyping(userDisplayName);
@@ -330,7 +342,11 @@ function GroupThread({
   const handlePickImage = () => fileInputRef.current?.click();
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) setPendingImage(file);
+    if (file) {
+      submittedDraft.current = false;
+      setQuickOpen(false);
+      setPendingImage(file);
+    }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -403,7 +419,12 @@ function GroupThread({
           </Button>
         )}
 
-        {venueIdentity ? <VenueBrandMark {...venueIdentity} className="h-9 w-9 bg-muted text-[36px] text-foreground ring-1 ring-border/70" /> : title ? (
+        {onInvite ? (
+          <Button type="button" variant="ghost" size="icon" onClick={onInvite} aria-label="Invite players by link or QR code"
+            className="pulse-press h-11 w-11 shrink-0 rounded-2xl bg-primary/20 text-foreground hover:bg-primary/30">
+            <QrCode className="h-5 w-5" aria-hidden />
+          </Button>
+        ) : venueIdentity ? <VenueBrandMark {...venueIdentity} className="h-9 w-9 bg-muted text-[36px] text-foreground ring-1 ring-border/70" /> : title ? (
           <Avatar className="h-9 w-9 shrink-0 rounded-xl ring-1 ring-border/70">
             <AvatarImage src={avatarUrl || undefined} alt="" />
             <AvatarFallback className="rounded-xl bg-primary/10 text-xs font-bold text-foreground">
@@ -519,8 +540,11 @@ function GroupThread({
             </div>
               <h3 className="mb-1 text-sm font-semibold">Start the conversation</h3>
             <p className="text-xs text-muted-foreground max-w-[200px]">
-                Share an update or say hello to the group.
+              {circle ? "Plan your next game or say hello to the crew." : "Share an update or say hello to the group."}
             </p>
+            {onInvite && <Button variant="outline" className="mt-4 min-h-11 gap-2 rounded-full" onClick={onInvite}>
+              <QrCode className="h-4 w-4" aria-hidden />Invite players
+            </Button>}
           </motion.div>
         ) : (
           <div className="pulse-thread">
@@ -586,7 +610,32 @@ function GroupThread({
           </div>
         )}
 
+        {circle && !newMessage && !pendingImage && quickOpen && (
+          <div role="group" aria-label="Choose a draft to edit before sending"
+            className="pulse-panel-in mb-2 flex gap-2 overflow-x-auto overscroll-x-contain py-1">
+            {[
+              ["Who’s in?", "Who’s up for pickleball today?"],
+              ["Need one more", "We need one more for doubles. Anyone in?"],
+              ["What time?", "What time works for everyone?"],
+              ["On my way", "On my way to the courts!"],
+              ["Good games", "Good games today! Same time next week?"],
+            ].map(([label, draft]) => <button key={label} type="button"
+              className="pulse-press min-h-11 shrink-0 rounded-full bg-primary/15 px-4 text-sm font-semibold hover:bg-primary/25"
+              onClick={() => {
+                submittedDraft.current = false;
+                setNewMessage(draft);
+                setQuickOpen(false);
+                textareaRef.current?.focus({ preventScroll: true });
+              }}>{label}</button>)}
+          </div>
+        )}
         <div className="flex items-end gap-1.5">
+          {circle && !newMessage && !pendingImage && <Button type="button" variant="ghost" size="icon"
+            aria-label="Quick messages" aria-expanded={quickOpen}
+            className={cn("pulse-press h-11 w-11 shrink-0 rounded-full", quickOpen ? "bg-primary text-primary-foreground" : "bg-primary/15")}
+            onClick={() => setQuickOpen(value => !value)}>
+            {quickOpen ? <X className="h-4 w-4" /> : <Zap className="h-4 w-4" />}
+          </Button>}
           <input
             ref={fileInputRef}
             type="file"

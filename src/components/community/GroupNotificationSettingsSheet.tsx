@@ -71,6 +71,7 @@ function Preferences({ groupId, userId, circle }: { groupId: string; userId: str
       if (previous) client.setQueryData(queryKey, previous);
       toast({ title: 'Couldn’t save this setting', description: 'Your previous choice was restored. Try again.', variant: 'destructive' });
     },
+    onSuccess: () => { void client.invalidateQueries({ queryKey: ['group-inbox', userId] }); },
     onSettled: () => client.invalidateQueries({ queryKey, refetchType: 'none' }),
   });
 
