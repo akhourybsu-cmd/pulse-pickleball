@@ -59,7 +59,7 @@ import { ScoreAction } from "@/components/round-robin/ScoreAction";
 import { CompletionReviewDialog } from "@/components/round-robin/CompletionReviewDialog";
 import { completionReview } from "@/lib/roundRobin/completionReview";
 import { commandRoundAction, canScoreCommandMatch } from "@/lib/roundRobin/commandCenter";
-import { scoreSubmission, type ScoreDraft } from "@/lib/roundRobin/scoreSubmission";
+import { courtReviewKey, currentCourtDrafts, scoreSubmission, type CourtDrafts } from "@/lib/roundRobin/scoreSubmission";
 import { cn } from "@/lib/utils";
 import {
   findParticipantLiveMatch,
@@ -273,8 +273,13 @@ function RoundRobinWorkspace() {
     }
   };
   const [playerSearch, setPlayerSearch] = useViewState(`round-robin-search:${id}`, "");
-  // Don't carry a score draft into a regenerated schedule.
-  const [scores, setScores] = useViewState<Record<string, ScoreDraft>>(`round-robin-scores:${authUser?.id}:${id}:${event?.schedule_version}`, {});
+  const [storedScores, setScores] = useViewState<CourtDrafts>(`round-robin-scores:${authUser?.id}:${id}`, {});
+  const scores = useMemo(() => currentCourtDrafts(storedScores, schedule), [storedScores, schedule]);
+  useEffect(() => {
+    if (event?.id !== id || !schedule.length || scores === storedScores) return;
+    // Discard invalidated drafts even if a later correction restores the same seats.
+    setScores(previous => currentCourtDrafts(previous, schedule));
+  }, [id, event?.id, schedule, scores, storedScores, setScores]);
   const [savingScore, setSavingScore] = useState<string | null>(null);
   const scoreActionRef = useRef(false);
   const startingEventRef = useRef(false);
@@ -689,11 +694,15 @@ function RoundRobinWorkspace() {
   const getRoundMatches = (roundNo: number) => matchesByRound.get(roundNo) ?? [];
 
   const handleScoreChange = (matchId: string, team: 'team1' | 'team2', value: string) => {
+    const match = schedule.find(row => row.id === matchId);
+    if (!match) return;
+    const courtKey = courtReviewKey(match);
     const numValue = value.trim() === '' ? undefined : Number(value);
     setScores(prev => ({
       ...prev,
       [matchId]: {
-        ...prev[matchId],
+        ...(prev[matchId]?.courtKey === courtKey ? prev[matchId] : {}),
+        courtKey,
         error: undefined,
         [team === 'team1' ? 'team1_score' : 'team2_score']: numValue,
       }
@@ -767,7 +776,8 @@ function RoundRobinWorkspace() {
       await saveCourtResult(match, score.team1_score, score.team2_score);
     } catch (error: unknown) {
       const message = getErrorMessage(error, "Couldn’t confirm the save. Check this court before retrying.");
-      setScores(prev => ({ ...prev, [match.id]: { ...prev[match.id], error: message } }));
+      setScores(prev => prev[match.id]?.courtKey !== score.courtKey ? prev
+        : { ...prev, [match.id]: { ...prev[match.id], error: message } });
       toast.error(message);
     }
   });
@@ -1052,8 +1062,8 @@ function RoundRobinWorkspace() {
 
   const handleAddPlayers = eventAction.guard("Adding players & updating rounds…", async (
     requestedAdditions: RosterAdditionInput[],
-    allowBalanced = false,
-    expectedVersion = event?.schedule_version ?? 0,
+    allowBalanced: boolean = false,
+    expectedVersion: number = event?.schedule_version ?? 0,
   ): Promise<number> => {
     if (!event || !userId || requestedAdditions.length === 0) return 0;
     if (event.voided || event.status === "completed" || event.status === "voided") {

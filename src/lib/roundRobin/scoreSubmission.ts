@@ -42,11 +42,30 @@ export function scoreSubmission(match: ReviewedCourt, version: number, first: nu
 
 // A refresh can replace the objects without changing the court. Changing a
 // seat, the recorded result or its history link requires a new review.
-export function courtReviewKey(match: ReviewedCourt, version: number) {
+export function courtReviewKey(match: ReviewedCourt, version?: number) {
   return JSON.stringify([
     version, match.id, match.round_no, match.court_no,
     match.a1_player_id, match.a1_guest_id, match.a2_player_id, match.a2_guest_id,
     match.b1_player_id, match.b1_guest_id, match.b2_player_id, match.b2_guest_id,
     match.match_id, match.team1_score, match.team2_score,
   ]);
+}
+
+export type CourtDrafts = Record<string, ScoreDraft & { courtKey: string }>;
+
+// A roster update can bump the event version while a host is typing on an
+// unchanged court. Carry the draft only while the assignment and result match.
+// The write still checks the current schedule version in scoreSubmission.
+export function currentCourtDrafts(
+  drafts: CourtDrafts, courts: ReviewedCourt[],
+): CourtDrafts {
+  const ids = Object.keys(drafts);
+  if (!ids.length) return drafts;
+  const current: CourtDrafts = {};
+  for (const court of courts) {
+    const draft = drafts[court.id];
+    if (draft && !court.abandoned && !court.voided_at && !court.superseded_by_schedule_id &&
+        draft.courtKey === courtReviewKey(court)) current[court.id] = draft;
+  }
+  return Object.keys(current).length === ids.length ? drafts : current;
 }
