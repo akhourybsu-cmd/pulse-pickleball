@@ -92,7 +92,7 @@
   animation: rr-control-select 160ms ease-out;
 }
 .rr-roster-trigger {
-  min-height: 76px;
+  min-height: 56px;
   border: 1px solid hsl(var(--primary) / 0.4);
   border-radius: 16px;
   background: hsl(var(--primary) / 0.055);

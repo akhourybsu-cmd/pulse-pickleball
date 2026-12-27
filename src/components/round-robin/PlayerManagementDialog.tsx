@@ -87,7 +87,8 @@ interface PlayerManagementDialogProps {
     games: number;
     equalGames: boolean;
     firstRound?: number;
-    note?: string;
+    firstCourt?: number;
+    previousGames?: number;
   } | null;
   onAddPlayers: (inputs: Array<{
     playerId: string | null;
@@ -135,7 +136,18 @@ export function PlayerManagementDialog({
 }: PlayerManagementDialogProps) {
   const [mode, setMode] = useState<ActionMode>(null);
   const [selectedPlayer, setSelectedPlayer] = useState<string>("");
-  const [addPicks, setAddPicks] = useState<PickerPlayer[]>([]);
+  const [selectedPicks, setAddPicks] = useState<PickerPlayer[]>([]);
+  // Another host can add a selected player while this sheet is open. Drop
+  // only the confirmed picks and keep the rest of the batch ready to review.
+  const excludedAdditions = useMemo(() => new Set(players.flatMap(player => [
+    ...(player.active ? [player.player_id, player.guest_player_id] : []),
+    player.guest_players?.linked_user_id,
+  ]).filter((id): id is string => !!id)), [players]);
+  const addPicks = useMemo(() => selectedPicks.filter(pick => !excludedAdditions.has(pick.id)),
+    [selectedPicks, excludedAdditions]);
+  useEffect(() => {
+    if (addPicks.length !== selectedPicks.length) setAddPicks(addPicks);
+  }, [addPicks, selectedPicks]);
   const [substituteOriginal, setSubstituteOriginal] = useState<string>("");
   const [substituteNewPick, setSubstituteNewPick] = useState<PickerPlayer | null>(null);
   const [substituteScope, setSubstituteScope] = useState<'global' | 'current_future' | number>('global');
@@ -309,11 +321,19 @@ export function PlayerManagementDialog({
       busy={loading || review.reviewing}
       busyLabel={review.reviewing ? "Loading latest event…" : mode === 'add' ? "Adding players & updating rounds…" : mode === 'substitute' ? "Substituting player…" : "Updating roster…"}
       onOpenChange={(next) => { if (!next) handleClose(); }}
-      title="Manage players"
-      description="Handle arrivals, dropouts, and substitutes without losing completed play."
+      title={mode === "add" ? "Add players" : mode === "substitute" ? "Substitute player" : mode === "remove" ? "Remove a player" : "Manage players"}
+      description={mode === "add"
+        ? draftOnly ? "Build your lineup first. Generate the schedule when you’re ready."
+          : adjustmentStart > 1 ? `New players join from Round ${adjustmentStart}. Saved scores stay in place.`
+          : "The remaining courts and rest rounds will update together."
+        : mode === "substitute"
+        ? draftOnly ? "Choose someone new for this spot. Your draft stays unscheduled."
+          : "Choose a resting player or a new arrival. Saved scores stay with the original player."
+        : mode === "remove" ? "Choose a player, then confirm their departure."
+        : "Handle arrivals, dropouts, and substitutes without losing completed play."}
       className="sm:max-w-[680px]"
       footer={
-        <ModalActions>
+        <ModalActions pairedSecondary={!!mode}>
           {mode && (
             <Button
               variant="ghost"
@@ -375,16 +395,20 @@ export function PlayerManagementDialog({
     >
         {(saveError || review.needsReview || review.reviewError) && <Alert className="mb-3 border-amber-500/40" role="alert">
           <AlertDescription className="space-y-2 text-sm">
-            <p>{review.reviewError || saveError || "The event changed while you were editing. Review the latest roster and select the players again. Your replacement scope stays as chosen."}</p>
+            <p>{review.reviewError || saveError || (mode === "add"
+              ? "The roster changed. Review the latest players before adding anyone else. Players already confirmed are cleared from your selection."
+              : mode === "substitute"
+              ? "Review the latest roster and choose the players again. Your replacement scope stays as chosen."
+              : "The roster changed. Review the latest players before confirming a departure.")}</p>
             <Button size="sm" variant="outline" busy={review.reviewing} disabled={loading} onClick={reviewLatest}>Review latest</Button>
           </AlertDescription>
         </Alert>}
 
         {hasSchedule && equalGames && (mode === 'add' || mode === 'remove' || (mode === 'substitute' && typeof substituteScope !== 'number')) && (
-          <label className="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-3 text-sm">
-            <input type="checkbox" className="mt-1" checked={allowBalanced} onChange={e => setAllowBalanced(e.target.checked)} disabled={loading} />
-            <span><strong>Allow balanced games if equal totals become impossible</strong>
-              <span className="mt-1 block text-xs text-muted-foreground">Try equal games first. If the new roster makes that impossible, switch this event to balanced games. Saved scores stay the same.</span>
+          <label className="mb-3 flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-muted/40 px-3 py-2.5 text-sm">
+            <input type="checkbox" className="size-5 shrink-0 accent-primary" checked={allowBalanced} onChange={e => setAllowBalanced(e.target.checked)} disabled={loading} />
+            <span><strong>Allow balanced games</strong>
+              <span className="block text-xs leading-relaxed text-muted-foreground">Only if equal totals are impossible.</span>
             </span>
           </label>
         )}
@@ -557,28 +581,9 @@ export function PlayerManagementDialog({
             )}
           </div>
         ) : mode === 'add' ? (
-          <div className="space-y-4 py-4">
-            <Alert>
-              <UserPlus className="w-4 h-4" />
-              <AlertDescription>
-                {hasSchedule
-                  ? <>Completed, scored, and live play stays protected. The automatic schedule rebuild begins with Round {adjustmentStart}.</>
-                  : <>Add everyone to the roster first. No matchups are created until you choose Generate Schedule.</>}
-              </AlertDescription>
-            </Alert>
-
-            {hasSchedule && adjustmentStart > 1 && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/25 bg-sky-500/[0.07] px-3 py-2.5">
-                <Route className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  <strong className="font-semibold text-foreground">Late-join fairness is automatic.</strong>{" "}
-                  {equalGames ? "Equal games count actual appearances. If that’s impossible, you can allow balanced games above." : "Missed rounds count toward rotation fairness only. Standings use games played."}
-                </p>
-              </div>
-            )}
-
+          <div className="space-y-3">
             <div className="space-y-2">
-              <Label>Choose your additions</Label>
+              <Label className={addPicks.length ? "sr-only" : undefined}>Who’s joining?</Label>
               <PlayerPickerSheet
                 contentClassName="rr-event-picker"
                 mode="multi"
@@ -588,18 +593,11 @@ export function PlayerManagementDialog({
                 genderFilter={genderFilter}
                 eventFormat={eventFormat}
                 groupId={groupId}
-                excludePlayerIds={[
-                  // Active members only — an inactive row means they dropped
-                  // out (removed/substituted) and re-adding them REACTIVATES
-                  // that row, so they must stay pickable here.
-                  ...players.filter(p => p.active).map(p => p.player_id).filter(Boolean) as string[],
-                  ...players.filter(p => p.active).map(p => p.guest_player_id).filter(Boolean) as string[],
-                  ...players.map(p => p.guest_players?.linked_user_id).filter(Boolean) as string[],
-                ]}
+                excludePlayerIds={[...excludedAdditions]}
                 trigger={
                   <button
                     type="button"
-                    className="rr-roster-trigger rr-pressable flex w-full items-center justify-between gap-3 p-4 text-left"
+                    className="rr-roster-trigger rr-pressable flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
                   >
                     {addPicks.length === 1 ? (
                       <div className="flex items-center gap-2 min-w-0">
@@ -652,30 +650,38 @@ export function PlayerManagementDialog({
               </p>
             )}
             {addPicks.length > 0 && (
-              <div className="rounded-xl border border-primary/20 bg-primary/[0.055] px-3.5 py-3">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <span className="tabular-nums">{activePlayers.length}</span>
-                  <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span className="text-primary tabular-nums">{activePlayers.length + addPicks.length} players</span>
-                </div>
-                <div aria-live="polite" className="mt-2 text-sm">
-                  {preview ? <>
-                    <div className="flex flex-wrap gap-x-3 gap-y-1 font-medium tabular-nums">
-                      <span>{preview.rounds} rounds</span>
-                      <span>{preview.games} {preview.equalGames ? "games each" : "game target"}</span>
-                    </div>
-                    <p className="mt-1 text-muted-foreground">
-                      {preview.firstRound
-                        ? <>First game in Round {preview.firstRound}. </>
-                        : <>Rotation starts in Round {adjustmentStart}. </>}
-                      {preview.note ?? (preview.rounds !== totalRounds
-                        ? `The event changes from ${totalRounds} to ${preview.rounds} rounds.`
-                        : "The total number of rounds stays the same.")}
-                    </p>
-                  </> : hasSchedule
-                    ? <>The host schedule will be checked before saving. Protected courts stay in place.</>
-                    : <>Review the courts and game counts when you generate the first schedule.</>}
-                </div>
+              <div aria-live="polite" className="rounded-xl border border-primary/20 bg-primary/[0.055] px-3 py-3 text-sm">
+                {preview ? <>
+                  <p className="font-semibold">
+                    {preview.firstRound
+                      ? <>First game in Round {preview.firstRound}{preview.firstCourt ? ` · Court ${preview.firstCourt}` : ""}</>
+                      : <>Rotation starts in Round {adjustmentStart}</>}
+                  </p>
+                  <div className="mt-2 grid grid-cols-3 divide-x divide-border text-center">
+                    {[
+                      { label: "players", before: activePlayers.length, after: activePlayers.length + addPicks.length },
+                      { label: "rounds", before: totalRounds, after: preview.rounds },
+                      { label: preview.equalGames ? "games each" : "game target", before: preview.previousGames, after: preview.games },
+                    ].map(({ label, before, after }) => (
+                      <div key={label} className="tabular-nums">
+                        <span className="flex flex-wrap items-center justify-center gap-1 font-bold">
+                          {before != null && before !== after && <>
+                            <span className="font-medium text-muted-foreground">{before}</span>
+                            <ArrowRight aria-hidden className="size-3 text-muted-foreground" />
+                            <span className="sr-only"> to </span>
+                          </>}
+                          <span className="text-primary">{after}</span>
+                        </span>{" "}
+                        <span className="block text-xs text-muted-foreground">{label}</span>
+                      </div>
+                    ))}
+                  </div>
+                </> : <>
+                  <p className="font-semibold">{activePlayers.length + addPicks.length} players after this change</p>
+                  <p className="mt-1 text-muted-foreground">{hasSchedule
+                    ? "We’ll check whether everyone can play before saving."
+                    : "Review courts and game counts when you generate the schedule."}</p>
+                </>}
               </div>
             )}
           </div>
@@ -788,29 +794,9 @@ export function PlayerManagementDialog({
             </div>
           </div>
         ) : (
-          <div className="space-y-4 py-4">
-            <Alert>
-              <Users className="w-4 h-4" />
-              <AlertDescription>
-                {draftOnly ? "Choose a new player for this spot. Generate your courts when the lineup is ready."
-                  : liveCurrentRound == null
-                  ? "Swap a player before play starts. One-round substitutions are available during live play."
-                  : `Choose a resting player or new arrival. One-round substitutions apply to Round ${liveCurrentRound} only.`}
-              </AlertDescription>
-            </Alert>
-
-            {adjustmentStart > 1 && (
-              <div className="flex items-start gap-2.5 rounded-xl border border-sky-500/25 bg-sky-500/[0.07] px-3 py-2.5">
-                <Route className="mt-0.5 h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  <strong className="font-semibold text-foreground">Saved results stay with the original player.</strong>{" "}
-                  A new arrival takes over the remaining game allocation. Choosing someone already on the roster rebalances the smaller group.
-                </p>
-              </div>
-            )}
-
+          <div className="space-y-3">
             <div className="space-y-2">
-              <Label>Original Player (to replace)</Label>
+              <Label>Who’s coming off?</Label>
               {/* Keyed by round_robin_players.id (not player_id) so guests —
                   which have no player_id — are selectable here too. */}
               <Select value={substituteOriginal} onValueChange={(value) => { setSubstituteOriginal(value); setSubstituteNewPick(null); }}>
@@ -828,15 +814,10 @@ export function PlayerManagementDialog({
                   })}
                 </SelectContent>
               </Select>
-              {substituteOriginal && (
-                <div className="text-sm text-muted-foreground mt-1">
-                  Selected: <strong>{resolveRRParticipant(activePlayers.find(p => p.id === substituteOriginal) ?? {}).name}</strong>
-                </div>
-              )}
             </div>
 
             <div className="space-y-2">
-              <Label>New Player (substitute)</Label>
+              <Label>Who’s stepping in?</Label>
               <PlayerPickerSheet
                 contentClassName="rr-event-picker"
                 mode="single"
@@ -854,7 +835,7 @@ export function PlayerManagementDialog({
                 trigger={
                   <button
                     type="button"
-                    className="rr-roster-trigger rr-pressable flex w-full items-center justify-between gap-3 p-4 text-left"
+                    className="rr-roster-trigger rr-pressable flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
                   >
                     {substituteNewPick ? (
                       <div className="flex items-center gap-2 min-w-0">
@@ -915,7 +896,7 @@ export function PlayerManagementDialog({
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {liveCurrentRound == null
                   ? "Replace the player in the unplayed schedule. Completed results stay with the original player."
-                  : "Current-round changes require an unscored, unlocked match and a replacement who is not already on court. Saved results stay protected."}
+                  : "For a change this round, choose an unscored court and a player who is free."}
               </p>
             </div>}
 

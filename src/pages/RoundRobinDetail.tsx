@@ -1657,7 +1657,8 @@ function RoundRobinWorkspace() {
       games: plan.capacity.gamesPerPlayerTarget,
       equalGames: !!plan.capacity.equalGames,
       firstRound: first?.round_no,
-      note: plan.warnings.find(w => w.code === "equal_target_adjusted")?.message,
+      firstCourt: first?.court_no,
+      previousGames: options.gamesPerPlayer,
     };
   }, [event, buildScheduleImpactPlan]);
 
