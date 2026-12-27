@@ -6,10 +6,9 @@ import { StepHeader } from "../StepHeader";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
-import { Calendar as CalendarPicker } from "@/components/ui/calendar";
+import { SetupDatePopover } from "@/components/layout/SetupDatePopover";
 import {
   Popover,
-  PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn, formatTime12Hour } from "@/lib/utils";
@@ -191,16 +190,12 @@ export function DateTimeStep({
                 {selectedDateOnly ? format(selectedDateOnly, "EEE, MMM d, yyyy") : "Select a date"}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0 z-50" align="start">
-              <CalendarPicker
-                mode="single"
-                selected={selectedDateOnly}
-                onSelect={handleDateSelect}
-                disabled={(date) => isBefore(date, today)}
-                initialFocus
-                className="p-3 pointer-events-auto"
-              />
-            </PopoverContent>
+            <SetupDatePopover
+              label="Event date"
+              selected={selectedDateOnly}
+              onSelect={handleDateSelect}
+              fromDate={today}
+            />
           </Popover>
         </div>
 
@@ -233,8 +228,8 @@ export function DateTimeStep({
                 <Button
                   key={preset.label}
                   type="button"
-                  aria-pressed={deadlinePreset === preset}
-                  variant={deadlinePreset === preset ? "default" : "outline"}
+                  aria-pressed={deadlinePreset?.label === preset.label}
+                  variant={deadlinePreset?.label === preset.label ? "default" : "outline"}
                   size="sm"
                   onClick={() => handleDeadlinePreset(preset)}
                   className={cn("min-h-11 whitespace-normal px-1.5 text-xs", PRESSABLE)}

@@ -19,6 +19,7 @@ interface DetailsStepProps {
   cityLabel: string;
   cityPlaceId: string;
   onCityChange: (label: string, placeId: string) => void;
+  onResolvingChange: (pending: boolean) => void;
   notes: string;
   onNotesChange: (v: string) => void;
   eventMode: "immediate" | "open_registration";
@@ -40,6 +41,7 @@ export function DetailsStep({
   cityLabel,
   cityPlaceId,
   onCityChange,
+  onResolvingChange,
   notes,
   onNotesChange,
   eventMode,
@@ -180,7 +182,7 @@ export function DetailsStep({
                   variant="ghost"
                   size="icon"
                   onClick={clearCity}
-                  className="h-7 w-7 flex-shrink-0"
+                  className="h-11 w-11 flex-shrink-0"
                   aria-label="Clear city"
                 >
                   <X className="h-4 w-4" />
@@ -188,7 +190,7 @@ export function DetailsStep({
               </div>
             </Card>
           ) : (
-            <CityAutocomplete onSelect={handleVerifiedCity} />
+            <CityAutocomplete onSelect={handleVerifiedCity} onResolvingChange={onResolvingChange} />
           )}
         </div>
 

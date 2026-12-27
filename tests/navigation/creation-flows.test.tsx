@@ -56,6 +56,16 @@ describe("creation controls", () => {
     expect(html).toContain("Members only");
   });
 
+  it("routes incomplete round robin reviews to the required step before offering creation", () => {
+    const html = renderToStaticMarkup(
+      <WizardNavigation canGoBack isValid isOptional={false} isLastStep incompleteLabel="Date & Time"
+        onContinue={vi.fn()} onBack={vi.fn()} />,
+    );
+    expect(html).toContain("Complete ");
+    expect(html).toContain("Date &amp; Time");
+    expect(html).not.toContain("Create Round Robin");
+  });
+
   it("makes review edits a single return action and keeps invalid edits on the current step", () => {
     const html = renderToStaticMarkup(
       <WizardNavigation canGoBack={false} isValid={false} isOptional={false} isLastStep={false}
