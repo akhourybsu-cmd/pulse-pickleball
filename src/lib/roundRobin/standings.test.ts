@@ -27,7 +27,7 @@ describe("countsTowardScore", () => {
 });
 
 describe("computeStandings", () => {
-  const seat = (a1: string, a2: string, b1: string, b2: string, s1: number, s2: number) => ({
+  const seat = (a1: string, a2: string, b1: string, b2: string, s1: number | null, s2: number | null) => ({
     a1_player_id: a1, a2_player_id: a2, b1_player_id: b1, b2_player_id: b2,
     team1_score: s1, team2_score: s2,
   });
@@ -55,7 +55,7 @@ describe("computeStandings", () => {
       [
         { ...seat("a", "b", "c", "d", 11, 5), voided_at: "now" },
         { ...seat("a", "b", "c", "d", 11, 5), is_bye: true },
-        seat("a", "b", "c", "d", null as any, null as any),
+        seat("a", "b", "c", "d", null, null),
       ],
       [{ key: "a", name: "A" }],
     );

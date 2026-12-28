@@ -69,6 +69,33 @@ describe("courtside score entry", () => {
     expect(waiting).not.toContain("Court 7");
     const final = renderToStaticMarkup(<PlayerEventBriefing {...props} completedMatch score={[11, 0]} />);
     expect(final).toContain("Opponent score 0");
+    expect(final).toContain("Score saved · Win");
+    expect(final).toContain("View standings");
+    expect(final).not.toContain("Up next");
     expect(final).not.toContain("start the next round");
+  });
+
+  it("shows the saved score from the viewer’s side and drops it when the game is voided", () => {
+    const props = { status: "live", round: 1, totalRounds: 2, onExplore: vi.fn(), court: 2, completedMatch: true };
+    const result = renderToStaticMarkup(<PlayerEventBriefing {...props} score={[0, 11]} />);
+    expect(result).toContain("Score saved · Loss");
+    expect(result).toContain("Your score 0");
+    expect(result).toContain("Opponent score 11");
+    const voided = renderToStaticMarkup(<PlayerEventBriefing {...props} resolvedLabel="Result voided" score={[0, 11]} />);
+    expect(voided).not.toContain("Score saved");
+    expect(voided).not.toContain("Your score");
+  });
+
+  it("only shows a personal record for scored games and never invents a first round", () => {
+    const props = { status: "completed", round: 1, totalRounds: 3, onExplore: vi.fn() };
+    const result = renderToStaticMarkup(<PlayerEventBriefing {...props} gamesPlayed={3} wins={1} pointsFor={21} pointsAgainst={28} />);
+    expect(result).toContain("Your record · 3 games");
+    expect(result).toContain("<dt>Losses</dt><dd>2</dd>");
+    expect(result).toContain("<dt>Point diff</dt><dd>-7</dd>");
+    expect(renderToStaticMarkup(<PlayerEventBriefing {...props} />)).not.toContain("Your record");
+    const draft = renderToStaticMarkup(<PlayerEventBriefing {...props} status="draft" totalRounds={0} hasSchedule={false} />);
+    expect(draft).toContain("Schedule pending");
+    expect(draft).toContain("View players");
+    expect(draft).not.toContain("Round 1 / 0");
   });
 });

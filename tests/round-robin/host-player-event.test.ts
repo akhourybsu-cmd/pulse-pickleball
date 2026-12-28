@@ -5,6 +5,7 @@ import { createScoringDatabase } from "./fixtures/scoring-database";
 import { installControlSchema } from "./fixtures/control-schema";
 import { buildPlayerEventSnapshot, type HydratedEventPlayer, type HydratedEventMatch } from "@/lib/roundRobin/playerEventSnapshot";
 import { playerRoundFocus } from "@/lib/roundRobin/playerRoundFocus";
+import { describeActivity, type EventActivity } from "@/lib/roundRobin/activity";
 import { scoreSubmission } from "@/lib/roundRobin/scoreSubmission";
 
 // Exercise the actual Edge entry point, scheduler, PostgreSQL procedures,
@@ -217,6 +218,16 @@ it("runs two courts from draft through a late arrival, substitution, departure, 
   expect(done.standings.reduce((sum, row) => sum + row.wins, 0)).toBe(count * 2);
   expect(done.standings.find(row => row.playerId === leaving)?.gamesPlayed).toBe(1);
   expect(done.standings.find(row => row.playerId === people[8])!.gamesPlayed).toBeGreaterThan(0);
+  const audit = await db.query<Pick<EventActivity, "change_type" | "changes" | "reason">>(
+    "SELECT change_type, changes, reason FROM round_robin_audit",
+  );
+  const timeline = audit.rows.map(row => describeActivity(row, done.byId));
+  expect(timeline).toContainEqual({ title: "Score saved · 11–0", details: ["Round 1 · Court 1"] });
+  expect(timeline).toContainEqual({ title: "Score saved · 9–11", details: ["Round 1 · Court 1"] });
+  expect(timeline).toContainEqual({ title: "Event completed", details: [`${count} scored · 0 unscored`] });
+  expect(timeline.some(entry => entry.title === "Player replaced")).toBe(true);
+  expect(timeline.some(entry => entry.title === "Player removed")).toBe(true);
+  expect(JSON.stringify(timeline)).not.toMatch(/50000000-0000|schedule_version|request_id/);
   await change({ roster_additions: [seats[10]] }, 422);
   console.info("Round Robin rehearsal", JSON.stringify({ rounds: done.event.num_rounds, matches: count, playerResults: count * 4 }));
 }, 30_000);

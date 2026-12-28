@@ -152,7 +152,9 @@ export function RoundRobinHostHero({
               <Info aria-hidden="true" /><span>Event info</span>
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" collisionPadding={12} aria-label="Event info" className="space-y-2 text-sm [overflow-wrap:anywhere]">
+          <PopoverContent align="end" collisionPadding={12} aria-label="Event info"
+            className="max-h-[var(--radix-popover-content-available-height)] max-w-[calc(100vw-24px)] space-y-2 overflow-y-auto text-sm [overflow-wrap:anywhere]">
+            <p className="font-bold">{name}</p>
             <p className="flex items-center gap-2 font-semibold"><Calendar className="h-4 w-4" aria-hidden />{when}</p>
             {resolvedLocation && <p className="flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0" aria-hidden />{resolvedLocation}</p>}
             <p>{playerCount} {playerCount === 1 ? "player" : "players"} · {numCourts} {numCourts === 1 ? "court" : "courts"} · {formatLabel}</p>

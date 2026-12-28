@@ -22,7 +22,7 @@ import { EventTabs } from "./EventTabs";
 import { RoundRobinHostHero } from "./RoundRobinHostHero";
 import { PlayerEventBriefing } from "./PlayerEventBriefing";
 import { playerRoundFocus } from "@/lib/roundRobin/playerRoundFocus";
-import { buildPlayerEventSnapshot, type HydratedEventPlayer, type HydratedEventMatch } from "@/lib/roundRobin/playerEventSnapshot";
+import { buildPlayerEventSnapshot, eventPlayerLabel, viewerPlayerIds, type HydratedEventPlayer, type HydratedEventMatch } from "@/lib/roundRobin/playerEventSnapshot";
 import { EventStandings } from "./EventStandings";
 import { EventRoster } from "./EventRoster";
 import { RoundScheduleSummary, RestingPlayers } from "./RoundScheduleSummary";
@@ -72,23 +72,13 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
   const { players, byId, schedule, standings, groupedSchedule, roundNumbers } = useMemo(
     () => buildPlayerEventSnapshot(roster, rows), [roster, rows],
   );
-  const getPlayerName = (playerId: string | null) => {
-    if (!playerId) return "Awaiting player";
-    // playerId may be either a profile uuid or a guest_player uuid.
-    const player = byId.get(playerId);
-    if (!player) return "Someone";
-    if (player.profiles) {
-      return player.profiles.display_name || player.profiles.full_name || "Someone";
-    }
-    const name = player.guest_display_name || "Guest";
-    return player.guest_linked_user_id ? name : `${name} (G)`;
+  const seatName = (match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2') => {
+    const id = match[`${seat}_player_id`] ?? match[`${seat}_guest_id`];
+    return id ? eventPlayerLabel(byId.get(id)) : "Awaiting player";
   };
 
-  /** Resolve a seat's name regardless of whether it's a registered player or a guest. */
-  const seatName = (match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2') =>
-    getPlayerName(match[`${seat}_player_id`] ?? match[`${seat}_guest_id`] ?? null);
-
-  const myIds = new Set(userId ? [userId, ...players.filter(p => p.guest_linked_user_id === userId).map(p => p.player_id)] : []);
+  const myIds = viewerPlayerIds(players, userId);
+  const playerCount = players.filter(player => player.rosterStatus === "active").length;
   const myRoster = players.filter(player => myIds.has(player.player_id));
   const activePlayer = myRoster.some(player => player.rosterStatus === "active");
   const focus = playerRoundFocus(schedule, myIds, event.current_round || 1);
@@ -101,7 +91,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
     ? { current: undefined, next: undefined, onTeamA: false, resting: false } : focus;
   const { viewedRound, viewRound } = useRoundSelection(event.id, event.current_round || 1, roundNumbers);
   const canWithdraw = event.status === "draft" && !event.voided && !event.venue_id && !waitlisted &&
-    userId && userId !== event.organizer_id && myRoster.some(player => player.rosterStatus === "active") &&
+    userId && userId !== event.organizer_id && activePlayer &&
     (!event.registration_deadline || new Date(event.registration_deadline).getTime() > Date.now());
   const myStats = standings.find(row => myIds.has(row.playerId));
 
@@ -125,7 +115,7 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
         name={event.name} date={event.date} startTime={event.start_time} status={event.status}
         voided={event.voided} ratingEligible={event.rating_eligible} allowGuests={event.allow_guests}
         format={event.format} numRounds={event.num_rounds} numCourts={event.num_courts}
-        playerCount={players.filter(p => p.rosterStatus === "active").length} hasSchedule={schedule.length > 0}
+        playerCount={playerCount} hasSchedule={schedule.length > 0}
         eventId={event.id} location={event.location}
       />
 
@@ -133,23 +123,25 @@ export function PlayerRoundRobinView({ event, roster, rows, userId, backHref, lo
       <main className="rr-event-width rr-event-main rr-player-main" aria-label="Player event view">
         <div className="rr-host-workspace rr-player-workspace pulse-panel-in">
           <Tabs value={activeView} onValueChange={setActiveView} className="detail-panels rr-player-view-tabs">
-            <div className="rr-refresh-row flex shrink-0 items-center justify-between gap-3">
+            <div className="rr-refresh-row flex shrink-0 items-center justify-between gap-2">
               <div className="min-w-0 text-xs text-muted-foreground" role="status">
-                {loadError ? "Unable to update" : "Auto-updates on"}
+                {loadError ? <span className="font-medium text-foreground">{loadError}</span> :
+                  <span className="inline-flex items-center gap-1.5"><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-[var(--rr-live)]" />Auto-updates on</span>}
                 {updatedAt && <span className="inline-block">&nbsp;· Checked <time className="whitespace-nowrap" dateTime={updatedAt.toISOString()}>{updatedAt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time></span>}
               </div>
-              <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-2" busy={refreshing} onClick={onRefresh} aria-label="Refresh scores and court assignments">
-                <RefreshCw aria-hidden="true" className={`h-4 w-4 ${refreshing ? "animate-spin motion-reduce:animate-none" : ""}`} />
-                {refreshing ? "Updating…" : "Refresh"}
+              <Button variant="outline" size="sm" className="min-h-11 shrink-0 gap-2" busy={refreshing} onClick={onRefresh}
+                aria-label={loadError ? "Retry refreshing scores and court assignments" : "Refresh scores and court assignments"}>
+                <RefreshCw aria-hidden className="h-4 w-4" />
+                {loadError ? "Retry" : "Refresh"}
               </Button>
             </div>
-            {loadError && <div role="alert" className="mb-2 shrink-0 rounded-xl border border-destructive/30 p-3 text-sm">Could not update. Showing the last saved scores and assignments. <button className="min-h-11 px-2 font-semibold underline disabled:opacity-50" disabled={refreshing} onClick={onRefresh}>Retry</button></div>}
-            <EventTabs value={activeView} playerHome playerCount={players.filter(p => p.rosterStatus === "active").length} />
+            <EventTabs value={activeView} playerHome playerCount={playerCount} />
 
             <TabsContent value="court" className="rr-courtside-panel">
               <PlayerEventBriefing waitlisted={waitlisted} outOfRotation={outOfRotation && !nextMatch} status={event.voided ? "voided" : event.status} round={event.current_round || 1} totalRounds={event.num_rounds}
                 court={myMatch && !resting ? myMatch.court_no : undefined} resting={resting}
                 completedMatch={myMatch?.completed} wins={myStats?.wins} gamesPlayed={myStats?.gamesPlayed}
+                hasSchedule={schedule.length > 0} pointsFor={myStats?.pointsFor} pointsAgainst={myStats?.pointsAgainst}
                 resolvedLabel={myMatch ? resolvedMatchLabel(myMatch) : null}
                 team={myMatch ? (onTeamA ? [seatName(myMatch, 'a1'), seatName(myMatch, 'a2')] : [seatName(myMatch, 'b1'), seatName(myMatch, 'b2')]) : undefined}
                 opponents={myMatch ? (onTeamA ? [seatName(myMatch, 'b1'), seatName(myMatch, 'b2')] : [seatName(myMatch, 'a1'), seatName(myMatch, 'a2')]) : undefined}

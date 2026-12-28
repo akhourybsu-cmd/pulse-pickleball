@@ -400,7 +400,6 @@ export function WizardContainer() {
             locationLabel={formData.locationLabel}
             onLocationLabelChange={(v) => updateFormData("locationLabel", v)}
             cityLabel={formData.cityLabel}
-            cityPlaceId={formData.cityPlaceId}
             onResolvingChange={setResolvingCity}
             onCityChange={(label, placeId) => {
               updateFormData("cityLabel", label);

@@ -62,6 +62,13 @@ describe("findParticipantLiveMatch", () => {
     expect(findParticipantLiveMatch(schedule, 2, { playerId: "p1" })).toBeNull();
   });
 
+  it("does not ask a host to resolve an already abandoned or cancelled court", () => {
+    const closed = row({ id: "m1", round_no: 1, a1_player_id: "p", abandoned: true });
+    expect(findParticipantLiveMatch([closed], 1, { playerId: "p" })).toBeNull();
+    const replacement = row({ id: "m2", round_no: 1, b2_player_id: "p" });
+    expect(findParticipantLiveMatch([closed, replacement], 1, { playerId: "p" })?.match.id).toBe("m2");
+  });
+
   it("ignores voided and superseded rows", () => {
     const schedule = [
       row({ id: "m1", round_no: 2, a1_player_id: "p1", voided_at: "2026-01-01T00:00:00Z" }),

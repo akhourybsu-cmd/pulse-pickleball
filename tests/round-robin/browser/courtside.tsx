@@ -93,6 +93,19 @@ async function exercise() {
   bounds(".rr-match-court");
   if (!get(".rr-mission-heading").textContent?.includes("Finish this game")) throw Error("Lost the last assignment");
 
+  await mount(<div className="rr-event-page"><PlayerEventBriefing status="live" round={2} totalRounds={8}
+    court={18} completedMatch score={[0, 11]} team={court.team1} opponents={court.team2} onExplore={noop} /></div>);
+  bounds(".rr-assignment-line");
+  bounds(".rr-court-result");
+  if (get(".rr-court-result").textContent !== "0–11") throw Error("Lost the player’s score");
+
+  let finalView = "";
+  await mount(<div className="rr-event-page"><PlayerEventBriefing status="completed" round={3} totalRounds={3}
+    wins={2} gamesPlayed={3} pointsFor={30} pointsAgainst={23} onExplore={view => { finalView = view; }} /></div>);
+  bounds(".rr-mission-record");
+  get(".rr-mission-footer button").click();
+  if (finalView !== "standings") throw Error("Missing final standings");
+
   await mount(<Scorer />);
   get(".rr-command-launch").click();
   await pause(350);
