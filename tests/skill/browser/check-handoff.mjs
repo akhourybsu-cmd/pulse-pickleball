@@ -67,6 +67,29 @@ try {
   assert.deepEqual(await draft(page), report);
   console.log('Guest export, private links and protection against accidental replacement passed.');
 
+  // Storage may become full after the report was generated. Keep the browser
+  // on the report until the player can safely leave for authentication.
+  const canLeave = () => page.evaluate(() => window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'pulse.guest-skill.v4') throw new DOMException('Storage full', 'QuotaExceededError');
+      write.call(this, key, value);
+    };
+    window.resumeWrites = () => { Storage.prototype.setItem = write; };
+  });
+  await button(page, 'Create free account & save').click();
+  await button(page, 'Retry save').waitFor();
+  assert.equal(await route(page), '/skill-assessment');
+  assert.equal(await canLeave(), false);
+  assert.deepEqual(await draft(page), report);
+  await page.evaluate(() => window.resumeWrites());
+  await button(page, 'Retry save').click();
+  await button(page, 'Retry save').waitFor({ state: 'hidden' });
+  assert.equal(await canLeave(), true);
+  assert.deepEqual(await draft(page), report);
+  console.log('A blocked save stayed on the report and recovered without triggering signup.');
+
   await signup(page);
   await page.getByText('Check your inbox', { exact: true }).waitFor();
   assert.equal(await page.locator('#password').inputValue(), '');
@@ -103,6 +126,21 @@ try {
   assert.deepEqual((await attempts(instant)).map(row => row.id), [id]);
   assert.equal(await draft(instant), null);
   console.log('Immediate signup session saved the original assessment once.');
+  await button(instant, 'Simulate sign-out').click();
+  await instant.evaluate(() => localStorage.setItem('skill-preview-route', '/skill-assessment?saved=1'));
+  await instant.reload();
+  const signIn = instant.getByRole('link', { name: 'Sign in to view results' });
+  await signIn.waitFor();
+  assert.equal(await button(instant, 'Start assessment').count(), 0);
+  assert.equal(await instant.locator('.skill-gauge').count(), 0);
+  await signIn.click();
+  await instant.locator('#email').fill('local@example.test');
+  await instant.locator('#password').fill('local-fixture');
+  await button(instant, 'Sign In').click();
+  await button(instant, 'History').waitFor();
+  assert.equal(await route(instant), '/player/self-assessment?mode=view');
+  assert.deepEqual((await attempts(instant)).map(row => row.id), [id]);
+  console.log('A signed-out saved link returned to the original account history after login.');
   await instant.context().close();
 
   const original = await guest(390);

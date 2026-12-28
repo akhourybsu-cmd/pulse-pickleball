@@ -14,7 +14,7 @@ With the preview running, run `node tests/skill/browser/check-layout.mjs` from t
 
 Run `node tests/skill/browser/check-handoff.mjs` against the same server for
 the guest card, invite link, signup with and without email verification,
-cancelled OAuth, retry, saved history and missing draft checks. The local
+cancelled OAuth, blocked storage, retry, signed-out history and missing draft checks. The local
 adapter records only callback URLs. It never sends credentials or messages.
 
 The preview now starts at the public guest flow and remembers its route on refresh. Use **Seed guest questions** to reach completion, then **See my results** to inspect the full guest report. The save CTA opens the actual Auth presentation. **Simulate sign-in** triggers the local auth return. The actual form can also be tested using only dummy data such as `player@example.test`: signup returns a confirmation-required response without sending email, while password sign-in emits a mock session. **Require mock email MFA** makes that sign-in show the real challenge UI; use Send code and then enter `123456`; other codes fail in the local stub. Pending verification survives a page refresh. The preview now uses the real AuthStateProvider; only the backend adapter is replaced. This is a UI timing test, not an MFA security test. **Fail next save** exercises claim retry. **Account flow** opens saved history. **Homepage** shows the public entry points with the assessment flag enabled and links to the searchable guide. All identities and saved reports in this preview are local fixtures; never enter real credentials.

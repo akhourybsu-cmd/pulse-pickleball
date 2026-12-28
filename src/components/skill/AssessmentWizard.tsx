@@ -1,5 +1,5 @@
 import { useBackAction } from '@/hooks/useBackAction';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, CircleCheck, ListChecks, ListRestart, Pencil, SearchCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { AssessmentQuestion } from './AssessmentQuestion';
@@ -13,7 +13,9 @@ export type AssessmentWizardState = Pick<ReturnType<typeof useSkillAssessment>,
   'bank' | 'responses' | 'nextItemKey' | 'answeredCount' | 'complete' | 'canFinalize' |
   'maxItems' | 'assessmentVersion' | 'saving' | 'answer' | 'finalize' | 'runningSnapshot'>;
 
-export function AssessmentWizard({ a, onExit }: { a: AssessmentWizardState; onExit: () => void }) {
+export function AssessmentWizard({ a, onExit, storageNotice }: {
+  a: AssessmentWizardState; onExit: () => void; storageNotice?: ReactNode;
+}) {
   const [reviewing, setReviewing] = useState(false);
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [flaggedOnly, setFlaggedOnly] = useState(false);
@@ -41,7 +43,7 @@ export function AssessmentWizard({ a, onExit }: { a: AssessmentWizardState; onEx
   const item = editingKey ? a.bank.find(i => i.itemKey === editingKey) : pending;
   const answered = a.answeredCount;
   const pct = a.complete ? 100 : Math.round(clamp(answered / a.maxItems * 100, 0, 99));
-  const savedAnswers = `${answered} saved ${answered === 1 ? 'answer' : 'answers'}`;
+  const savedAnswers = storageNotice ? `${answered} answered in this tab` : `${answered} saved ${answered === 1 ? 'answer' : 'answers'}`;
   const reviewList = a.bank.filter(i => a.responses[i.itemKey] !== undefined);
   const snapshot = a.runningSnapshot;
   const missing = snapshot?.subskills.filter(s => ESSENTIAL_SUBSKILLS.includes(s.subskill) && s.insufficientEvidence) ?? [];
@@ -69,7 +71,7 @@ export function AssessmentWizard({ a, onExit }: { a: AssessmentWizardState; onEx
 
   return <div className="skill-studio skill-wizard" ref={top} data-split={!!split}>
     <div className="skill-wizard-progress">
-      <div><strong>{phase}</strong><span>{answered} saved{!reviewing && !editingKey && !finishing && <> · up to {a.maxItems}</>}</span></div>
+      <div><strong>{phase}</strong><span>{answered} {storageNotice ? 'answered' : 'saved'}{!reviewing && !editingKey && !finishing && <> · up to {a.maxItems}</>}</span></div>
       {answered > 0 && <button type="button" disabled={a.saving} className="skill-review-trigger"
         onClick={() => { if (editingKey || reviewing) cancel(); else { setFlaggedOnly(false); setReviewing(true); } }}>
         {!editingKey && !reviewing && <ListChecks size={16} />}{editingKey ? 'Cancel edit' : reviewing ? 'Done' : 'Review'}
@@ -79,6 +81,7 @@ export function AssessmentWizard({ a, onExit }: { a: AssessmentWizardState; onEx
     <div className="skill-progress-track h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-valuetext={savedAnswers} aria-label={`Assessment progress, maximum ${a.maxItems}`}>
       <div className="h-full motion-safe:transition-[width]" style={{ width: `${pct}%` }} />
     </div>
+    {storageNotice}
     {a.assessmentVersion < ASSESSMENT_VERSION && <p className="my-3 rounded-xl bg-muted p-3 text-xs text-muted-foreground">You’re finishing an earlier assessment with its original questions and scoring. Your next assessment will use the updated format.</p>}
     {reviewing ? <div className="skill-review">
       <h2 tabIndex={-1}>Review your answers</h2>

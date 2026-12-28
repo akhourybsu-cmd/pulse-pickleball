@@ -1,7 +1,7 @@
 import { publicAppUrl, copyText, shareLink } from "@/lib/share";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, BookmarkPlus, CheckCircle2, Loader2, Share2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookmarkPlus, CheckCircle2, CircleAlert, Loader2, LockKeyhole, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogHeader, AlertDialogDescription, AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog';
 import assessmentPublic from '@/lib/skill/assessmentPublic.json';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/Logo';
 import '@/components/skill/assessment-brand.css';
 import { PageSEO } from '@/components/seo/PageSEO';
+import { AssessmentArtwork } from '@/components/skill/AssessmentArtwork';
 import { AssessmentWizard } from '@/components/skill/AssessmentWizard';
 import { SkillIntro } from '@/components/skill/SkillIntro';
 import { SkillFingerprint } from '@/components/skill/SkillFingerprint';
@@ -23,6 +24,27 @@ import { claimGuestReport, GuestClaimError, type ClaimFailure } from '@/lib/skil
 
 const AssessmentShareDialog = lazy(() => import('@/components/skill/AssessmentShareDialog'));
 const savedPath = '/player/self-assessment?mode=view';
+const savedLogin = `/auth?mode=login&redirect=${encodeURIComponent(savedPath)}`;
+
+function SavedAssessmentPrompt() {
+  return <div className="skill-start">
+    <section className="skill-intro-hero">
+      <AssessmentArtwork />
+      <div className="skill-start-title">
+        <div className="skill-overline">Assessment history</div>
+        <h1>Your saved <em>results.</em></h1>
+      </div>
+      <p>Sign in with the account you used to save your skill assessment.</p>
+      <div className="skill-start-action">
+        <Button asChild className="skill-primary-button min-h-12 h-auto w-full gap-2 whitespace-normal rounded-full">
+          <Link to={savedLogin} replace>Sign in to view results <ArrowRight size={18} aria-hidden /></Link>
+        </Button>
+      </div>
+    </section>
+    <div className="skill-start-note"><LockKeyhole size={15} aria-hidden />Your individual answers stay private.</div>
+    <Link className="skill-start-guide" to={ASSESSMENT_PATH} replace>Go to the free assessment <ArrowRight size={16} aria-hidden /></Link>
+  </div>;
+}
 
 export default function GuestSkillAssessment() {
   const a = useGuestSkillAssessment();
@@ -36,6 +58,15 @@ export default function GuestSkillAssessment() {
   const [saveError, setSaveError] = useState<ClaimFailure | null>(null);
   const [savedReport, setSaved] = useState<{ id: string; ownerId: string; snapshot: ScoringSnapshot } | null>(null);
   const saved = savedReport?.id === a.draft?.id && savedReport?.ownerId === auth.user?.id ? savedReport?.snapshot : null;
+  const openingHistory = params.get('saved') === '1' && !saved;
+  const expired = !!a.draft && a.draft.expiresAt <= Date.now();
+  const atRisk = (!a.durable || expired) && !saved && !openingHistory;
+  useEffect(() => {
+    if (!atRisk) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [atRisk]);
   const returnId = params.get('save');
   const unavailable = params.has('save') && (!a.draft?.completedAt || a.draft.id !== returnId);
   const current = useRef({ ownerId: auth.user?.id, attemptId: a.draft?.id });
@@ -81,11 +112,11 @@ export default function GuestSkillAssessment() {
     // Authentication alone never claims a cached report on a shared browser.
     // Require the explicit save intent AND its matching auth return URL.
     const saveKey = a.draft?.id ?? null;
-    if (!auth.loading && auth.isAuthenticated && auth.user && !inFlight.current && autoTried.current !== saveKey && canAutoSaveGuest(a.draft, params.get('save'))) {
+    if (!openingHistory && a.durable && !auth.loading && auth.isAuthenticated && auth.user && !inFlight.current && autoTried.current !== saveKey && canAutoSaveGuest(a.draft, params.get('save'))) {
       autoTried.current = saveKey;
       void saveToAccount();
     }
-  }, [auth.loading, auth.user, auth.isAuthenticated, a.draft, params, saveToAccount]);
+  }, [openingHistory, a.durable, auth.loading, auth.user, auth.isAuthenticated, a.draft, params, saveToAccount]);
 
   const save = async (mode: 'signup' | 'login' = 'signup') => {
     trackAssessmentFunnel('save_requested', a.assessmentVersion);
@@ -93,7 +124,9 @@ export default function GuestSkillAssessment() {
     const needsVerification = saveError === 'mfa_required' || (auth.user && !auth.isAuthenticated);
     if (auth.user && !needsSignIn && !needsVerification) { void saveToAccount(); return; }
     if (!a.draft || !a.requestSave()) {
-      toast.error('Your temporary assessment changed or could not be retained. Review the current analysis and allow site storage before signing in.');
+      toast.error(expired ? 'Your browser copy expired. Download your card before leaving.' :
+        a.storageConflict ? 'Another tab has different answers. Download this card before switching tabs.' :
+        'Couldn’t keep your results for sign-in. Allow site storage and try again.');
       return;
     }
     const returnTo = guestSaveReturnPath(a.draft.id);
@@ -130,23 +163,38 @@ export default function GuestSkillAssessment() {
     // A signed-out browser must never fall back to the in-memory guest copy.
     return <Navigate to="/" replace />;
   }
-  if (params.get('saved') === '1' && !saved && auth.loading) {
+  if (openingHistory && auth.loading) {
     return <div role="status" className="grid min-h-screen place-items-center">Opening your saved analysis…</div>;
   }
-  if (params.get('saved') === '1' && !saved && auth.isAuthenticated) {
+  if (openingHistory && auth.isAuthenticated) {
     return <Navigate to={savedPath} replace state={location.state} />;
   }
+
+  const storageNotice = atRisk && <div className="skill-storage-notice">
+    <CircleAlert size={18} aria-hidden />
+    <div role="alert">
+      <strong>Changes are only in this tab</strong>
+      <p>{expired ? 'The 7-day browser copy expired. You can still finish here and download a card.' : a.storageConflict
+        ? 'Another tab saved different answers. Keep this tab open to finish or share these results.'
+        : 'Allow site storage or free up space before leaving.'}</p>
+    </div>
+    {!expired && !a.storageConflict && <button type="button" onClick={() => {
+      if (a.retryStorage()) toast.success('Answers saved in this browser.');
+      else toast.error('Storage is still unavailable. Keep this tab open.');
+    }}>Retry save</button>}
+  </div>;
 
   return <div className="skill-studio skill-public">
     <PageSEO {...assessmentPublic} />
     <header className="skill-public-nav">
       <div className="skill-public-nav-inner">
-        <Link to="/" className="skill-brand-link" aria-label="PULSE home"><Logo compact /><span className="skill-brand-caption">Know your game.<br />Find your next level.</span></Link>
-        {auth.user ? <Link className="text-sm text-muted-foreground underline underline-offset-4" to={savedPath} replace={!!saved} state={saved ? location.state : undefined}>My assessments</Link>
+        <Link to="/" className="skill-brand-link" reloadDocument={atRisk} aria-label="PULSE home"><Logo compact /><span className="skill-brand-caption">Know your game.<br />Find your next level.</span></Link>
+        {openingHistory ? null : auth.user ? <Link className="text-sm text-muted-foreground underline underline-offset-4" to={savedPath} reloadDocument={atRisk} replace={!!saved} state={saved ? location.state : undefined}>My assessments</Link>
           : a.phase === 'result' ? <button type="button" disabled={auth.loading || saving} className="min-h-11 text-sm underline underline-offset-4" onClick={() => save('login')}>Sign in to save</button>
           : <span className="text-xs text-muted-foreground">Free assessment</span>}
       </div>
     </header>
+    {openingHistory ? <main className="skill-public-main"><SavedAssessmentPrompt /></main> :
     <main className={`skill-public-main ${a.phase === 'in_progress' ? 'is-question' : 'space-y-5'}`}>
       {unavailable && <section role="status" className="skill-save-card space-y-3">
         <h1 className="text-xl font-semibold">Looking for your analysis?</h1>
@@ -154,8 +202,9 @@ export default function GuestSkillAssessment() {
         {auth.isAuthenticated && <Button asChild><Link to={savedPath}>Check my saved assessments</Link></Button>}
         {a.draft && <p className="text-sm font-medium">The assessment below is a different draft. It won’t be saved automatically.</p>}
       </section>}
+      {a.phase !== 'in_progress' && storageNotice}
       {a.phase === 'intro' ? <>
-        <SkillIntro guest draftVersion={a.assessmentVersion} answered={a.answeredCount} onStart={() => a.draft?.completedAt && !saved ? setReplaceId(a.draft.id) : start()} hasDraft={!!a.draft && !a.draft.completedAt} minItems={a.minItems} maxItems={a.maxItems} />
+        <SkillIntro guest durable={!atRisk} draftVersion={a.assessmentVersion} answered={a.answeredCount} onStart={() => a.draft?.completedAt && !saved ? setReplaceId(a.draft.id) : start()} hasDraft={!!a.draft && !a.draft.completedAt} minItems={a.minItems} maxItems={a.maxItems} />
         <AlertDialog open={!!replaceId && replaceId === a.draft?.id} onOpenChange={open => { if (!open) setReplaceId(null); }}>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -171,7 +220,7 @@ export default function GuestSkillAssessment() {
         {a.draft?.completedAt && <Button variant="ghost" className="w-full" onClick={a.showResult}>Back to my analysis</Button>}
       </> : a.phase === 'in_progress' ? <>
         <h1 ref={node => { heading.current = node; }} tabIndex={-1} className="sr-only">Doubles skill assessment</h1>
-        <AssessmentWizard a={a} onExit={a.showIntro} />
+        <AssessmentWizard a={a} onExit={a.showIntro} storageNotice={storageNotice} />
       </> : <>
         {(saving || saveError || saved) && <div className="skill-save-status" role="status">
           {saving ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving your analysis…</>
@@ -202,7 +251,7 @@ export default function GuestSkillAssessment() {
               {saving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving your analysis…</> : saveError === 'mfa_required' || (auth.user && !auth.isAuthenticated) ? 'Verify my account & save analysis' : saveError === 'sign_in' ? 'Sign in again to save my analysis' : saveError === 'conflict' ? 'Sign in to the linked account' : saveError ? 'Retry saving my analysis' : auth.user ? 'Save my analysis to my account' : 'Create free account & save'}
             </Button>
             {!auth.user && <button type="button" disabled={saving || auth.loading} className="min-h-11 w-full text-sm underline underline-offset-4" onClick={() => save('login')}>Already a member? Sign in to save</button>}
-            <p className="text-xs leading-relaxed text-muted-foreground">Guest answers stay here for up to 7 days. Finish signing in on this browser before clearing site data.</p>
+            {!atRisk && <p className="text-xs leading-relaxed text-muted-foreground">Guest answers stay here for up to 7 days. Finish signing in on this browser before clearing site data.</p>}
           </>}
         </section>
         <section className="skill-surface space-y-3">
@@ -220,8 +269,7 @@ export default function GuestSkillAssessment() {
           a.showIntro();
         }}><ArrowLeft className="h-4 w-4" /> Assessment introduction</Button>
       </>}
-      {!a.durable && <p role="alert" className="rounded-xl border border-destructive/40 p-3 text-sm">This browser isn’t retaining your answers. You can still read your analysis here. Allow site storage before refreshing or leaving for signup.</p>}
-      {a.draft && !saved && a.durable && <p className="mt-5 text-center text-xs text-muted-foreground">Saved in this browser until {new Date(a.draft.expiresAt).toLocaleDateString()}.</p>}
-    </main>
+      {a.draft && !saved && !atRisk && <p className="mt-5 text-center text-xs text-muted-foreground">Saved in this browser until {new Date(a.draft.expiresAt).toLocaleDateString()}.</p>}
+    </main>}
   </div>;
 }

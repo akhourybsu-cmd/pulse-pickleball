@@ -6,9 +6,9 @@ import { AssessmentArtwork } from './AssessmentArtwork';
 import './assessment-brand.css';
 import './skill-assessment.css';
 
-export function SkillIntro({ onStart, starting, hasDraft, minItems, maxItems, guest = false, answered = 0, draftVersion }: {
+export function SkillIntro({ onStart, starting, hasDraft, minItems, maxItems, guest = false, durable = true, answered = 0, draftVersion }: {
   onStart: () => void; starting?: boolean; hasDraft?: boolean; minItems: number;
-  maxItems: number; guest?: boolean; answered?: number; draftVersion?: number;
+  maxItems: number; guest?: boolean; durable?: boolean; answered?: number; draftVersion?: number;
 }) {
   const earlier = hasDraft && draftVersion !== undefined && draftVersion < 4;
   return <div className="skill-studio skill-start">
@@ -23,11 +23,11 @@ export function SkillIntro({ onStart, starting, hasDraft, minItems, maxItems, gu
         <Button onClick={onStart} disabled={starting} className="skill-primary-button min-h-12 h-auto w-full gap-3 whitespace-normal rounded-full py-3 text-[15px]">
           {starting ? 'Starting…' : hasDraft ? 'Resume assessment' : 'Start assessment'} <ArrowRight aria-hidden size={18} />
         </Button>
-        <span>{hasDraft ? `${answered} answers saved` : '16 skills'} · {minItems}–{maxItems} questions</span>
+        <span>{hasDraft ? `${answered} ${durable ? 'saved' : 'answered here'}` : '16 skills'} · {minItems}–{maxItems} questions</span>
       </div>
     </header>
     <div className="skill-start-note"><LockKeyhole size={15} aria-hidden />
-      <span>{guest ? 'Free results before signup. Your answers stay in this browser for up to 7 days.' : 'Your answers save as you go. Organizers of your leagues may see your skill summary. Individual answers stay private.'}</span>
+      <span>{!durable ? 'Keep this tab open until your answers are saved.' : guest ? 'Free results before signup. Your answers stay in this browser for up to 7 days.' : 'Your answers save as you go. Organizers of your leagues may see your skill summary. Individual answers stay private.'}</span>
     </div>
     <section className="skill-start-steps" aria-label="How to take the assessment">
       <article><PlayCircle /><h2>Picture the play</h2>
@@ -37,6 +37,6 @@ export function SkillIntro({ onStart, starting, hasDraft, minItems, maxItems, gu
       <article><Target /><h2>Take it to the court</h2>
         <p>Get a {earlier ? <b>personal</b> : <b>1.5–4.5</b>} self-assessment. Your match-based PULSE rating and DUPR stay unchanged.</p></article>
     </section>
-    <Link className="skill-start-guide" to={GUIDE_PATH + '#score-meaning'}><BookOpen size={17} /> Explore skill levels and pickleball terms <ArrowRight size={15} /></Link>
+    <Link className="skill-start-guide" reloadDocument={!durable} to={GUIDE_PATH + '#score-meaning'}><BookOpen size={17} /> Explore skill levels and pickleball terms <ArrowRight size={15} /></Link>
   </div>;
 }

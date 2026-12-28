@@ -254,6 +254,23 @@
 .skill-guide-glossary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
 .skill-guide-glossary dt { color: var(--skill-teal); font-weight: 600; margin-bottom: 5px; }
 .skill-conversion-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
+.skill-storage-notice {
+  display: flex; align-items: center; gap: .625rem; padding: .75rem 1rem; margin-bottom: 1rem;
+  background: color-mix(in srgb, var(--skill-gold) 9%, hsl(var(--card)));
+  border-inline-start: 3px solid var(--skill-gold); border-radius: .75rem;
+  font-size: .875rem; line-height: 1.45;
+}
+.skill-storage-notice svg { flex-shrink: 0; color: var(--skill-gold); }
+.skill-storage-notice p { color: hsl(var(--muted-foreground)); }
+.skill-storage-notice button {
+  flex: none; margin-left: auto; min-height: 44px; padding-inline: .5rem;
+  color: var(--skill-gold); font-weight: 650; text-decoration: underline; text-underline-offset: 4px;
+}
+@media (max-width: 480px) {
+  .skill-storage-notice { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .125rem .625rem; padding: .75rem; }
+  .skill-storage-notice svg { margin-top: .125rem; }
+  .skill-storage-notice button { grid-column: 2; justify-self: start; margin: 0; padding: 0; }
+}
 .skill-save-card { background: radial-gradient(at top right, #8b642127, transparent 65%), hsl(var(--card)); border: 1px solid #ffd16a50; border-radius: 22px; padding: 28px; }
 .skill-save-card h2 { font-size: 20px; line-height: 1.15; letter-spacing: -.03em; }
 .skill-conversion-grid textarea { field-sizing: content; word-break: break-all; }
