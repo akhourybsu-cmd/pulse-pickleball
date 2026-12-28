@@ -1,3 +1,4 @@
+import { supabase } from '@/integrations/supabase/client';
 import { APP_VERSION } from '@/config/version';
 
 // First touch is kept in memory only until the visitor opts in. Never forward
@@ -75,7 +76,9 @@ async function flush() {
   if (!initial?.pending.length || sending.has(initial.visit)) return;
   sending.add(initial.visit);
   try {
-    const { supabase } = await import('@/integrations/supabase/client');
+    // Collect steps from the same interaction, then recheck consent and expiry
+    // immediately before dispatch, even if the client is already loaded.
+    await Promise.resolve();
     for (const step of steps) {
       const v = read();
       if (v?.visit !== initial.visit || !v.pending.includes(step)) continue;
@@ -107,7 +110,6 @@ export async function reportFailure(kind: FailureKind) {
   if (typeof window === 'undefined' || reported.has(kind)) return;
   reported.add(kind);
   try {
-    const { supabase } = await import('@/integrations/supabase/client');
     const path = window.location?.pathname;
     const area = path === '/' ? 'home' : path === '/skill-assessment' ? 'assessment'
       : path === '/auth' || path === '/reset-password' ? 'account' : 'app';
