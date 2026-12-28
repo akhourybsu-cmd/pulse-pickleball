@@ -386,12 +386,6 @@ All colors MUST be HSL.
   }
 }
 
-@keyframes pulseFlow {
-  0% { opacity: 0.6; transform: scaleX(0.8); }
-  50% { opacity: 1; transform: scaleX(1.1); }
-  100% { opacity: 0.6; transform: scaleX(0.8); }
-}
-
 /* Premium Tile Animations */
 @keyframes tile-lift {
   from { transform: translateY(0); }
@@ -401,11 +395,6 @@ All colors MUST be HSL.
 @keyframes tile-shimmer {
   0% { background-position: -200% center; }
   100% { background-position: 200% center; }
-}
-
-@keyframes icon-halo-scale {
-  from { transform: scale(1); }
-  to { transform: scale(1.03); }
 }
 
 /* Tile hover effects */
