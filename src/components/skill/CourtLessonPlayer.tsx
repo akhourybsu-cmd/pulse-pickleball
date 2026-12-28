@@ -60,7 +60,7 @@ export function CourtLessonPlayer({ item }: { item: AssessmentItem }) {
       <span className="assessment-lesson-context">{scene.pressure ? 'Important point' : scene.count === 3 ? '3-shot sequence' : 'Game situation'}</span>
     </div>
     <svg className="assessment-lesson-diagram" viewBox={view === 'court' ? '0 0 360 204' : `0 ${heightTop} 360 ${184 - heightTop}`} role="img" aria-labelledby={`${id}-title ${id}-desc`}>
-      <title id={`${id}-title`}>{item.focus ?? item.situation}: {frame.step.label}</title>
+      <title id={`${id}-title`}>{`${item.focus ?? item.situation}: ${frame.step.label}`}</title>
       <desc id={`${id}-desc`}>{scene.caption} {view === 'court' ? 'Court seen from above. Your team is left, opponents right; the center strip is the kitchen.' : 'Height view. The ball arc shows bounce, net clearance and contact height. Player depths overlap in this view.'} {frame.step.detail}</desc>
       <defs><marker id={`${id}-arrow`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#ffe08a" /></marker></defs>
       {view === 'court' ? <>

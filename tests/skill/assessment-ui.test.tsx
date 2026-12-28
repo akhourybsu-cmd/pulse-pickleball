@@ -76,7 +76,7 @@ describe('assessment accessibility and privacy', () => {
     for (const item of [...QUESTION_BANK_V2, ...QUESTION_BANK_V3, ...QUESTION_BANK_V4]) {
       const html = renderToStaticMarkup(<CourtScenario item={item} />);
       expect(html).toContain('role="img"');
-      expect(html).toContain('<title');
+      expect(html).toMatch(/<title[^>]*>[^<]+: [^<]+<\/title>/);
       expect(html).toContain('Still steps');
       expect(html).not.toContain('class="assessment-moving-ball"');
       expect(html).not.toContain('aria-label="Play court animation"');
