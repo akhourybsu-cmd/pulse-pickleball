@@ -101,5 +101,3 @@ export const demoCourtStats = [
 
 // Computed demo values
 export const demoWinRate = Math.round((demoProfile.wins / demoProfile.total_matches) * 100);
-export const demoPointDiff = ((demoProfile.total_points_for - demoProfile.total_points_against) / demoProfile.total_matches).toFixed(1);
-export const demoWeeklyChange = demoProfile.current_rating - demoProfile.week_start_rating;

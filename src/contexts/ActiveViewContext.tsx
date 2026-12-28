@@ -114,6 +114,5 @@ export function useRegisterActiveContext(keys: (string | null | undefined)[]) {
   useEffect(() => {
     if (!signature) return;
     return registerContext(signature.split('|'));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signature, registerContext]);
 }

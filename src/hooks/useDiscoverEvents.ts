@@ -215,44 +215,6 @@ export function useDiscoverEvents(filters: DiscoverEventsFilters = {}) {
   });
 }
 
-// Hook to get user's registered events
-export function useMyRegisteredEvents(userId: string | undefined) {
-  return useQuery({
-    queryKey: ['my-registered-events', userId],
-    queryFn: async () => {
-      if (!userId) return [];
-
-      const { data, error } = await supabase
-        .from('event_registrations')
-        .select(`
-          id,
-          status,
-          registered_at,
-          event:unified_events (
-            id,
-            title,
-            event_type,
-            start_time,
-            end_time,
-            host_venue_id
-          )
-        `)
-        .eq('user_id', userId)
-        .in('status', ['registered', 'confirmed', 'waitlisted'])
-        .order('registered_at', { ascending: false });
-
-      if (error) {
-        console.error('Error fetching registered events:', error);
-        throw error;
-      }
-
-      return data || [];
-    },
-    enabled: !!userId,
-    staleTime: 60 * 1000,
-  });
-}
-
 // Hook to get upcoming registered events for dashboard preview.
 //
 // Previously this used a single query with a PostgREST nested filter
