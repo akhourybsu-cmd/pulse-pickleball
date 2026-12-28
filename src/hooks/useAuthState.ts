@@ -98,7 +98,8 @@ function readCachedProfile(userId: string): AuthProfile | null {
     const cached = JSON.parse(raw) as CachedAuthProfile;
     if (
       cached.userId !== userId ||
-      !cached.profile ||
+      cached.profile?.id !== userId ||
+      !Number.isFinite(cached.cachedAt) ||
       Date.now() - cached.cachedAt > PROFILE_CACHE_MAX_AGE
     ) {
       storage.removeItem(PROFILE_CACHE_KEY);

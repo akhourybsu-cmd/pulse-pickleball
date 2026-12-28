@@ -12,7 +12,6 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Shield, Copy, Check } from "lucide-react";
-import { QRCodeSVG } from "qrcode.react";
 import { logger } from "@/lib/logger";
 
 interface MFAEnrollmentProps {
@@ -56,7 +55,7 @@ export const MFAEnrollment = ({ open, onOpenChange, onEnrollmentComplete }: MFAE
 
       if (error) throw error;
 
-      if (!data?.totp?.qr_code || !data?.totp?.secret || !data?.id) {
+      if (!data?.totp?.qr_code?.startsWith("data:image/svg+xml") || !data?.totp?.secret || !data?.id) {
         throw new Error("Invalid enrollment data received");
       }
 
@@ -133,7 +132,7 @@ export const MFAEnrollment = ({ open, onOpenChange, onEnrollmentComplete }: MFAE
       onOpenChange(open);
       if (!open) resetState();
     }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-primary" />
@@ -157,6 +156,8 @@ export const MFAEnrollment = ({ open, onOpenChange, onEnrollmentComplete }: MFAE
           </div>
         ) : (
           <div className="space-y-4">
+            <img src={qrCode} alt="Authenticator setup QR code" width={192} height={192}
+              className="mx-auto rounded-xl bg-white p-2" />
             <div className="space-y-2">
               <Label>Manual Entry Code</Label>
               <div className="flex gap-2">
