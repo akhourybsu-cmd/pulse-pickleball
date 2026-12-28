@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { LeagueSessionPicker, LeagueProgress } from "@/components/leagues/LeagueSessionPicker";
-import { leagueSessionTime } from "@/components/leagues/PlayerLeagueStage";
+import { leagueSessionTime } from "@/lib/leagues/sessionTime";
 import { useLeagueSessionFilter } from "@/hooks/useLeagueSessionFilter";
 import { sessionOrder, openSession, sessionProgress, matchScheduleConflict } from "@/lib/leagues/weeklyPlay";
 import { useLeagueWorkspace } from '@/hooks/useLeagueWorkspace';

@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
 const listeners = new Set<() => void>();
 let signedIn = false;
 let emailCallback = '';
@@ -56,7 +55,4 @@ export const supabase = {
   } },
   from: () => { const query = { select: () => query, eq: () => query, abortSignal: () => query, maybeSingle: async () => ({ data: { mfa_method: 'none' }, error: null }) }; return query; },
 };
-export default function SignedInSurface() {
-  const location = useLocation();
-  return <><div className="rounded-xl border p-5"><h1 className="text-xl font-semibold">Signed-in destination</h1><p className="break-all">{location.pathname}{location.search}{location.hash}</p></div><Outlet /></>;
-}
+export { default } from "./SignedInSurface";

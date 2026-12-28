@@ -4,7 +4,7 @@ import {MemoryRouter,Routes,Route,useNavigate} from 'react-router-dom';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {TooltipProvider} from '@/components/ui/tooltip';
 import {Toaster} from 'sonner';
-import {PulseActivityBar} from '@/components/ui/pulse-activity';
+import { PulseActivityBar } from '@/components/ui/PulseActivityBar';
 import {ThemeProvider} from 'next-themes';
 import PlayerLeagues from '@/pages/player/PlayerLeagues';
 import JoinLeagueByCode from '@/pages/player/JoinLeagueByCode';

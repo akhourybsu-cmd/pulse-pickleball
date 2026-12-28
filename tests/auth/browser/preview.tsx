@@ -7,7 +7,7 @@ import { restoreConnection, resumeSession, resumeOffline, reconnectSession } fro
 import '../../../src/index.css';
 
 let formInstance = 0;
-function DraftForm() {
+export function DraftForm() {
   const { user, profile } = useAuthState();
   const [instance] = useState(() => ++formInstance);
   const [name, setName] = useState('');
@@ -19,7 +19,7 @@ function DraftForm() {
     <label className="block">Unfinished notes<textarea className="block border p-2 w-full" value={notes} onChange={event => setNotes(event.target.value)} /></label>
   </form>;
 }
-function Probe() {
+export function Probe() {
   const auth = useAuthState();
   return <><header className="p-4 space-y-3"><p>Local connection test · no live account</p><button onClick={restoreConnection}>Restore mock connection</button>
     <div className="flex flex-wrap gap-3">

@@ -27,7 +27,7 @@ const courts = [
   { id: 'c3', name: 'Court 3', court_number: 3 },
 ];
 const query = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
-function Preview() {
+export function Preview() {
   const [day, setDay] = useState(start);
   const [booking, setBooking] = useState<{ court: typeof courts[number]; start: Date; minutes: number } | null>(params.has('dialog') ? { court: courts[1], start, minutes: params.has('invalid') ? 45 : 60 } : null);
   const grid = buildDayGrid(courts, [], day, { openHour: 10, closeHour: 16, slotMinutes: 60, timeZone: 'America/New_York' });
@@ -37,7 +37,7 @@ function Preview() {
     <BookCourtDialog open={!!booking} onOpenChange={open => { if (!open) setBooking(null); }} groupId="local-group" venueId="local-sample" court={booking?.court ?? null} start={booking?.start ?? null} slotMinutes={60} presetMinutes={booking?.minutes} dayEnd={booking ? new Date(booking.start.getTime() + 6 * 3600_000) : null} timeZone="America/New_York" onBooked={() => {}} />
   </main>;
 }
-function ModulesPreview() {
+export function ModulesPreview() {
   const [activeTab, setActiveTab] = useState('modules');
   return <VenueAdminShell venueName={params.has('long') ? 'TheVeryLongVenueNameForResponsiveTestingPickleballPalace' : 'Pickleball Palace'} verified roleLabel="Owner" accent="#C5AD11" activeTab={activeTab} items={[{value:'overview',label:'Overview',description:'Venue activity and next steps. Review upcoming programs, community activity, court readiness and the tasks that need your attention.',icon:LayoutGrid},{value:'modules',label:'Plan & upgrades',description:'Your included and purchased venue features.',icon:Settings}]} onTabChange={setActiveTab} onBack={()=>{}} onViewVenue={()=>{}} onOperations={()=>{}}>
     {activeTab === 'modules' ? <VenueModulesPanel venueId="local-sample" venueName="Pickleball Palace" verified canVerify /> : <div className="space-y-4">{Array.from({length:12},(_,index)=><p key={index} className="rounded-xl border p-4">Local management preview · Task {index+1}</p>)}</div>}

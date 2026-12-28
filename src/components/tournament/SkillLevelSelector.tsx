@@ -64,12 +64,3 @@ export function SkillLevelSelector({
     </div>
   );
 }
-
-export function formatSkillLevel(min: number | null, max: number | null): string {
-  if (!min && !max) return "Open";
-  if (min && max && min === max) return min.toFixed(1);
-  if (min && max) return `${min.toFixed(1)} - ${max.toFixed(1)}`;
-  if (min) return `${min.toFixed(1)}+`;
-  if (max) return `≤${max.toFixed(1)}`;
-  return "Open";
-}

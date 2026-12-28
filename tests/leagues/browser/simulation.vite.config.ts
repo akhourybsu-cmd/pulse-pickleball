@@ -5,7 +5,7 @@ import { leagueSimulationDatabase, leagueActor } from "../../helpers/leagueSimul
 import { leagueSimulationClient } from "../../helpers/leagueSimulationClient";
 import { seedLeagueBrowserSimulation } from "../../helpers/leagueBrowserSimulation";
 
-const client = path.resolve(__dirname, "simulation-client.tsx");
+const client = path.resolve(__dirname, "simulation-client.ts");
 export default defineConfig({
   cacheDir: ".qa-cache/league-simulation-vite",
   optimizeDeps: { entries: ["tests/leagues/browser/simulation.html"] },

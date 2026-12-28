@@ -54,7 +54,8 @@ import {
 import { cn } from "@/lib/utils";
 import { SeasonSelect } from "@/components/admin/leagues/_shared";
 import { leagueErrorMessage } from "@/lib/leagues/data";
-import { LeagueDateTile, leagueSessionTime } from "@/components/leagues/PlayerLeagueStage";
+import { LeagueDateTile } from "@/components/leagues/PlayerLeagueStage";
+import { leagueSessionTime } from "@/lib/leagues/sessionTime";
 import { PlayerTabList } from "@/components/layout/PlayerSegmentedControl";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { playerLeagueTabFromHash, visiblePlayerLeagueTabs } from "@/lib/leagues/playerNavigation";

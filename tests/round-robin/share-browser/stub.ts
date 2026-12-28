@@ -1,5 +1,5 @@
 // Local browser fixtures only. No credentials, live signups or backend writes.
-import React, { useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 const params = new URLSearchParams(window.location.search);
 let signedIn = params.has("signedin");
 const listeners = new Set<() => void>();
@@ -15,4 +15,4 @@ export const supabase = { rpc(name: string) {
   const response=Promise.resolve({ data: name === "get_round_robin_entry" ? params.has("invalid") ? null : { ...entry } : { registration_status: entry.registration_status, message: "Your place is saved" }, error: null });
   return Object.assign(response, { abortSignal: () => response });
 } };
-export default function PlayerViewPreview() { return <main className="mx-auto max-w-xl space-y-4 p-12"><h1 className="text-2xl font-bold">You're registered · Player event opened</h1><p>This local fixture confirms that the real entry page opened the player experience after registration.</p></main>; }
+export { default } from "./PlayerViewPreview";

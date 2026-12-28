@@ -16,7 +16,7 @@ import { ScheduleRoundCarousel } from "@/components/round-robin/ScheduleRoundCar
 import { TeamNamesStack } from "@/components/round-robin/TeamNamesStack";
 
 import { toast } from "sonner";
-import { StandaloneNotificationBell } from "@/components/notifications/usePlayerNotificationPanel";
+import { StandaloneNotificationBell } from "@/components/notifications/StandaloneNotificationBell";
 import { motion, MotionConfig } from "framer-motion";
 import { EventTabs } from "./EventTabs";
 import { RoundRobinHostHero } from "./RoundRobinHostHero";

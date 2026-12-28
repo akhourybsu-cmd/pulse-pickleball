@@ -39,23 +39,3 @@ export function StaffBadge({
     </span>
   );
 }
-
-/**
- * A tint for the whole message bubble or post card when the author is staff.
- *
- * The badge alone is easy to miss while scrolling a busy feed; a ring around
- * the thing itself is what makes staff posts findable rather than merely
- * labelled.
- */
-export function useStaffEmphasis(userId: string | null | undefined): {
-  isStaff: boolean;
-  ringStyle: React.CSSProperties | undefined;
-} {
-  const badge = useStaffBadge(userId);
-  const accent = useVenueStaffAccent();
-
-  return {
-    isStaff: !!badge,
-    ringStyle: badge && accent ? { borderColor: `${accent}66` } : undefined,
-  };
-}

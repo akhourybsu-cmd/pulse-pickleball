@@ -2,7 +2,8 @@ import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
 import { leagueIdentity, type LeagueBrand } from "@/lib/leagues/branding";
 import { LEAGUE_TYPE_META } from "@/lib/leagues/typeMeta";
 import type { LeagueType } from "@/lib/leagues/types";
-import { CalendarDays, Check, ChevronRight, Clock3, GraduationCap, LayoutGrid, Sparkles, Target, Trophy, Users } from 'lucide-react';
+import { CalendarDays, Check, ChevronRight, Clock3, LayoutGrid, Trophy, Users } from 'lucide-react';
+import { EVENT_ICONS } from './eventIcons';
 import { formatMoney } from '@/lib/payments';
 import { cn } from '@/lib/utils';
 import { clubSkill } from '@/lib/venues/clubPresentation';
@@ -17,11 +18,6 @@ export interface VenueCardEvent {
   event_format?: string; description?: string | null; capacity?: number | null;
   skill_level_min?: number | null; skill_level_max?: number | null; rr_courts?: number | null;
 }
-export const EVENT_ICONS: Record<string, typeof Users> = {
-  open_play: Users, clinic: GraduationCap, practice: Target, round_robin: Trophy,
-  social: Sparkles, other: CalendarDays, league: Trophy,
-};
-
 export function EventDateBadge({ start, end, timeZone }: { start: string | null; end?: string | null; timeZone?: string | null }) {
   const date = eventSchedule(start, end, timeZone);
   return date ? <time dateTime={start!} aria-label={date.label} className="venue-event-date">

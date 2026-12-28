@@ -1,5 +1,5 @@
 import { useParentNavigation } from "@/hooks/useReturnNavigation";
-import { useVenueAdminLayout } from "@/components/venue/VenueAdminLayout";
+import { useVenueAdminLayout } from "@/components/venue/venueAdminContext";
 import { VenueAdminPageHeader } from "@/components/venue/VenueAdminPageHeader";
 import { useEffect, useState } from "react";
 import {

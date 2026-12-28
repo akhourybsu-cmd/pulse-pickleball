@@ -11,7 +11,7 @@ import DirectMessageChat from '../../../src/pages/player/DirectMessageChat';
 import Community from '../../../src/pages/player/Community';
 import PlayerProfile from '../../../src/pages/player/PlayerProfile';
 import { PlayerShell } from '../../../src/components/layout/PlayerShell';
-import { ActiveViewProvider } from '../../../src/contexts/ActiveViewContext';
+import { ActiveViewProvider } from '@/contexts/ActiveViewProvider';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import '../../../src/index.css';
 import '../../../src/components/homepage/marketing.css';

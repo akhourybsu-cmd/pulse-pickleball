@@ -1,5 +1,5 @@
 import { useParentNavigation } from "@/hooks/useReturnNavigation";
-import { VenueAdminPageContext } from "@/components/venue/VenueAdminPageHeader";
+import { VenueAdminPageContext } from "@/components/venue/venueAdminContext";
 import VenuePlayers from "./VenuePlayers";
 import VenueWalkins from "./VenueWalkins";
 import VenueDesk from "./VenueDesk";

@@ -1,5 +1,5 @@
 import { VenueAdminPageActions } from "@/components/venue/VenueAdminPageHeader";
-import { useVenueAdminLayout } from '@/components/venue/VenueAdminLayout';
+import { useVenueAdminLayout } from '@/components/venue/venueAdminContext';
 import { VenueTheme } from '@/components/venue/VenueTheme';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';

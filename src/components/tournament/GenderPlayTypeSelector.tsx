@@ -66,21 +66,3 @@ export function GenderPlayTypeSelector({
     </div>
   );
 }
-
-export function formatGender(gender: string | null): string {
-  switch (gender) {
-    case "men": return "Men's";
-    case "women": return "Women's";
-    case "mixed": return "Mixed";
-    default: return "Open";
-  }
-}
-
-export function formatPlayType(playType: string | null): string {
-  switch (playType) {
-    case "singles": return "Singles";
-    case "doubles": return "Doubles";
-    case "mixed_doubles": return "Mixed Doubles";
-    default: return "";
-  }
-}

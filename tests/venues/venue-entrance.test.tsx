@@ -1,7 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VenueEntrance, VenueLoadingScreen, VENUE_ENTRANCE_MS, VENUE_SLOW_LOAD_MS } from '@/components/venue/VenueEntrance';
-import { VenueBrandMark, venueInitials } from '@/components/venue/VenueBrandMark';
+import { VenueBrandMark } from '@/components/venue/VenueBrandMark';
+import { venueInitials } from '@/lib/venues/initials';
 
 const state = vi.hoisted(() => ({ slots: [] as unknown[], index: 0, effects: [] as React.EffectCallback[], cleanup: [] as (() => void)[], reduced: false, listeners: [] as (() => void)[] }));
 vi.mock('react', async importOriginal => {

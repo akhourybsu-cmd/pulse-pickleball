@@ -1,4 +1,5 @@
 import { imageCropStyle } from '@/lib/venues/imageCrop';
+import { venueInitials } from '@/lib/venues/initials';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { contrastInk } from '@/lib/venues/palette';
@@ -13,11 +14,6 @@ export interface VenueIdentity {
   primaryColor?: string | null;
   secondaryColor?: string | null;
   logoBackgroundColor?: string | null;
-}
-
-export function venueInitials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return words.slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase() || 'V';
 }
 
 /** Broken or missing images keep a deliberate identity instead of a broken-image icon. */

@@ -1,0 +1,1 @@
+export default function PlayerViewPreview() { return <main className="mx-auto max-w-xl space-y-4 p-12"><h1 className="text-2xl font-bold">You're registered · Player event opened</h1><p>This local fixture confirms that the real entry page opened the player experience after registration.</p></main>; }

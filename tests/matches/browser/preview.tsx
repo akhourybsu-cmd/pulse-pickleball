@@ -13,12 +13,12 @@ import { ThemeProvider } from "next-themes";
 import { Toaster } from "sonner";
 import MatchHistory from "../../../src/pages/MatchHistory";
 import { PlayerShell } from "../../../src/components/layout/PlayerShell";
-import { ActiveViewProvider } from "../../../src/contexts/ActiveViewContext";
+import { ActiveViewProvider } from "@/contexts/ActiveViewProvider";
 import "../../../src/index.css";
 
 const params = new URLSearchParams(window.location.search);
 const client = new QueryClient();
-function Destination() {
+export function Destination() {
   const location = useLocation();
   return (
     <div className="p-5">

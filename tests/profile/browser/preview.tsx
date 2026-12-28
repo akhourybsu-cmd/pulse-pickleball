@@ -26,7 +26,7 @@ if (new URLSearchParams(window.location.search).has("large-text"))
   document.documentElement.style.fontSize = "20px";
 if (new URLSearchParams(window.location.search).has("dark"))
   document.documentElement.classList.add("dark");
-function Preview() {
+export function Preview() {
   const location = useLocation();
   useEffect(() => {
     if (ACCOUNT_PATHS.has(location.pathname))

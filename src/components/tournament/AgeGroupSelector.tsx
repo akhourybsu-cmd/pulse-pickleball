@@ -102,13 +102,3 @@ export function AgeGroupSelector({
     </div>
   );
 }
-
-export function formatAgeGroup(ageGroup: string | null, ageMin: number | null, ageMax: number | null): string {
-  if (ageGroup === "junior") return "Junior";
-  if (ageGroup === "adult") return "Adult";
-  if (ageGroup === "senior" && ageMin) return `${ageMin}+`;
-  if (ageMin && ageMax) return `${ageMin}-${ageMax}`;
-  if (ageMin) return `${ageMin}+`;
-  if (ageMax) return `Under ${ageMax}`;
-  return "Open";
-}
