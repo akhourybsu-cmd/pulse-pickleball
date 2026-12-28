@@ -30,7 +30,7 @@ interface AuditLog {
   action: string;
   resource_type: string;
   resource_id: string | null;
-  details: any;
+  details: import("@/integrations/supabase/types").Json;
   created_at: string;
   ip_address: string | null;
   user_agent: string | null;
@@ -117,7 +117,7 @@ export default function AdminAuditLog() {
       }
     }));
 
-    setLogs(enrichedLogs as any);
+    setLogs(enrichedLogs);
   };
 
   const applyFilters = () => {
@@ -165,7 +165,7 @@ export default function AdminAuditLog() {
     setFilteredLogs(filtered);
   };
 
-  const getActionColor = (action: string): string => {
+  const getActionColor = (action: string) => {
     if (action.includes('delete') || action.includes('void')) return 'destructive';
     if (action.includes('create') || action.includes('award')) return 'default';
     if (action.includes('update') || action.includes('edit')) return 'secondary';
@@ -272,7 +272,7 @@ export default function AdminAuditLog() {
                 <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
                   <div className="flex-1 space-y-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <Badge variant={getActionColor(log.action) as any}>
+                      <Badge variant={getActionColor(log.action)}>
                         {log.action}
                       </Badge>
                       <Badge variant="outline">

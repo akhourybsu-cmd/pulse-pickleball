@@ -12,7 +12,7 @@ export const usePWAInstall = () => {
   // Detect if running as installed PWA
   const isStandalone = useMemo(() => {
     return window.matchMedia('(display-mode: standalone)').matches ||
-           (window.navigator as any).standalone === true;
+           ("standalone" in navigator && navigator.standalone === true);
   }, []);
 
   // Detect device type

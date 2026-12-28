@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -182,28 +183,28 @@ export function BiometricLogin({ email, onSuccess, onFallback }: BiometricLoginP
 
       throw new Error('Failed to create session');
 
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error('Biometric login error:', error);
 
       let errorMessage = "Biometric authentication failed. Please try again or use your password.";
       let errorType = "verification_failed";
 
-      if (error.name === 'NotAllowedError') {
+      if (error instanceof Error && error.name === 'NotAllowedError') {
         errorMessage = "Authentication was cancelled.";
         errorType = "user_cancelled";
-      } else if (error.name === 'NotSupportedError') {
+      } else if (error instanceof Error && error.name === 'NotSupportedError') {
         errorMessage = "Biometric authentication is not available on this device.";
         errorType = "no_hardware";
-      } else if (error.name === 'InvalidStateError') {
+      } else if (error instanceof Error && error.name === 'InvalidStateError') {
         errorMessage = "No matching biometric credential found. Try using your password.";
         errorType = "no_credential";
-      } else if (error.message?.includes('Too many attempts')) {
+      } else if (getErrorMessage(error)?.includes('Too many attempts')) {
         errorMessage = "Too many attempts. Please wait 5 minutes or use your password.";
         errorType = "rate_limited";
-      } else if (error.message?.includes('Network')) {
+      } else if (getErrorMessage(error)?.includes('Network')) {
         errorMessage = "Connection error. Please check your internet and try again.";
         errorType = "network_error";
-      } else if (error.message?.includes('No biometric credentials')) {
+      } else if (getErrorMessage(error)?.includes('No biometric credentials')) {
         errorMessage = "No biometric credentials found. Please use your password.";
         errorType = "no_credentials";
       }

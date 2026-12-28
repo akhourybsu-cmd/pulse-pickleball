@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { publicAppUrl } from "@/lib/share";
 import { useState, useEffect, useRef } from "react";
@@ -204,10 +205,10 @@ export default function AdminSession() {
       setStartTime("18:00");
       
       fetchSessions();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     }
@@ -263,10 +264,10 @@ export default function AdminSession() {
       });
 
       fetchSessions();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     }

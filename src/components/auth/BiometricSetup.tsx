@@ -199,19 +199,19 @@ export function BiometricSetup() {
         title: "Biometric Enabled",
         description: "You can now sign in with your fingerprint or Face ID on this device.",
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error('Enrollment error:', error);
       
       let errorMessage = "Failed to enable biometric login.";
       let errorType = "verification_failed";
       
-      if (error.name === 'NotAllowedError') {
+      if (error instanceof Error && error.name === 'NotAllowedError') {
         errorMessage = "Biometric authentication was cancelled. Please try again when ready.";
         errorType = "user_cancelled";
-      } else if (error.name === 'NotSupportedError') {
+      } else if (error instanceof Error && error.name === 'NotSupportedError') {
         errorMessage = "No biometric hardware detected on this device.";
         errorType = "no_hardware";
-      } else if (error.name === 'SecurityError') {
+      } else if (error instanceof Error && error.name === 'SecurityError') {
         errorMessage = "Security error. Make sure you're on a secure connection (HTTPS).";
         errorType = "network_error";
       }

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { backendConfig } from '@/integrations/supabase/config';
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -21,6 +22,13 @@ import {
   TournamentSponsorsGrid,
 } from "@/components/tournament/landing";
 
+const socialLinks = z.array(z.object({ label: z.string(), url: z.string() }));
+const venueDetails = z.array(z.object({ text: z.string() }));
+const sponsors = z.array(z.object({
+  name: z.string().nullish(), logo_url: z.string().nullish(),
+  tagline: z.string().nullish(), link: z.string().nullish(),
+}));
+
 interface TournamentCustomization {
   id: string;
   event_id: string;
@@ -32,13 +40,13 @@ interface TournamentCustomization {
   about_image_url: string | null;
   map_embed: string | null;
   venue_photo_url: string | null;
-  sponsors: any;
+  sponsors: React.ComponentProps<typeof TournamentSponsorsGrid>["sponsors"];
   policies_text: string | null;
   organizer_contact_name: string | null;
   organizer_contact_email: string | null;
-  organizer_social_links: any;
+  organizer_social_links: React.ComponentProps<typeof TournamentContactCard>["socialLinks"];
   theme_accent: string;
-  venue_details: any;
+  venue_details: React.ComponentProps<typeof TournamentVenueModule>["venueDetails"];
   refund_policy?: string | null;
   weather_policy?: string | null;
   conduct_policy?: string | null;
@@ -157,7 +165,12 @@ export default function TournamentLanding() {
       .single();
 
     if (!customError && customData) {
-      setCustomization(customData);
+      setCustomization({
+        ...customData,
+        organizer_social_links: socialLinks.safeParse(customData.organizer_social_links).data?.map(({ label, url }) => ({ label, url })) ?? null,
+        venue_details: venueDetails.safeParse(customData.venue_details).data?.map(({ text }) => ({ text })) ?? null,
+        sponsors: sponsors.safeParse(customData.sponsors).data ?? null,
+      });
     }
 
     setLoading(false);

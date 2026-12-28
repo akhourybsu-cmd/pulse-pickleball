@@ -10,7 +10,7 @@ export function usePrivateVenueSandbox(venueId?: string | null) {
     enabled: !!venueId && !!user,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).from('private_venue_sandboxes')
+      const { data, error } = await supabase.from('private_venue_sandboxes')
         .select('venue_id').eq('venue_id', venueId).eq('owner_id', user!.id).maybeSingle();
       if (error) throw error;
       return !!data;
@@ -27,7 +27,7 @@ export function usePrivateVenuePaymentTesting(venueId?: string | null) {
     enabled: !!venueId && !!user,
     staleTime: 60_000,
     queryFn: async () => {
-      const { data, error } = await (supabase as any).from('private_venue_sandboxes')
+      const { data, error } = await supabase.from('private_venue_sandboxes')
         .select('test_payments_enabled').eq('venue_id', venueId).eq('owner_id', user!.id).maybeSingle();
       if (error) throw error;
       return data?.test_payments_enabled === true;

@@ -101,7 +101,7 @@ export function BracketGenerationDialog({
       ? generateDoubleElimination(seeded)
       : generateSingleElimination(seeded);
 
-    const matches = draw.matches.map((m: any) => ({
+    const matches = draw.matches.map((m) => ({
       division_id: divisionId,
       round_number: m.round,
       match_number: m.matchNumber,

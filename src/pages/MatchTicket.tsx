@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -88,10 +89,10 @@ export default function MatchTicket() {
         .from("match_tickets")
         .select(`
           *,
-          team1_player1:team1_player1_id (id, display_name, full_name, current_rating),
-          team1_player2:team1_player2_id (id, display_name, full_name, current_rating),
-          team2_player1:team2_player1_id (id, display_name, full_name, current_rating),
-          team2_player2:team2_player2_id (id, display_name, full_name, current_rating),
+          team1_player1:profiles_public!match_tickets_team1_player1_id_fkey (id, display_name, full_name, current_rating),
+          team1_player2:profiles_public!match_tickets_team1_player2_id_fkey (id, display_name, full_name, current_rating),
+          team2_player1:profiles_public!match_tickets_team2_player1_id_fkey (id, display_name, full_name, current_rating),
+          team2_player2:profiles_public!match_tickets_team2_player2_id_fkey (id, display_name, full_name, current_rating),
           sessions:session_id (
             match_type,
             courts:court_id (id, name)
@@ -102,7 +103,7 @@ export default function MatchTicket() {
 
       if (error) throw error;
 
-      setTicket(data as any);
+      setTicket(data);
       
       if (data.team1_score !== null) {
         setTeam1Score(data.team1_score.toString());
@@ -110,7 +111,7 @@ export default function MatchTicket() {
       if (data.team2_score !== null) {
         setTeam2Score(data.team2_score.toString());
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error fetching ticket:", error);
       toast({
         title: "Error",
@@ -261,11 +262,11 @@ export default function MatchTicket() {
       });
 
       navigate("/session/queue");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error submitting score:", error);
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {

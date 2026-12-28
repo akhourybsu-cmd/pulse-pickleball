@@ -34,7 +34,7 @@ interface Division {
   format: string;
   scoring_ruleset_id: string | null;
   max_teams: number | null;
-  status: string;
+  status: "draft" | "active" | "completed";
   pool_count: number | null;
   advancers_per_pool: number | null;
   tournaments_events: {
@@ -56,8 +56,8 @@ export default function TournamentDivisionDetail() {
   const [generating, setGenerating] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [teamCount, setTeamCount] = useState(0);
-  const [matches, setMatches] = useState<any[]>([]);
-  const [selectedMatch, setSelectedMatch] = useState<any>(null);
+  const [matches, setMatches] = useState<Array<React.ComponentProps<typeof BracketView>["matches"][number] & React.ComponentProps<typeof ScoreEntryDialog>["match"]>>([]);
+  const [selectedMatch, setSelectedMatch] = useState<React.ComponentProps<typeof ScoreEntryDialog>["match"]>(null);
   const [isScoreEntryOpen, setIsScoreEntryOpen] = useState(false);
 
   useEffect(() => {
@@ -73,7 +73,8 @@ export default function TournamentDivisionDetail() {
       .select(`
         *,
         team1:tournaments_teams!tournaments_matches_team1_id_fkey(team_name, seed_number),
-        team2:tournaments_teams!tournaments_matches_team2_id_fkey(team_name, seed_number)
+        team2:tournaments_teams!tournaments_matches_team2_id_fkey(team_name, seed_number),
+        tournaments_divisions(tournaments_scoring_rulesets(games_to, win_by_2, best_of))
       `)
       .eq("division_id", divisionId)
       .order("round_number")
@@ -113,7 +114,7 @@ export default function TournamentDivisionDetail() {
     setLoading(false);
   };
 
-  const handleUpdateDivision = async (updates: any) => {
+  const handleUpdateDivision = async (updates: Partial<Division>) => {
     const { error } = await supabase
       .from("tournaments_divisions")
       .update(updates)
@@ -543,7 +544,12 @@ export default function TournamentDivisionDetail() {
                     : "single_elimination"
                 }
                 onMatchClick={(match) => {
-                  setSelectedMatch(match);
+                  const selected = matches.find((entry) => entry.id === match.id);
+                  if (!selected?.team1 || !selected.team2) {
+                    toast({ title: "Both teams must be assigned before scoring." });
+                    return;
+                  }
+                  setSelectedMatch(selected);
                   setIsScoreEntryOpen(true);
                 }}
               />

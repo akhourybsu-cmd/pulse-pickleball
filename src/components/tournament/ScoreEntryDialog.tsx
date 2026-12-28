@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -149,7 +150,7 @@ export function ScoreEntryDialog({ open, onOpenChange, match, onSuccess }: Score
       }
     }
 
-    const updateData: any = {
+    const updateData: import("@/integrations/supabase/types").TablesUpdate<"tournaments_matches"> = {
       team1_score: data.team1_score,
       team2_score: data.team2_score,
       notes: data.notes || null,
@@ -216,10 +217,10 @@ export function ScoreEntryDialog({ open, onOpenChange, match, onSuccess }: Score
               variant: "destructive",
             });
           }
-        } catch (advanceError: any) {
+        } catch (advanceError: unknown) {
           toast({
             title: "Score saved, but the bracket did not advance",
-            description: advanceError?.message ?? "Could not update the next round.",
+            description: getErrorMessage(advanceError, "Could not update the next round."),
             variant: "destructive",
           });
         }

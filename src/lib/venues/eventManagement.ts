@@ -68,7 +68,10 @@ export async function eventManagementRpc<T>(
   args: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<T> {
-  const request = (supabase as any).rpc(name, args);
+  type Result = { data: T; error: { message: string } | null };
+  type Request = PromiseLike<Result> & { abortSignal(signal: AbortSignal): PromiseLike<Result> };
+  const client = supabase as unknown as { rpc(name: string, args: Record<string, unknown>): Request };
+  const request = client.rpc(name, args);
   const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw new Error(error.message || "The event could not be saved.");
   return data as T;

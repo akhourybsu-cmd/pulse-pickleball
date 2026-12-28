@@ -1,3 +1,5 @@
+import animate from "tailwindcss-animate";
+import containerQueries from "@tailwindcss/container-queries";
 import type { Config } from "tailwindcss";
 
 export default {
@@ -102,5 +104,5 @@ export default {
       },
     },
   },
-  plugins: [require("tailwindcss-animate"), require("@tailwindcss/container-queries")],
+  plugins: [animate, containerQueries],
 } satisfies Config;

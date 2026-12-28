@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuthState } from "./useAuthState";
-import type { GroupMember } from "./useGroups";
+import type { GroupMember, GroupWithMembership } from "./useGroups";
 import { withAuthDeadline } from "@/lib/authDeadline";
 export async function markCommunityRead(
   client: QueryClient,
@@ -18,9 +18,9 @@ export async function markCommunityRead(
   if (!data) return;
   // Cancel any directory fetch that started before the write, then reconcile from the server.
   await client.cancelQueries({ queryKey: ["groups", "joined", userId] });
-  client.setQueriesData(
+  client.setQueriesData<GroupWithMembership[]>(
     { queryKey: ["groups", "joined", userId] },
-    (old: any) =>
+    (old) =>
       Array.isArray(old)
         ? old.map((group) =>
             group.id === groupId
@@ -33,7 +33,7 @@ export async function markCommunityRead(
           )
         : old,
   );
-  client.setQueryData(["group-detail", groupId, userId], (old: any) =>
+  client.setQueryData<{ membership: GroupMember | null }>(["group-detail", groupId, userId], (old) =>
     old
       ? {
           ...old,

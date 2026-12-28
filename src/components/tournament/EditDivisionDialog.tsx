@@ -162,7 +162,7 @@ export function EditDivisionDialog({
       description: description.trim() || null,
       max_teams: maxTeams ? parseInt(maxTeams) : null,
       scoring_ruleset_id: scoringRulesetId || null,
-      status: status as any,
+      status: status as Division["status"],
       format: format,
       // Eligibility
       skill_level_min: skillLevelMin && skillLevelMin !== "any" ? parseFloat(skillLevelMin) : null,

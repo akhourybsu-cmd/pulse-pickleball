@@ -18,6 +18,18 @@ import { VenueStripeReturn } from './VenueStripeReturn';
 import { VenueAddonCheckout } from './VenueAddonCheckout';
 import { stripeRequirementLabels, stripeSetupGuidance } from '@/lib/venues/stripeSetupGuidance';
 
+interface CancellationRequest {
+  id: string;
+  order_id: string;
+  status: string;
+  player_name?: string;
+  note?: string;
+  resolution_note?: string;
+  refund_review_only?: boolean;
+  payment_orders: Pick<import("@/lib/payments").PaymentOrder,
+    "description" | "amount_cents" | "refunded_cents" | "livemode" | "start_time" | "canceled_at" | "payment_intent_id"> & { account_id: string | null } | null;
+}
+
 const decisions = [
   ["refund_pending", "Cancel & refund", "The remaining payment will be returned to the original payment method. An active booking stays reserved until the refund succeeds. Stripe fees may not be returned."],
   ["cancel_without_refund", "Cancel without refund", "The booking or event place will be released. No money will be refunded."],
@@ -37,7 +49,7 @@ export function VenuePaymentsPanel({ venueId }: { venueId: string }) {
   });
   const requests = useQuery({
     queryKey: ["venue-payment-requests", venueId, user?.id],
-    queryFn: () => paymentApi<any>("cancellations", { venue_id: venueId }),
+    queryFn: () => paymentApi<{ requests: CancellationRequest[] }>("cancellations", { venue_id: venueId }),
     enabled: !!user && !!query.data && query.data.mode !== "off",
     refetchInterval: 30_000,
     refetchOnWindowFocus: true,
@@ -74,7 +86,7 @@ export function VenuePaymentsPanel({ venueId }: { venueId: string }) {
     setActionError(null);
     setBusy(name);
     try {
-      const result = await paymentApi<any>(name, {
+      const result = await paymentApi<{ url?: string; refreshed?: boolean; saved?: boolean; checked?: boolean; resolved?: boolean }>(name, {
         venue_id: venueId,
         ...values,
       });
@@ -128,9 +140,9 @@ export function VenuePaymentsPanel({ venueId }: { venueId: string }) {
   if (!query.data || !draftState.draft || draftState.scope !== scope) return <p role="status" className="p-5">Preparing your payment settings…</p>;
   const data = query.data;
   const { prices, policy, email, timezone, taxes, accepting } = draftState.draft;
-  const currentRequest = requests.data?.requests?.find((request: any) => request.order_id === confirmation?.orderId);
+  const currentRequest = requests.data?.requests?.find((request) => request.order_id === confirmation?.orderId);
   const requestPriority: Record<string,number> = { refund_failed: 0, requested: 1, refund_pending: 2 };
-  const openRequests = [...(requests.data?.requests || [])].sort((a: any,b: any) => (requestPriority[a.status] ?? 3) - (requestPriority[b.status] ?? 3));
+  const openRequests = [...(requests.data?.requests || [])].sort((a,b) => (requestPriority[a.status] ?? 3) - (requestPriority[b.status] ?? 3));
   const confirmationCurrent = !!currentRequest?.payment_orders && currentRequest.status === 'requested' && Math.max(0, currentRequest.payment_orders.amount_cents - (currentRequest.payment_orders.refunded_cents ?? 0)) === confirmation?.remaining;
   const readiness = venuePaymentReadiness(data);
   const connected = readiness.connected;
@@ -175,7 +187,7 @@ export function VenuePaymentsPanel({ venueId }: { venueId: string }) {
           </p>
         ) : (
           <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
-            {openRequests.map((request: any) => !request.payment_orders ? <p key={request.id} role="alert" className="rounded-xl border p-4 text-sm">Payment details are unavailable for this request. Refresh before taking action.</p> : (
+            {openRequests.map((request) => !request.payment_orders ? <p key={request.id} role="alert" className="rounded-xl border p-4 text-sm">Payment details are unavailable for this request. Refresh before taking action.</p> : (
               <div key={request.id} className={`min-w-0 rounded-xl border p-4 ${request.status === 'refund_failed' ? 'border-amber-500/40 bg-amber-500/5' : ''}`}>
                 <p className="break-words text-sm font-semibold">{request.player_name || 'Player'}{request.payment_orders.livemode === false ? ' · Test purchase' : ''}</p>
                 <p className="break-words font-semibold">
@@ -334,7 +346,7 @@ export function VenuePaymentsPanel({ venueId }: { venueId: string }) {
         </div>}
         <fieldset disabled={!!busy} className="min-w-0">
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
-          {data.courts.map((court: any) => (
+          {data.courts.map((court) => (
             <div key={court.id} className="min-w-0 rounded-xl border p-4">
               <Label htmlFor={`rate-${court.id}`} className="block break-words leading-5">
                 {court.name}

@@ -73,7 +73,7 @@ export async function fetchVenueProgram(
     viewer_desk_registration?: boolean;
   } = {};
   {
-    const result = await (supabase as any).rpc(
+    const result = await supabase.rpc(
       "get_venue_program_availability",
       { p_event: eventId }
     );

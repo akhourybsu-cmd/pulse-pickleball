@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
@@ -59,7 +60,7 @@ export default function AdminManage() {
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [session, setSession] = useState<any>(null);
+  const [session, setSession] = useState<{ num_courts: number } | null>(null);
   const [queueEntries, setQueueEntries] = useState<QueueEntry[]>([]);
   const [matchTickets, setMatchTickets] = useState<MatchTicket[]>([]);
   const [selectedPlayers, setSelectedPlayers] = useState<string[]>([]);
@@ -127,24 +128,24 @@ export default function AdminManage() {
       .order("joined_at", { ascending: true });
 
     if (queueData) {
-      setQueueEntries(queueData as any);
+      setQueueEntries(queueData);
     }
 
     const { data: ticketsData } = await supabase
       .from("match_tickets")
       .select(`
         *,
-        team1_player1:team1_player1_id (display_name, full_name),
-        team1_player2:team1_player2_id (display_name, full_name),
-        team2_player1:team2_player1_id (display_name, full_name),
-        team2_player2:team2_player2_id (display_name, full_name)
+        team1_player1:profiles_public!match_tickets_team1_player1_id_fkey (display_name, full_name),
+        team1_player2:profiles_public!match_tickets_team1_player2_id_fkey (display_name, full_name),
+        team2_player1:profiles_public!match_tickets_team2_player1_id_fkey (display_name, full_name),
+        team2_player2:profiles_public!match_tickets_team2_player2_id_fkey (display_name, full_name)
       `)
       .eq("session_id", sessionId)
       .in("status", ["on-deck", "live"])
       .order("court_number", { ascending: true });
 
     if (ticketsData) {
-      setMatchTickets(ticketsData as any);
+      setMatchTickets(ticketsData);
     }
   };
 
@@ -234,10 +235,10 @@ export default function AdminManage() {
 
       setSelectedPlayers([]);
       await fetchSessionData();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     }
@@ -259,10 +260,10 @@ export default function AdminManage() {
       });
 
       await fetchSessionData();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     }
@@ -284,10 +285,10 @@ export default function AdminManage() {
       });
 
       await fetchSessionData();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     }
@@ -342,10 +343,10 @@ export default function AdminManage() {
       setDeleteDialogOpen(false);
       setTicketToDelete(null);
       await fetchSessionData();
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     }

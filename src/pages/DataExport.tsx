@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { AccountPageHeader } from "@/components/profile/AccountPageHeader";
 import { withAuthDeadline } from "@/lib/authDeadline";
 import { useState, useRef } from "react";
@@ -54,9 +55,9 @@ export default function DataExport() {
 
       setExported(true);
       toast.success("Your data has been exported successfully!");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Export error:", error);
-      toast.error("Failed to export data: " + error.message);
+      toast.error("Failed to export data: " + getErrorMessage(error));
     } finally {
       lock.current = false;
       setExporting(false);

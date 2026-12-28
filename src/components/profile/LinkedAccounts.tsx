@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuthState } from '@/hooks/useAuthState';
 import { withAuthDeadline } from '@/lib/authDeadline';
@@ -48,10 +49,10 @@ export function LinkedAccounts() {
       if (error) throw error;
       // Browser redirects to provider; no further action needed
       if (!data?.url) await query.refetch();
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: `Could not link ${p}`,
-        description: e?.message ?? "Please try again.",
+        description: getErrorMessage(e, "Please try again."),
         variant: "destructive",
       });
     } finally {
@@ -78,10 +79,10 @@ export function LinkedAccounts() {
       if (error) throw error;
       toast({ title: `${p} unlinked` });
       client.setQueryData(['account-identities', user?.id], identities.filter(i => i.id !== identity.id));
-    } catch (e: any) {
+    } catch (e: unknown) {
       toast({
         title: `Could not unlink ${p}`,
-        description: e?.message ?? "Please try again.",
+        description: getErrorMessage(e, "Please try again."),
         variant: "destructive",
       });
     } finally {

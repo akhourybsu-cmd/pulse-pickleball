@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -10,6 +11,12 @@ import { Loader2, CheckCircle, Clock, UserX, Download, Users } from "lucide-reac
 import { format } from "date-fns";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
+const policyAcceptance = z.object({
+  policy_accepted: z.boolean().optional(),
+  policy_timestamp: z.string().refine((value) => Number.isFinite(Date.parse(value))).optional(),
+  policy_text: z.string().optional(),
+});
+
 interface Registration {
   id: string;
   event_id: string;
@@ -20,7 +27,7 @@ interface Registration {
   status: 'pending' | 'confirmed' | 'waitlisted' | 'cancelled';
   payment_status: 'unpaid' | 'paid' | 'refunded';
   registration_date: string;
-  additional_info: any;
+  additional_info: z.infer<typeof policyAcceptance> | null;
   notes: string | null;
   captain?: { full_name: string; display_name: string | null; email: string };
   partner?: { full_name: string; display_name: string | null; email: string };
@@ -70,7 +77,10 @@ export function RegistrationsPanel({ eventId, divisions }: RegistrationsPanelPro
         variant: "destructive",
       });
     } else {
-      setRegistrations(data || []);
+      setRegistrations((data ?? []).map((registration) => ({
+        ...registration,
+        additional_info: policyAcceptance.safeParse(registration.additional_info).data ?? null,
+      })));
     }
     setLoading(false);
   };

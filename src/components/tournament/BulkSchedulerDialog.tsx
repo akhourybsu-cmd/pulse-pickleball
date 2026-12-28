@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -26,8 +27,8 @@ type FormData = z.infer<typeof formSchema>;
 interface BulkSchedulerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  matches: any[];
-  courts: any[];
+  matches: { id: string; round_number: number; match_number: number; scheduled_time: string | null }[];
+  courts: { id: string; available: boolean }[];
   onSuccess: () => void;
 }
 
@@ -146,10 +147,10 @@ export function BulkSchedulerDialog({
 
       onSuccess();
       onOpenChange(false);
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error scheduling matches",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {

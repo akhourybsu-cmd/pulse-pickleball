@@ -82,7 +82,7 @@ export function VenuePaymentConnections({
     setError("");
     setMessage("");
     try {
-      const result = await paymentApi<any>(action, {
+      const result = await paymentApi<{ url?: string; [key: string]: boolean | string | undefined }>(action, {
         venue_id: venueId,
         ...values,
       });

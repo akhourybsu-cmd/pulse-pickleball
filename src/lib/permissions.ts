@@ -341,23 +341,25 @@ export async function checkPermission(context: PermissionContext): Promise<Permi
   }
 
   switch (entityType) {
-    case 'venue':
+    case 'venue': {
       if (!venueId) return { allowed: false, reason: 'Venue ID required' };
       const venueRole = await getVenueRole(userId, venueId);
       return { 
         allowed: canManageVenue(venueRole),
         reason: venueRole ? undefined : 'No venue access'
       };
+    }
 
-    case 'group':
+    case 'group': {
       if (!groupId) return { allowed: false, reason: 'Group ID required' };
       const groupRole = await getGroupRole(userId, groupId);
       return {
         allowed: canManageGroup(groupRole),
         reason: groupRole ? undefined : 'No group access'
       };
+    }
 
-    case 'event':
+    case 'event': {
       if (!entityId) return { allowed: false, reason: 'Event ID required' };
       // Fetch event context
       const { data: event } = await supabase
@@ -375,6 +377,7 @@ export async function checkPermission(context: PermissionContext): Promise<Permi
       });
       
       return { allowed: canManage, reason: canManage ? undefined : 'No event access' };
+    }
 
     default:
       return { allowed: false, reason: 'Unknown entity type' };

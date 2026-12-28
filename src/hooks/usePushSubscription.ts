@@ -137,7 +137,7 @@ export function usePushSubscription() {
           ) as ArrayBuffer,
         });
       }
-      const j = sub.toJSON() as any;
+      const j = sub.toJSON();
       const { error: saveError } = await withAuthDeadline((signal) =>
         supabase
           .from("push_subscriptions")

@@ -167,10 +167,10 @@ export function useGroups(options: UseGroupsOptions = {}) {
     if (memberError) throw memberError;
 
     const groups: GroupWithMembership[] = (memberships || [])
-      .filter((m: any) => m.groups && !m.groups.is_circle)
-      .map((m: any) => ({
+      .filter((m) => m.groups && !m.groups.is_circle)
+      .map((m) => ({
         ...m.groups,
-        venue: m.groups.venues || null,
+        venue: (m.groups.venues as Group['venue']) || null,
         membership: {
           id: m.id,
           group_id: m.group_id,

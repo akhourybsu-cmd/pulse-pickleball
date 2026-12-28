@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
@@ -134,7 +135,7 @@ export default function TournamentDetail() {
 
     // Fetch team counts per division
     const divisionIds = (divisionsData || []).map(d => d.id);
-    let teamCounts: Record<string, number> = {};
+    const teamCounts: Record<string, number> = {};
     
     if (divisionIds.length > 0) {
       const { data: teamsData } = await supabase
@@ -267,10 +268,10 @@ export default function TournamentDetail() {
       if (response.data?.url) {
         window.location.href = response.data.url;
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Payment error",
-        description: error.message || "Could not start payment process",
+        description: getErrorMessage(error, "Could not start payment process"),
         variant: "destructive",
       });
     } finally {

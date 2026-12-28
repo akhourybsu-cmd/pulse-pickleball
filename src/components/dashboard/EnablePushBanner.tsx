@@ -13,12 +13,12 @@ const DISMISS_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 function isIOS() {
   if (typeof navigator === "undefined") return false;
-  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !("MSStream" in window && window.MSStream);
 }
 function isStandalone() {
   if (typeof window === "undefined") return false;
   return (
-    (window.navigator as any).standalone === true ||
+    ("standalone" in navigator && navigator.standalone === true) ||
     window.matchMedia?.("(display-mode: standalone)").matches
   );
 }

@@ -3,22 +3,22 @@
  * Only logs to console in development mode to prevent information leakage in production
  */
 export const logger = {
-  error: (...args: any[]) => {
+  error: (...args: unknown[]) => {
     if (import.meta.env.DEV) {
       console.error(...args);
     }
   },
-  log: (...args: any[]) => {
+  log: (...args: unknown[]) => {
     if (import.meta.env.DEV) {
       console.log(...args);
     }
   },
-  warn: (...args: any[]) => {
+  warn: (...args: unknown[]) => {
     if (import.meta.env.DEV) {
       console.warn(...args);
     }
   },
-  info: (...args: any[]) => {
+  info: (...args: unknown[]) => {
     if (import.meta.env.DEV) {
       console.info(...args);
     }

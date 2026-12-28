@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -134,9 +135,9 @@ const TournamentLiveView = () => {
 
       setLoading(false);
       setLastUpdated(new Date());
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error fetching tournament data:', err);
-      setError(err.message);
+      setError(getErrorMessage(err));
       setLoading(false);
     } finally {
       setRefreshing(false);

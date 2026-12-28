@@ -112,6 +112,7 @@ const AdminMatches = () => {
         round_number,
         event_court_number,
         match_type,
+        rating_eligible,
         verified_by,
         created_by,
         voided,
@@ -135,7 +136,7 @@ const AdminMatches = () => {
     // player_id — guest participants (player_id NULL, guest_player_id
     // set) resolved to zero profiles, so all-guest matches (round robins
     // with guests) rendered "no players" on the directory cards.
-    const matchIds = (matchesData || []).map((m: any) => m.id);
+    const matchIds = (matchesData || []).map((m) => m.id);
     const namesByMatch = new Map<string, string[]>();
     if (matchIds.length > 0) {
       const { data: allParticipants, error: participantsError } = await supabase
@@ -153,7 +154,7 @@ const AdminMatches = () => {
         console.error("Error fetching match participants:", participantsError);
       }
 
-      for (const p of (allParticipants || []) as any[]) {
+      for (const p of (allParticipants || [])) {
         const name = resolveParticipantName(p);
         const arr = namesByMatch.get(p.match_id) ?? [];
         arr.push(name);
@@ -161,7 +162,7 @@ const AdminMatches = () => {
       }
     }
 
-    const matchRows: MatchRow[] = (matchesData || []).map((match: any) => {
+    const matchRows: MatchRow[] = (matchesData || []).map((match) => {
         const playerNames = namesByMatch.get(match.id) ?? [];
 
         let courtName = "Unknown Location";

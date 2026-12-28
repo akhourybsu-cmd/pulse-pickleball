@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -93,7 +94,7 @@ export default function AdminPairing() {
       .order("joined_at", { ascending: true });
 
     if (queueData) {
-      setQueueEntries(queueData as any);
+      setQueueEntries(queueData);
     }
   };
 
@@ -228,11 +229,11 @@ export default function AdminPairing() {
       });
 
       navigate(`/session/queue`);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Error generating pairings:", error);
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
     } finally {

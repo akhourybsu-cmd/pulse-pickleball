@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Sparkles, Plus, Loader2 } from "lucide-react";
@@ -59,10 +60,10 @@ export function PurchaseDivisionDialog({
       if (response.data?.url) {
         window.location.href = response.data.url;
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Payment error",
-        description: error.message || "Could not start payment process",
+        description: getErrorMessage(error, "Could not start payment process"),
         variant: "destructive",
       });
       setLoading(false);

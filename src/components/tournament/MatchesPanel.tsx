@@ -106,7 +106,7 @@ export function MatchesPanel({ divisionId, refreshKey, divisionStatus }: Matches
   const [isSchedulerDialogOpen, setIsSchedulerDialogOpen] = useState(false);
   const [isForfeitDialogOpen, setIsForfeitDialogOpen] = useState(false);
   const [isDisputeDialogOpen, setIsDisputeDialogOpen] = useState(false);
-  const [courts, setCourts] = useState<any[]>([]);
+  const [courts, setCourts] = useState<import("@/integrations/supabase/types").Tables<"tournaments_courts">[]>([]);
 
 
   useEffect(() => {
