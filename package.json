@@ -10,6 +10,7 @@
     "build:staging": "vite build --mode staging",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
+    "check:unused": "tsc --noEmit -p tsconfig.app.json --noUnusedLocals --noUnusedParameters",
     "preview": "vite preview",
     "test": "vitest run",
     "test:round-robin": "vitest run tests/round-robin src/lib/roundRobin --maxWorkers=1",
