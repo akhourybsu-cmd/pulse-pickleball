@@ -5,7 +5,6 @@ import {
   routeLoser,
   losersRoundSize,
   losersRoundCount,
-  winnersRoundSize,
   type BracketSide,
 } from './doubleElimination';
 

@@ -16,9 +16,20 @@ The browser app is served at `http://localhost:8080` by default.
 ## Verification
 
 ```sh
+npx tsc --noEmit -p tsconfig.app.json
+npm run check:unused
+npm run lint
+npm run test -- --maxWorkers=2
 npm run build
-npm run test
 ```
+
+The unused-code check covers the app TypeScript project. Review exports,
+dynamic imports, public links and external consumers before removing code.
+See the [required checks for every change](AGENTS.md#required-checks-for-every-change).
+
+For Round Robin or ladder changes, run `npm run test:round-robin-events` or
+`npm run test:ladder-leagues` respectively. For scheduling changes, save the
+first `npm run benchmark:round-robin` report before running it again.
 
 ## Architecture
 

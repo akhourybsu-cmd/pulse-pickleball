@@ -40,6 +40,9 @@ jobs:
       - name: TypeScript check
         run: npx tsc --noEmit -p tsconfig.app.json
 
+      - name: Check for unused imports, locals and parameters
+        run: npm run check:unused
+
       - name: Unit and database tests
         run: npm run test -- --maxWorkers=2
 

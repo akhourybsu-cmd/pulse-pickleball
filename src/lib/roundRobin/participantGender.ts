@@ -73,8 +73,8 @@ export function rosterGenderIssue(
   if (format === "open") return null;
 
   const normalized = genders.map(normalizeBinaryGender);
-  const invalidCount = normalized.filter((gender, index) =>
-    !participantGenderEligibility(format, genders[index]).eligible,
+  const invalidCount = genders.filter((gender) =>
+    !participantGenderEligibility(format, gender).eligible,
   ).length;
 
   if (invalidCount > 0) {

@@ -5,6 +5,7 @@
  * Run these periodically or on-demand to ensure system health.
  */
 
+import { withAuthDeadline } from '@/lib/authDeadline';
 import { supabase } from '@/integrations/supabase/client';
 
 export interface HealthCheckResult {
@@ -22,19 +23,14 @@ export interface HealthCheckResult {
 /**
  * Find matches with invalid scores (e.g., both teams have same score)
  */
-export async function checkInvalidScores(): Promise<HealthCheckResult> {
-  const { data, error } = await supabase
-    .from('matches')
-    .select('id')
-    .eq('team1_score', supabase.rpc as any) // This won't work, need raw SQL
-    .limit(100);
-
-  // Use a different approach - fetch and filter
+export async function checkInvalidScores(signal: AbortSignal): Promise<HealthCheckResult> {
   const { data: matches } = await supabase
     .from('matches')
-    .select('id, team1_score, team2_score, status')
-    .not('status', 'eq', 'voided')
-    .limit(1000);
+    .select('id, team1_score, team2_score')
+    .not('voided', 'is', true)
+    .limit(1000)
+    .abortSignal(signal)
+    .throwOnError();
 
   const invalid = matches?.filter(m => m.team1_score === m.team2_score) || [];
 
@@ -52,27 +48,20 @@ export async function checkInvalidScores(): Promise<HealthCheckResult> {
 /**
  * Find duplicate matches (same players, same date, same event)
  */
-export async function checkDuplicateMatches(): Promise<HealthCheckResult> {
+async function checkDuplicateMatches(signal: AbortSignal): Promise<HealthCheckResult> {
   const { data: matches } = await supabase
     .from('matches')
     .select(`
       id,
       match_date,
       event_id,
-      match_participants(player_id)
+      match_participants(player_id, guest_player_id)
     `)
-    .not('voided', 'eq', true)
+    .not('voided', 'is', true)
     .order('match_date', { ascending: false })
-    .limit(500);
-
-  if (!matches) {
-    return {
-      check: 'duplicate_matches',
-      passed: true,
-      message: 'Could not check for duplicates',
-      count: 0
-    };
-  }
+    .limit(500)
+    .abortSignal(signal)
+    .throwOnError();
 
   // Group by date + event to find potential duplicates
   const potentialDuplicates: string[][] = [];
@@ -87,13 +76,13 @@ export async function checkDuplicateMatches(): Promise<HealthCheckResult> {
   }
 
   // Check each group for player overlap
-  for (const [key, group] of matchGroups) {
+  for (const group of matchGroups.values()) {
     if (group.length < 2) continue;
 
     for (let i = 0; i < group.length; i++) {
       for (let j = i + 1; j < group.length; j++) {
-        const players1 = new Set(group[i].match_participants?.map(p => p.player_id) || []);
-        const players2 = new Set(group[j].match_participants?.map(p => p.player_id) || []);
+        const players1 = new Set(group[i].match_participants?.map(p => p.player_id ?? p.guest_player_id).filter(Boolean) || []);
+        const players2 = new Set(group[j].match_participants?.map(p => p.player_id ?? p.guest_player_id).filter(Boolean) || []);
         
         const overlap = [...players1].filter(p => players2.has(p));
         if (overlap.length >= 2) {
@@ -117,7 +106,7 @@ export async function checkDuplicateMatches(): Promise<HealthCheckResult> {
 /**
  * Find matches with missing participants
  */
-export async function checkMissingParticipants(): Promise<HealthCheckResult> {
+async function checkMissingParticipants(signal: AbortSignal): Promise<HealthCheckResult> {
   const { data: matches } = await supabase
     .from('matches')
     .select(`
@@ -125,8 +114,10 @@ export async function checkMissingParticipants(): Promise<HealthCheckResult> {
       match_format,
       match_participants(id)
     `)
-    .not('voided', 'eq', true)
-    .limit(500);
+    .not('voided', 'is', true)
+    .limit(500)
+    .abortSignal(signal)
+    .throwOnError();
 
   const invalid = matches?.filter(m => {
     const expectedCount = m.match_format === 'singles' ? 2 : 4;
@@ -151,28 +142,23 @@ export async function checkMissingParticipants(): Promise<HealthCheckResult> {
 /**
  * Find events with invalid status transitions
  */
-export async function checkEventStatusIntegrity(): Promise<HealthCheckResult> {
+async function checkEventStatusIntegrity(signal: AbortSignal): Promise<HealthCheckResult> {
   const { data: events } = await supabase
     .from('unified_events')
-    .select('id, status, start_time, end_time')
-    .limit(500);
+    .select('id, status, end_time')
+    .limit(500)
+    .abortSignal(signal)
+    .throwOnError();
 
   const now = new Date();
   const issues: string[] = [];
 
   events?.forEach(event => {
-    const startTime = new Date(event.start_time);
     const endTime = event.end_time ? new Date(event.end_time) : null;
 
     // Event ended but status not completed
     if (endTime && endTime < now && event.status !== 'completed' && event.status !== 'cancelled') {
       issues.push(event.id);
-    }
-
-    // Event should be in_progress but isn't
-    if (startTime < now && (!endTime || endTime > now) && 
-        event.status !== 'in_progress' && event.status !== 'completed' && event.status !== 'cancelled') {
-      // This might be intentional, just flag it
     }
   });
 
@@ -190,7 +176,7 @@ export async function checkEventStatusIntegrity(): Promise<HealthCheckResult> {
 /**
  * Find events with over-registration
  */
-export async function checkEventOverRegistration(): Promise<HealthCheckResult> {
+async function checkEventOverRegistration(signal: AbortSignal): Promise<HealthCheckResult> {
   const { data: events } = await supabase
     .from('unified_events')
     .select(`
@@ -199,7 +185,9 @@ export async function checkEventOverRegistration(): Promise<HealthCheckResult> {
       event_registrations(id, status)
     `)
     .not('status', 'in', '("completed","cancelled")')
-    .limit(500);
+    .limit(500)
+    .abortSignal(signal)
+    .throwOnError();
 
   const overRegistered = events?.filter(event => {
     const confirmed = event.event_registrations?.filter((r: { status: string }) => 
@@ -224,30 +212,17 @@ export async function checkEventOverRegistration(): Promise<HealthCheckResult> {
 // =============================================================================
 
 /**
- * Find orphaned profiles (users deleted but profile remains)
- */
-export async function checkOrphanedProfiles(): Promise<HealthCheckResult> {
-  // This requires admin access and can't be done from client
-  // Just return a pass for now
-  return {
-    check: 'orphaned_profiles',
-    passed: true,
-    message: 'Orphaned profile check requires admin access',
-    count: 0,
-    fixable: false
-  };
-}
-
-/**
  * Find profiles with invalid player_state
  */
-export async function checkPlayerStateIntegrity(): Promise<HealthCheckResult> {
+async function checkPlayerStateIntegrity(signal: AbortSignal): Promise<HealthCheckResult> {
   // Find players marked as 'onboarding' but have matches
   const { data: profiles } = await supabase
     .from('profiles')
     .select('id, player_state')
     .eq('player_state', 'onboarding')
-    .limit(500);
+    .limit(500)
+    .abortSignal(signal)
+    .throwOnError();
 
   if (!profiles || profiles.length === 0) {
     return {
@@ -263,7 +238,9 @@ export async function checkPlayerStateIntegrity(): Promise<HealthCheckResult> {
   const { data: participants } = await supabase
     .from('match_participants')
     .select('player_id')
-    .in('player_id', profileIds);
+    .in('player_id', profileIds)
+    .abortSignal(signal)
+    .throwOnError();
 
   const playersWithMatches = new Set(participants?.map(p => p.player_id) || []);
   const invalidCount = playersWithMatches.size;
@@ -286,7 +263,7 @@ export async function checkPlayerStateIntegrity(): Promise<HealthCheckResult> {
 /**
  * Check for rating calculation inconsistencies
  */
-export async function checkRatingIntegrity(): Promise<HealthCheckResult> {
+async function checkRatingIntegrity(signal: AbortSignal): Promise<HealthCheckResult> {
   // Find matches where rating_eligible is true but no rating changes recorded
   const { data: matches } = await supabase
     .from('matches')
@@ -297,8 +274,10 @@ export async function checkRatingIntegrity(): Promise<HealthCheckResult> {
       match_participants(rating_change)
     `)
     .eq('rating_eligible', true)
-    .not('voided', 'eq', true)
-    .limit(500);
+    .not('voided', 'is', true)
+    .limit(500)
+    .abortSignal(signal)
+    .throwOnError();
 
   const noRatingChanges = matches?.filter(m => {
     return m.match_participants?.every(p => p.rating_change === null || p.rating_change === 0);
@@ -320,38 +299,20 @@ export async function checkRatingIntegrity(): Promise<HealthCheckResult> {
 // =============================================================================
 
 export async function runAllHealthChecks(): Promise<HealthCheckResult[]> {
-  const results = await Promise.all([
-    checkInvalidScores(),
-    checkDuplicateMatches(),
-    checkMissingParticipants(),
-    checkEventStatusIntegrity(),
-    checkEventOverRegistration(),
-    checkPlayerStateIntegrity(),
-    checkRatingIntegrity()
-  ]);
-
-  return results;
-}
-
-/**
- * Quick summary of system health
- */
-export async function getHealthSummary(): Promise<{
-  healthy: boolean;
-  totalChecks: number;
-  passed: number;
-  failed: number;
-  issues: HealthCheckResult[];
-}> {
-  const results = await runAllHealthChecks();
-  const passed = results.filter(r => r.passed).length;
-  const failed = results.filter(r => !r.passed);
-
-  return {
-    healthy: failed.length === 0,
-    totalChecks: results.length,
-    passed,
-    failed: failed.length,
-    issues: failed
+  const checks = {
+    invalid_scores: checkInvalidScores,
+    duplicate_matches: checkDuplicateMatches,
+    missing_participants: checkMissingParticipants,
+    event_status_integrity: checkEventStatusIntegrity,
+    event_over_registration: checkEventOverRegistration,
+    player_state_integrity: checkPlayerStateIntegrity,
+    rating_integrity: checkRatingIntegrity,
   };
+  return Promise.all(Object.entries(checks).map(async ([check, run]) => {
+    try {
+      return await withAuthDeadline(run);
+    } catch {
+      return { check, passed: false, fixable: false, message: "Couldn’t verify this check. Run it again." };
+    }
+  }));
 }

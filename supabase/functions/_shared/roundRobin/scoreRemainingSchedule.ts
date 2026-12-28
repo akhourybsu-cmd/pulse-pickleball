@@ -282,7 +282,6 @@ export function computeFairness({ matches, seats }: FairnessInput): FairnessMetr
 
 function evaluateGuardrails(
   candidate: CoreMatch[],
-  seats: SeatId[],
   metrics: FairnessMetrics,
 ): FairnessTrigger[] {
   const triggers = new Set<FairnessTrigger>();
@@ -751,7 +750,7 @@ export function scoreRemainingSchedule(
   if (minimal.ok) {
     const projected = projectSchedule(state.schedule, minimal.ops);
     minimalCandidateFairness = computeFairness({ matches: projected, seats: postActive });
-    minimalTriggers = evaluateGuardrails(projected, postActive, minimalCandidateFairness);
+    minimalTriggers = evaluateGuardrails(projected, minimalCandidateFairness);
   }
 
   const noAffected = minimal.ok && minimal.ops.length === 0;
@@ -800,7 +799,7 @@ function doReoptimize(
     return err(change.action, reopt.code ?? "reoptimization_required", "A valid local repair is not sufficient. Full remaining-schedule optimization is required.", effectiveRound, modeRequested);
   }
   const applied = computeFairness({ matches: reopt.projected, seats: postActive });
-  const triggers = evaluateGuardrails(reopt.projected, postActive, applied);
+  const triggers = evaluateGuardrails(reopt.projected, applied);
   return finalize(change.action, "reoptimize", "reoptimize", effectiveRound, modeRequested, reopt.ops, beforeFairness, applied, triggers, reopt.protectedRows, state, minimalCandidateFairness);
 }
 

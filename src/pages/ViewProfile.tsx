@@ -401,7 +401,6 @@ const ViewProfile = () => {
     <Button variant="ghost" className="w-full" onClick={() => navigate('/player/community')}>Communities</Button>
   </section></main>;
 
-  const subtitle = "PULSE Player";
 
   const highlights = [
     {

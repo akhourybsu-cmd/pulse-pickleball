@@ -24,13 +24,11 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Dialog } from "@/components/ui/dialog";
-import type { League, LeagueSeason } from "@/lib/leagues/types";
-import { resolvePlayerName } from "@/lib/matchDisplay";
+import type { League } from "@/lib/leagues/types";
 import { LeagueScoreFields } from "@/components/leagues/LeagueScoreFields";
 import { LeaguePlayerName, LeagueMatchSide } from '@/components/leagues/LeaguePlayerName';
 import { courtPlayerIds, substitutePlayerIds } from '@/lib/leagues/playerIdentity';
 import type { LeagueMatchSubstitution } from '@/lib/leagues/types';
-import { formatDistanceToNow } from "date-fns";
 import { gamesPerPlayer } from "@/lib/leagues/ladder";
 import { DUR, EASE_OUT } from "@/lib/leagues/motion";
 import { haptic } from "@/lib/haptics";
@@ -1038,7 +1036,6 @@ function LadderManage({
           week. The playing count must stay a multiple of four. */}
       {!activeBatch && nextStage?.kind === "week" && settings && (
         <WeekRosterPanel
-          leagueId={league.id}
           seasonId={settings.season_id}
           weekNumber={nextStage.week}
           sessionId={ladder.weekSessions.find((s) => s.week_number === nextStage.week)?.id ?? null}
@@ -1464,10 +1461,9 @@ interface SubReqRow {
 }
 
 function WeekRosterPanel({
-  leagueId, seasonId, weekNumber, sessionId, order, nameOf, disabled,
+  seasonId, weekNumber, sessionId, order, nameOf, disabled,
   onValidChange, onMutated, dataVersion,
 }: {
-  leagueId: string;
   seasonId: string;
   weekNumber: number;
   sessionId: string | null;

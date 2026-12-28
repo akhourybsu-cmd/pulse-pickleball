@@ -754,12 +754,18 @@ function RecentList({
   eventFormat: EventFormat;
   excludeSet?: Set<string>;
 }) {
-  const { data = [], isLoading } = useRecentCoPlayers();
+  const { data = [], isLoading, isError, refetch } = useRecentCoPlayers();
   const items = data
     .filter((p) => matchGender(p.gender, genderFilter))
     .filter((p) => !excludeSet?.has(p.id));
 
   if (isLoading) return <EmptyState message="Loading recent players…" />;
+  if (isError) return (
+    <div role="alert" className="flex flex-wrap items-center justify-center gap-2 px-4 py-3 text-sm">
+      Couldn’t load recent players.
+      <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+    </div>
+  );
   if (items.length === 0)
     return (
       <EmptyState message="No recent co-players available." />

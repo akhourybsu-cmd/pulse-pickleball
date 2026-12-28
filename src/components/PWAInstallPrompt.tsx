@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Download, Bell, X, Share2, Plus } from 'lucide-react';
+import { Download, Bell, Share2, Plus } from 'lucide-react';
 import { isNativeApp } from '@/lib/platform';
 
 export const PWAInstallPrompt = () => {

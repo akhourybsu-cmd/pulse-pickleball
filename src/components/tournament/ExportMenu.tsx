@@ -1,4 +1,4 @@
-import { Download, Printer, FileImage } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,

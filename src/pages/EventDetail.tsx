@@ -46,7 +46,6 @@ const EventDetail = () => {
   const [event, setEvent] = useState<Event | null>(null);
   const [matches, setMatches] = useState<EventMatch[]>([]);
   const [loading, setLoading] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const navigate = useNavigate();
@@ -63,7 +62,6 @@ const EventDetail = () => {
         return;
       }
 
-      setUserId(session.user.id);
 
       if (!eventId) {
         navigate("/events");

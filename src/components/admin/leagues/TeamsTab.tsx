@@ -1,7 +1,7 @@
 import { useLeagueWorkspace } from '@/hooks/useLeagueWorkspace';
 import { useLeagueSeasons } from '@/hooks/useLeagueSeasons';
 import { leagueErrorMessage } from '@/lib/leagues/data';
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import {
   Dialog, DialogTrigger,
 } from "@/components/ui/dialog";
-import { Plus, Users, ChevronRight, UsersRound, Shield } from "lucide-react";
+import { Plus, ChevronRight, UsersRound, Shield } from "lucide-react";
 import type {
-  League, LeagueSeason, LeagueTeam, LeagueMember,
+  League, LeagueTeam,
 } from "@/lib/leagues/types";
 import { logLeagueAction } from "@/lib/leagues/audit";
 import { TeamRosterDialog } from "./TeamRosterDialog";
@@ -20,7 +20,6 @@ import {
   FormShell, FormSection, FormRow, FIELD_H, SeasonSelect,
 } from "./_shared";
 
-interface PlayerRow { id: string; display_name: string | null; full_name: string | null }
 
 /** Team crest initials — first letters of the first two words, uppercased. */
 function teamInitials(name: string): string {
@@ -63,7 +62,6 @@ export function TeamsTab({ league, dataVersion, onMutated }: LeagueTabProps) {
           {createOpen && seasonId && (
             <TeamEditor
               league={league} seasonId={seasonId}
-              members={members.filter(m => m.status === 'active')} profilesById={profilesById}
               onDone={async () => { setCreateOpen(false); await reload(); onMutated(); }}
             />
           )}
@@ -138,12 +136,10 @@ export function TeamsTab({ league, dataVersion, onMutated }: LeagueTabProps) {
 }
 
 function TeamEditor({
-  league, seasonId, members, profilesById, onDone,
+  league, seasonId, onDone,
 }: {
   league: League;
   seasonId: string;
-  members: LeagueMember[];
-  profilesById: Record<string, PlayerRow>;
   onDone: () => Promise<void>;
 }) {
   const [name, setName] = useState("");

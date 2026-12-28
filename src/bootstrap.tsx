@@ -30,8 +30,6 @@ if ("serviceWorker" in navigator && shouldRegisterServiceWorker) {
     navigator.serviceWorker
       .register("/sw.js")
       .then((registration) => {
-        console.log("Service Worker registered");
-
         if (registration.waiting) {
           registration.waiting.postMessage({ type: "SKIP_WAITING" });
         }
@@ -64,7 +62,7 @@ if ("serviceWorker" in navigator && shouldRegisterServiceWorker) {
         // takes over quietly and the next natural navigation gets the update.
       })
       .catch((error) => {
-        console.log("Service Worker registration failed:", error);
+        console.warn("Service Worker registration failed:", error);
       });
   };
   if (document.readyState === "complete") registerServiceWorker();
@@ -82,7 +80,7 @@ if ("serviceWorker" in navigator && shouldRegisterServiceWorker) {
         .forEach((registration) => registration.unregister());
     })
     .catch((error) => {
-      console.log("Service Worker cleanup skipped:", error);
+      console.warn("Service Worker cleanup skipped:", error);
     });
 }
 

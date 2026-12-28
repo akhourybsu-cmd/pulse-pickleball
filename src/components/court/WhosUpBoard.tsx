@@ -129,7 +129,7 @@ export function WhosUpBoard({
                             )}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            {player.current_rating?.toFixed(2) || "3.00"}
+                            {player.current_rating?.toFixed(2) ?? "—"}
                           </p>
                         </div>
                         <Badge variant="outline" className="text-xs">
@@ -195,7 +195,7 @@ export function WhosUpBoard({
                     )}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {player.current_rating?.toFixed(2) || "3.00"}
+                    {player.current_rating?.toFixed(2) ?? "—"}
                   </p>
                 </CardContent>
               </Card>

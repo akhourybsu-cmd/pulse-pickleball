@@ -25,6 +25,7 @@ interface QueueBoxSystemProps {
   onJoinBox: (boxNumber: number) => void;
   onLeaveBox: () => void;
   numBoxes?: number;
+  busy?: boolean;
 }
 
 export function QueueBoxSystem({
@@ -33,6 +34,7 @@ export function QueueBoxSystem({
   onJoinBox,
   onLeaveBox,
   numBoxes = 12,
+  busy,
 }: QueueBoxSystemProps) {
   // Group entries by box number
   const boxGroups = new Map<number, BoxEntry[]>();
@@ -114,7 +116,7 @@ export function QueueBoxSystem({
                           {entry.profiles.display_name || entry.profiles.full_name}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {entry.profiles.current_rating?.toFixed(2) || "3.00"}
+                          {entry.profiles.current_rating?.toFixed(2) ?? "—"}
                         </p>
                       </div>
                     </div>
@@ -132,6 +134,7 @@ export function QueueBoxSystem({
 
                 {isUserInBox ? (
                   <Button
+                    disabled={busy}
                     onClick={onLeaveBox}
                     variant="outline"
                     size="sm"
@@ -141,6 +144,7 @@ export function QueueBoxSystem({
                   </Button>
                 ) : canJoin ? (
                   <Button
+                    disabled={busy}
                     onClick={() => onJoinBox(boxNum)}
                     size="sm"
                     className="w-full"

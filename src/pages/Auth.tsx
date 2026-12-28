@@ -18,7 +18,6 @@ import { BiometricLogin } from "@/components/auth/BiometricLogin";
 import { Logo } from "@/components/Logo";
 import {
   clearPostAuthRedirect,
-  consumePostAuthRedirect,
   peekPostAuthRedirect,
   sanitizeRedirectPath,
   stashPostAuthRedirect,
@@ -114,9 +113,7 @@ const Auth = () => {
   const [selectedState, setSelectedState] = useState<string>("");
   const [showMFAChallenge, setShowMFAChallenge] = useState(false);
   const [showEmailMFA, setShowEmailMFA] = useState(false);
-  const [mfaMethod, setMfaMethod] = useState<"authenticator" | "email" | "none">("none");
   const [showBiometric, setShowBiometric] = useState(false);
-  const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [showPasswordLogin, setShowPasswordLogin] = useState(false);
   const [staySignedIn, setStaySignedIn] = useState(() => {
     // Check localStorage for persisted preference (default to true)
@@ -247,12 +244,10 @@ const Auth = () => {
           awaitingMfa = true;
           // Need to complete MFA challenge
           setShowMFAChallenge(true);
-          setMfaMethod('authenticator');
           return;
         } else if (!security.verified && security.method === 'email') {
           awaitingMfa = true;
           setShowEmailMFA(true);
-          setMfaMethod('email');
           return;
         }
         if (!security.verified) throw new Error('This verification method needs account support.');
@@ -390,7 +385,6 @@ const Auth = () => {
     let cancelled = false;
     if (!isLogin || !email.includes('@')) {
       setShowBiometric(false);
-      setBiometricAvailable(false);
       return;
     }
     const debounce = setTimeout(async () => {
@@ -398,10 +392,9 @@ const Auth = () => {
         const { data, error } = await supabase.functions.invoke('get-biometric-credentials', { body: { email } });
         if (cancelled) return;
         const available = !error && !!data?.biometric_enabled && data?.credentials?.length > 0 && window.PublicKeyCredential !== undefined;
-        setBiometricAvailable(available);
         setShowBiometric(available && !showPasswordLogin);
       } catch {
-        if (!cancelled) { setShowBiometric(false); setBiometricAvailable(false); }
+        if (!cancelled) setShowBiometric(false);
       }
     }, 500);
     return () => { cancelled = true; clearTimeout(debounce); };

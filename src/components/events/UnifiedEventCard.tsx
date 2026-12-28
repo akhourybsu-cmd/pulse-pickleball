@@ -1,5 +1,5 @@
 import { format } from "date-fns";
-import { Calendar, MapPin, Users, Clock, Trophy, Gamepad2, GraduationCap, Star } from "lucide-react";
+import { MapPin, Users, Clock, Trophy, Gamepad2, GraduationCap, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { eventPrice } from "@/lib/playSchedule";
 import { cn } from "@/lib/utils";

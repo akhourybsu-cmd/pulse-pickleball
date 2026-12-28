@@ -12,7 +12,7 @@ export const DemoStatsByCourt = () => {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2.5">
-        {demoCourtStats.map((court, index) => (
+        {demoCourtStats.map((court) => (
           <div 
             key={court.id}
             className="flex justify-between items-center p-3 bg-muted/30 rounded-lg hover:bg-muted/50 transition-colors"

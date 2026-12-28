@@ -51,7 +51,6 @@ const EventMatchEntry = () => {
   const [team2Player2, setTeam2Player2] = useViewState(`event-match:${eventId}:team2Player2`, "");
   const [team1Score, setTeam1Score] = useViewState(`event-match:${eventId}:team1Score`, "");
   const [team2Score, setTeam2Score] = useViewState(`event-match:${eventId}:team2Score`, "");
-  const [otherLocation, setOtherLocation] = useViewState(`event-match:${eventId}:otherLocation`, "");
   const [ratingEligible, setRatingEligible] = useViewState(`event-match:${eventId}:ratingEligible`, event?.rating_eligible ?? true);
   const [ratingType, setRatingType] = useViewState(`event-match:${eventId}:ratingType`, event?.rating_type ?? "ladder");
   

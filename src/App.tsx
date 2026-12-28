@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isVenueCommunitiesEnabled } from "@/lib/venues/featureFlag";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -6,8 +6,7 @@ import { PulseActivityBar } from "@/components/ui/pulse-activity";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
-import { persistOptions, clearPersistedQueryCache } from "@/lib/queryPersist";
+import { persistDashboard, clearPersistedQueryCache } from "@/lib/queryPersist";
 import {
   BrowserRouter,
   Routes,
@@ -28,13 +27,8 @@ import { isSkillAssessmentEnabled } from "@/lib/skill/featureFlag";
 import { isTournamentsEnabled } from "@/lib/tournaments/featureFlag";
 import { AuthGuard, AdminGuard } from "@/components/guards";
 import { supabase } from "@/integrations/supabase/client";
-// RoundRobinBanner was a global "Round Robin Match In Progress" strip
-// shown above PlayerShell whenever a participant had a live event.
-// Replaced by MyRoundRobinsCard on the dashboard so live events surface
-// in context (alongside the host's own events) instead of as a
-// dismissible toast above every screen. The component file is kept on
-// disk in case we want to revive a global indicator later.
-// import { RoundRobinBanner } from "@/components/RoundRobinBanner";
+// MyRoundRobinsCard owns live event placement on the dashboard.
+// RoundRobinBanner is reserved for a possible global indicator.
 import { clearAccountSession } from '@/lib/accountSession';
 import { PageTransition, RouteMotionProvider, SetupLoading } from "@/components/layout/PageTransition";
 import { NavigationTrailProvider } from "@/contexts/NavigationTrail";
@@ -147,13 +141,11 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Unsubscribe = lazy(() => import("./pages/Unsubscribe"));
 const VenueEmailUnsubscribe = lazy(() => import("./pages/VenueEmailUnsubscribe"));
 const ClaimGuest = lazy(() => import("./pages/ClaimGuest"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
 const EditProfile = lazy(() => import("./pages/EditProfile"));
 const PlayerByHandle = lazy(() => import("./pages/PlayerByHandle"));
 const ViewProfile = lazy(() => import("./pages/ViewProfile"));
 const MyGuests = lazy(() => import("./pages/player/MyGuests"));
 const NewMatch = lazy(() => import("./pages/NewMatch"));
-const PendingMatches = lazy(() => import("./pages/PendingMatches"));
 const MatchHistory = lazy(() => import("./pages/MatchHistory"));
 const FAQ = lazy(() => import("./pages/FAQ"));
 const Privacy = lazy(() => import("./pages/Privacy"));
@@ -245,9 +237,7 @@ const PlayEventDetail = lazy(() => import("./pages/play/PlayEventDetail"));
 const PlayHub = lazy(() => import("./pages/play/PlayHub"));
 
 const PlayerEvents = lazy(() => import("./pages/player/PlayerEvents"));
-const PlayerCoaching = lazy(() => import("./pages/player/PlayerCoaching"));
 const MyEvents = lazy(() => import("./pages/player/MyEvents"));
-const FindEvents = lazy(() => import("./pages/player/FindEvents"));
 const VenueCompetitions = lazy(
   () => import("./pages/player/VenueCompetitions")
 );
@@ -340,7 +330,7 @@ const communityRoutes = (
 );
 
 const AppContent = () => {
-  const { isAuthenticated, user } = useAuthState();
+  const { isAuthenticated } = useAuthState();
   const navigate = useNavigate();
   // Ordinary refreshes have no auth payload to exchange, so render routes on
   // the first pass. Previously every page showed a full-screen loader for an
@@ -406,6 +396,7 @@ const AppContent = () => {
   }, [navigate]);
 
   useEffect(() => {
+    let account: string | undefined;
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
@@ -422,17 +413,19 @@ const AppContent = () => {
         // The callback, Index, and Auth pages own navigation after their
         // checks finish. Auth events must not race that work or consume its link.
       }
-      if (event === "SIGNED_OUT") {
+      const next = session?.user.id;
+      if (event === "SIGNED_OUT" || (account && account !== next)) {
         // Drop both the live and the persisted cache so the next account on
         // this device never restores the previous user's data.
-        queryClient.clear();
         clearPersistedQueryCache();
+        queryClient.clear();
         clearAccountSession();
       }
+      account = next;
     });
 
     return () => subscription.unsubscribe();
-  }, [navigate]);
+  }, []);
 
   if (callbackError) {
     return (
@@ -983,7 +976,7 @@ const AppContent = () => {
           />
           <Route path="/match/ticket/:ticketId" element={<MatchTicket />} />
           <Route path="/qr-checkin" element={<QRCheckIn />} />
-          <Route path="/kiosk" element={<Kiosk />} />
+          <Route path="/kiosk" element={<AuthGuard><Kiosk /></AuthGuard>} />
           <Route path="/changelog" element={<Changelog />} />{" "}
           {/* NOTE: /events/browse is intentionally redirected to /play above
               (the unified hub). The former <BrowseEvents /> route here was dead
@@ -1191,7 +1184,11 @@ const AppContent = () => {
 };
 
 function AppNavigation() {
-  const { user } = useAuthState();
+  const { user, isAuthenticated } = useAuthState();
+  const verifiedId = isAuthenticated ? user?.id : undefined;
+  useLayoutEffect(() => {
+    if (verifiedId) return persistDashboard(queryClient, verifiedId);
+  }, [verifiedId]);
   return (
     <NavigationTrailProvider accountId={user?.id}>
       <AppContent />
@@ -1219,20 +1216,8 @@ const appTree = (
   </ThemeProvider>
 );
 
-// Persist the query cache when storage is available so cold starts paint from
-// the last known-good data instead of a screen of spinners. Falls back to the
-// plain in-memory provider where localStorage is unavailable (private mode,
-// locked-down webviews) — persistence is an optimization, never a requirement.
-const App = () =>
-  persistOptions ? (
-    <PersistQueryClientProvider
-      client={queryClient}
-      persistOptions={persistOptions}
-    >
-      {appTree}
-    </PersistQueryClientProvider>
-  ) : (
-    <QueryClientProvider client={queryClient}>{appTree}</QueryClientProvider>
-  );
+const App = () => (
+  <QueryClientProvider client={queryClient}>{appTree}</QueryClientProvider>
+);
 
 export default App;

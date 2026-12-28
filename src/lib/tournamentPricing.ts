@@ -1,4 +1,4 @@
-import { isPast, isBefore } from "date-fns";
+import { isPast } from "date-fns";
 
 interface Division {
   registration_fee?: number | null;

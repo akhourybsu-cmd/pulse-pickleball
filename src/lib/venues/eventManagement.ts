@@ -65,9 +65,11 @@ export interface EventAttendee {
 }
 export async function eventManagementRpc<T>(
   name: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<T> {
-  const { data, error } = await (supabase as any).rpc(name, args);
+  const request = (supabase as any).rpc(name, args);
+  const { data, error } = await (signal ? request.abortSignal(signal) : request);
   if (error) throw new Error(error.message || "The event could not be saved.");
   return data as T;
 }

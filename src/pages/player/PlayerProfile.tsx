@@ -15,7 +15,6 @@ import {
   UserRoundCheck,
   Ban,
   Repeat2,
-  Settings,
   Bell,
   Users,
   MessageSquare,

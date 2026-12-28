@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { CheckCircle2, Loader2, Trophy } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { withAuthDeadline } from "@/lib/authDeadline";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -11,51 +12,53 @@ import { Logo } from "@/components/Logo";
 
 export default function TournamentPaymentSuccess() {
   const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [status, setStatus] = useState<"verifying" | "success" | "pending">("verifying");
   const [tournamentName, setTournamentName] = useState("");
-  const [pollCount, setPollCount] = useState(0);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (id) {
-      pollPaymentStatus();
-    }
-  }, [id]);
-
-  const pollPaymentStatus = async () => {
-    const maxPolls = 10; // Poll for up to 20 seconds (2s intervals)
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let polls = 0;
+    setStatus("verifying");
+    setTournamentName("");
 
     const poll = async () => {
-      const { data, error } = await supabase
-        .from("tournaments_events")
-        .select("name, payment_status")
-        .eq("id", id)
-        .single();
-
-      if (data) {
+      try {
+        const { data, error } = await withAuthDeadline((signal) => supabase
+          .from("tournaments_events")
+          .select("name, payment_status")
+          .eq("id", id)
+          .abortSignal(signal)
+          .single());
+        if (!active) return;
+        if (error || !data) {
+          setStatus("pending");
+          return;
+        }
         setTournamentName(data.name);
-        
         if (data.payment_status === "paid") {
           setStatus("success");
           return;
         }
+        if (++polls < 10) {
+          timer = setTimeout(poll, 2000);
+          return;
+        }
+      } catch {
+        // A failed status read cannot confirm payment. Let the user check again.
       }
-
-      polls++;
-      setPollCount(polls);
-
-      if (polls < maxPolls) {
-        setTimeout(poll, 2000);
-      } else {
-        // After 20 seconds, show pending state
-        setStatus("pending");
-      }
+      if (active) setStatus("pending");
     };
 
-    poll();
-  };
+    if (id) void poll();
+    else setStatus("pending");
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [id, attempt]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -133,9 +136,9 @@ export default function TournamentPaymentSuccess() {
                     <Loader2 className="h-8 w-8 text-yellow-500 animate-spin" />
                   </div>
                   <div className="space-y-2">
-                    <h1 className="text-2xl font-bold">Payment Processing</h1>
+                    <h1 className="text-2xl font-bold">Payment not confirmed yet</h1>
                     <p className="text-muted-foreground">
-                      Your payment is being processed. This may take a few moments. You can check your tournament status shortly.
+                      We couldn’t confirm your payment yet. Check again in a moment before making another payment.
                     </p>
                   </div>
                   <div className="pt-4 space-y-3">
@@ -149,11 +152,7 @@ export default function TournamentPaymentSuccess() {
                     <Button
                       variant="outline"
                       className="w-full"
-                      onClick={() => {
-                        setStatus("verifying");
-                        setPollCount(0);
-                        pollPaymentStatus();
-                      }}
+                      onClick={() => setAttempt((current) => current + 1)}
                     >
                       Check Again
                     </Button>

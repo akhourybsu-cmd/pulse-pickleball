@@ -1,6 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,12 +17,6 @@ interface Division {
   estimated_match_duration: number | null;
   scheduled_day: number | null;
   scheduled_start_time: string | null;
-}
-
-interface Team {
-  id: string;
-  team_name: string;
-  division_id: string;
 }
 
 interface Match {
@@ -51,10 +44,8 @@ interface TournamentSchedulerProps {
 }
 
 export function TournamentScheduler({ eventId, startDate, endDate, numCourts = 4 }: TournamentSchedulerProps) {
-  const { toast } = useToast();
   const [loading, setLoading] = useState(true);
   const [divisions, setDivisions] = useState<Division[]>([]);
-  const [teams, setTeams] = useState<Team[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [selectedDay, setSelectedDay] = useState(1);
   const [selectedDivision, setSelectedDivision] = useState<string>("all");
@@ -88,17 +79,6 @@ export function TournamentScheduler({ eventId, startDate, endDate, numCourts = 4
 
     if (divisionsData) {
       setDivisions(divisionsData);
-      
-      // Then fetch teams for those divisions
-      const divisionIds = divisionsData.map(d => d.id);
-      if (divisionIds.length > 0) {
-        const { data: teamsData } = await supabase
-          .from("tournaments_teams")
-          .select("id, team_name, division_id")
-          .in("division_id", divisionIds);
-        
-        if (teamsData) setTeams(teamsData);
-      }
     }
 
     // Fetch matches using the fresh divisionsData instead of stale state
@@ -331,7 +311,6 @@ export function TournamentScheduler({ eventId, startDate, endDate, numCourts = 4
                     {slot.label}
                   </div>
                   {Array.from({ length: numCourts }, (_, courtIndex) => {
-                    const courtNum = courtIndex + 1;
                     // For now, we'll match by court index since court_id is a UUID
                     const matchesOnCourt = slot.matches;
                     

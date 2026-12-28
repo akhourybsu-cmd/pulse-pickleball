@@ -61,7 +61,6 @@ interface VenueMastheadProps {
   coverFocalPoint?: 'top' | 'center' | null;
   fallbackBackground?: string | null;
   bloom?: string | null;
-  accent?: string | null;
   verified?: boolean;
   hasCourts: boolean;
   freeNow: number | null;
@@ -93,7 +92,6 @@ export function VenueMasthead({
   coverFocalPoint = 'center',
   fallbackBackground,
   bloom,
-  accent,
   verified = false,
   hasCourts,
   freeNow,
@@ -215,7 +213,6 @@ export function VenueMasthead({
               icon={LayoutGrid}
               label={hasCourts ? freeNow === null ? 'View court availability' : `${freeNow} of ${courtCount} courts free` : 'Venue community'}
               mobileLabel={hasCourts ? freeNow === null ? 'Court times' : `${freeNow} / ${courtCount} courts` : 'Community'}
-              accent={accent}
             />
             <MastheadStat icon={Users} label={`${memberCount} ${memberCount === 1 ? 'member' : 'members'}`} mobileLabel={String(memberCount)} />
             {nextStart && (
@@ -461,12 +458,10 @@ function MastheadStat({
   icon: Icon,
   label,
   mobileLabel,
-  accent,
 }: {
   icon: typeof MapPin;
   label: string;
   mobileLabel?: string;
-  accent?: string | null;
 }) {
   return (
     <div className="flex min-w-0 items-center justify-center gap-1.5 border-l border-border/70 px-2 first:border-l-0 lg:shrink-0 lg:justify-start lg:gap-2 lg:px-5 lg:first:pl-0">

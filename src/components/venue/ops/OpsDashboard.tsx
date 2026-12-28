@@ -1,5 +1,5 @@
 import {
-  CalendarPlus, ChevronLeft, ChevronRight, MoreHorizontal, Settings, Wrench, Plus,
+  CalendarPlus, ChevronLeft, MoreHorizontal, Settings, Wrench, Plus,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';

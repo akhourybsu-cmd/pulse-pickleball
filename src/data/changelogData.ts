@@ -16,7 +16,6 @@ import {
   MessageCircle,
   Users,
   RefreshCw,
-  Calendar,
   Heart,
   Smartphone,
   type LucideIcon,

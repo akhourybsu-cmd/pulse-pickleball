@@ -8,7 +8,6 @@ import { EMPTY_VENUE_APPLICATION } from '@/lib/venues/venueApplications';
 import {
   AlertTriangle,
   Camera,
-  CalendarDays,
   Clock3,
   LayoutDashboard,
   LayoutGrid,
@@ -26,10 +25,8 @@ import { OpsDashboard } from '@/components/venue/ops/OpsDashboard';
 import { VenueProgramming } from '@/components/venue/VenueProgramming';
 import { VenueHome } from '@/components/venue/VenueHome';
 import { VenueBookingGrid } from '@/components/venue/VenueBookingGrid';
-import { VenueServiceHeading } from '@/components/venue/VenueServiceHeading';
 import { VenueClubHeader } from '@/components/venue/VenueClubHeader';
 import { VenueClubHome, VenueClubCommunityNav, VenueClubAbout } from '@/components/venue/VenueClubHome';
-import { clubAccent } from '@/lib/venues/clubPresentation';
 import { VenueEventDialog } from '@/components/venue/VenueEventDialog';
 import { VenueProgramDialog } from '@/components/venue/VenueProgramDialog';
 import {
@@ -829,7 +826,6 @@ export function VenueDesktopPagePreview() {
         coverFocalPoint="center"
         fallbackBackground="linear-gradient(145deg, #202329 0%, #141619 58%, #090a0c 100%)"
         bloom="rgba(197, 173, 17, 0.28)"
-        accent={previewAccent}
         verified
         hasCourts={hasCourts}
         freeNow={2}

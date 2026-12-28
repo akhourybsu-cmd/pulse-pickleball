@@ -12,7 +12,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Download, Shield, AlertCircle, CheckCircle } from "lucide-react";
+import { Download, AlertCircle, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export default function DataExport() {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -57,7 +57,6 @@ interface Standing {
 
 const TournamentLiveView = () => {
   const { eventId } = useParams();
-  const navigate = useNavigate();
   const [event, setEvent] = useState<TournamentEvent | null>(null);
   const [divisions, setDivisions] = useState<Division[]>([]);
   const [matchesByDivision, setMatchesByDivision] = useState<Record<string, Match[]>>({});

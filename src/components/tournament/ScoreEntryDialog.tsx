@@ -278,7 +278,6 @@ export function ScoreEntryDialog({ open, onOpenChange, match, onSuccess }: Score
     if (!ruleset || team1Score === undefined || team2Score === undefined) return null;
     
     const maxScore = Math.max(team1Score, team2Score);
-    const minScore = Math.min(team1Score, team2Score);
     const scoreDiff = Math.abs(team1Score - team2Score);
     
     // Check if someone reached winning score

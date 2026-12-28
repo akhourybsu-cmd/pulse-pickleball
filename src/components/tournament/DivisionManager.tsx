@@ -54,12 +54,6 @@ const FORMATS = [
   { value: "double_elimination", label: "Double Elimination" },
 ];
 
-const GAME_TYPES = [
-  { value: "singles", label: "Singles" },
-  { value: "doubles", label: "Doubles" },
-  { value: "mixed", label: "Mixed Doubles" },
-];
-
 export function DivisionManager({
   divisions,
   paidDivisionsCount,
