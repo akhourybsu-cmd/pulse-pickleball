@@ -93,6 +93,7 @@ describe("shared destination authentication", () => {
     "/player/leagues/join/FALL-26",
     "/qr-checkin?session=11111111-1111-4111-8111-111111111111",
     "/session/queue?session=11111111-1111-4111-8111-111111111111",
+    "/kiosk?session=11111111-1111-4111-8111-111111111111",
     "/events/11111111-1111-4111-8111-111111111111/add-match",
     "/profile/11111111-1111-4111-8111-111111111111",
     "/player/profile/11111111-1111-4111-8111-111111111111",

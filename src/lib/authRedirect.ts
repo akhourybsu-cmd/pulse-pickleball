@@ -54,7 +54,7 @@ export const isSharedPageReturnPath = (
   isRoundRobinReturnPath(path) ||
   (!!path &&
     (/^\/events\/[0-9a-f-]{36}(?:\/add-match)?(?:[?#]|$)/i.test(path) ||
-      /^\/(?:qr-checkin|session\/queue)\?[^#]*\bsession=/.test(path))) ||
+      /^\/(?:qr-checkin|kiosk|session\/queue)\?[^#]*\bsession=/.test(path))) ||
   (!!path &&
     /^\/(?:player\/leagues\/join\/[^/?#]+|(?:player\/)?profile\/[0-9a-f-]{36}|u\/[^/?#]+|venue-check-in\/[A-Za-z0-9_-]+)(?:[?#]|$)/i.test(
       path
