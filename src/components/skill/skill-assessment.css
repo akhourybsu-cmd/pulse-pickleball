@@ -121,8 +121,24 @@
 }
 
 .skill-band-guide .skill-section-head { flex-wrap: wrap; gap: 16px; }
-.skill-band-guide label, .skill-tally label { display: grid; gap: 6px; color: hsl(var(--muted-foreground)); font-size: .85rem; min-width: 0; }
-.skill-band-guide select, .skill-tally select { font-size: 1rem; line-height: 1.4; color: hsl(var(--foreground)); background-color: hsl(var(--background)); border-radius: 12px; border: 1px solid hsl(var(--border)); padding: 10px; min-width: 0; width: 100%; min-height: 46px; }
+/* Keep native selection and keyboard behavior. WebKit otherwise paints a light
+   control over the dark theme even when its computed background is dark. */
+.skill-band-guide label, .skill-tally label {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px;
+  color: hsl(var(--muted-foreground)); font-size: .85rem; min-width: 0;
+}
+.skill-band-guide select, .skill-tally select {
+  grid-area: 2 / 1; appearance: none; color-scheme: light;
+  font-size: 1rem; line-height: 1.4; color: hsl(var(--foreground)); background-color: hsl(var(--background));
+  border-radius: 12px; border: 1px solid hsl(var(--border)); padding: 10px 36px 10px 10px;
+  min-width: 0; width: 100%; min-height: 46px; text-overflow: ellipsis;
+}
+.dark .skill-report-tabs select { color-scheme: dark; }
+.skill-band-guide label::after, .skill-tally label::after {
+  content: ""; pointer-events: none; grid-area: 2 / 1; place-self: center end;
+  height: 8px; width: 8px; border: solid currentColor; border-width: 0 2px 2px 0;
+  transform: translate(-18px, -2px) rotate(45deg);
+}
 .skill-band-guide .skill-overline { color: var(--skill-teal); margin-bottom: 8px; }
 .skill-band-guide > a { margin-top: 6px; line-height: 1.4; }
 .skill-play-tips, .skill-tally { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap: 18px; margin-block: 14px 20px; line-height: 1.55; font-size: .95rem; }

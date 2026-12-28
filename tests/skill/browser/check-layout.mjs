@@ -71,6 +71,9 @@ try {
         assert.equal(await page.getByRole('tabpanel').count(), 1);
         await fit();
       }
+      const pickers = await page.getByRole('tabpanel', { name: 'Overview' }).getByRole('combobox').evaluateAll(controls =>
+        controls.map(control => getComputedStyle(control).colorScheme));
+      assert.deepEqual(pickers, [dark ? 'dark' : 'light', dark ? 'dark' : 'light']);
       assert.match(await page.locator('.skill-counter').innerText(), /0 of 1/);
       assert.equal(await page.locator('.skill-group-toggle').first().getAttribute('aria-expanded'), 'true');
     }
