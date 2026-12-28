@@ -28,7 +28,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import type {
-  League, LeagueSeason, LeagueMember, MemberRole,
+  League, LeagueMember, MemberRole,
   MemberStatus,
 } from "@/lib/leagues/types";
 import { logLeagueAction } from "@/lib/leagues/audit";

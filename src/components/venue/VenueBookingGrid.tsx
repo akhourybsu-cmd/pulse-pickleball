@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Grid3x3, Rows3, Lock, X, MoonStar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -162,7 +161,6 @@ export function VenueBookingGrid({
           timeZone={timeZone}
           grid={grid}
           canBook={canBook}
-          accent={accent}
           selection={selection}
           onToggle={(courtId, index) =>
             setSelection((sel) => toggleSlot(sel, courtId, index))
@@ -173,7 +171,6 @@ export function VenueBookingGrid({
           timeZone={timeZone}
           grid={grid}
           canBook={canBook}
-          accent={accent}
           onPickSlot={(courtId, start) => onPickSlot(courtId, start, 0)}
           onPickSession={onPickSession}
         />
@@ -258,13 +255,11 @@ function TimesView({
   timeZone,
   grid,
   canBook,
-  accent,
   selection,
   onToggle,
 }: {
   grid: CourtColumn[];
   canBook: boolean;
-  accent?: string | null;
   selection: SlotSelection | null;
   timeZone?: string | null;
   onToggle: (courtId: string, index: number) => void;
@@ -363,13 +358,11 @@ function CourtsView({
   timeZone,
   grid,
   canBook,
-  accent,
   onPickSlot,
   onPickSession,
 }: {
   grid: CourtColumn[];
   canBook: boolean;
-  accent?: string | null;
   onPickSlot: (courtId: string, start: Date) => void;
   timeZone?: string | null;
   onPickSession?: (sessionId: string) => void;
@@ -441,7 +434,6 @@ function CourtsView({
               label={slotLabel(col, block.fromIndex, block.toIndex, timeZone, block.reservation)}
               timeLabel={block.reservation?.end_time ? `${formatSlotTime(new Date(block.reservation.start_time), timeZone)}–${formatSlotTime(new Date(block.reservation.end_time), timeZone)}` : undefined}
               canBook={canBook}
-              accent={accent}
               onBook={() => onPickSlot(col.court.id, col.slots[block.fromIndex].start)}
               onOpenSession={
                 onPickSession && block.reservation && !block.reservation.id.startsWith('hold:')
@@ -481,7 +473,6 @@ function GridBlock({
   label,
   timeLabel,
   canBook,
-  accent,
   onBook,
   onOpenSession,
 }: {
@@ -490,7 +481,6 @@ function GridBlock({
   label: string;
   timeLabel?: string;
   canBook: boolean;
-  accent?: string | null;
   onBook: () => void;
   onOpenSession?: () => void;
 }) {

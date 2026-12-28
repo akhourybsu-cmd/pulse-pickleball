@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { TrendingUp, TrendingDown } from "lucide-react";
-import { demoMatchHistory, demoProfile } from "@/data/demoData";
+import { demoMatchHistory } from "@/data/demoData";
 
 export const DemoPerformanceModule = () => {
   // Calculate recent form (last 5 matches)

@@ -1,7 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { 
   Calendar, 
-  MapPin, 
   Users, 
   Trophy, 
   PlusCircle,

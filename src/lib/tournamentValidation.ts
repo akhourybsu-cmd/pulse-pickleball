@@ -1,4 +1,4 @@
-import { differenceInYears, parse } from "date-fns";
+import { differenceInYears } from "date-fns";
 
 interface PlayerProfile {
   id: string;

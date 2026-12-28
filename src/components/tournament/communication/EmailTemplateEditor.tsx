@@ -84,7 +84,6 @@ export function EmailTemplateEditor({ eventId }: EmailTemplateEditorProps) {
   const [body, setBody] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchTemplates();
@@ -95,7 +94,6 @@ export function EmailTemplateEditor({ eventId }: EmailTemplateEditorProps) {
   }, [activeTemplate, templates]);
 
   const fetchTemplates = async () => {
-    setLoading(true);
     
     try {
       const session = await supabase.auth.getSession();
@@ -118,7 +116,6 @@ export function EmailTemplateEditor({ eventId }: EmailTemplateEditorProps) {
       console.error("Error fetching templates:", err);
     }
     
-    setLoading(false);
   };
 
   const loadTemplate = (type: string) => {

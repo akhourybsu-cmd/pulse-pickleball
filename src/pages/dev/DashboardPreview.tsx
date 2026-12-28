@@ -8,7 +8,6 @@ import {
   MapPin,
   MessageCircle,
   Moon,
-  Repeat,
   Swords,
   Trophy,
   User,

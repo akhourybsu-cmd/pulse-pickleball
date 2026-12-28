@@ -282,7 +282,6 @@ export default function TournamentLanding() {
 
       {/* Social Proof */}
       <TournamentSocialProof 
-        eventId={event.id}
         eventName={event.name}
         startDate={event.start_date}
         onShare={handleShare}

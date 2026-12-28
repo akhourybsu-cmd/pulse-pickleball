@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformAdmin } from "@/lib/permissions";
+import { useAuthState } from "@/hooks/useAuthState";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -44,8 +44,7 @@ export default function AdminSession() {
   const navigate = useNavigate();
   const back = useReturnNavigation("/admin", "Admin");
   const { toast } = useToast();
-  const [loading, setLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { user } = useAuthState();
   const [courts, setCourts] = useState<Court[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   
@@ -60,27 +59,12 @@ export default function AdminSession() {
   const [selectedSessionForQR, setSelectedSessionForQR] = useState<Session | null>(null);
   const [clearing, setClearing] = useState(false);
   const qrRef = useRef<HTMLDivElement>(null);
-  const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
+  const currentUserEmail = user?.email;
 
   useEffect(() => {
-    checkUserAccess();
     fetchCourts();
     fetchSessions();
   }, []);
-
-  const checkUserAccess = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-
-    setCurrentUserEmail(user.email);
-
-    setIsAdmin(await isPlatformAdmin(user.id));
-
-    setLoading(false);
-  };
 
   const handleClearHistory = async () => {
     const confirmed = window.confirm(
@@ -287,14 +271,6 @@ export default function AdminSession() {
       });
     }
   };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen flex flex-col">

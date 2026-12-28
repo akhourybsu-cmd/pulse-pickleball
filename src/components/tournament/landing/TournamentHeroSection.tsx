@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Calendar, MapPin, Share2, ChevronDown } from "lucide-react";
@@ -35,7 +34,6 @@ export function TournamentHeroSection({
   onRegister, 
   onShare 
 }: TournamentHeroSectionProps) {
-  const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
   
   const { scrollY } = useScroll();

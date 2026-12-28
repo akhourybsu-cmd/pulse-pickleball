@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { addDays, addMonths, startOfDay, endOfDay } from "date-fns";
+import { addDays, addMonths } from "date-fns";
 
 export type DateRangeFilter = 'this_week' | 'this_month' | 'next_3_months' | 'all';
 export type RegistrationStatus = 'open' | 'opening_soon' | 'all';

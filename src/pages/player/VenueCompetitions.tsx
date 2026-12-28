@@ -4,7 +4,6 @@ import { leagueIdentity } from "@/lib/leagues/branding";
 import { LeagueBrandMark } from "@/components/leagues/LeagueIdentity";
 import { VenueAdminPageHeader } from "@/components/venue/VenueAdminPageHeader";
 import { VenueAdminSubnav } from "@/components/venue/VenueAdminSubnav";
-import { useVenueAdminLayout } from "@/components/venue/VenueAdminLayout";
 import { useState } from "react";
 import {
   Link,

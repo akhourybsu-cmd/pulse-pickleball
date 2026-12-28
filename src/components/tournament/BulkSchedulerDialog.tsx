@@ -26,7 +26,6 @@ type FormData = z.infer<typeof formSchema>;
 interface BulkSchedulerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  divisionId: string;
   matches: any[];
   courts: any[];
   onSuccess: () => void;
@@ -35,7 +34,6 @@ interface BulkSchedulerDialogProps {
 export function BulkSchedulerDialog({
   open,
   onOpenChange,
-  divisionId,
   matches,
   courts,
   onSuccess,
@@ -56,7 +54,6 @@ export function BulkSchedulerDialog({
     },
   });
 
-  const applyTo = form.watch("applyTo");
 
   const onSubmit = async (data: FormData) => {
     if (availableCourts.length === 0) {

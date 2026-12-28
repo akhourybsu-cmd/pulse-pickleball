@@ -1,4 +1,3 @@
-import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { OnboardingLayout } from "./OnboardingLayout";
 import { Star, Swords, CheckCircle2, Trophy, UsersRound } from "lucide-react";

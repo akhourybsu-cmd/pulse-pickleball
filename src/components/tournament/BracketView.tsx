@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Trophy, Check, Rows3, GitBranch } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 

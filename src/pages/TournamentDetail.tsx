@@ -2,7 +2,7 @@ import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { useEffect, useState } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, Calendar, MapPin, Users, Trophy, Settings, Edit, Trash2, ExternalLink, Copy, Palette } from "lucide-react";
+import { ArrowLeft, Calendar, MapPin, Users, Trophy, Edit, Trash2, ExternalLink, Copy, Palette } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";

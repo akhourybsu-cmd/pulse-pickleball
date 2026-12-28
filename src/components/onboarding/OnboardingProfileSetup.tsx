@@ -1,6 +1,4 @@
 import { useState, useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,7 +31,6 @@ export const OnboardingProfileSetup = ({
   onComplete, 
   onSkip 
 }: OnboardingProfileSetupProps) => {
-  const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
   
   const [formData, setFormData] = useState({

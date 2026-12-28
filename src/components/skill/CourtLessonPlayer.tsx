@@ -71,7 +71,7 @@ export function CourtLessonPlayer({ item }: { item: AssessmentItem }) {
         <text x="77" y="22" textAnchor="middle">YOUR TEAM</text><text x="283" y="22" textAnchor="middle">OPPONENTS</text>
         <text x="180" y="186" textAnchor="middle">KITCHEN</text>
         <rect {...scene.target} y={left ? 200 - scene.target.y - scene.target.height : scene.target.y} fill="#ffe08a" fillOpacity=".1" stroke="#ffe08a" strokeDasharray="4 3" />
-        {Object.entries(frame.players).map(([key, [px, py]]) => {
+        {Object.keys(frame.players).map((key) => {
           const who = key as Player, from = frame.step.from[who], to = frame.step.to[who];
           return from[0] !== to[0] || from[1] !== to[1] ? <path key={key} d={`M${from[0]} ${y(from[1])} L${to[0]} ${y(to[1])}`} stroke={colors[who]} strokeWidth="2" strokeDasharray="3 3" fill="none" markerEnd={`url(#${id}-arrow)`} /> : null;
         })}

@@ -13,7 +13,7 @@ import { toast } from "sonner";
 import {
   Users, Calendar, Shuffle, QrCode, Download, LayoutDashboard, UserPlus,
   FileText, Swords, Megaphone, Shield, Fingerprint, Zap, Activity,
-  Building2, Archive, Trophy, ChevronDown, RefreshCw, ExternalLink,
+  Archive, Trophy, ChevronDown, RefreshCw, ExternalLink,
   ListChecks,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
-import { Edit, Trash2, Plus, ChevronRight, ExternalLink, Copy, Palette, CalendarDays, Mail } from "lucide-react";
+import { Edit, Trash2, Plus, ChevronRight, ExternalLink, Palette, CalendarDays, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { EditTournamentDialog } from "@/components/tournament/EditTournamentDialog";
 import { CreateDivisionDialog } from "@/components/tournament/CreateDivisionDialog";
 import { CourtManagementPanel } from "@/components/tournament/CourtManagementPanel";
@@ -160,38 +158,6 @@ export default function TournamentEventDetail() {
       });
       navigate("/tournament-admin");
     }
-  };
-
-  const handleTogglePublicView = async (enabled: boolean) => {
-    const { error } = await supabase
-      .from("tournaments_events")
-      .update({ public_view_enabled: enabled })
-      .eq("id", eventId);
-
-    if (error) {
-      toast({
-        title: "Error updating public view",
-        description: error.message,
-        variant: "destructive",
-      });
-    } else {
-      toast({
-        title: enabled ? "Public view enabled" : "Public view disabled",
-        description: enabled 
-          ? "Anyone with the link can now view live scores" 
-          : "Public viewing has been disabled",
-      });
-      fetchEvent();
-    }
-  };
-
-  const copyPublicUrl = () => {
-    const url = `${window.location.origin}/tournament/${eventId}/live`;
-    navigator.clipboard.writeText(url);
-    toast({
-      title: "Link copied",
-      description: "Public view URL copied to clipboard",
-    });
   };
 
   const getStatusBadge = (status: TournamentEvent["status"]) => {

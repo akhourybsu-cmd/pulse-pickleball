@@ -276,7 +276,6 @@ export default function VenueCommunity() {
         coverFocalPoint={venue?.cover_focal_point}
         fallbackBackground={chrome?.backgroundImage}
         bloom={chrome?.bloom}
-        accent={chrome?.accentHex}
         verified={group.is_venue_verified}
         hasCourts={hasCourts && modules.booking}
         freeNow={freeNow}

@@ -1,6 +1,6 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Shield, Database, Users, Globe, Lock, Mail, Cookie, Clock, ShieldCheck, Baby, Plane, FileText, AlertCircle } from "lucide-react";
+import { Shield, Database, Users, Globe, Lock, Mail, Cookie, Clock, ShieldCheck, Baby, Plane, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 export const PrivacyPolicy = () => {

@@ -4,7 +4,6 @@ import { motion } from "framer-motion";
 import CountUp from "react-countup";
 
 interface TournamentSocialProofProps {
-  eventId: string;
   eventName: string;
   registeredCount?: number;
   startDate: string;
@@ -12,7 +11,6 @@ interface TournamentSocialProofProps {
 }
 
 export function TournamentSocialProof({ 
-  eventId, 
   eventName,
   registeredCount = 0,
   startDate,

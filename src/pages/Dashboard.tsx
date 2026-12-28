@@ -54,12 +54,6 @@ interface Profile {
   town: string | null;
 }
 
-interface PartnerOpponentData {
-  playerId: string;
-  playerName: string;
-  matchCount: number;
-}
-
 function SectionLink({ to, children }: { to: string; children: string }) {
   return (
     <Link

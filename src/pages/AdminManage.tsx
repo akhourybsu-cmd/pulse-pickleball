@@ -365,7 +365,6 @@ export default function AdminManage() {
 
   const waitingPlayers = queueEntries.filter(e => e.status === "waiting");
   const afkPlayers = queueEntries.filter(e => e.status === "afk");
-  const playingPlayers = queueEntries.filter(e => e.status === "playing");
 
   return (
     <div className="min-h-screen flex flex-col">

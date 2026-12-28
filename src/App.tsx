@@ -27,13 +27,8 @@ import { isSkillAssessmentEnabled } from "@/lib/skill/featureFlag";
 import { isTournamentsEnabled } from "@/lib/tournaments/featureFlag";
 import { AuthGuard, AdminGuard } from "@/components/guards";
 import { supabase } from "@/integrations/supabase/client";
-// RoundRobinBanner was a global "Round Robin Match In Progress" strip
-// shown above PlayerShell whenever a participant had a live event.
-// Replaced by MyRoundRobinsCard on the dashboard so live events surface
-// in context (alongside the host's own events) instead of as a
-// dismissible toast above every screen. The component file is kept on
-// disk in case we want to revive a global indicator later.
-// import { RoundRobinBanner } from "@/components/RoundRobinBanner";
+// MyRoundRobinsCard owns live event placement on the dashboard.
+// RoundRobinBanner is reserved for a possible global indicator.
 import { clearAccountSession } from '@/lib/accountSession';
 import { PageTransition, RouteMotionProvider, SetupLoading } from "@/components/layout/PageTransition";
 import { NavigationTrailProvider } from "@/contexts/NavigationTrail";
@@ -146,13 +141,11 @@ const ResetPassword = lazy(() => import("./pages/ResetPassword"));
 const Unsubscribe = lazy(() => import("./pages/Unsubscribe"));
 const VenueEmailUnsubscribe = lazy(() => import("./pages/VenueEmailUnsubscribe"));
 const ClaimGuest = lazy(() => import("./pages/ClaimGuest"));
-const Dashboard = lazy(() => import("./pages/Dashboard"));
 const EditProfile = lazy(() => import("./pages/EditProfile"));
 const PlayerByHandle = lazy(() => import("./pages/PlayerByHandle"));
 const ViewProfile = lazy(() => import("./pages/ViewProfile"));
 const MyGuests = lazy(() => import("./pages/player/MyGuests"));
 const NewMatch = lazy(() => import("./pages/NewMatch"));
-const PendingMatches = lazy(() => import("./pages/PendingMatches"));
 const MatchHistory = lazy(() => import("./pages/MatchHistory"));
 const FAQ = lazy(() => import("./pages/FAQ"));
 const Privacy = lazy(() => import("./pages/Privacy"));
@@ -244,9 +237,7 @@ const PlayEventDetail = lazy(() => import("./pages/play/PlayEventDetail"));
 const PlayHub = lazy(() => import("./pages/play/PlayHub"));
 
 const PlayerEvents = lazy(() => import("./pages/player/PlayerEvents"));
-const PlayerCoaching = lazy(() => import("./pages/player/PlayerCoaching"));
 const MyEvents = lazy(() => import("./pages/player/MyEvents"));
-const FindEvents = lazy(() => import("./pages/player/FindEvents"));
 const VenueCompetitions = lazy(
   () => import("./pages/player/VenueCompetitions")
 );

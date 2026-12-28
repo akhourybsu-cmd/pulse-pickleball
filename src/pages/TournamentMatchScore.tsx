@@ -3,7 +3,6 @@ import { useNavigate, useParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { PlayerScoreEntry } from "@/components/tournament/scoring/PlayerScoreEntry";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ArrowLeft, Loader2 } from "lucide-react";

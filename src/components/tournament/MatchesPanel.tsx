@@ -286,7 +286,7 @@ export function MatchesPanel({ divisionId, refreshKey, divisionStatus }: Matches
 
     // Assign courts round by round to prevent double-booking
     const updates: { id: string; court_id: string }[] = [];
-    for (const [roundNum, roundMatches] of matchesByRound.entries()) {
+    for (const roundMatches of matchesByRound.values()) {
       roundMatches.forEach((match, index) => {
         // Each match in a round gets a unique court
         const courtIndex = index % courts.length;
@@ -700,7 +700,6 @@ export function MatchesPanel({ divisionId, refreshKey, divisionStatus }: Matches
       <BulkSchedulerDialog
         open={isSchedulerDialogOpen}
         onOpenChange={setIsSchedulerDialogOpen}
-        divisionId={divisionId}
         matches={matches}
         courts={courts}
         onSuccess={fetchMatches}

@@ -15,17 +15,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-  DialogTrigger,
+  Dialog, DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   Plus, Info, CalendarClock, ChevronRight, Swords, ShieldAlert,
-  Gavel, Flag, Check, ChevronDown, Calendar as CalendarIcon, Search,
+  Gavel, Flag, ChevronDown, Calendar as CalendarIcon, Search,
 } from "lucide-react";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -34,7 +32,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import type {
-  League, LeagueSeason, LeagueSession, LeagueTeam, LeagueMatch,
+  League, LeagueSession, LeagueTeam, LeagueMatch,
   LeagueMatchStatus, LeagueMember,
 } from "@/lib/leagues/types";
 import { logLeagueAction } from "@/lib/leagues/audit";

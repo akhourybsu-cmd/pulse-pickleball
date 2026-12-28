@@ -3,7 +3,6 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { readReturnContext, returnContextState } from "@/lib/navigation/returnContext";
 import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import type { League } from "@/lib/leagues/types";
 import {
