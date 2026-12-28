@@ -8,16 +8,21 @@ import { OpportunityCounter } from './OpportunityCounter';
 import { QuestionSkillHelp } from './SkillKnowledge';
 import './skill-assessment.css';
 
-export function CountQuestion({ item, initialValue, saving, editing, onConfirm }: {
+export type QuestionProps = {
+  desktopCourt?: { expanded: boolean; setExpanded: (visible: boolean) => void };
   item: AssessmentItem; initialValue?: ResponseKey; saving: boolean; editing?: boolean;
   onConfirm: (value: ResponseKey) => void;
-}) {
+};
+
+export function CountQuestion({ item, initialValue, saving, editing, onConfirm, desktopCourt }: QuestionProps) {
   const [selected, setSelected] = useState(initialValue);
   const [counting, setCounting] = useState(false);
   const [tries, setTries] = useState<boolean[]>([]);
   const observed = tries.length === 10 ? COUNT_KEYS[tries.filter(Boolean).length] : undefined;
   const answer = counting ? observed : selected;
-  const [example, setExample] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 900px)').matches);
+  const [mobileExample, setMobileExample] = useState(false);
+  const example = desktopCourt?.expanded ?? mobileExample;
+  const setExample = desktopCourt?.setExpanded ?? setMobileExample;
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   const rally = item.observation?.unit === 'rally';
@@ -33,7 +38,7 @@ export function CountQuestion({ item, initialValue, saving, editing, onConfirm }
       <h2 tabIndex={-1} ref={heading} aria-describedby={id + '-cue'} id={id + '-question'}>{item.text}</h2>
     </div>
     <div className="skill-example">
-      <button type="button" aria-expanded={!!example} onClick={() => setExample(!example)} className="skill-example-toggle">
+      <button type="button" aria-expanded={example} onClick={() => setExample(!example)} className="skill-example-toggle">
         <PlayCircle size={18} />{example ? 'Hide' : 'Show'} court example <ChevronDown size={16} />
       </button>
       {example && <div className="skill-example-content">
@@ -51,7 +56,7 @@ export function CountQuestion({ item, initialValue, saving, editing, onConfirm }
         </div>
         {rally && <p className="skill-rally-rule">Count a rally once, only if you make all three. Use rallies with three playable balls.</p>}
         {counting ? <>
-          <p id={id + '-note'} className="skill-count-note">Ask a partner to count the next 10 similar {rally ? 'rallies' : 'chances'} in play. Only the final count saves when you confirm. Leaving the question clears the tally.</p>
+          <p id={id + '-note'} className="skill-count-note">Count the next 10 similar {rally ? 'rallies' : 'chances'} in play. Save the final count before leaving.</p>
           <OpportunityCounter tries={tries} change={setTries} />
         </> : <>
           <div className="skill-count-track" aria-hidden>{Array.from({ length: 10 }, (_, i) => <i key={i} data-hit={hits !== null && i < hits} />)}</div>
@@ -64,8 +69,8 @@ export function CountQuestion({ item, initialValue, saving, editing, onConfirm }
             </button>
           </div>
           <p id={id + '-note'} className="skill-count-note">
-            {selected === 'not_sure' ? 'This stays out of your score. You can come back to it in Review.'
-              : 'Think of recent doubles games. Pick 0 if you tried and missed every time. Pick Unsure if you need more chances.'}
+            {selected === 'not_sure' ? 'Unsure stays out of your score.'
+              : '0 for all misses. Unsure for too few tries.'}
           </p>
         </>}
       </fieldset>

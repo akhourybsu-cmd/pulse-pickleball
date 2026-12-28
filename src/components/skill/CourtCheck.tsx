@@ -24,7 +24,7 @@ export function CourtCheck({ readAnswers, focus }: {
       setStatus('failed');
     }
   };
-  return <details className="skill-wide skill-report-method skill-court-check" onToggle={e => {
+  return <details className="skill-wide skill-court-check" onToggle={e => {
     if (e.currentTarget.open && status === 'idle') void load();
   }}>
     <summary><div><strong>Check your estimate on court</strong><span>Count 10 real chances and compare with your answers</span></div><ChevronDown size={18} aria-hidden /></summary>

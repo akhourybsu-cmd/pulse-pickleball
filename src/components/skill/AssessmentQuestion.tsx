@@ -1,19 +1,14 @@
 import { CourtExample } from './CourtExample';
-import { CountQuestion } from './CountQuestion';
+import { CountQuestion, type QuestionProps } from './CountQuestion';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, HelpCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ResponseScalePicker } from './ResponseScalePicker';
-import { RESPONSE_KEYS, RESPONSE_MASTERY, SUBSKILL_LABELS, type AssessmentItem, type ResponseKey } from '@/lib/skill/model';
+import { RESPONSE_KEYS, RESPONSE_MASTERY, SUBSKILL_LABELS, type ResponseKey } from '@/lib/skill/model';
 import { MEASURE_LABELS } from '@/lib/skill/questionBankV2';
 import { cn } from '@/lib/utils';
 import './assessment-brand.css';
 import { QuestionSkillHelp } from './SkillKnowledge';
-
-type QuestionProps = {
-  item: AssessmentItem; initialValue?: ResponseKey; saving: boolean; editing?: boolean;
-  onConfirm: (value: ResponseKey) => void;
-};
 
 export function AssessmentQuestion(props: QuestionProps) {
   return props.item.version >= 4 ? <CountQuestion {...props} /> : <LegacyQuestion {...props} />;

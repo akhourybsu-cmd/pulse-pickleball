@@ -44,7 +44,7 @@ export function ScoreMeaning({ snapshot }: { snapshot: ScoringSnapshot }) {
         <p><b>What to try</b>{context.next}</p>
       </div>
     </div>
-    <p className="skill-help">Your band uses the score before rounding. {roundedUp && <>Your estimate is just below {current.max.toFixed(1)}, so it displays as {snapshot.estimatedLevelDisplay.toFixed(1)} while your band stays {current.label}. </>}A league organizer may use your summary to suggest a group. Your score doesn’t guarantee entry or change your PULSE Performance Rating or DUPR.</p>
-    <Link to={GUIDE_PATH + '#score-meaning'} className="skill-quiet-link text-sm inline-flex items-center gap-2"><BookOpen size={15} /> How scoring works and what it’s based on</Link>
+    <p className="skill-help">Your band uses the score before rounding. {roundedUp && <>Your estimate is just below {current.max.toFixed(1)}, so it displays as {snapshot.estimatedLevelDisplay.toFixed(1)} while your band stays {current.label}. </>}Your answers alone set this estimate. Organizers can suggest a group. It doesn’t guarantee entry or change your PULSE Performance Rating or DUPR.</p>
+    <Link to={GUIDE_PATH + '#score-meaning'} className="skill-quiet-link text-sm inline-flex items-center gap-2"><BookOpen size={15} /> Skill guide and sources</Link>
   </section>;
 }

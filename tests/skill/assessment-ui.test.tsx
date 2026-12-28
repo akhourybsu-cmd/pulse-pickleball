@@ -43,6 +43,21 @@ describe('assessment accessibility and privacy', () => {
     expect(report).not.toContain('count_7');
   });
 
+  it('labels the score and connects the report tabs to distinct panels', () => {
+    const snapshot = scoreAssessment(QUESTION_BANK_V4, Object.fromEntries(QUESTION_BANK_V4.map(i => [i.itemKey, 'count_7'])));
+    const report = renderToStaticMarkup(<SkillFingerprint snapshot={snapshot} />);
+    expect(report).toContain(`aria-label="Self-assessed level ${snapshot.estimatedLevelDisplay.toFixed(1)}. Assessment scale 1.5–4.5"`);
+    expect(report.match(/role="tab"/g)).toHaveLength(3);
+    expect(report.match(/role="tabpanel"/g)).toHaveLength(3);
+    for (const name of ['Overview', 'Skills', 'Scoring']) {
+      const tab = report.match(new RegExp(`<button[^>]*role="tab"[^>]*>${name}</button>`))?.[0];
+      expect(tab).toContain(`aria-selected="${name === 'Overview'}"`);
+      const id = tab?.match(/aria-controls="([^"]+)"/)?.[1];
+      expect(id).toBeTruthy();
+      expect(report).toContain(`id="${id}"`);
+    }
+  });
+
   it('clarifies a rounded headline at the edge of a band', () => {
     const snapshot = scoreAssessment(QUESTION_BANK_V4, {});
     const report = renderToStaticMarkup(<SkillFingerprint snapshot={{ ...snapshot, estimatedLevelRaw: 2.98, estimatedLevelDisplay: 3, displayBand: 'Advanced Beginner' }} />);
