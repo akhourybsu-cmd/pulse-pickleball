@@ -4,14 +4,14 @@ import { QUESTION_BANK_V3 } from '../../src/lib/skill/questionBankV3';
 import { selectNextV2 } from '../../src/lib/skill/adaptiveV2';
 import { scoreAssessment, type Responses } from '../../src/lib/skill/scoring';
 import { computeGuestClaim } from '../../supabase/functions/_shared/skill/claim';
-import { LEGACY_GUEST_ASSESSMENT_KEY } from '../../src/lib/skill/guestAssessment';
+import { LEGACY_GUEST_ASSESSMENT_KEY, PREVIOUS_GUEST_KEY } from '../../src/lib/skill/guestAssessment';
 const memory = () => { const values = new Map<string, string>(); return {
   getItem: (key: string) => values.get(key) ?? null,
   setItem: (key: string, value: string) => { values.set(key, value); },
   removeItem: (key: string) => { values.delete(key); },
 }; };
 export function completedGuest() {
-  const draft = createGuestAssessment();
+  const draft = { ...createGuestAssessment(), version: 3 as const };
   const responses: Responses = {};
   while (Object.keys(responses).length < 64) {
     const key = selectNextV2(QUESTION_BANK_V3, responses);
@@ -34,7 +34,7 @@ describe('draft storage across app upgrades', () => {
     expect(readGuestAssessment(storage)).toEqual(legacy);
   });
   it('leaves future-version data untouched', () => {
-    const storage = memory(), raw = JSON.stringify({ ...createGuestAssessment(), version: 4 });
+    const storage = memory(), raw = JSON.stringify({ ...createGuestAssessment(), version: 5 });
     storage.setItem(GUEST_ASSESSMENT_KEY, raw);
     expect(readGuestAssessment(storage)).toBeNull();
     expect(storage.getItem(GUEST_ASSESSMENT_KEY)).toBe(raw);
@@ -97,5 +97,23 @@ describe('server guest import validation', () => {
     const draft = completedGuest();
     const base = { attemptId: draft.id, assessmentVersion: 3, responses: draft.responses };
     for (const body of [null, [], { ...base, attemptId: 'bad' }, { ...base, assessmentVersion: 1 }, { ...base, responses: {} }, { ...base, responses: { ...draft.responses, forged: 'usually' } }, { ...base, responses: { [QUESTION_BANK_V3[0].itemKey]: 10 } }]) expect(computeGuestClaim(body).ok).toBe(false);
+  });
+});
+
+describe('V4 browser persistence', () => {
+  it('resumes odd counts and never reinterprets a V3 answer', () => {
+    const storage = memory();
+    const legacy = completedGuest();
+    storage.setItem(PREVIOUS_GUEST_KEY, JSON.stringify(legacy));
+    expect(readGuestAssessment(storage)).toEqual(legacy);
+    expect(writeGuestAssessment(storage, legacy)).toBe(true);
+    expect(storage.getItem(PREVIOUS_GUEST_KEY)).toBeNull();
+    expect(readGuestAssessment(storage)).toEqual(legacy);
+    const current = createGuestAssessment();
+    current.responses.v4_serve_0 = 'count_7';
+    expect(writeGuestAssessment(storage, current)).toBe(true);
+    clearGuestAssessment(storage, legacy.id);
+    expect(readGuestAssessment(storage)).toEqual(current);
+    expect(parseGuestAssessment(JSON.stringify({ ...current, responses: { v4_serve_0: 'usually' } }))).toBeNull();
   });
 });

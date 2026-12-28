@@ -1,3 +1,4 @@
+import { QUESTION_BANK_V4 } from '../../src/lib/skill/questionBankV4';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
@@ -39,6 +40,7 @@ beforeAll(async () => {
   await db.exec(migration('20260729232349_129918c2-769f-4e1d-82fb-8f5e60cf4dd6.sql'));
   await db.exec(migration('20260922180000_guest_skill_assessment_claim.sql'));
   await db.exec(migration('20261008130000_skill_assessment_v3.sql'));
+  await db.exec(migration('20261230150000_skill_assessment_counts.sql'));
 }, 30_000);
 beforeEach(async () => {
   await db.exec('TRUNCATE profiles CASCADE');
@@ -48,6 +50,29 @@ beforeEach(async () => {
 afterAll(async () => { await db?.close(); });
 
 describe('atomic guest assessment transfer using production SQL', () => {
+  it('imports exact counts once and rolls back answers on the wrong scale', async () => {
+    const next: Responses = {};
+    for (let n = 0; n < 64; n++) {
+      const key = selectNextV2(QUESTION_BANK_V4, next);
+      if (!key) break;
+      next[key] = key === 'v4_backhand_0' ? 'not_sure' : 'count_7';
+    }
+    const result = computeGuestClaim({ attemptId: attempt, assessmentVersion: 4, responses: next });
+    if (!result.ok) throw Error('Incomplete V4 test');
+    const submit = (answers: Record<string, string>) => db.query('SELECT import_guest_skill_assessment($1,$2,$3,$4) AS snapshot',
+      [player, attempt, answers, result.snapshot]);
+    for (const invalid of [{ v4_serve_0: 'usually' }, { v4_serve_0: 'count_11' }, { v3_serve_0: 'count_7' }]) {
+      await expect(submit({ ...next, ...invalid })).rejects.toThrow(/does not match assessment version/);
+    }
+    expect((await db.query('SELECT * FROM skill_assessment_attempts')).rows).toHaveLength(0);
+    for (let n = 0; n < 2; n++) expect((await submit(next)).rows[0]).toEqual({ snapshot: result.snapshot });
+    const { rows } = await db.query("SELECT item_key, response_value::float AS value FROM skill_assessment_responses WHERE item_key IN ('v4_serve_0', 'v4_backhand_0') ORDER BY item_key");
+    expect(rows).toEqual([{ item_key: 'v4_backhand_0', value: null }, { item_key: 'v4_serve_0', value: 0.7 }]);
+    expect((await db.query('SELECT * FROM skill_evidence')).rows).toHaveLength(1);
+    expect((await db.query('SELECT current_rating FROM profiles WHERE id = $1', [player])).rows[0].current_rating).toBe('3.25');
+    expect((await db.query('SELECT visibility FROM player_skill_profiles')).rows[0].visibility).toBe('private');
+  });
+
   it('imports V3 with its own version, preserves V2 history, and never changes the performance rating', async () => {
     await importReport();
     const next: Responses = {};

@@ -1,3 +1,4 @@
+import { QUESTION_BANK_V4 } from '../../src/lib/skill/questionBankV4';
 import { describe, expect, it } from 'vitest';
 import { QUESTION_BANK_V3 } from '../../src/lib/skill/questionBankV3';
 import { QUESTION_BANK_V2 } from '../../src/lib/skill/questionBankV2';
@@ -19,7 +20,7 @@ describe('question-specific court and height lessons', () => {
     }
   });
   it('shows continuous flights, real bounces, net clearance and continuous player positions in all 128 current/legacy scenes', () => {
-    for (const item of [...QUESTION_BANK_V3, ...QUESTION_BANK_V2]) {
+    for (const item of [...QUESTION_BANK_V4, ...QUESTION_BANK_V3, ...QUESTION_BANK_V2]) {
       const scene = getCourtLesson(item);
       expect(scene.steps.length, item.itemKey).toBeGreaterThan(0);
       for (let n = 0; n < scene.steps.length; n++) {
@@ -46,7 +47,7 @@ describe('question-specific court and height lessons', () => {
     expect(fore.ball.to[1]).toBeGreaterThan(fore.to.you[1]); expect(back.ball.to[1]).toBeLessThan(back.to.you[1]);
   });
   it('shows exactly three replies with intervening incoming balls for every sequence question', () => {
-    for (const item of QUESTION_BANK_V3.filter(i => i.observation?.contacts === 3)) {
+    for (const item of [...QUESTION_BANK_V4, ...QUESTION_BANK_V3].filter(i => i.observation?.contacts === 3)) {
       const steps = getCourtLesson(item).steps;
       expect(steps.filter(s => /of 3$/.test(s.label)), item.itemKey).toHaveLength(3);
       expect(steps.filter(s => s.ball.contact === 'you'), item.itemKey).toHaveLength(3);

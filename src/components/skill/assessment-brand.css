@@ -53,9 +53,9 @@
 .skill-brand-link svg { width: 142px; height: auto; color: #f8f4e9; }
 .skill-brand-caption { padding-left: 22px; border-left: 1px solid #ffffff25; font-size: 10px; text-transform: uppercase; letter-spacing: .19em; line-height: 1.8; color: #b2becf; }
 .skill-public-main { max-width: 1012px; margin: auto; padding: 38px 24px 64px; }
-.skill-public-main.is-question { max-width: 760px; }
+.skill-public-main.is-question { max-width: 1060px; }
 .skill-account {
-  --skill-gutter: max(1rem, calc(50% - 27rem));
+  --skill-gutter: max(1rem, calc(50% - 31rem));
   min-height: 90dvh;
   padding-inline: var(--skill-gutter);
   background: hsl(var(--background));
@@ -70,9 +70,6 @@
 .skill-account-nav .pulse-button { color: white; }
 .skill-studio :is(.skill-account-nav, .skill-public-nav, .assessment-lesson) :focus-visible { outline-color: #ffdc77; }
 .skill-overline { font-size: 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--skill-gold); }
-.skill-report-heading { margin-bottom: 26px; }
-.skill-report-heading h1 { max-width: 680px; font-size: clamp(27px, 4vw, 40px); line-height: 1.15; letter-spacing: -.045em; font-weight: 650; margin: 9px 0 13px; }
-.skill-report-heading p { font-size: 14px; line-height: 1.7; color: hsl(var(--muted-foreground)); }
 .skill-report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 20px; }
 .skill-wide { grid-column: 1 / -1; }
 .skill-report-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 8px 2px; }
@@ -190,10 +187,10 @@
 .skill-insight-list li + li { border-top: 1px solid hsl(var(--border) / .72); }
 .skill-insight-number { flex-shrink: 0; white-space: nowrap; color: var(--skill-tone, var(--skill-gold)); background: hsl(var(--muted) / .45); border: 1px solid hsl(var(--border) / .72); border-radius: 12px; padding: 10px; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .skill-insight-list h3 { font-size: 14px; font-weight: 550; margin: 2px 0 5px; }
-.skill-practice-card { position: relative; padding: 16px 16px 16px 47px; border: 1px solid hsl(var(--border) / .72); background: hsl(var(--muted) / .45); border-radius: 13px; margin-top: 12px; }
-.skill-practice-card > span { position: absolute; left: 15px; top: 17px; font-size: 11px; color: var(--skill-teal); font-weight: 600; }
-.skill-practice-card h3 { font-weight: 550; font-size: 14px; margin-bottom: 5px; }
-.skill-practice-card p { font-size: 12px; line-height: 1.8; color: hsl(var(--muted-foreground)); }
+.skill-practice-card { padding: 0 14px 14px; border: 1px solid hsl(var(--border) / .72); background: hsl(var(--muted) / .45); border-radius: 13px; margin-top: 12px; }
+.skill-practice-card summary { cursor: pointer; font-weight: 600; font-size: 14px; padding-top: 14px; }
+.skill-practice-card[open] summary { margin-bottom: 8px; }
+.skill-practice-card p { font-size: 14px; line-height: 1.55; color: hsl(var(--muted-foreground)); }
 .skill-practice-card p:last-child { color: hsl(var(--foreground)); margin-top: 8px; }
 .skill-group { border: 1px solid hsl(var(--border) / .72); border-radius: 13px; background: hsl(var(--muted) / .45); overflow: hidden; }
 .skill-group + .skill-group { margin-top: 10px; }
@@ -242,33 +239,10 @@
 .skill-save-card { background: radial-gradient(at top right, #8b642127, transparent 65%), hsl(var(--card)); border: 1px solid #ffd16a50; border-radius: 22px; padding: 28px; }
 .skill-save-card h2 { font-size: 25px; line-height: 1.15; letter-spacing: -.03em; }
 .skill-save-card button:first-of-type:not(:disabled) { box-shadow: 0 5px 26px #ffcf6420; }
-.skill-notice { display: flex; justify-content: center; align-items: center; gap: 9px; font-size: 12px; color: hsl(var(--muted-foreground)); padding: 12px; border: 1px solid #64e9cf20; border-radius: 12px; background: #64e9cf06; text-align: center; }
-.skill-intro-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) min(37%, 15rem);
-  align-items: center;
-  gap: .875rem;
-  background: radial-gradient(ellipse at top right, #255274, transparent 62%), linear-gradient(145deg, #132433, #142e40);
-  padding: clamp(1.125rem, 4vw, 2rem);
-  border-radius: 1.5rem;
-}
-.skill-intro-hero h1 { font-size: clamp(1.65rem, 5vw, 3rem); line-height: 1.08; font-weight: 700; letter-spacing: -.045em; margin-top: .5rem; text-wrap: balance; }
-.skill-intro-hero .skill-overline { letter-spacing: .11em; }
-.skill-intro-hero p { grid-column: 1 / -1; max-width: 31rem; font-size: .9375rem; line-height: 1.55; color: #dce5ef; }
-.skill-intro-start { max-width: 26rem; margin-inline: auto; }
-.skill-intro-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); column-gap: 1.5rem; }
-.skill-intro-point { border-top: 1px solid hsl(var(--border) / .75); padding-block: 1rem; }
-.skill-intro-point strong { color: hsl(var(--foreground)); }
-@media (min-width: 640px) {
-  .skill-intro-hero .skill-court { grid-area: 1 / 2 / 3; }
-  .skill-intro-hero p { grid-column: 1; align-self: start; }
-  .skill-intro-hero > div { align-self: end; }
-}
 @media (max-width: 639px) {
   .skill-report-toolbar { gap: .5rem; padding: 0; }
   .skill-report-toolbar h1 { font-size: clamp(1.3rem, 6.2vw, 1.55rem); }
   .skill-report-toolbar .skill-primary-button { padding-inline: .75rem; }
-  .skill-account .skill-intro-hero { margin: -1rem -1rem 0; border-radius: 0; }
   .skill-account .skill-wizard { margin-top: -.5rem; }
   .skill-wizard .skill-question-card { padding: 0; background: none; box-shadow: none; border: none; }
   .skill-wizard .skill-question-card h2 { font-size: 1.125rem; }
@@ -325,3 +299,16 @@
   .skill-dimension-value small { display: block; margin: 3px 0 0; }
   .skill-factor-list { grid-template-columns: 1fr; }
 }
+
+.skill-intro-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(1.5rem, 4vw, 3.25rem);
+  border-radius: 26px;
+  background: radial-gradient(ellipse at 85% 47%, #196459, transparent 55%), linear-gradient(123deg, #101f2f, #102d3c);
+}
+.skill-intro-hero h1 { font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 700; line-height: 1.05; margin-block: 16px; letter-spacing: -.045em; }
+.skill-intro-hero h1 em { color: #ffda7b; }
+.skill-intro-hero .skill-overline { letter-spacing: .14em; }
+.skill-intro-hero p { max-width: 42ch; font-size: 1rem; line-height: 1.5; color: #dce5ef; }

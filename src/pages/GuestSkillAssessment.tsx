@@ -35,7 +35,7 @@ export default function GuestSkillAssessment() {
   const autoTried = useRef<string | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLHeadingElement | HTMLAnchorElement>(null);
   useEffect(() => { heading.current?.focus(); }, [a.phase]);
   useEffect(() => {
     const saveId = params.get('save');
@@ -114,21 +114,16 @@ export default function GuestSkillAssessment() {
     </header>
     <main className={`skill-public-main space-y-6 ${a.phase === 'in_progress' ? 'is-question' : ''}`}>
       {a.phase === 'intro' ? <>
-        <p className="skill-notice">Take it free. Read the full analysis. Create an account only when you want to save it.</p>
-        <SkillIntro guest onStart={() => { setSaved(null); setSaveError(null); void a.start(); }} hasDraft={!!a.draft && !a.draft.completedAt} minItems={a.minItems} maxItems={a.maxItems} />
+        <SkillIntro guest draftVersion={a.assessmentVersion} answered={a.answeredCount} onStart={() => { setSaved(null); setSaveError(null); void a.start(); }} hasDraft={!!a.draft && !a.draft.completedAt} minItems={a.minItems} maxItems={a.maxItems} />
         {a.draft?.completedAt && !saved && <p className="text-sm text-muted-foreground">Starting again replaces your temporary browser copy. Return to your analysis first if you want to save it to an account.</p>}
         {a.draft?.completedAt && <Button variant="ghost" className="w-full" onClick={a.showResult}>Back to my analysis</Button>}
       </> : a.phase === 'in_progress' ? <>
-        <h1 ref={heading} tabIndex={-1} className="text-lg font-semibold outline-none">Your game, in real situations</h1>
-        <p className="text-xs text-muted-foreground">Your answers stay in this browser until you choose to save them to an account.</p>
+        <h1 ref={node => { heading.current = node; }} tabIndex={-1} className="sr-only">Doubles skill assessment</h1>
         <AssessmentWizard a={a} onExit={a.showIntro} />
       </> : <>
-        <div className="skill-report-heading">
-          <div className="skill-overline">The PULSE Skill Fingerprint</div>
-          <h1 ref={heading} tabIndex={-1} className="outline-none">Your full self-assessment analysis</h1>
-          <p className="text-sm text-muted-foreground">Explore your level, strengths and next steps below. <a className="text-primary underline underline-offset-4" href="#save-analysis">{saved ? 'Your analysis is saved.' : 'Keep this analysis with a free account.'}</a></p>
-        </div>
-        <SkillFingerprint snapshot={saved ?? a.runningSnapshot} completedAt={a.draft?.completedAt ? new Date(a.draft.completedAt).toISOString() : null} />
+        <SkillFingerprint key={a.draft?.id} readAnswers={async () => a.responses}
+          reportAction={<a ref={node => { heading.current = node; }} className="skill-quiet-link text-sm underline underline-offset-4 py-3" href="#save-analysis">{saved ? 'Saved' : 'Save analysis'}</a>}
+          snapshot={saved ?? a.runningSnapshot} completedAt={a.draft?.completedAt ? new Date(a.draft.completedAt).toISOString() : null} />
         <div className="skill-conversion-grid">
         <section id="save-analysis" className="skill-save-card scroll-mt-6 space-y-4" aria-labelledby="save-heading">
           {saved ? <>
@@ -137,7 +132,7 @@ export default function GuestSkillAssessment() {
             <p role="status" className="text-sm text-muted-foreground">It’s now part of your assessment history. Revisit it on any device and use future assessments to check your progress.</p>
             <Button className="w-full" onClick={() => navigate('/player/self-assessment?mode=view')}>View my saved analysis</Button>
             <Button variant="outline" className="w-full" onClick={() => navigate('/player/dashboard')}>Explore PULSE</Button>
-            <p className="text-xs text-muted-foreground">New skill profiles start private. Manage your skill-summary visibility in your profile settings.</p>
+            <p className="text-xs text-muted-foreground">A new skill profile saved from this page starts private. If you already had a profile, its visibility stays the same.</p>
           </> : <>
             <BookmarkPlus className="h-7 w-7 text-primary" aria-hidden="true" />
             <h2 id="save-heading" className="text-xl font-semibold">Make this your starting point</h2>

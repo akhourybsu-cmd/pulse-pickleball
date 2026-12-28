@@ -5,19 +5,21 @@ import { Activity, ArrowUpRight, CheckCheck, ChevronDown, Info, Layers3, RotateC
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/Logo';
 import { DOMAIN_LABELS, SUBSKILL_LABELS, SUBSKILL_GROUPS, type Subskill } from '@/lib/skill/model';
-import type { ScoringSnapshot } from '@/lib/skill/scoring';
+import type { Responses, ScoringSnapshot } from '@/lib/skill/scoring';
 import { explainScore } from '@/lib/skill/scoreExplanation';
 import { MEASURE_LABELS } from '@/lib/skill/questionBankV2';
 import { assessmentBank } from '@/lib/skill/banks';
 import { PulseTrace } from './PulseTrace';
 import './assessment-brand.css';
 import { ScoreMeaning } from './SkillKnowledge';
-import { GUIDE_PATH } from '@/lib/skill/knowledge';
+import './skill-assessment.css';
+import { CourtCheck } from './CourtCheck';
+import { GUIDE_PATH, getLevelContext } from '@/lib/skill/knowledge';
 
 const TONES = ['gold', 'teal', 'blue', 'violet'] as const;
 
-export function SkillFingerprint({ snapshot, completedAt, onRetake, canRetake, nextRetakeLabel, onShare }: {
-  snapshot: ScoringSnapshot; completedAt?: string | null; onRetake?: () => void;
+export function SkillFingerprint({ snapshot, readAnswers, reportAction, completedAt, onRetake, canRetake, nextRetakeLabel, onShare }: {
+  snapshot: ScoringSnapshot; readAnswers?: () => Promise<Responses>; reportAction?: ReactNode; completedAt?: string | null; onRetake?: () => void;
   canRetake?: boolean; nextRetakeLabel?: string | null; onShare?: () => void;
 }) {
   const reduced = useReducedMotion();
@@ -25,8 +27,10 @@ export function SkillFingerprint({ snapshot, completedAt, onRetake, canRetake, n
   const practiceFocus = snapshot.developmentPriorities.length ? snapshot.developmentPriorities.slice(0, 3)
     : snapshot.subskills.filter(s => !s.insufficientEvidence).sort((a, b) => a.rawLevel - b.rawLevel).slice(0, 3);
   return <motion.div className="skill-studio skill-report-grid" initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4 }}>
-    <header className="skill-wide skill-report-toolbar"><div><div className="skill-overline">Your game, in focus</div><h1>Skill Fingerprint</h1><p>{completedAt ? `Assessed ${new Date(completedAt).toLocaleDateString()}` : 'Your PULSE self-assessment'}</p></div>{onShare && <Button onClick={onShare} className="skill-primary-button gap-2 min-h-11"><Share2 size={16} /> Share card</Button>}</header>
+    <header className="skill-wide skill-report-toolbar"><div><div className="skill-overline">Doubles self-assessment</div><h1>Skill Fingerprint</h1><p>{completedAt ? `Assessed ${new Date(completedAt).toLocaleDateString()}` : 'Your PULSE self-assessment'}</p></div>{reportAction}{onShare && <Button onClick={onShare} className="skill-primary-button gap-2 min-h-11"><Share2 size={16} /> Share card</Button>}</header>
     <ScoreHero snapshot={snapshot} />
+    <ScoreMeaning snapshot={snapshot} />
+    {snapshot.scoringModelVersion === 4 && readAnswers && <CourtCheck readAnswers={readAnswers} focus={practiceFocus[0]?.subskill} />}
     <section className="skill-surface" data-tone="teal" aria-labelledby="skill-strengths-title">
       <SectionHeading id="skill-strengths-title" icon={<TrendingUp />} title="Where your game shines" subtitle="Relative strengths supported by your answers" />
       {snapshot.strengths.length ? <ul className="skill-insight-list">{snapshot.strengths.map(s => <li key={s.subskill}>
@@ -36,15 +40,15 @@ export function SkillFingerprint({ snapshot, completedAt, onRetake, canRetake, n
       {snapshot.primaryStyle && <p className="skill-help mt-4">Playing style: <strong className="text-foreground">{snapshot.primaryStyle.label}</strong> · {snapshot.primaryStyle.stage}{snapshot.secondaryStyle ? ` / ${snapshot.secondaryStyle.label}` : ''}</p>}
     </section>
     <section className="skill-surface" aria-labelledby="skill-priorities-title">
-      <SectionHeading id="skill-priorities-title" icon={<Target />} title="Your next-game focus" subtitle="Turn this analysis into something you can practise" />
-      <p className="skill-help">{snapshot.developmentPriorities.length ? 'Choose one of these development priorities for your next few games.' : 'No clear relative weakness stood out. These are useful starting points among your lower supported skill estimates.'} Count successes across 10 relevant opportunities, then compare observations with a coach or experienced partner.</p>
+      <SectionHeading id="skill-priorities-title" icon={<Target />} title="Your next-game focus" subtitle="Choose one target for your next few games" />
+      {!snapshot.developmentPriorities.length && <p className="skill-help">No clear relative weakness stood out. Start with one of these skills.</p>}
       {practiceFocus.map((priority, index) => {
         const candidates = snapshot.scoringModelVersion >= 2 ? assessmentBank(snapshot.scoringModelVersion).filter(i => i.subskill === priority.subskill) : [];
         const scenario = candidates.find(i => i.dimension === (priority.displayLevel < 3 ? 'execution' : 'consistency')) ?? candidates[0];
-        return <article className="skill-practice-card" key={priority.subskill}><span>0{index + 1}</span>
-          <h3>{SUBSKILL_LABELS[priority.subskill]}</h3>
+        return <details className="skill-practice-card" key={priority.subskill} open={index === 0}>
+          <summary>{SUBSKILL_LABELS[priority.subskill]}</summary>
           {scenario ? <><p>{scenario.situation}</p><p><strong>Count a success when:</strong> {scenario.success}</p>{scenario.observation && <p className="skill-help">{scenario.observation.note}</p>}</> : <p>Observe this skill during games and discuss it with a coach or experienced partner.</p>}
-        </article>;
+        </details>;
       })}
     </section>
     <section className="skill-surface skill-wide" aria-labelledby="skill-domains-title">
@@ -69,7 +73,6 @@ export function SkillFingerprint({ snapshot, completedAt, onRetake, canRetake, n
       </div>
       <div className="skill-evidence-note"><Info size={14} /><p className="skill-help">These percentages summarize your own answers, not your percentile among players. Question difficulty and the number of answers vary, so compare the situations as well as the percentages.</p></div>
     </section>}
-    <ScoreMeaning snapshot={snapshot} />
     <details className="skill-wide skill-report-method"><summary><div><strong>Behind your assessment</strong><span>Score calculation, evidence support, and limitations</span></div><ChevronDown size={18} aria-hidden="true" /></summary><div className="skill-report-grid">
       <ScoreCalculation snapshot={snapshot} />
     <section className="skill-surface" aria-labelledby="skill-evidence-title">
@@ -97,21 +100,19 @@ export function SkillFingerprint({ snapshot, completedAt, onRetake, canRetake, n
 function ScoreHero({ snapshot }: { snapshot: ScoringSnapshot }) {
   const evidence = snapshot.meta.evidence;
   return <section className="skill-surface skill-report-hero skill-wide" aria-labelledby="skill-level-title">
-    <div className="skill-hero-top"><Logo compact className="skill-report-logo" /><span className="skill-tag"><span className="skill-status-dot" /> Provisional · self-assessed</span></div>
+    <div className="skill-hero-top"><Logo compact className="skill-report-logo" /><span className="skill-tag"><span className="skill-status-dot" /> Provisional</span></div>
     <div className="skill-hero-body">
       <LevelGauge snapshot={snapshot} />
-      <div className="skill-hero-copy"><div className="skill-overline">Your PULSE Self-Assessed Level</div><h2 id="skill-level-title">{snapshot.displayBand}</h2>
-        <p>A snapshot of the game you described. Use it to recognize your strengths and choose what to work on next.</p>
-        <div className="skill-hero-range"><strong>{snapshot.lowerBound.toFixed(1)}–{snapshot.upperBound.toFixed(1)}</strong><span>Guide range, not a confirmed rating</span></div>
-        <div className="skill-confidence-label"><span>Evidence support</span><strong>{snapshot.confidence.total}<small className="text-xs text-muted-foreground"> / 100</small></strong></div>
-        <Track value={snapshot.confidence.total} label={`Evidence support ${snapshot.confidence.total} of 100`} tone="teal" />
-        <p className="skill-help mt-3">{snapshot.confidence.label}. Confirm your estimate through games or a coach assessment. Separate from your match-based PULSE Performance Rating.</p>
+      <div className="skill-hero-copy"><div className="skill-overline">Your doubles level</div><h2 id="skill-level-title">{snapshot.displayBand}</h2>
+        <p>{snapshot.scoringModelVersion >= 2 ? getLevelContext(snapshot.estimatedLevelRaw).meaning : 'Use your answers to identify strengths and choose what to practice next.'}</p>
+        <div className="skill-hero-range"><strong>{snapshot.lowerBound.toFixed(1)}–{snapshot.upperBound.toFixed(1)}</strong><span>Approximate range</span></div>
+        <p className="skill-help">Based on your answers alone. A coach or partner can help check this estimate in play.</p>
       </div>
     </div>
     <PulseTrace className="skill-hero-pulse" />
     <div className="skill-hero-stats"><div><strong>{snapshot.meta.scoredCount}</strong><span>Supporting answers</span></div>
-      <div><strong>{evidence ? `${evidence.skillsCovered}/16` : snapshot.subskills.filter(s => !s.insufficientEvidence).length}</strong><span>Skills with multiple answers</span></div>
-      <div><strong>{evidence ? `${evidence.essentialSkillsCovered}/6` : snapshot.meta.notSureCount}</strong><span>{evidence ? 'Essential skills covered' : 'Unsure answers'}</span></div>
+      <div><strong>{evidence ? `${evidence.skillsCovered}/16` : snapshot.subskills.filter(s => !s.insufficientEvidence).length}</strong><span>Skills covered</span></div>
+      <div><strong>{evidence ? `${evidence.essentialSkillsCovered}/6` : snapshot.meta.notSureCount}</strong><span>{evidence ? 'Essentials covered' : 'Unsure answers'}</span></div>
     </div>
   </section>;
 }
@@ -147,7 +148,7 @@ function ScoreCalculation({ snapshot }: { snapshot: ScoringSnapshot }) {
     <details className="skill-method-details"><summary>What shapes the individual skill estimates?</summary><div className="skill-help">
       <p>Your success frequencies are interpreted against the difficulty of the situations you answered. More demanding scenarios provide different evidence from routine ones. Each skill uses execution, repeatability, decisions and pressure where answers are available.</p>
       <p>The final level cannot exceed the lowest essential skill estimate by more than 0.5. The assessment range is 1.5–4.5. Extra follow-up questions improve evidence but do not give that skill more weight in the overall average.</p>
-      <p>“Not enough game experience” is excluded from success scoring. This is an unvalidated self-report model; neither the level nor the guide range replaces observed play. Calculation values here are rounded for readability.</p>
+      <p>Unsure answers are excluded from success scoring. The formula still needs validation against observed play. Calculation values here are rounded for readability.</p>
     </div></details>
   </section>;
 }

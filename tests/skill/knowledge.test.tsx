@@ -32,6 +32,11 @@ describe('pickleball learning context', () => {
     expect(html).toContain('not a conversion');
     expect(html).toContain('calibration remains necessary');
     expect(html).toContain('Search pickleball skills');
+    expect(html).toContain('Pick any whole number from 0 to 10');
+    expect(html).toContain('Player-Skill-Level-Matrix.pdf');
+    expect(html).toContain('/docs/levels/Skill-Assessment-for-3.5.pdf');
+    expect(html).toContain('ideas.repec.org/a/taf/rpanxx/v25y2025i5p868-880.html');
+    expect(html).toContain('cannot set a recreational player’s level');
     for (const skill of SUBSKILLS) expect(html).toContain(`id="skill-${skill}"`);
   });
 });

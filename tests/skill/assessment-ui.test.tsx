@@ -1,3 +1,4 @@
+import { QUESTION_BANK_V4 } from '../../src/lib/skill/questionBankV4';
 import React from 'react';
 import { renderToStaticMarkup as renderMarkup } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom/server';
@@ -16,6 +17,39 @@ vi.mock('framer-motion', async importOriginal => ({ ...await importOriginal<type
 const renderToStaticMarkup = (element: React.ReactElement) => renderMarkup(<StaticRouter location="/skill-assessment">{element}</StaticRouter>);
 
 describe('assessment accessibility and privacy', () => {
+  it('offers every whole count and an explicit unsure choice with no default score', () => {
+    const html = renderToStaticMarkup(<AssessmentQuestion item={QUESTION_BANK_V4[0]} saving={false} onConfirm={() => undefined} />);
+    expect(html.match(/aria-pressed="false"/g)).toHaveLength(12);
+    for (let n = 0; n <= 10; n++) expect(html).toContain('aria-label="' + n + ' of 10 chances"');
+    expect(html).toContain('Unsure');
+    expect(html).toMatch(/<button[^>]+disabled=""[^>]*>Save &amp; continue/);
+    const rally = QUESTION_BANK_V4.find(i => i.observation?.unit === 'rally')!;
+    const edit = renderToStaticMarkup(<AssessmentQuestion item={rally} editing initialValue="count_7" saving={false} onConfirm={() => undefined} />);
+    expect(edit).toContain('7 of 10 rallies');
+    expect(edit).toContain('only if you make all three');
+    expect(edit.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(edit).toContain('Save change');
+  });
+
+  it('explains where to play and waits for an explicit action to load private practice answers', () => {
+    const snapshot = scoreAssessment(QUESTION_BANK_V4, Object.fromEntries(QUESTION_BANK_V4.map(i => [i.itemKey, 'count_7'])));
+    const readAnswers = vi.fn();
+    const report = renderToStaticMarkup(<SkillFingerprint snapshot={snapshot} readAnswers={readAnswers} />);
+    expect(readAnswers).not.toHaveBeenCalled();
+    expect(report).toContain('Where to play');
+    expect(report).toContain('before rounding');
+    expect(report).toContain('PULSE Performance Rating or DUPR');
+    expect(report).toContain('Check your estimate on court');
+    expect(report).not.toContain('count_7');
+  });
+
+  it('clarifies a rounded headline at the edge of a band', () => {
+    const snapshot = scoreAssessment(QUESTION_BANK_V4, {});
+    const report = renderToStaticMarkup(<SkillFingerprint snapshot={{ ...snapshot, estimatedLevelRaw: 2.98, estimatedLevelDisplay: 3, displayBand: 'Advanced Beginner' }} />);
+    expect(report).toContain('just below 3.0');
+    expect(report).toContain('your band stays Advanced Beginner');
+  });
+
   it('does not submit a silently preselected midpoint', () => {
     const html = renderToStaticMarkup(<AssessmentQuestion item={QUESTION_BANK_V2[0]} saving={false} onConfirm={() => undefined} />);
     expect(html).toContain('aria-valuetext="No frequency selected"');
@@ -24,7 +58,7 @@ describe('assessment accessibility and privacy', () => {
     expect(html).toContain('Not enough game experience');
   });
   it('provides text equivalents and a still view for every scenario with reduced motion', () => {
-    for (const item of [...QUESTION_BANK_V2, ...QUESTION_BANK_V3]) {
+    for (const item of [...QUESTION_BANK_V2, ...QUESTION_BANK_V3, ...QUESTION_BANK_V4]) {
       const html = renderToStaticMarkup(<CourtScenario item={item} />);
       expect(html).toContain('role="img"');
       expect(html).toContain('<title');

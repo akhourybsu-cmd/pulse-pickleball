@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const config = { projectRef: 'rqfqwavhtfwwtmfjnxkx', accessToken: 'sbp_test_only' };
 const compatible = { unsupported_sms: 0, missing_authenticator: 0 };
-const ready = { installed: true, version_three: true, guarded: true, policies: true, grants_closed: true };
+const ready = { installed: true, version_three: true, version_four: true, guarded: true, policies: true, grants_closed: true };
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 
 describe('assessment production release gate', () => {
@@ -22,7 +22,7 @@ describe('assessment production release gate', () => {
   });
   it('rehearses only the assessment migrations and rolls back instead of recording them', async () => {
     const local = await readLocalMigrations(fileURLToPath(new URL('../../supabase/migrations', import.meta.url)));
-    const existing = local.filter(m => !['20260922180000', '20260922200000', '20261008130000'].includes(m.version)).map(m => ({ version: m.version }));
+    const existing = local.filter(m => !['20260922180000', '20260922200000', '20261008130000', '20261230150000'].includes(m.version)).map(m => ({ version: m.version }));
     const bodies: { query: string; read_only: boolean }[] = [];
     const fetchImpl = async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body)); bodies.push(body);
@@ -32,12 +32,13 @@ describe('assessment production release gate', () => {
     const rehearsal = bodies.find(b => !b.read_only)!;
     expect(rehearsal.query).toContain('CREATE OR REPLACE FUNCTION public.import_guest_skill_assessment');
     expect(rehearsal.query).toContain('public.pulse_mfa_status');
+    expect(rehearsal.query).toContain('skill_assessment_responses_response_key_check');
     expect(rehearsal.query).toContain("lock_timeout = '5s'");
     expect(rehearsal.query.trim().endsWith('ROLLBACK;')).toBe(true);
     expect(rehearsal.query).not.toMatch(/COMMIT;|INSERT INTO supabase_migrations/);
     expect(bodies.filter(b => !b.read_only)).toHaveLength(1);
   }, 15000); // Reads the full migration history twice; allow slower Windows disks.
-  it.each(['guarded', 'version_three'])('blocks publication when %s is absent', async missing => {
+  it.each(['guarded', 'version_three', 'version_four'])('blocks publication when %s is absent', async missing => {
     const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
       const query = JSON.parse(String(init.body)).query;
       return json([query.includes('AS grants_closed') ? { ...ready, [missing]: false } : compatible]);

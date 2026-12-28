@@ -19,10 +19,10 @@
 /* ------------------------------------------------------------------ */
 
 /** Question-bank version. Stored on every response + attempt. */
-export const ASSESSMENT_VERSION = 3;
+export const ASSESSMENT_VERSION = 4;
 /** Scoring-model version. Stored on every snapshot so history stays
  *  interpretable when the math evolves. */
-export const SCORING_MODEL_VERSION = 3;
+export const SCORING_MODEL_VERSION = 4;
 
 /* ------------------------------------------------------------------ */
 /*  Broad domains (9)                                                 */
@@ -170,7 +170,18 @@ export const RESPONSE_KEYS = [
   "reliably",
   "not_sure",
 ] as const;
-export type ResponseKey = (typeof RESPONSE_KEYS)[number];
+/** V1–V3 keep the original keys. V4 stores an exact integer count. */
+export const COUNT_KEYS = [
+  "count_0", "count_1", "count_2", "count_3", "count_4", "count_5",
+  "count_6", "count_7", "count_8", "count_9", "count_10",
+] as const;
+export type CountKey = (typeof COUNT_KEYS)[number];
+export type ResponseKey = (typeof RESPONSE_KEYS)[number] | CountKey;
+const countLabels = Object.fromEntries(COUNT_KEYS.map((key, n) => [key, `${n} out of 10`])) as Record<CountKey, string>;
+export function validResponse(version: number, key: unknown): key is ResponseKey {
+  if (version === 4) return key === 'not_sure' || COUNT_KEYS.some(k => k === key);
+  return [1, 2, 3].includes(version) && RESPONSE_KEYS.some(k => k === key);
+}
 
 /**
  * Internal mastery value for a response. `not_sure` is deliberately
@@ -181,6 +192,7 @@ export type ResponseKey = (typeof RESPONSE_KEYS)[number];
  * the legacy labels only for version 1. Unknown is never a failed attempt.
  */
 export const RESPONSE_MASTERY: Record<ResponseKey, number | null> = {
+  ...Object.fromEntries(COUNT_KEYS.map((key, n) => [key, n / 10])) as Record<CountKey, number>,
   not_yet: 0.0,
   drill_only: 0.2,
   occasionally: 0.4,
@@ -191,6 +203,7 @@ export const RESPONSE_MASTERY: Record<ResponseKey, number | null> = {
 };
 
 export const RESPONSE_LABELS: Record<ResponseKey, string> = {
+  ...countLabels,
   not_yet: "Not yet",
   drill_only: "Drill only",
   occasionally: "Occasionally",
@@ -201,6 +214,7 @@ export const RESPONSE_LABELS: Record<ResponseKey, string> = {
 };
 
 export const RESPONSE_DESCRIPTIONS: Record<ResponseKey, string> = {
+  ...countLabels,
   not_yet: "I cannot currently perform this skill.",
   drill_only: "I understand it or can perform it in controlled practice.",
   occasionally: "I perform it in fewer than about 30% of relevant game situations.",

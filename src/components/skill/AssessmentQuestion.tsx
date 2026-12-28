@@ -1,18 +1,25 @@
+import { CourtExample } from './CourtExample';
+import { CountQuestion } from './CountQuestion';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, HelpCircle, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ResponseScalePicker } from './ResponseScalePicker';
-import { CourtScenario } from './CourtScenario';
 import { RESPONSE_KEYS, RESPONSE_MASTERY, SUBSKILL_LABELS, type AssessmentItem, type ResponseKey } from '@/lib/skill/model';
 import { MEASURE_LABELS } from '@/lib/skill/questionBankV2';
 import { cn } from '@/lib/utils';
 import './assessment-brand.css';
 import { QuestionSkillHelp } from './SkillKnowledge';
 
-export function AssessmentQuestion({ item, initialValue, saving, editing, onConfirm }: {
+type QuestionProps = {
   item: AssessmentItem; initialValue?: ResponseKey; saving: boolean; editing?: boolean;
   onConfirm: (value: ResponseKey) => void;
-}) {
+};
+
+export function AssessmentQuestion(props: QuestionProps) {
+  return props.item.version >= 4 ? <CountQuestion {...props} /> : <LegacyQuestion {...props} />;
+}
+
+function LegacyQuestion({ item, initialValue, saving, editing, onConfirm }: QuestionProps) {
   const [selected, setSelected] = useState<ResponseKey | null>(initialValue ?? null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
@@ -28,7 +35,7 @@ export function AssessmentQuestion({ item, initialValue, saving, editing, onConf
       </div>
       <h2 ref={heading} tabIndex={-1} className="text-xl sm:text-2xl font-semibold leading-snug tracking-tight outline-none">{item.situation ?? item.text}</h2>
       {item.version >= 2 && <>
-        <CourtScenario item={item} />
+        <CourtExample item={item} />
         <div className="flex gap-2.5 rounded-xl bg-muted/50 p-3">
           <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <div><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Success means</p><p className="mt-1 text-sm leading-relaxed">{item.success}</p></div>

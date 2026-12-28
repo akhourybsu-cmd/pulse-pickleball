@@ -11,15 +11,17 @@ import { computeGuestClaim } from '../../supabase/functions/_shared/skill/claim'
 import { RESPONSE_KEYS, type ResponseKey } from '../../src/lib/skill/model';
 
 describe('assessment V3 versioning, coverage and scoring', () => {
-  it('preserves old draft meaning and starts new drafts with V3', () => {
+  it('preserves old draft meaning and resumes V3 alongside the current version', () => {
     const current = createGuestAssessment();
-    expect(current.version).toBe(3);
+    expect(current.version).toBe(4);
+    const v3 = { ...current, version: 3, responses: { v3_serve_0: 'usually' } };
+    expect(parseGuestAssessment(JSON.stringify(v3))).toEqual(v3);
     const old = { ...current, version: 2, responses: { v2_serve_0: 'usually' } };
     expect(parseGuestAssessment(JSON.stringify(old))).toEqual(old);
     expect(parseGuestAssessment(JSON.stringify({ ...current, responses: old.responses }))).toBeNull();
     expect(assessmentBank(2)).toBe(QUESTION_BANK_V2);
     expect(assessmentBank(3)).toBe(bank);
-    expect(() => assessmentBank(4)).toThrow();
+    expect(() => assessmentBank(5)).toThrow();
   });
   it('has explicit counting units, individual focus and scene cues for every question', () => {
     expect(bank).toHaveLength(64);
