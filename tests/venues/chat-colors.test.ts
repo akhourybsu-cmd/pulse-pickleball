@@ -1,12 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { contrastRatio, resolveVenueChatPalette, venueThemeStyle } from '@/lib/venues/palette';
 
 describe('venue chat colors', () => {
-  it('stores overrides per venue, validates colors and supports resetting to automatic', async () => {
-    const db = new PGlite();
-    try {
+  describe('database', () => {
+    let db: PGlite;
+    beforeAll(async () => {
+      db = new PGlite();
+      await db.waitReady;
+    });
+    afterAll(() => db?.close());
+
+    it('stores overrides per venue, validates colors and supports resetting to automatic', async () => {
       await db.exec("CREATE TABLE venues(id integer PRIMARY KEY, primary_color text); INSERT INTO venues VALUES(1,'#123456'),(2,'#abcdef');");
       await db.exec(readFileSync('supabase/migrations/20260929020000_venue_chat_colors.sql', 'utf8'));
       await db.exec("UPDATE venues SET chat_background_color='#123', chat_incoming_color='#ABCDEF', chat_outgoing_color='#fff' WHERE id=1");
@@ -19,7 +25,7 @@ describe('venue chat colors', () => {
       }
       await db.exec('UPDATE venues SET chat_background_color=NULL,chat_incoming_color=NULL,chat_outgoing_color=NULL WHERE id=1');
       expect((await db.query('SELECT chat_outgoing_color FROM venues WHERE id=1')).rows[0]).toEqual({ chat_outgoing_color: null });
-    } finally { await db.close(); }
+    });
   });
 
   it('keeps text readable on chosen message and canvas colors in both themes', () => {
