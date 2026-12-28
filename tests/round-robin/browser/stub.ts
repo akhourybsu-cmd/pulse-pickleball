@@ -14,7 +14,7 @@ export const supabase = {
   let inserted: Record<string, unknown> | null = null;
   const result = () => ({ data: inserted ? { ...inserted, id: table === 'guest_players' ? `guest-${guests.length}` : 'preview-event', invite_code: 'QA-DEMO' } : table === 'profiles_public' ? players : table === 'guest_players' ? guests : [], error: null });
   const chain = {
-   select: () => chain, order: () => chain, eq: () => chain, or: () => chain, limit: () => chain,
+   select: () => chain, abortSignal: () => chain, order: () => chain, eq: () => chain, or: () => chain, limit: () => chain,
    insert: (data: Record<string, unknown>) => { inserted = data; writes.push({ table, data }); if (table === 'guest_players') guests.push({ id: `guest-${guests.length+1}`, display_name: String(data.display_name), gender: data.gender as string | null }); return chain; },
    single: async () => result(),
    then: (resolve: (value: ReturnType<typeof result>) => unknown) => Promise.resolve(result()).then(resolve),

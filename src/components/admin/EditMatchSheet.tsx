@@ -631,6 +631,7 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
                 <Label>Player 1</Label>
                 <PlayerSelector
                   value={team1Player1}
+                  excludePlayerIds={[team1Player2, team2Player1, team2Player2]}
                   onValueChange={setTeam1Player1}
                   placeholder="Search for player..."
                 />
@@ -639,6 +640,7 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
                 <Label>Player 2</Label>
                 <PlayerSelector
                   value={team1Player2}
+                  excludePlayerIds={[team1Player1, team2Player1, team2Player2]}
                   onValueChange={setTeam1Player2}
                   placeholder="Search for player..."
                 />
@@ -651,6 +653,7 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
                 <Label>Player 1</Label>
                 <PlayerSelector
                   value={team2Player1}
+                  excludePlayerIds={[team1Player1, team1Player2, team2Player2]}
                   onValueChange={setTeam2Player1}
                   placeholder="Search for player..."
                 />
@@ -659,6 +662,7 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
                 <Label>Player 2</Label>
                 <PlayerSelector
                   value={team2Player2}
+                  excludePlayerIds={[team1Player1, team1Player2, team2Player1]}
                   onValueChange={setTeam2Player2}
                   placeholder="Search for player..."
                 />

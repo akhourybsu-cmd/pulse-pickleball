@@ -105,6 +105,9 @@
   max-height: calc(100dvh - env(safe-area-inset-top) - 8px);
   overflow: hidden;
 }
+.rr-picker-eyebrow { color: #764600; }
+.dark .rr-picker-eyebrow { color: #ffcf68; }
+.rr-picker-selection { scrollbar-width: thin; overscroll-behavior-x: contain; }
 .rr-roster-picker > button:last-child {
   display: grid;
   place-items: center;
@@ -165,6 +168,18 @@
     border-top: 1px solid hsl(var(--border) / 0.6);
     padding-top: 8px;
   }
+}
+/* Leave space for at least one full result with a short landscape viewport. */
+@media (max-height: 500px) {
+  .rr-roster-picker[data-state] { height: calc(100dvh - env(safe-area-inset-top) - 8px); }
+  .rr-picker-heading { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 0 56px 0 16px; }
+  .rr-picker-title { flex-shrink: 0; margin: 0; padding: 0; }
+  .rr-picker-title > div > h2 { font-size: 17px; }
+  .rr-picker-help, .rr-picker-eyebrow { display: none; }
+  .rr-roster-picker [role="tablist"] { margin-top: 4px; }
+  .rr-roster-picker [role="tab"] { min-height: 44px; padding-block: 4px; }
+  .rr-roster-picker .rr-search-field { padding-top: 6px; }
+  .rr-picker-footer { padding-block: 6px max(6px, env(safe-area-inset-bottom)); }
 }
 @keyframes rr-control-spin {
   to {

@@ -44,6 +44,22 @@ export interface ViewPlayer {
   rosterStatus: 'active' | 'waitlisted' | 'removed';
 }
 
+/** The schedule can include a substitute who never joined the permanent roster. */
+export function eventPlayerLabel(player?: ViewPlayer) {
+  if (!player) return "Player";
+  return player.profiles?.display_name || player.profiles?.full_name ||
+    (player.is_guest ? guestSeatLabel({ display_name: player.guest_display_name, linked_user_id: player.guest_linked_user_id }) : "Player");
+}
+
+export function viewerPlayerIds(players: ViewPlayer[], userId: string | null) {
+  const ids = new Set<string>();
+  if (userId) {
+    ids.add(userId);
+    for (const player of players) if (player.guest_linked_user_id === userId) ids.add(player.player_id);
+  }
+  return ids;
+}
+
 /** Project the already-authorized, hydrated event read into the player UI.
  * No second fetch/subscription, and historical seats keep names after removal.
  */
@@ -85,8 +101,7 @@ export function buildPlayerEventSnapshot(roster: HydratedEventPlayer[], rows: Hy
   }));
   const standings = computeStandings(canonicalRows, players.map(player => ({
     key: player.player_id, active: player.rosterStatus === 'active',
-    name: player.profiles?.display_name || player.profiles?.full_name ||
-      (player.is_guest ? guestSeatLabel({ display_name: player.guest_display_name, linked_user_id: player.guest_linked_user_id }) : 'Someone'),
+    name: eventPlayerLabel(player),
   }))).filter(row => byId.get(row.key)?.rosterStatus !== 'waitlisted' || row.gamesPlayed > 0).map(row => ({
     playerId: row.key, playerName: row.name, wins: row.wins, losses: row.losses,
     pointsFor: row.pointsFor, pointsAgainst: row.pointsAgainst,

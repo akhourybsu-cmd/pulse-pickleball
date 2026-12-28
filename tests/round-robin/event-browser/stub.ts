@@ -3,7 +3,7 @@ import { recordRead } from './performance';
 // UI fixtures only: no backend, credentials, invitations or production mutations.
 const params = new URLSearchParams(window.location.search);
 const playerView = params.has('player');
-const user = { id: params.has('spectator') ? 'spectator' : playerView ? 'player-0' : 'preview-host' };
+const user = { id: params.has('spectator') ? 'spectator' : playerView ? (params.has('secondTeam') ? 'player-4' : 'player-0') : 'preview-host' };
 export const useAuthState = () => ({ user, loading: false });
 const profiles = ['Alex Morgan', 'Jordan Lee', 'Sam Rivera', 'Taylor Chen', 'Casey Brooks', 'Jamie Park', 'Drew Ellis', 'Riley Quinn'].map((name,i) => ({ id:`player-${i}`, full_name:name, display_name:name, current_rating:3.5+i/10, gender:i%2?'female':'male',avatar_url:null }));
 const latency = Math.max(0, Math.min(2000, Number(params.get('latency')) || 0));
@@ -56,7 +56,11 @@ export function scorePreviewMatch() {
 export function completePreviewEvent() { event.status = 'completed'; notifyChanges(); }
 function createChannel() {
   const callbacks: (() => void)[] = [];
-  const channel = { on: (_type: string, _filter: unknown, callback: () => void) => { callbacks.push(callback); return channel; }, subscribe: (callback?: (status: string) => void) => {
+  const channel = { on: (_type: string, filter: {table?: string}, callback: () => void) => {
+    // The fixture simulates event changes, never incoming chat or notification messages.
+    if (filter.table?.startsWith('round_robin_')) callbacks.push(callback);
+    return channel;
+  }, subscribe: (callback?: (status: string) => void) => {
     if (callback) { connectionListeners.set(channel, callback); queueMicrotask(() => callback('SUBSCRIBED')); }
     return channel;
   }, unsubscribe: () => removeChannel(channel) };
@@ -86,6 +90,17 @@ if (params.has('longnames')) {
   event.name = 'Golden Hour Community Championship · End of Summer Round Robin';
   profiles[0].full_name = profiles[0].display_name = 'Alexandra Montgomery-Richardson';
   profiles[2].full_name = profiles[2].display_name = 'Samuel Christopher Rivera';
+}
+const activity = [
+  {change_type:'score_submit', changes:{team1_score:11, team2_score:0}, reason:'Score submitted for Round 2, Court 1'},
+  {change_type:'player_substitute_round', changes:{round_no:2, original_player_id:'player-1', replacement_player_id:'player-3'}},
+  {change_type:'round_close', changes:{closed_round:1, current_round:2}},
+  {change_type:'schedule_rebuild', changes:{regenerate_from_round:2, before:{num_rounds:2}, after:{num_rounds:3}}},
+  {change_type:'player_add', changes:{players:[{player_id:'player-0'}]}},
+  {change_type:'event_create', changes:{after:{name:event.name}}, reason:'Event created'},
+].map((row, i) => ({...row, id:'audit-'+i, editor_id:i%2?'player-0':'preview-host', created_at:`2026-09-21T12:${15-i}:00Z`}));
+if (params.has('longlog')) {
+  for (let i = 6; i < 32; i++) activity.push({...activity[0], id:'audit-'+i, reason:`Earlier match ${i}`});
 }
 export const supabase = {
   auth:{ getUser:async()=>({data:{user}}),getSession:async()=>({data:{session:{user}}}),onAuthStateChange:()=>({data:{subscription:{unsubscribe:()=>undefined}}}) },
@@ -175,10 +190,23 @@ export const supabase = {
   }},
   from:(table:string)=>{
     let single=false;
-    let rows:Record<string,unknown>[] = table==='round_robin_events'?[event]:table==='round_robin_players'?roster:table==='round_robin_schedule'?schedule:table==='profiles_public'?profiles:table==='round_robin_audit'?[{id:'audit-1',change_type:'event_create',editor_id:'player-0',changes:{after:{name:event.name}},created_at:'2026-09-21T12:00:00Z',reason:'Event created'}]:[];
-    const result=()=>disconnected ? {data:null,error:{message:'Simulated connection interruption'}} : {data:structuredClone(single?rows[0]??null:rows),error:null};
+    let rows:Record<string,unknown>[] = table==='round_robin_events'?[event]:table==='round_robin_players'?roster:table==='round_robin_schedule'?schedule:table==='profiles_public'?profiles:table==='round_robin_audit'?activity:[];
+    let search = false;
+    const result=()=>{
+      const retry = params.has('retry') && (table === 'round_robin_audit' || search) && !mutationAttempts.has(table);
+      if (retry) mutationAttempts.add(table);
+      return disconnected || retry ? {data:null,error:{message:'Simulated connection interruption'}} : {data:structuredClone(single?rows[0]??null:rows),error:null};
+    };
     const chain={
-      select:()=>chain,order:()=>chain,eq:()=>chain,is:(key:string,value:unknown)=>{rows=rows.filter(row=>row[key]==value);return chain;},in:()=>chain,not:()=>chain,or:()=>chain,limit:()=>chain,abortSignal:()=>chain,
+      select:()=>chain,order:()=>chain,eq:()=>chain,is:(key:string,value:unknown)=>{rows=rows.filter(row=>row[key]==value);return chain;},in:()=>chain,not:()=>chain,or:(filter:string)=>{
+        if (table === 'profiles_public') {
+          search = true;
+          const term = filter.split('%')[1]?.toLowerCase();
+          rows = [...profiles, {...profiles[0],id:'late-player',display_name:'Harper Green',full_name:'Harper Green'}]
+            .filter(p => p.display_name.toLowerCase().includes(term));
+        }
+        return chain;
+      },limit:()=>chain,abortSignal:()=>chain,
       range:(start:number,end:number)=>{rows=rows.slice(start,end+1);return chain;},
       single:()=>{single=true;return chain;},maybeSingle:()=>{single=true;return chain;},
       update:()=>{throw new Error('Preview changes are disabled.');},insert:()=>{throw new Error('Preview changes are disabled.');},delete:()=>{throw new Error('Preview changes are disabled.');},

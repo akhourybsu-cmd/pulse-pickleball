@@ -18,7 +18,7 @@ import { fetchSavedGuests } from "@/lib/guests";
 import { useFriends } from "@/hooks/useFriends";
 import { useGroupMembers } from "@/hooks/useGroupMembers";
 import { useRecentCoPlayers } from "@/hooks/useRecentCoPlayers";
-import { useDebounce } from "@/hooks/useDebounce";
+import { usePlayerSearch } from "./usePlayerSearch";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -98,7 +98,6 @@ export function PlayerPickerSheet({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [tab, setTab] = useState<PickerTab>("friends");
   const [search, setSearch] = useState("");
-  const debouncedSearch = useDebounce(search, 250);
   const guestBusyRef = useRef(false);
   const [guestBusy, setGuestBusy] = useState(false);
   const [guestName, setGuestName] = useState("");
@@ -138,6 +137,7 @@ export function PlayerPickerSheet({
     setGuestGender(constrainedGuestGender ?? "");
   }, [constrainedGuestGender]);
 
+  const guestCount = local.filter(p => p.isGuest).length;
   const selectedIds = useMemo(() => new Set(local.map((p) => p.id)), [local]);
 
   const toggle = (p: PickerPlayer) => {
@@ -249,39 +249,34 @@ export function PlayerPickerSheet({
       >
         {/* Sticky header */}
         <fieldset disabled={guestBusy} aria-busy={guestBusy} className="contents">
-        <div className="relative px-4 pt-4 pb-2 border-b border-border/60 bg-background overflow-hidden">
+        <div className="rr-picker-heading relative shrink-0 px-4 pt-4 pb-2 border-b border-border/60 bg-background">
           <div
             aria-hidden
             className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-primary/[0.10] to-transparent"
           />
-          <div className="relative flex items-start justify-between gap-3 mb-3 pr-10">
+          <div className="rr-picker-title relative mb-1 pr-10">
             <div className="min-w-0">
-              <div className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary/80">
+              <div className="rr-picker-eyebrow text-[10px] font-bold uppercase tracking-[0.22em]">
                 PULSE · Your roster
               </div>
               <SheetTitle ref={headingRef} tabIndex={-1} className="outline-none text-[20px] font-extrabold tracking-[-0.01em] leading-tight">
                 {mode === "single" ? "Choose a player" : "Add players"}
               </SheetTitle>
             </div>
-            {mode === "multi" && (
-              <span role="status" aria-live="polite" aria-atomic="true" className="flex-shrink-0 mt-1 inline-flex items-center rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-foreground tabular-nums">
-                {local.length} selected
-              </span>
-            )}
           </div>
-
-          <SheetDescription className="relative mb-3 text-sm leading-relaxed">{mode === "single" ? "Choose a player to continue." : "Tap to select. Tap again to remove. Review your selection below."}</SheetDescription>
+          <SheetDescription className="rr-picker-help relative mb-1 text-sm">
+            {mode === "single" ? "Choose a player to continue." : "Tap a player to add or remove them."}
+          </SheetDescription>
 
           {mode === "multi" && local.length > 0 && (
-            <ScrollArea className="relative max-h-20 mb-3">
-              <div className="flex flex-wrap gap-1.5 pb-1">
+            <div className="rr-picker-selection relative flex min-w-0 gap-1.5 overflow-x-auto py-1" role="group" aria-label="Selected players">
                 {local.map((p) => (
                   <Badge
                     key={p.id}
                     variant="secondary"
-                    className="pulse-choice-in pl-2.5 pr-0 py-0 gap-1 rounded-full border border-primary/30 bg-primary/10 text-foreground"
+                    className="pulse-choice-in max-w-full shrink-0 pl-2.5 pr-0 py-0 gap-1 rounded-full border border-primary/30 bg-primary/10 text-foreground"
                   >
-                    {p.display_name || p.full_name}
+                    <span className="truncate">{p.display_name || p.full_name}</span>
                     {p.isGuest && (
                       <span className="text-[10px] uppercase opacity-60">
                         guest
@@ -290,15 +285,14 @@ export function PlayerPickerSheet({
                     <button
                       type="button"
                       onClick={() => removeOne(p.id)}
-                      className="rr-pressable ml-1 flex h-9 w-9 items-center justify-center rounded-full hover:bg-primary/15"
+                      className="rr-pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-primary/15"
                       aria-label={`Remove ${p.display_name || p.full_name} from selection`}
                     >
                       <X className="h-3 w-3" />
                     </button>
                   </Badge>
                 ))}
-              </div>
-            </ScrollArea>
+            </div>
           )}
         </div>
 
@@ -380,7 +374,7 @@ export function PlayerPickerSheet({
 
             {tab === "search" && (
               <div className="h-full m-0 flex flex-col">
-              <div className="px-4 pt-3">
+              <div className="rr-search-field shrink-0 px-4 pt-3">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -393,7 +387,7 @@ export function PlayerPickerSheet({
                 </div>
               </div>
               <SearchList
-                query={debouncedSearch}
+                query={search}
                 selectedIds={selectedIds}
                 onToggle={toggle}
                 genderFilter={effectiveGenderFilter}
@@ -426,9 +420,9 @@ export function PlayerPickerSheet({
         {/* Sticky footer — only in multi mode */}
         {mode === "multi" && (
           <div className="rr-picker-footer shrink-0 border-t bg-background p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
+            <div className="min-w-0" role="status" aria-atomic="true">
               <p className="text-sm font-semibold tabular-nums">{local.length} selected</p>
-              <p className="text-xs text-muted-foreground">{local.filter(p => p.isGuest).length} guests included</p>
+              {guestCount > 0 && <p className="text-xs text-muted-foreground">{guestCount} {guestCount === 1 ? "guest" : "guests"} included</p>}
             </div>
             <Button onClick={commit} disabled={guestBusy} className="flex-1 min-w-[150px] sm:max-w-[240px]">
               <Check className="h-4 w-4" /> Use selection
@@ -650,7 +644,7 @@ function FriendsList({
   if (loading) return <EmptyState message="Loading friends…" />;
   if (items.length === 0)
     return (
-      <EmptyState message="No friends available — add some from Community, or use Search." />
+      <EmptyState message="No available friends. Search for a player by name." />
     );
 
   return (
@@ -807,31 +801,17 @@ function SearchList({
   eventFormat: EventFormat;
   excludeSet?: Set<string>;
 }) {
-  const { data = [], isFetching } = useQuery({
-    queryKey: ["picker-search", query, genderFilter ?? "any"],
-    enabled: query.trim().length >= 2,
-    queryFn: async () => {
-      let q = supabase
-        .from("profiles_public")
-        .select("id, full_name, display_name, avatar_url, current_rating, gender")
-        .or(`full_name.ilike.%${query}%,display_name.ilike.%${query}%`)
-        .limit(30);
-      if (genderFilter) q = q.eq("gender", genderFilter);
-      const { data } = await q;
-      return data ?? [];
-    },
-    staleTime: 30_000,
-  });
-
-  const items = data.filter((p) => !excludeSet?.has(p.id));
-
-  if (query.trim().length < 2)
-    return <EmptyState message="Type at least 2 characters to search." />;
-  if (isFetching) return <EmptyState message="Searching…" />;
-  if (items.length === 0) return <EmptyState message="No players found." />;
+  const { players: items, message, failed, retry } = usePlayerSearch(query, excludeSet, genderFilter);
+  if (failed) return (
+    <div role="alert" className="flex flex-1 flex-wrap items-center justify-center gap-2 overflow-y-auto px-4 py-2 text-center text-sm">
+      <p>{message}</p>
+      <Button variant="outline" onClick={() => void retry()}>Try again</Button>
+    </div>
+  );
+  if (items.length === 0) return <EmptyState message={message} />;
 
   return (
-    <ScrollArea className="h-[calc(100%-72px)]">
+    <ScrollArea className="flex-1 min-h-0">
       <div className="py-2">
         {items.map((p) => {
           const eligibility = participantGenderEligibility(eventFormat, p.gender);

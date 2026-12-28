@@ -11,6 +11,7 @@ export function useRoundRobinLiveUpdates(
   read: () => Promise<void>,
 ) {
   const [refreshing, setRefreshing] = useState(false);
+  const [offline, setOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   const refreshRef = useRef<() => Promise<void>>(() => Promise.resolve());
   const refresh = useCallback(() => refreshRef.current(), []);
 
@@ -18,6 +19,7 @@ export function useRoundRobinLiveUpdates(
     if (!eventId || !userId) return;
     let active = true;
     let queued = false;
+    let connection = 0;
     let inFlight: Promise<void> | null = null;
     let changeTimer: ReturnType<typeof setTimeout> | undefined;
     const canRefresh = () => document.visibilityState === "visible" && navigator.onLine !== false;
@@ -35,7 +37,10 @@ export function useRoundRobinLiveUpdates(
         do {
           queued = false;
           if (!active) break;
+          const startedOn = navigator.onLine === false ? null : connection;
           await read();
+          // A response started before the disconnect may contain older scores.
+          if (active && startedOn === connection && navigator.onLine !== false) setOffline(false);
         } while (active && queued);
       }).catch((error: unknown) => {
         // The page handles read errors and retains the last saved snapshot.
@@ -71,6 +76,11 @@ export function useRoundRobinLiveUpdates(
     }, ROUND_ROBIN_REFRESH_INTERVAL_MS);
     document.addEventListener("visibilitychange", scheduleRefresh);
     window.addEventListener("focus", scheduleRefresh);
+    const markOffline = () => {
+      connection++;
+      setOffline(true);
+    };
+    window.addEventListener("offline", markOffline);
     window.addEventListener("online", scheduleRefresh);
 
     return () => {
@@ -80,10 +90,11 @@ export function useRoundRobinLiveUpdates(
       clearInterval(poll);
       document.removeEventListener("visibilitychange", scheduleRefresh);
       window.removeEventListener("focus", scheduleRefresh);
+      window.removeEventListener("offline", markOffline);
       window.removeEventListener("online", scheduleRefresh);
       void supabase.removeChannel(channel);
     };
   }, [eventId, userId, read]);
 
-  return { refresh, refreshing };
+  return { refresh, refreshing, offline };
 }

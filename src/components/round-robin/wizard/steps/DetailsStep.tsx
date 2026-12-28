@@ -17,7 +17,6 @@ interface DetailsStepProps {
   onLocationLabelChange: (v: string) => void;
   /** Verified town/city from Google autocomplete (e.g., "Brooklyn, NY"). */
   cityLabel: string;
-  cityPlaceId: string;
   onCityChange: (label: string, placeId: string) => void;
   onResolvingChange: (pending: boolean) => void;
   notes: string;
@@ -39,7 +38,6 @@ export function DetailsStep({
   locationLabel,
   onLocationLabelChange,
   cityLabel,
-  cityPlaceId,
   onCityChange,
   onResolvingChange,
   notes,

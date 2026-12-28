@@ -27,7 +27,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Trophy, AlertCircle, Trash2, Ban, CheckCircle, Edit, Users, UserMinus, Zap, RefreshCw, ShieldCheck, Send } from "lucide-react";
+import { Trophy, AlertCircle, Trash2, Ban, CheckCircle, Edit, Users, UserMinus, Zap, RefreshCw, Send } from "lucide-react";
 import { motion, MotionConfig } from "framer-motion";
 import { ScheduleRoundCarousel } from "@/components/round-robin/ScheduleRoundCarousel";
 import { TeamNamesStack } from "@/components/round-robin/TeamNamesStack";
@@ -51,10 +51,8 @@ import { CourtsRoundsDialog } from "@/components/round-robin/CourtsRoundsDialog"
 import { ScheduleImpactPreview } from "@/components/round-robin/ScheduleImpactPreview";
 import { ScheduleEditorDialog } from "@/components/round-robin/ScheduleEditorDialog";
 import { ScoreManagementDialog } from "@/components/round-robin/ScoreManagementDialog";
-import { AuditHistoryDialog, type AuditEntry } from "@/components/round-robin/AuditHistoryDialog";
-import { EditNotifications } from "@/components/round-robin/EditNotifications";
+import { AuditHistoryDialog } from "@/components/round-robin/AuditHistoryDialog";
 import { PlayerRoundRobinView } from "@/components/round-robin/PlayerRoundRobinView";
-import { PageHeader } from "@/components/PageHeader";
 import { useQueryClient } from "@tanstack/react-query";
 import { ScoreAction } from "@/components/round-robin/ScoreAction";
 import { CompletionReviewDialog } from "@/components/round-robin/CompletionReviewDialog";
@@ -64,13 +62,12 @@ import { courtReviewKey, currentCourtDrafts, scoreSubmission, type CourtDrafts }
 import { cn } from "@/lib/utils";
 import {
   findParticipantLiveMatch,
-  type LiveMatchRow,
   type ActiveMatchResolutionKind,
 } from "@/lib/roundRobin/activeMatch";
 import { ActiveMatchResolutionDialog } from "@/components/round-robin/ActiveMatchResolutionDialog";
 import { resolveRRParticipant } from "@/lib/roundRobin/resolveParticipant";
 import { countsTowardScore } from "@/lib/roundRobin/standings";
-import { buildPlayerEventSnapshot } from "@/lib/roundRobin/playerEventSnapshot";
+import { buildPlayerEventSnapshot, eventPlayerLabel, viewerPlayerIds } from "@/lib/roundRobin/playerEventSnapshot";
 import { EventStandings } from "@/components/round-robin/EventStandings";
 import { EventRoster } from "@/components/round-robin/EventRoster";
 import { RoundScheduleSummary, RestingPlayers } from "@/components/round-robin/RoundScheduleSummary";
@@ -78,7 +75,6 @@ import { suggestRounds } from "@/lib/roundRobinFairness";
 import { isPlatformAdmin } from "@/lib/permissions";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { resolvePlayerInitials } from "@/lib/matchDisplay";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { startPulseActivity } from "@/components/ui/pulse-activity";
 import {
   planScheduleAdjustment,
@@ -96,8 +92,6 @@ import { fetchCanonicalRoundRobinSchedule } from "@/lib/roundRobin/fetchSchedule
 import { useAuthState } from "@/hooks/useAuthState";
 import { draftCourtsReady, scheduleMatchLabel } from "@/lib/roundRobin/scheduleDisplay";
 import { roundProgress } from "@/lib/roundRobin/roundProgress";
-
-
 import { EventTabs } from "@/components/round-robin/EventTabs";
 
 interface Event {
@@ -253,7 +247,7 @@ function RoundRobinWorkspace() {
   const [event, setEvent] = useState<Event | null>(null);
   const [players, setPlayers] = useState<Player[]>([]);
   const [schedule, setSchedule] = useState<ScheduleMatch[]>([]);
-  const [userId, setUserId] = useState<string | null>(null);
+  const userId = authUser?.id ?? null;
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -293,7 +287,7 @@ function RoundRobinWorkspace() {
   const [reviewKey, setReviewKey] = useState<string | null>(null);
   const [completingEvent, setCompletingEvent] = useState(false);
   const fetchRequestRef = useRef(0);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [readError, setReadError] = useState<string | null>(null);
   const lastEventReadRef = useRef<{ event?: Event; manager?: boolean; version: number; rows: ScheduleMatch[]; error: unknown }>({ version: 0, rows: [], error: new Error("Refresh the event before editing.") });
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [regenConfirmOpen, setRegenConfirmOpen] = useState(false);
@@ -307,7 +301,6 @@ function RoundRobinWorkspace() {
   const [auditHistoryOpen, setAuditHistoryOpen] = useState(false);
   const [repairingSchedule, setRepairingSchedule] = useState(false);
   const [scheduleRepairError, setScheduleRepairError] = useState<string | null>(null);
-  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [inviteGuest, setInviteGuest] = useState<{ id: string; name: string; email: string | null } | null>(null);
   // When an organizer pulls a player who is currently ON COURT in the live
   // round, we collect an explicit decision about that in-progress game before
@@ -325,65 +318,18 @@ function RoundRobinWorkspace() {
   } | null>(null);
   const [resolvingActiveMatch, setResolvingActiveMatch] = useState(false);
 
-  const fetchAuditHistory = useCallback(async () => {
-    if (!id) return;
-
-    const { data, error } = await supabase
-      .from("round_robin_audit")
-      .select("id, change_type, editor_id, changes, created_at, reason")
-      .eq("event_id", id)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      console.error("Error fetching audit history:", getErrorCode(error), getErrorMessage(error));
-      return;
-    }
-
-    // Do not depend on a cross-table embed here. The external Supabase
-    // project cannot infer every relationship through profiles_public, which
-    // made the whole audit request fail after cutover.
-    const editorIds = [...new Set((data ?? []).map((entry) => entry.editor_id).filter(Boolean))] as string[];
-    const { data: editorProfiles, error: profileError } = editorIds.length > 0
-      ? await supabase
-          .from("profiles_public")
-          .select("id, display_name, full_name")
-          .in("id", editorIds)
-      : { data: [], error: null };
-
-    if (profileError) {
-      console.error("Error fetching audit editors:", profileError);
-    }
-    const editorsById = new Map(
-      (editorProfiles ?? []).map((profile) => [profile.id, profile.display_name || profile.full_name]),
-    );
-
-    const formattedEntries = (data ?? []).map((entry) => ({
-      ...entry,
-      editor_name: editorsById.get(entry.editor_id) || "Unknown",
-    }));
-
-    setAuditEntries(formattedEntries);
-  }, [id]);
-
-  useEffect(() => {
-    if (auditHistoryOpen) void fetchAuditHistory();
-  }, [auditHistoryOpen, fetchAuditHistory]);
-
   const readEventDetails = useCallback(async () => {
-    if (!id || !authUser) return;
+    if (!id || !userId) return;
     const request = ++fetchRequestRef.current;
     try {
       await withReadDeadline(async (signal) => {
         // AuthGuard owns session redirects. A transient network failure while
         // refreshing scores is not a sign-out; the database still enforces RLS.
-        const user = authUser;
-        setUserId(user.id);
-
         // Keep the base reads independent and portable. Cross-table embeds
         // through profiles_public worked in Lovable's PostgREST schema cache but
         // fail on the external Supabase project, zeroing the roster and schedule.
         const [adminFlag, eventResult, playersResult, scheduleData, managerResult] = await Promise.all([
-          isPlatformAdmin(user.id, signal),
+          isPlatformAdmin(userId, signal),
           supabase
             .from("round_robin_events")
             .select("*")
@@ -500,24 +446,24 @@ function RoundRobinWorkspace() {
         setIsAdmin(adminFlag);
         setEvent(eventData as Event);
         setIsOrganizer(!managerResult.error && managerResult.data === true);
-        setLoadError(null);
+        setReadError(null);
         lastEventReadRef.current = { event: eventData as Event, manager: managerResult.data === true, version: eventData.schedule_version ?? 0, rows: hydratedSchedule, error: null };
         setUpdatedAt(new Date());
         setPlayers(hydratedPlayers);
         setSchedule(hydratedSchedule);
         setIsParticipant(hydratedPlayers.some((player) => player.active &&
-          (player.player_id === user.id || player.guest_players?.linked_user_id === user.id)));
+          (player.player_id === userId || player.guest_players?.linked_user_id === userId)));
 
         setLoading(false);
       });
     } catch (error: unknown) {
       if (request !== fetchRequestRef.current) return;
-      setLoadError("Could not refresh the event. Reconnect to check the latest scores.");
+      setReadError("Could not refresh the event. Reconnect to check the latest scores.");
       lastEventReadRef.current.error = error;
       console.error("Round-robin refresh failed:", getErrorCode(error), getErrorMessage(error));
       setLoading(false);
     }
-  }, [id, authUser]);
+  }, [id, userId]);
 
   // An old event/account read must not commit after navigation or sign-out.
   useEffect(() => {
@@ -525,7 +471,8 @@ function RoundRobinWorkspace() {
       fetchRequestRef.current += 1;
     };
   }, [readEventDetails]);
-  const { refresh: fetchEventDetails, refreshing } = useRoundRobinLiveUpdates(id, authUser?.id, readEventDetails);
+  const { refresh: fetchEventDetails, refreshing, offline } = useRoundRobinLiveUpdates(id, userId, readEventDetails);
+  const loadError = offline ? "Offline. Reconnect to check the latest scores and assignments." : readError;
   const refreshForEdit = useCallback(async () => {
     await fetchEventDetails();
     if (lastEventReadRef.current.error) throw lastEventReadRef.current.error;
@@ -613,65 +560,20 @@ function RoundRobinWorkspace() {
     }
   });
 
-  const getPlayerName = useCallback((playerId: string | null, matchData?: ScheduleMatch) => {
-    if (!playerId) return "—";
+  const eventSnapshot = useMemo(() => buildPlayerEventSnapshot(
+    isOrganizer || isAdmin ? players : [], isOrganizer || isAdmin ? schedule : [],
+  ), [players, schedule, isOrganizer, isAdmin]);
 
-    // Prefer joined data on the match row (handles both profiles and guests).
-    if (matchData) {
-      const seat =
-        playerId === matchData.a1_player_id || playerId === matchData.a1_guest_id ? 'a1' :
-        playerId === matchData.a2_player_id || playerId === matchData.a2_guest_id ? 'a2' :
-        playerId === matchData.b1_player_id || playerId === matchData.b1_guest_id ? 'b1' :
-        playerId === matchData.b2_player_id || playerId === matchData.b2_guest_id ? 'b2' : null;
+  const myIds = useMemo(() => viewerPlayerIds(eventSnapshot.players, userId), [eventSnapshot.players, userId]);
+  const getPlayerName = useCallback((id: string | null) =>
+    id ? eventPlayerLabel(eventSnapshot.byId.get(id)) : "—", [eventSnapshot.byId]);
 
-      if (seat) {
-        const profile = matchData[`${seat}_profile`];
-        const guest = matchData[`${seat}_guest`];
-        if (profile?.display_name || profile?.full_name) {
-          return profile.display_name || profile.full_name;
-        }
-        if (guest?.display_name) return guest.linked_user_id ? guest.display_name : `${guest.display_name} (G)`;
-      }
-    }
+  const getSeatName = useCallback((match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2') =>
+    getPlayerName(match[`${seat}_player_id`] ?? match[`${seat}_guest_id`]), [getPlayerName]);
 
-    // Fallback to players array — id may be either a registered player_id or a guest_player_id.
-    const player = players.find(
-      (p) => p.player_id === playerId || p.guest_player_id === playerId,
-    );
-    if (player?.profiles?.display_name || player?.profiles?.full_name) {
-      return player.profiles.display_name || player.profiles.full_name;
-    }
-    if (player?.guest_players?.display_name) {
-      return player.guest_players.linked_user_id ? player.guest_players.display_name : `${player.guest_players.display_name} (G)`;
-    }
-    if (player?.guest_name) {
-      return `${player.guest_name} (G)`;
-    }
-    return "Unknown Player";
-  }, [players]);
-
-  // Resolve a seat's display name regardless of whether it's filled by a
-  // registered player or a guest. Use this in render paths where we'd
-  // previously have hard-coded `match.<seat>_player_id`.
-  const getSeatName = useCallback((match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2') => {
-    const id = match?.[`${seat}_player_id`] ?? match?.[`${seat}_guest_id`] ?? null;
-    return getPlayerName(id, match);
-  }, [getPlayerName]);
-
-  // Resolve a seat's avatar URL. Registered players carry an avatar via
-  // the joined profile; guests have none (initials fallback handles it).
-  // Falls back to the players array by player_id when the schedule join
-  // didn't include the profile (edge cases / stale rows).
-  const getSeatAvatar = (match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2'): string | null => {
-    const joined = match?.[`${seat}_profile`]?.avatar_url;
-    if (joined) return joined;
-    const pid = match?.[`${seat}_player_id`] ?? null;
-    if (pid) {
-      const p = players.find((pl) => pl.player_id === pid);
-      const url = p?.profiles?.avatar_url;
-      if (url) return url;
-    }
-    return null;
+  const getSeatAvatar = (match: ScheduleMatch, seat: 'a1' | 'a2' | 'b1' | 'b2') => {
+    const id = match[`${seat}_player_id`];
+    return id ? eventSnapshot.byId.get(id)?.profiles?.avatar_url ?? null : null;
   };
 
   // Reuse sorted courts and resolved team names while typing scores.
@@ -709,10 +611,6 @@ function RoundRobinWorkspace() {
       }
     }));
   };
-
-  const eventSnapshot = useMemo(() => buildPlayerEventSnapshot(
-    isOrganizer || isAdmin ? players : [], isOrganizer || isAdmin ? schedule : [],
-  ), [players, schedule, isOrganizer, isAdmin]);
 
   const { viewedRound, viewRound } = useRoundSelection(id ?? "", event?.current_round || 1, eventSnapshot.roundNumbers);
 
@@ -893,7 +791,7 @@ function RoundRobinWorkspace() {
     if (error) throw error;
     if (data !== true) throw new Error("Settings were not confirmed. Please retry.");
     toast.success("Event settings updated");
-    await Promise.all([fetchEventDetails(), fetchAuditHistory()]);
+    await fetchEventDetails();
   });
 
   const regenerateScheduleFromRound = async (
@@ -1132,7 +1030,7 @@ function RoundRobinWorkspace() {
     const outgoingSeatId: SeatId | null = player.player_id ? `p:${player.player_id}`
       : player.guest_player_id ? `g:${player.guest_player_id}` : null;
     if (!outgoingSeatId) throw new Error("This player needs a saved identity before the schedule can change.");
-    const participantName = resolveRRParticipant(player as never).name;
+    const participantName = resolveRRParticipant(player).name;
     const doRemove = async (kind: ActiveMatchResolutionKind = "keep_current") => {
       if (rrMutationInFlightRef.current) throw new Error("A roster change is already running.");
       rrMutationInFlightRef.current = true;
@@ -1152,7 +1050,7 @@ function RoundRobinWorkspace() {
       } finally { rrMutationInFlightRef.current = false; }
     };
     const live = event.status === "live" ? findParticipantLiveMatch(
-      schedule as unknown as LiveMatchRow[], event.current_round,
+      schedule, event.current_round,
       { playerId: player.player_id, guestPlayerId: player.guest_player_id },
     ) : null;
     if (!live) { await doRemove(); return true; }
@@ -1528,7 +1426,7 @@ function RoundRobinWorkspace() {
       setScores(previous => { const next = { ...previous }; delete next[matchId]; return next; });
       void queryClient.invalidateQueries({ queryKey: ["match-history"] });
       toast.success(action === "void" ? "Result voided; standings and ratings updated" : "Result deleted; standings and ratings updated");
-      await Promise.all([fetchEventDetails(), fetchAuditHistory()]);
+      await fetchEventDetails();
     } catch (error) {
       void fetchEventDetails();
       throw error;
@@ -2215,7 +2113,7 @@ function RoundRobinWorkspace() {
           <TabsContent value="players" className="mt-4">
             <EventRoster players={eventSnapshot.players} standings={eventSnapshot.standings}
               searchTerm={playerSearch} onSearchTermChange={setPlayerSearch}
-              myIds={new Set(userId ? [userId, ...eventSnapshot.players.filter(p => p.guest_linked_user_id === userId).map(p => p.player_id)] : [])}
+              myIds={myIds}
               action={isOrganizer && !event.voided && event.status !== 'completed' ? <Button variant="outline" size="sm" onClick={() => setPlayerManagementOpen(true)}><Edit className="h-4 w-4" />Manage players</Button> : undefined}
               playerActions={isOrganizer ? viewPlayer => {
                 const player = players.find(row => row.id === viewPlayer.id);
@@ -2231,7 +2129,7 @@ function RoundRobinWorkspace() {
             />
           </TabsContent>
           <TabsContent value="standings" className="mt-4">
-            <EventStandings rows={eventSnapshot.standings} completed={event.status === 'completed'} voided={event.voided || event.status === 'voided'} myIds={new Set(userId ? [userId, ...eventSnapshot.players.filter(p => p.guest_linked_user_id === userId).map(p => p.player_id)] : [])} />
+            <EventStandings rows={eventSnapshot.standings} completed={event.status === 'completed'} voided={event.voided || event.status === 'voided'} myIds={myIds} />
           </TabsContent>
         </Tabs>
         </div>
@@ -2562,7 +2460,9 @@ function RoundRobinWorkspace() {
           <AuditHistoryDialog
             open={auditHistoryOpen}
             onOpenChange={setAuditHistoryOpen}
-            auditEntries={auditEntries}
+            eventId={event.id}
+            viewerId={userId}
+            players={eventSnapshot.byId}
           />
 
           {inviteGuest && (
@@ -2574,14 +2474,6 @@ function RoundRobinWorkspace() {
               defaultEmail={inviteGuest.email}
             />
           )}
-
-
-
-          <EditNotifications
-            eventId={id || ""}
-            userId={userId}
-            isOrganizer={isOrganizer}
-          />
         </>
       )}
       </div>

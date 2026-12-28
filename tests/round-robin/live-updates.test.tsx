@@ -90,12 +90,30 @@ describe("round-robin live data updates", () => {
     await tick();
     expect(read).toHaveBeenCalledTimes(2);
     network.onLine = false;
+    act(() => { win.dispatchEvent(new Event("offline")); });
+    expect(result.offline).toBe(true);
     await tick(ROUND_ROBIN_REFRESH_INTERVAL_MS * 2);
     expect(read).toHaveBeenCalledTimes(2);
     network.onLine = true;
     win.dispatchEvent(new Event("online"));
+    expect(result.offline).toBe(true);
     await tick();
+    expect(result.offline).toBe(false);
     expect(read).toHaveBeenCalledTimes(3);
+  });
+  it("keeps the offline warning when an older read finishes just after reconnect", async () => {
+    let finish!: () => void;
+    read.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+    await mount();
+    network.onLine = false;
+    act(() => { win.dispatchEvent(new Event("offline")); });
+    network.onLine = true;
+    win.dispatchEvent(new Event("online"));
+    await act(async () => { finish(); });
+    expect(result.offline).toBe(true);
+    await tick();
+    expect(result.offline).toBe(false);
+    expect(read).toHaveBeenCalledTimes(2);
   });
   it("never overlaps slow reads and retains a newer score change during a read", async () => {
     let finish!: () => void;

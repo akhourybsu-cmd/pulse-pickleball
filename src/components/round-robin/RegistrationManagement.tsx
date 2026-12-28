@@ -30,7 +30,6 @@ interface RegistrationManagementProps {
 export function RegistrationManagement({ 
   eventId, 
   maxPlayers, 
-  registrationDeadline,
   isOrganizer 
 }: RegistrationManagementProps) {
   const { data: players = [], refetch } = useQuery({
@@ -148,7 +147,7 @@ export function RegistrationManagement({
     onRemove, 
     onPromote 
   }: { 
-    player: any;
+    player: (typeof players)[number];
     onRemove?: () => void;
     onPromote?: () => void;
   }) => {

@@ -1,28 +1,11 @@
-/**
- * Client-side detection of the "live match" a roster member is currently in.
- *
- * When an organizer removes or substitutes a player mid-event, the
- * transactional `rr_manage_participant` RPC refuses the change if that player
- * is sitting in the CURRENT round's still-canonical match — it demands an
- * `activeMatchResolution` (finish the score, restart with the sub, or abandon
- * the match). This helper mirrors the RPC's own guard query
- * (see 20260716210000_slice2b_apply_external_plan.sql, the v_active_match
- * SELECT) so the UI can detect that situation up front and collect the
- * resolution BEFORE calling the RPC — turning a dead-end toast into a guided
- * choice.
- *
- * "Canonical" mirrors the DB exactly: the current round, not a bye, not voided,
- * not superseded by a later row. Score is NOT part of the match-detection
- * filter (a scored-but-not-yet-closed current-round match still counts as
- * live); instead we report `isScored` so the caller can offer the right
- * resolutions ("keep the result" only makes sense once a score exists).
- */
-
+/** Collect the host's decision before changing a current court. A saved
+ * result still needs to be preserved. A cancelled game is already resolved. */
 export interface LiveMatchRow {
   id: string;
   round_no: number;
   court_no: number;
   is_bye?: boolean | null;
+  abandoned?: boolean | null;
   voided_at?: string | null;
   superseded_by_schedule_id?: string | null;
   team1_score?: number | null;
@@ -94,7 +77,7 @@ export function findParticipantLiveMatch(
 
   for (const row of schedule) {
     if (row.round_no !== round) continue;
-    if (row.is_bye === true) continue;
+    if (row.is_bye || row.abandoned) continue;
     if (row.voided_at != null) continue;
     if (row.superseded_by_schedule_id != null) continue;
     if (!rowHoldsIdentity(row, identity)) continue;
