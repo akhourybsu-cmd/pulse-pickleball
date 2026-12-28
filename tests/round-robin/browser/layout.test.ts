@@ -7,7 +7,7 @@ import { expect, it, vi } from "vitest";
 
 // Exercise real portals, responsive CSS and event handlers without a live session.
 // Use the system Chrome available on GitHub's Ubuntu runner with its normal sandbox.
-const chrome = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"].find(existsSync);
+const chrome = process.env.PULSE_CHROME || ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(existsSync);
 it.skipIf(!chrome)("fits and operates the Play menu, host menu, live scorer, player court and results in both themes", async () => {
   const out = mkdtempSync(resolve(tmpdir(), "pulse-courtside-"));
   try {
@@ -27,7 +27,7 @@ it.skipIf(!chrome)("fits and operates the Play menu, host menu, live scorer, pla
     expect(css).toBeTruthy();
     const views = [[320, 568], [390, 844], [667, 375], [1280, 900]];
     const frames: string[] = [];
-    const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' file:; script-src file:; frame-src file:">`;
+    const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' file:; script-src 'self' file:; frame-src 'self' file:">`;
     for (const mode of ["light", "dark"]) {
       writeFileSync(resolve(out, mode + ".html"), `<!doctype html><html class="${mode}"><head>${policy}<meta charset="utf-8">
         <link rel="stylesheet" href="${css}"></head><body><div id="app"></div><script src="fixture.js"></script></body></html>`);
