@@ -16,7 +16,7 @@ export function HeroSection() {
       <div className="mkt-hero-copy">
         <p className="mkt-eyebrow"><span className="mkt-live-dot" /> YOUR PICKLEBALL LIFE, CONNECTED</p>
         <h1 id="hero-heading">For the love<br />of <span>the game.</span></h1>
-        <p className="mkt-hero-description">Track your scores, find a doubles partner and run your next round robin with PULSE.</p>
+        <p className="mkt-hero-description">{assessment ? 'Find your doubles level, track scores and set up your next game with friends.' : 'Track your scores, find a doubles partner and run your next round robin with PULSE.'}</p>
         <div className="mkt-actions">
           <Link className="mkt-button mkt-button-gold play-action" to={assessment ? '/skill-assessment?source=hero' : SIGNUP_URL}>{assessment ? 'Take my free assessment' : 'Create your free account'}<ArrowRight aria-hidden="true" /></Link>
           {assessment

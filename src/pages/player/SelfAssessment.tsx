@@ -1,10 +1,11 @@
+import { ASSESSMENT_PATH, browserGuestStorage, readGuestAssessment, subscribeGuestAssessment } from '@/lib/skill/guestAssessment';
 import { readResponses } from '@/lib/skill/readResponses';
 import { withAuthDeadline } from '@/lib/authDeadline';
 import { localBackAction } from '@/lib/navigation/backActions';
 import { useBackAction } from "@/hooks/useBackAction";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowLeft, Loader2, History, Gauge, PlayCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,11 @@ export default function SelfAssessment() {
   const [showHistory, setShowHistory] = useState(false);
   const [selectedHistory, setSelectedHistory] = useState<CompletedAttempt | null>(null);
   const [params] = useSearchParams();
+  const savedAssessmentId = useLocation().state?.savedAssessmentId;
+  // A player may have joined from a different page. Offer a review, never
+  // automatically associate a browser draft with a newly signed-in account.
+  const [guest, setGuest] = useState(() => readGuestAssessment(browserGuestStorage()));
+  useEffect(() => subscribeGuestAssessment(setGuest), []);
   const initialMode = params.get("mode") === "retake" ? "retake" : params.get("mode") === "view" ? "view" : null;
   const [mode, setMode] = useState<"view" | "retake" | null>(initialMode);
   const historyVisible = showHistory && (a.phase !== "in_progress" || mode === 'view');
@@ -53,7 +59,11 @@ export default function SelfAssessment() {
     if (intentApplied.current || assessmentPhase === 'loading' || assessmentPhase === 'error') return;
     intentApplied.current = true;
     if (initialMode === 'retake' && assessmentPhase === 'result') showIntro();
-  }, [assessmentPhase, showIntro, initialMode]);
+    if (initialMode === 'view' && savedAssessmentId && savedAssessmentId !== a.latest?.id) {
+      const saved = a.history.find(attempt => attempt.id === savedAssessmentId);
+      if (saved?.scoring_snapshot) { setSelectedHistory(saved); setShowHistory(true); }
+    }
+  }, [assessmentPhase, showIntro, initialMode, savedAssessmentId, a.history, a.latest?.id]);
 
   useEffect(() => {
     if (shareIntentApplied.current || params.get('share') !== '1' || !a.latest?.scoring_snapshot || (a.phase !== 'result' && mode !== 'view')) return;
@@ -102,6 +112,13 @@ export default function SelfAssessment() {
         )}
       </div>
 
+      {guest?.completedAt && !historyVisible && a.phase !== 'in_progress' && a.phase !== 'finalizing' &&
+        !a.history.some(attempt => attempt.id === guest.id) && (
+        <div className="skill-save-status mb-4">
+          A guest analysis is available in this browser.
+          <Link to={ASSESSMENT_PATH}>Review guest results</Link>
+        </div>
+      )}
       {historyVisible ? (
         selectedHistory?.scoring_snapshot ? <div className="space-y-4">
           <Button variant="outline" onClick={() => setSelectedHistory(null)}><ArrowLeft className="mr-2 h-4 w-4" /> Back to history</Button>

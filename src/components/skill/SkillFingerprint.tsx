@@ -27,8 +27,10 @@ export function SkillFingerprint({ snapshot, readAnswers, reportAction, complete
   return <motion.div className="skill-studio skill-report-grid" initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4 }}>
     <header className="skill-wide skill-report-toolbar">
       <div><h1>Skill Fingerprint</h1><p>{completedAt ? `Doubles · ${new Date(completedAt).toLocaleDateString()}` : 'Doubles self-assessment'}</p></div>
-      {reportAction}
-      {onShare && <Button onClick={onShare} className="skill-primary-button gap-2 min-h-11"><Share2 size={16} /> Share card</Button>}
+      {(reportAction || onShare) && <div className="skill-report-actions">
+        {reportAction}
+        {onShare && <Button onClick={onShare} className="skill-primary-button gap-2 min-h-11"><Share2 size={16} /> Share card</Button>}
+      </div>}
     </header>
     <ScoreHero snapshot={snapshot} />
     <Tabs defaultValue="overview" className="skill-wide skill-report-tabs">

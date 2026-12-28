@@ -8,7 +8,7 @@ export const MARKETING_DESCRIPTION = "Record matches, follow your PULSE rating, 
 // the product instead of suggesting those routes support logged-out browsing.
 export const marketingLinks = [
   { label: "The app", href: "/#features" },
-  ...(isSkillAssessmentEnabled() ? [{ label: 'Skill assessment', href: '/skill-assessment?source=nav' }] : []),
+  { label: "Community", href: "/#community" },
   { label: "For organizers", href: "/#organizers" },
   { label: "How it works", href: "/#how-it-works" },
   { label: "FAQs", href: "/#questions" },
@@ -20,5 +20,5 @@ export const marketingFAQs = [
   { question: "Is PULSE free to join?", answer: "Yes. You can create a player account for free without a credit card. Some organizer features and events may have separate costs; check the details in the app before purchasing or registering." },
   { question: "Do I need to download an app?", answer: "You can use PULSE directly in your phone, tablet, or desktop browser. Sign in with the same account to access your profile, matches, and communities across devices." },
   { question: "What is a PULSE rating?", answer: "Your PULSE rating helps you follow your skill within PULSE. Eligible, verified match results contribute to it, and it can move up or down as you play. It is a PULSE rating, not an official DUPR rating." },
-  { question: "Can I bring my existing group?", answer: "Absolutely. Connect with your friends, create a community group, or invite players into a league. Round-robin hosts can also add guest players who don't have a PULSE account." },
+  { question: "Can I bring my existing group?", answer: "Yes. Invite people to a Circle by link or QR code, or share a join code for a private community. Round-robin hosts can also add guest players who don't have a PULSE account." },
 ] as const;

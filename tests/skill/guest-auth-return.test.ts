@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearPostAuthRedirect, consumePostAuthRedirect, DEFAULT_AUTH_DESTINATION, isAssessmentSaveRedirect, peekPostAuthRedirect, stashPostAuthRedirect } from '../../src/lib/authRedirect';
+import { peekNavigationRedirect, isAuthCallbackReturnPath, clearPostAuthRedirect, consumePostAuthRedirect, DEFAULT_AUTH_DESTINATION, isAssessmentSaveRedirect, peekPostAuthRedirect, stashPostAuthRedirect } from '../../src/lib/authRedirect';
 import { guestSaveReturnPath } from '../../src/lib/skill/guestAssessment';
 const memory = () => { const values = new Map<string, string>(); return {
   getItem: (key: string) => values.get(key) ?? null,
@@ -9,7 +9,22 @@ const memory = () => { const values = new Map<string, string>(); return {
 beforeEach(() => { vi.stubGlobal('sessionStorage', memory()); vi.stubGlobal('localStorage', memory()); });
 afterEach(() => vi.unstubAllGlobals());
 describe('assessment auth callback coordination', () => {
-  it('keeps the return path stable across competing App, Index and Auth resolvers until arrival', () => {
+  it('only carries an exact assessment claim through a provider callback', () => {
+    const target = guestSaveReturnPath('10000000-0000-4000-8000-000000000001');
+    expect(isAuthCallbackReturnPath(target)).toBe(true);
+    for (const invalid of [target + '&answers=private', target + '#save', 'https://other.test' + target, '/skill-assessment?save=1', '/player/dashboard']) {
+      expect(isAuthCallbackReturnPath(invalid)).toBe(false);
+    }
+  });
+  it('does not attach an abandoned signup to an unrelated later login', () => {
+    const target = guestSaveReturnPath('10000000-0000-4000-8000-000000000001');
+    stashPostAuthRedirect(target);
+    expect(peekNavigationRedirect()).toBeNull();
+    expect(consumePostAuthRedirect()).toBe(target);
+    stashPostAuthRedirect('/player/matches');
+    expect(peekNavigationRedirect()).toBe('/player/matches');
+  });
+  it('keeps the return path stable across competing callback resolvers until arrival', () => {
     const target = guestSaveReturnPath('10000000-0000-4000-8000-000000000001');
     stashPostAuthRedirect(target);
     expect(consumePostAuthRedirect()).toBe(target);

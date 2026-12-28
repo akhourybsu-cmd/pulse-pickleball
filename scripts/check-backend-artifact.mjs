@@ -49,7 +49,7 @@ export function validateArtifact(directory, { revision, nativeConfig } = {}) {
     const bytes = readFileSync(path.join(directory, name));
     // Public scripts/HTML are also inspected; bundled modules must be hashed.
     if (
-      (name.startsWith("assets/") || name === "index.html") &&
+      (name.startsWith("assets/") || name === "index.html" || name === "assessment-preview.html") &&
       manifest.files?.[name] !== digest(bytes)
     )
       throw new Error(`Unverified or modified release file: ${name}`);

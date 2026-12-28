@@ -1,12 +1,18 @@
 import { SUBSKILL_LABELS } from './model';
 import type { ScoringSnapshot } from './scoring';
-import { shareFile } from '@/lib/share';
+import assessmentPublic from './assessmentPublic.json';
+import { shareFile, publicAppUrl } from '@/lib/share';
 
 export { downloadFile as downloadAssessmentCard } from '@/lib/share';
 
 export type AssessmentCardFormat = 'square' | 'portrait';
 export const ASSESSMENT_CARD_SIZE = { square: { width: 1080, height: 1080 }, portrait: { width: 1080, height: 1350 } };
 export const ASSESSMENT_CARD_EXPORT_SCALE = 2;
+export const ASSESSMENT_LINK = publicAppUrl(assessmentPublic.path);
+
+export function assessmentCaption(snapshot: ScoringSnapshot) {
+  return `My PULSE self-assessed level is ${snapshot.estimatedLevelDisplay.toFixed(1)} · ${snapshot.displayBand}. It’s a provisional snapshot of my doubles game. Find yours at ${ASSESSMENT_LINK}`;
+}
 
 /** Explicit allowlist: an exported card never contains answers or private diagnostics. */
 export function assessmentShareSummary(snapshot: ScoringSnapshot, completedAt?: string | null) {
@@ -43,7 +49,14 @@ export async function renderAssessmentCard(svg: SVGSVGElement, format: Assessmen
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Image export is unavailable');
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error('Card image could not be created')), 'image/png'));
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Card export timed out')), 10_000);
+      canvas.toBlob(value => {
+        clearTimeout(timeout);
+        if (value) resolve(value);
+        else reject(new Error('Card image could not be created'));
+      }, 'image/png');
+    });
     return new File([blob], `pulse-self-assessment-${format}.png`, { type: 'image/png' });
   } finally { URL.revokeObjectURL(url); }
 }

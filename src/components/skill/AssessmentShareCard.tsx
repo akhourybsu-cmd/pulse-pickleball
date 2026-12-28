@@ -1,6 +1,7 @@
 import { forwardRef, useId } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Logo } from '@/components/Logo';
-import { ASSESSMENT_CARD_SIZE, assessmentCardName, assessmentShareSummary, type AssessmentCardFormat } from '@/lib/skill/assessmentShare';
+import { ASSESSMENT_LINK, ASSESSMENT_CARD_SIZE, assessmentCardName, assessmentShareSummary, type AssessmentCardFormat } from '@/lib/skill/assessmentShare';
 import type { ScoringSnapshot } from '@/lib/skill/scoring';
 
 /** Wrap at word boundaries, including names or labels with one long unbroken word. */
@@ -104,8 +105,11 @@ export const AssessmentShareCard = forwardRef<SVGSVGElement, {
         </g>;
       }) : <text x="74" y="82" fill="#d2e4e4" fontSize="26">Building a clearer picture of my game.</text>}
     </g>
-    <g aria-hidden="true"><path d={`M72 ${height - 151}H415l25 -16 23 29 31 -52 29 68 26 -37 18 8H1008`} stroke={paint('line')} strokeWidth="9" filter={paint('light')} fill="none" opacity=".55" /><path d={`M72 ${height - 151}H415l25 -16 23 29 31 -52 29 68 26 -37 18 8H1008`} stroke={paint('line')} strokeWidth="2" strokeLinejoin="round" fill="none" /></g>
-    <text x="74" y={height - 102} fill="#a9b6c5" fontSize="18">Provisional self-report · Not a match rating or DUPR rating</text>
-    <text x="74" y={height - 62} fill="#f4d9a1" fontSize="22" fontWeight="600">Find your game at pulsepb.com/skill-assessment</text>
+    <g aria-hidden="true"><path d={`M72 ${height - 151}H415l25 -16 23 29 31 -52 29 68 26 -37 18 8H799`} stroke={paint('line')} strokeWidth="9" filter={paint('light')} fill="none" opacity=".55" /><path d={`M72 ${height - 151}H415l25 -16 23 29 31 -52 29 68 26 -37 18 8H799`} stroke={paint('line')} strokeWidth="2" strokeLinejoin="round" fill="none" /></g>
+    <text x="74" y={height - 102} fill="#a9b6c5" fontSize="21">Provisional self-report · Not a match rating or DUPR rating</text>
+    <text x="74" y={height - 62} fill="#f4d9a1" fontSize="26" fontWeight="600">Take yours at pulsepb.com/skill-assessment</text>
+    <g transform={`translate(844 ${height - 188})`}>
+      <QRCodeSVG value={ASSESSMENT_LINK} title="Take the free assessment" size={160} marginSize={4} level="M" fgColor="#10202d" />
+    </g>
   </svg>;
 });

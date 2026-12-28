@@ -1,3 +1,4 @@
+import assessmentPublic from './assessmentPublic.json';
 import { ASSESSMENT_VERSION, validResponse } from './model';
 import { assessmentBank } from './banks';
 import type { Responses } from './scoring';
@@ -7,7 +8,7 @@ export const GUEST_ASSESSMENT_KEY = 'pulse.guest-skill.v4';
 export const PREVIOUS_GUEST_KEY = 'pulse.guest-skill.v3';
 export const LEGACY_GUEST_ASSESSMENT_KEY = 'pulse.guest-skill.v2';
 export const GUEST_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-export const ASSESSMENT_PATH = '/skill-assessment';
+export const ASSESSMENT_PATH = assessmentPublic.path;
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export interface GuestAssessment {
   version: 2 | 3 | 4;
@@ -60,9 +61,21 @@ export function readGuestAssessment(storage: DraftStorage | null, now = Date.now
   } catch { return null; }
 }
 
+// A save or finish action must refer to the exact responses the player reviewed.
+export function sameGuestAnswers(a: GuestAssessment, b: GuestAssessment) {
+  return a.id === b.id && a.version === b.version && a.completedAt === b.completedAt &&
+    Object.keys(a.responses).length === Object.keys(b.responses).length &&
+    Object.entries(a.responses).every(([key, value]) => b.responses[key] === value);
+}
+
 export function writeGuestAssessment(storage: DraftStorage | null, draft: GuestAssessment): boolean {
   try {
     if (!storage) return false;
+    const current = storage.getItem(GUEST_ASSESSMENT_KEY);
+    if (current) {
+      try { if (JSON.parse(current)?.version > ASSESSMENT_VERSION) return false; }
+      catch { /* A corrupt draft can be replaced. */ }
+    }
     const raw = JSON.stringify(draft);
     storage.setItem(GUEST_ASSESSMENT_KEY, raw);
     const retained = storage.getItem(GUEST_ASSESSMENT_KEY) === raw;
@@ -73,6 +86,15 @@ export function writeGuestAssessment(storage: DraftStorage | null, draft: GuestA
     }
     return retained;
   } catch { return false; }
+}
+
+export function subscribeGuestAssessment(update: (draft: GuestAssessment | null) => void) {
+  const sync = (event: StorageEvent) => {
+    if (event.key !== null && ![GUEST_ASSESSMENT_KEY, PREVIOUS_GUEST_KEY, LEGACY_GUEST_ASSESSMENT_KEY].includes(event.key)) return;
+    update(readGuestAssessment(browserGuestStorage()));
+  };
+  window.addEventListener('storage', sync);
+  return () => window.removeEventListener('storage', sync);
 }
 
 export function browserGuestStorage(): DraftStorage | null {

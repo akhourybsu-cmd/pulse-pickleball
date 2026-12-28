@@ -8,6 +8,14 @@
     ],
     "rewrites": [
       {
+        "source": "/skill-assessment",
+        "destination": "/assessment-preview.html"
+      },
+      {
+        "source": "/skill-assessment/",
+        "destination": "/assessment-preview.html"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

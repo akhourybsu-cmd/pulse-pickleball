@@ -1,16 +1,9 @@
 import { Home, Users } from "lucide-react";
-import { toast } from "sonner";
+import { useDemoSignup } from "./useDemoSignup";
 import { demoHomeCourt, demoGroups } from "@/data/demoData";
 
 export const DemoSpacesPreview = () => {
-  const handleClick = () => {
-    toast.info("Sign up to use this feature!", {
-      action: {
-        label: "Sign Up",
-        onClick: () => window.location.href = "/auth",
-      },
-    });
-  };
+  const handleClick = useDemoSignup();
 
   return (
     <section className="space-y-3">

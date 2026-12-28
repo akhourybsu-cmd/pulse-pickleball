@@ -18,10 +18,11 @@ import { BiometricLogin } from "@/components/auth/BiometricLogin";
 import { Logo } from "@/components/Logo";
 import {
   clearPostAuthRedirect,
-  peekPostAuthRedirect,
+  peekNavigationRedirect,
   sanitizeRedirectPath,
   stashPostAuthRedirect,
   isSharedPageReturnPath,
+  isAuthCallbackReturnPath,
   isRoundRobinReturnPath,
   isAssessmentSaveRedirect,
 } from "@/lib/authRedirect";
@@ -58,9 +59,9 @@ const authSchema = z.object({
   }).optional(),
 });
 
-const waitForAuthenticatedUser = async () => {
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) {
+const waitForAuthenticatedUser = async (expectedUserId: string | undefined) => {
+  const { data: { user }, error } = await withAuthDeadline(() => supabase.auth.getUser());
+  if (error || !user || user.id !== expectedUserId) {
     throw error || new Error("Sign-in completed, but the session was not ready. Please try again.");
   }
   return user;
@@ -82,12 +83,14 @@ const Auth = () => {
   // OAuth redirects strip location.state, so we also persist the intended
   // destination in sessionStorage and restore it after the provider bounces
   // back to /auth (or directly to origin).
-  const stashedReturn = typeof window !== 'undefined' ? peekPostAuthRedirect() : null;
+  const stashedReturn = typeof window !== 'undefined' ? peekNavigationRedirect() : null;
   const redirectPath = sanitizeRedirectPath(returnFromState || searchParams.get('redirect') || stashedReturn);
   const assessmentReturn = isAssessmentSaveRedirect(redirectPath);
   const roundRobinReturn = isRoundRobinReturnPath(redirectPath);
   const sharedReturn = isSharedPageReturnPath(redirectPath);
-  const sharedCallback = `${window.location.origin}/auth?${new URLSearchParams({ redirect: redirectPath })}`;
+  const callbackUrl = isAuthCallbackReturnPath(redirectPath)
+    ? `${window.location.origin}/auth?${new URLSearchParams({ redirect: redirectPath })}`
+    : undefined;
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
 
   // Already-logged-in detection. If a returning user lands on /auth (via
@@ -103,6 +106,10 @@ const Auth = () => {
 
   const [isLogin, setIsLogin] = useState(() => searchParams.get('mode') !== 'signup');
   const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const assessmentSignup = assessmentReturn && !isLogin && !isForgotPassword;
+  const formLink = assessmentReturn
+    ? "text-foreground underline underline-offset-4 decoration-foreground/50 hover:decoration-foreground"
+    : "text-primary hover:underline";
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState(() => searchParams.get('email') ?? "");
   const [confirmEmail, setConfirmEmail] = useState(() => searchParams.get('email') ?? "");
@@ -171,13 +178,14 @@ const Auth = () => {
   // Once the session check confirms we're authed, send the user along.
   useEffect(() => {
     if (alreadyAuthed) {
-      if (!assessmentReturn && !sharedReturn) clearPostAuthRedirect();
+      if (!assessmentReturn && !sharedReturn) clearPostAuthRedirect(redirectPath);
       navigate(redirectPath, { replace: true });
     }
   }, [alreadyAuthed, redirectPath, assessmentReturn, sharedReturn, navigate]);
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || authFlowActive.current) return;
     authFlowActive.current = true;
     setLoading(true);
     let awaitingMfa = false;
@@ -199,7 +207,7 @@ const Auth = () => {
 
       if (!isLogin) {
         // Signup validations
-        if (email !== confirmEmail) {
+        if (validationResult.data.email !== confirmEmail.trim()) {
           toast.error("Email addresses must match");
           setLoading(false);
           return;
@@ -230,10 +238,10 @@ const Auth = () => {
       if (sharedReturn) stashPostAuthRedirect(redirectPath);
 
       if (isLogin) {
-        const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-          email,
+        const { data: authData, error: authError } = await withAuthDeadline(() => supabase.auth.signInWithPassword({
+          email: validationResult.data.email,
           password,
-        });
+        }), 25_000);
 
         if (authError) throw authError;
 
@@ -252,35 +260,43 @@ const Auth = () => {
         }
         if (!security.verified) throw new Error('This verification method needs account support.');
 
-        await waitForAuthenticatedUser();
+        await waitForAuthenticatedUser(authData.user?.id);
         toast.success("Logged in successfully!");
         navigate(redirectPath, { replace: true });
       } else {
-        // Email verification, like OAuth, may return through the public root.
-        if (assessmentReturn) stashPostAuthRedirect(redirectPath);
-        const { data: authData, error: authError } = await supabase.auth.signUp({
-          email,
+        const { email: address, firstName: first, lastName: last } = validationResult.data;
+        const { data: authData, error: authError } = await withAuthDeadline(() => supabase.auth.signUp({
+          email: address,
           password,
           options: {
-            ...(sharedReturn ? { emailRedirectTo: sharedCallback } : assessmentReturn ? { emailRedirectTo: window.location.origin } : {}),
+            ...(callbackUrl ? { emailRedirectTo: callbackUrl } : {}),
             data: {
-              first_name: firstName,
-              last_name: lastName,
-              full_name: `${firstName} ${lastName}`.trim(),
+              first_name: first,
+              last_name: last,
+              full_name: `${first} ${last}`.trim(),
               state: selectedState,
             }
           }
-        });
+        }), 25_000);
 
         if (authError) throw authError;
 
         if (authData.session) {
-          await waitForAuthenticatedUser();
+          await waitForAuthenticatedUser(authData.user?.id);
           toast.success("Account created! Welcome to PULSE!");
           navigate(redirectPath, { replace: true });
         } else if (authData.user) {
           setAwaitingConfirmation(true);
-          toast.success("Account created! Check your email to finish signing in.");
+          if (assessmentReturn) {
+            setIsLogin(true);
+            setPassword('');
+            setConfirmPassword('');
+            navigate(`/auth?${new URLSearchParams({ mode: 'login', redirect: redirectPath })}`, { replace: true });
+            window.scrollTo(0, 0);
+          }
+          toast.success("Check your email to finish signing in.");
+        } else {
+          throw new Error('We could not confirm signup. Check your inbox or sign in to continue.');
         }
       }
     } catch (error) {
@@ -355,28 +371,28 @@ const Auth = () => {
   };
 
   const handleOAuth = async (provider: "google" | "apple") => {
+    if (loading || authFlowActive.current) return;
     setLoading(true);
     try {
-      localStorage.setItem('pulse_persist_session', staySignedIn.toString());
+      try { localStorage.setItem('pulse_persist_session', staySignedIn.toString()); } catch { /* Optional preference. */ }
       // Stash the intended deep link — OAuth strips React Router location.state
       // when the browser bounces back from the provider.
       if (!stashPostAuthRedirect(redirectPath) && assessmentReturn) throw new Error('Allow browser storage before signing in so your assessment can return here.');
-      // Community returns use the allow-listed /auth callback and an encoded
-      // local destination. Other flows retain their established root callback.
-      const { error } = await supabase.auth.signInWithOAuth({
+      // Assessment and shared-page links carry their destination through the provider.
+      const { error } = await withAuthDeadline(() => supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: sharedReturn ? sharedCallback : window.location.origin,
+          redirectTo: callbackUrl ?? window.location.origin,
         },
-      });
+      }), 25_000);
       if (error) {
         toast.error(error.message || `Could not sign in with ${provider}`);
-        clearPostAuthRedirect();
+        clearPostAuthRedirect(redirectPath);
         setLoading(false);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "OAuth sign-in failed");
-      clearPostAuthRedirect();
+      clearPostAuthRedirect(redirectPath);
       setLoading(false);
     }
   };
@@ -420,30 +436,30 @@ const Auth = () => {
 
   return (
     <div className="min-h-screen flex items-start md:items-center justify-center bg-secondary p-4 md:py-12 [padding-top:calc(2rem+env(safe-area-inset-top))]">
-      <div className="w-full max-w-md">
+      <div className={assessmentSignup ? "w-full max-w-2xl" : "w-full max-w-md"}>
         {/* Logo — wordmark inherits cream from text-secondary-foreground
             so it floats on the dark surface as a brand moment instead of
             sitting in a foreign cream rectangle. */}
-        <div className="text-center mb-6 md:mb-10 text-secondary-foreground">
+        <div className={assessmentReturn ? "mb-4 text-center text-secondary-foreground" : "text-center mb-6 md:mb-10 text-secondary-foreground"}>
           <Link
             to="/"
             className="inline-block hover:opacity-80 transition-opacity"
             aria-label="PULSE — home"
           >
-            <Logo className="h-28 md:h-36 w-auto mx-auto" showSubtitle />
+            <Logo className={assessmentReturn ? "h-16 w-auto mx-auto" : "h-28 md:h-36 w-auto mx-auto"} showSubtitle={!assessmentReturn} />
           </Link>
         </div>
 
         <Card>
           <CardHeader>
             <CardTitle>
-              {isForgotPassword ? "Reset Password" : assessmentReturn ? isLogin ? "Sign in to save your analysis" : "Keep your skill analysis" : isLogin ? "Welcome Back" : "Create Account"}
+              {isForgotPassword ? "Reset Password" : assessmentReturn ? awaitingConfirmation ? "Check your inbox" : isLogin ? "Sign in to save your analysis" : "Keep your skill analysis" : isLogin ? "Welcome Back" : "Create Account"}
             </CardTitle>
             <CardDescription>
               {isForgotPassword
                 ? "Enter your email to receive a password reset link"
                 : assessmentReturn
-                ? "Your full analysis is ready. Save it to a free account to revisit your skills and build an assessment history."
+                ? awaitingConfirmation ? "Open the confirmation link in this browser. If you already have a PULSE account, sign in below." : "Save your results privately and track your progress over time."
                 : sharedReturn
                 ? 'Create a free PULSE account or sign in to join in. We’ll bring you back to the page you were exploring.'
                 : isLogin
@@ -456,10 +472,10 @@ const Auth = () => {
               {awaitingConfirmation && <p role="status">Check your email to finish creating your account. We’ll bring you back here after you sign in. If the link opens in another browser, you may need to sign in there to continue.</p>}
               <Link className="inline-block min-h-9 text-primary underline underline-offset-4" to={redirectPath}>{roundRobinReturn ? "Back to event" : "Back to shared page"}</Link>
             </div>}
-            {assessmentReturn && <div className="mb-5 space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
-              <p>{awaitingConfirmation ? 'Check your email, then finish verification in this browser. If the link opens somewhere else, return here and sign in to save your answers.' : 'Finish signing in on this browser to bring your guest answers with you.'}</p>
-              {awaitingConfirmation && <p role="status" className="font-medium">Your analysis is still waiting here; it has not been saved to an account yet.</p>}
-              <Link className="inline-block min-h-9 text-primary underline underline-offset-4" to="/skill-assessment">Back to my full analysis</Link>
+            {assessmentReturn && <div className="mb-4 rounded-xl border bg-muted/30 px-4 pb-1 pt-3 text-sm leading-relaxed">
+              <p>{awaitingConfirmation ? 'If the link opens somewhere else, return here and sign in to save your answers.' : 'Finish signing in on this browser to bring your guest answers with you.'}</p>
+              {awaitingConfirmation && <p role="status" className="font-medium">Your analysis is still waiting here. It hasn’t been saved to an account yet.</p>}
+              <Link className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4" to="/skill-assessment" onClick={() => clearPostAuthRedirect(redirectPath)}>Back to my full analysis</Link>
             </div>}
             {isForgotPassword ? (
               <form onSubmit={handlePasswordReset} className="space-y-4">
@@ -467,6 +483,7 @@ const Auth = () => {
                   <Label htmlFor="email">Email</Label>
                   <Input
                     id="email"
+                    autoComplete={isLogin ? "username" : "email"}
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -486,7 +503,7 @@ const Auth = () => {
                       setIsForgotPassword(false);
                       setEmail("");
                     }}
-                    className="text-primary hover:underline"
+                    className={formLink}
                   >
                     Back to sign in
                   </button>
@@ -498,6 +515,7 @@ const Auth = () => {
                   <Label htmlFor="email">Email</Label>
                   <Input
                     id="email"
+                    autoComplete={isLogin ? "username" : "email"}
                     type="email"
                     value={email}
                     onChange={(e) => {
@@ -559,7 +577,7 @@ const Auth = () => {
                     </div>
                   </>
                 )}
-              <form onSubmit={handleAuth} className="space-y-4">
+              <form onSubmit={handleAuth} className={assessmentSignup ? "grid gap-x-4 gap-y-3 sm:grid-cols-2" : "space-y-4"}>
                 {!isLogin && (
                   <>
                     <div className="grid grid-cols-2 gap-3">
@@ -567,6 +585,7 @@ const Auth = () => {
                         <Label htmlFor="firstName">First Name *</Label>
                         <Input
                           id="firstName"
+                          autoComplete="given-name"
                           type="text"
                           value={firstName}
                           onChange={(e) => setFirstName(e.target.value)}
@@ -579,6 +598,7 @@ const Auth = () => {
                         <Label htmlFor="lastName">Last Name *</Label>
                         <Input
                           id="lastName"
+                          autoComplete="family-name"
                           type="text"
                           value={lastName}
                           onChange={(e) => setLastName(e.target.value)}
@@ -615,6 +635,7 @@ const Auth = () => {
                   <Label htmlFor="email">Email</Label>
                   <Input
                     id="email"
+                    autoComplete={isLogin ? "username" : "email"}
                     type="email"
                     value={email}
                     onChange={(e) => {
@@ -634,15 +655,16 @@ const Auth = () => {
                     <Label htmlFor="confirmEmail">Confirm Email</Label>
                     <Input
                       id="confirmEmail"
+                      autoComplete="email"
                       type="email"
                       value={confirmEmail}
                       onChange={(e) => setConfirmEmail(e.target.value)}
                       required
                       placeholder="your@email.com"
-                      className={confirmEmail && email !== confirmEmail ? "border-red-500" : ""}
+                      className={confirmEmail && email.trim() !== confirmEmail.trim() ? "border-red-500" : ""}
                       disabled={loading}
                     />
-                    {confirmEmail && email !== confirmEmail && (
+                    {confirmEmail && email.trim() !== confirmEmail.trim() && (
                       <p className="text-xs text-red-500">Email addresses must match</p>
                     )}
                   </div>
@@ -652,6 +674,7 @@ const Auth = () => {
                   <Label htmlFor="password">Password</Label>
                   <Input
                     id="password"
+                    autoComplete={isLogin ? "current-password" : "new-password"}
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -667,6 +690,7 @@ const Auth = () => {
                     <Label htmlFor="confirmPassword">Confirm Password</Label>
                     <Input
                       id="confirmPassword"
+                      autoComplete="new-password"
                       type="password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
@@ -683,7 +707,7 @@ const Auth = () => {
                 )}
 
                 {!isLogin && (
-                  <div className="flex items-start space-x-2 pt-2">
+                  <div className="flex items-start space-x-2 pt-2 sm:col-span-2">
                     <Checkbox 
                       id="tosAccepted" 
                       checked={tosAccepted}
@@ -700,7 +724,7 @@ const Auth = () => {
                         href="/terms"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-primary hover:underline"
+                        className={formLink}
                         onClick={(e) => e.stopPropagation()}
                       >
                         Terms of Service
@@ -710,7 +734,7 @@ const Auth = () => {
                         href="/privacy"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-primary hover:underline"
+                        className={formLink}
                         onClick={(e) => e.stopPropagation()}
                       >
                         Privacy Policy
@@ -738,7 +762,7 @@ const Auth = () => {
                       <button
                         type="button"
                         onClick={() => setIsForgotPassword(true)}
-                        className="text-primary hover:underline"
+                        className={formLink}
                       >
                         Forgot password?
                       </button>
@@ -746,15 +770,16 @@ const Auth = () => {
                   </>
                 )}
 
-                <Button type="submit" className="w-full" disabled={loading}>
+                <Button type="submit" className={assessmentReturn ? "min-h-12 w-full rounded-full sm:col-span-2" : "w-full"} disabled={loading}>
                   {loading ? "Please wait..." : assessmentReturn ? isLogin ? "Sign in & save analysis" : "Create free account" : isLogin ? "Sign In" : "Sign Up"}
                 </Button>
 
-                <div className="text-center text-sm">
+                <div className="text-center text-sm sm:col-span-2">
                   <button
                     type="button"
-                    onClick={() => setIsLogin(!isLogin)}
-                    className="text-primary hover:underline"
+                    disabled={loading}
+                    onClick={() => { setAwaitingConfirmation(false); setIsLogin(!isLogin); }}
+                    className={formLink}
                   >
                     {isLogin
                       ? "Don't have an account? Sign up"

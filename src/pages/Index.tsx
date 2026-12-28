@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { PublicHomepage } from '@/components/homepage/PublicHomepage';
 import { Button } from '@/components/ui/button';
 import { useAuthState } from '@/hooks/useAuthState';
-import { consumePostAuthRedirect, peekPostAuthRedirect, DEFAULT_AUTH_DESTINATION } from '@/lib/authRedirect';
+import { consumePostAuthRedirect, peekNavigationRedirect, DEFAULT_AUTH_DESTINATION } from '@/lib/authRedirect';
 
 /** Share the bounded app-wide session check instead of starting another
  * unbounded getSession request every time the home route mounts. */
@@ -11,7 +11,7 @@ const Index = () => {
   const { loading, user, isAuthenticated, profile, sessionError, refresh } = useAuthState();
   // Read without consuming during render: StrictMode and rerenders must keep
   // the same destination until Navigate commits.
-  const [destination] = useState(() => peekPostAuthRedirect() || DEFAULT_AUTH_DESTINATION);
+  const [destination] = useState(() => peekNavigationRedirect() || DEFAULT_AUTH_DESTINATION);
   useEffect(() => { if (isAuthenticated && !sessionError) consumePostAuthRedirect(); }, [isAuthenticated, sessionError]);
 
   if (loading) return <div role="status" aria-label="Connecting to PULSE" className="min-h-screen flex items-center justify-center bg-background">

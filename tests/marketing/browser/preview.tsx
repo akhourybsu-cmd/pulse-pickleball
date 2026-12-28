@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { ThemeProvider } from 'next-themes';
+import { AssessmentPost, HomepagePost } from './MarketingPosts';
 import { PublicHomepage } from '../../../src/components/homepage/PublicHomepage';
 import PlayerLeagueDetail from '../../../src/pages/player/PlayerLeagueDetail';
 import Dashboard from '../../../src/pages/Dashboard';
@@ -23,7 +24,7 @@ const destinations: Record<string, string> = { 'app-home': '/player/dashboard', 
 const route = params.has('league') ? '/player/leagues/demo-league' : destinations[params.get('screen') ?? ''] ?? '/';
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 createRoot(document.getElementById('root')!).render(<QueryClientProvider client={client}><ThemeProvider attribute="class" forcedTheme={params.has('dark') ? 'dark' : 'light'}><HelmetProvider><MemoryRouter initialEntries={[route + window.location.hash]}><ActiveViewProvider><Routes>
-  <Route path="/" element={<PublicHomepage />} />
+  <Route path="/" element={params.has('assessment-art') ? <AssessmentPost /> : params.has('home-art') ? <HomepagePost /> : <PublicHomepage />} />
   <Route element={<PlayerShell />}>
     <Route path="/player/leagues/:leagueId" element={<PlayerLeagueDetail />} />
     <Route path="/player/dashboard" element={<Dashboard />} />

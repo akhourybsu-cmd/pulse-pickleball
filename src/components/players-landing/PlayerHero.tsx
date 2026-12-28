@@ -1,10 +1,9 @@
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { SIGNUP_URL } from "@/components/homepage/marketingContent";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, ChevronDown } from "lucide-react";
 
 export const PlayerHero = () => {
-  const navigate = useNavigate();
-
   const scrollToHowItWorks = () => {
     document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
   };
@@ -39,11 +38,13 @@ export const PlayerHero = () => {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
             <Button
               size="lg"
-              onClick={() => navigate("/auth")}
-              className="w-full sm:w-auto text-lg px-8 py-6 bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-all"
+              asChild
+              className="w-full sm:w-auto h-auto whitespace-normal text-base sm:text-lg px-5 sm:px-8 py-4 bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-all"
             >
-              Create Free Player Account
-              <ArrowRight className="ml-2 h-5 w-5" />
+              <Link to={SIGNUP_URL}>
+                Create Free Player Account
+                <ArrowRight className="ml-2 h-5 w-5" />
+              </Link>
             </Button>
             <Button
               variant="ghost"
