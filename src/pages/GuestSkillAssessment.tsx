@@ -5,7 +5,6 @@ import { ArrowLeft, BookmarkPlus, CheckCircle2, Loader2, Share2 } from 'lucide-r
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/Logo';
-import { PulseTrace } from '@/components/skill/PulseTrace';
 import '@/components/skill/assessment-brand.css';
 import { PageSEO } from '@/components/seo/PageSEO';
 import { AssessmentWizard } from '@/components/skill/AssessmentWizard';
@@ -112,7 +111,7 @@ export default function GuestSkillAssessment() {
           : <span className="text-xs text-muted-foreground">Free assessment</span>}
       </div>
     </header>
-    <main className={`skill-public-main space-y-6 ${a.phase === 'in_progress' ? 'is-question' : ''}`}>
+    <main className={`skill-public-main ${a.phase === 'in_progress' ? 'is-question' : 'space-y-5'}`}>
       {a.phase === 'intro' ? <>
         <SkillIntro guest draftVersion={a.assessmentVersion} answered={a.answeredCount} onStart={() => { setSaved(null); setSaveError(null); void a.start(); }} hasDraft={!!a.draft && !a.draft.completedAt} minItems={a.minItems} maxItems={a.maxItems} />
         {a.draft?.completedAt && !saved && <p className="text-sm text-muted-foreground">Starting again replaces your temporary browser copy. Return to your analysis first if you want to save it to an account.</p>}
@@ -125,42 +124,36 @@ export default function GuestSkillAssessment() {
           reportAction={<a ref={node => { heading.current = node; }} className="skill-quiet-link text-sm underline underline-offset-4 py-3" href="#save-analysis">{saved ? 'Saved' : 'Save analysis'}</a>}
           snapshot={saved ?? a.runningSnapshot} completedAt={a.draft?.completedAt ? new Date(a.draft.completedAt).toISOString() : null} />
         <div className="skill-conversion-grid">
-        <section id="save-analysis" className="skill-save-card scroll-mt-6 space-y-4" aria-labelledby="save-heading">
+        <section id="save-analysis" className="skill-save-card scroll-mt-6 space-y-3" aria-labelledby="save-heading">
           {saved ? <>
-            <CheckCircle2 className="h-7 w-7 text-primary" aria-hidden="true" />
-            <h2 id="save-heading" className="text-xl font-semibold">Your analysis is saved</h2>
+            <h2 id="save-heading" className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-5 w-5 shrink-0 text-primary" aria-hidden />Your analysis is saved</h2>
             <p role="status" className="text-sm text-muted-foreground">It’s now part of your assessment history. Revisit it on any device and use future assessments to check your progress.</p>
             <Button className="w-full" onClick={() => navigate('/player/self-assessment?mode=view')}>View my saved analysis</Button>
             <Button variant="outline" className="w-full" onClick={() => navigate('/player/dashboard')}>Explore PULSE</Button>
             <p className="text-xs text-muted-foreground">A new skill profile saved from this page starts private. If you already had a profile, its visibility stays the same.</p>
           </> : <>
-            <BookmarkPlus className="h-7 w-7 text-primary" aria-hidden="true" />
-            <h2 id="save-heading" className="text-xl font-semibold">Make this your starting point</h2>
-            <p className="text-sm text-muted-foreground">Save your analysis to a free PULSE account. Come back to your strengths and practice priorities, then build a history as your game develops.</p>
-            <ul className="space-y-1 text-sm"><li>• Keep your full skill breakdown</li><li>• Access it on your phone or computer</li><li>• Revisit past assessments after more games</li></ul>
+            <h2 id="save-heading" className="flex items-center gap-2 font-semibold"><BookmarkPlus className="h-5 w-5 shrink-0 text-primary" aria-hidden />Keep your results</h2>
+            <p className="text-sm text-muted-foreground">Save your full breakdown to PULSE and compare assessments as you play more games.</p>
             {auth.user && <p className="text-xs text-muted-foreground">Saving to {auth.user.email ?? 'your signed-in PULSE account'}.</p>}
             {saveError && <p role="alert" className="rounded-lg border border-destructive/40 p-3 text-sm">{saveError === 'mfa_required' ? 'Complete your account verification to save. Your analysis is still here.' : saveError === 'sign_in' ? 'Your session needs to be renewed. Sign in again to save; your answers are still here.' : saveError === 'conflict' ? 'This assessment is already linked to another account. Sign in to that account to view its saved history.' : saveError === 'account_changed' ? 'Your account or assessment changed during the save. Check the account shown here before trying again.' : saveError === 'timeout' ? 'The save is taking too long to confirm. Your answers are still here. Retry safely; the same assessment will not be duplicated.' : 'Your analysis hasn’t been saved to your account yet. It’s still here. Check your connection and retry; you won’t create a duplicate.'}</p>}
             <Button disabled={saving || auth.loading} className="skill-primary-button min-h-12 w-full whitespace-normal" onClick={() => save()}>
-              {saving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving your analysis…</> : saveError === 'mfa_required' || (auth.user && !auth.isAuthenticated) ? 'Verify my account & save analysis' : saveError === 'sign_in' ? 'Sign in again to save my analysis' : saveError === 'conflict' ? 'Sign in to the linked account' : saveError ? 'Retry saving my analysis' : auth.user ? 'Save my analysis to my account' : 'Create free account & save my analysis'}
+              {saving ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Saving your analysis…</> : saveError === 'mfa_required' || (auth.user && !auth.isAuthenticated) ? 'Verify my account & save analysis' : saveError === 'sign_in' ? 'Sign in again to save my analysis' : saveError === 'conflict' ? 'Sign in to the linked account' : saveError ? 'Retry saving my analysis' : auth.user ? 'Save my analysis to my account' : 'Create free account & save'}
             </Button>
             {!auth.user && <button type="button" disabled={saving || auth.loading} className="min-h-11 w-full text-sm underline underline-offset-4" onClick={() => save('login')}>Already a member? Sign in to save</button>}
-            <p className="text-xs leading-relaxed text-muted-foreground">Your full analysis is already unlocked. Without an account, answers are kept temporarily in this browser for up to 7 days and can be lost if you clear site data. Finish sign-in in this browser to transfer them.</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">Guest answers stay here for up to 7 days. Finish signing in on this browser before clearing site data.</p>
           </>}
         </section>
-        <section className="skill-surface space-y-5">
-          <Share2 className="text-primary h-7 w-7" aria-hidden="true" />
-          <div className="skill-overline">Better together</div>
-          <h2 className="text-2xl font-semibold leading-tight tracking-tight">Give your playing partner a starting point, too</h2>
-          <p className="text-sm text-muted-foreground">Invite them to take their own assessment. This link contains none of your answers or results.</p>
-          <Button variant="outline" className="w-full gap-2" onClick={copyInvite}><Share2 className="h-4 w-4" /> Copy assessment invitation</Button>
-          <input aria-label="Assessment invitation link" readOnly value={inviteUrl} className="w-full rounded border bg-muted p-2 text-xs" onFocus={e => e.target.select()} />
-          <PulseTrace />
+        <section className="skill-surface space-y-3">
+          <h2 className="flex items-center gap-2 text-xl font-semibold leading-tight tracking-tight"><Share2 className="h-5 w-5 shrink-0 text-primary" aria-hidden />Invite a partner</h2>
+          <p className="text-sm text-muted-foreground">Send a link to the assessment. It contains none of your answers or results.</p>
+          <Button variant="outline" className="w-full gap-2" onClick={copyInvite}>Copy assessment invitation</Button>
+          <textarea aria-label="Assessment invitation link" rows={2} readOnly value={inviteUrl} className="block min-h-11 w-full resize-none rounded-lg border bg-muted p-2 text-sm" onFocus={e => e.target.select()} />
         </section>
         </div>
         <Button variant="ghost" className="w-full gap-2" disabled={saving} onClick={a.showIntro}><ArrowLeft className="h-4 w-4" /> Assessment introduction</Button>
       </>}
       {!a.durable && <p role="alert" className="rounded-xl border border-destructive/40 p-3 text-sm">This browser isn’t retaining your answers. You can still read your analysis here. Allow site storage before refreshing or leaving for signup.</p>}
-      {a.draft && !saved && a.durable && <p className="text-center text-xs text-muted-foreground">Temporary browser copy · expires {new Date(a.draft.expiresAt).toLocaleDateString()}. Save a completed analysis to your account to keep it.</p>}
+      {a.draft && !saved && a.durable && <p className="mt-5 text-center text-xs text-muted-foreground">Saved in this browser until {new Date(a.draft.expiresAt).toLocaleDateString()}.</p>}
       {!a.draft && params.has('save') && <p role="status" className="rounded-xl border p-3 text-sm">Your guest answers aren’t available in this browser. Return to the browser where you took the assessment and sign in there to save them, or start a new assessment here.</p>}
     </main>
   </div>;
