@@ -1,539 +1,37 @@
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
-import { useState, useEffect, useCallback } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useCourtSession } from "@/hooks/useCourtSession";
+import { useSingleAction } from "@/hooks/useSingleAction";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Trophy, Play } from "lucide-react";
+import { Trophy } from "lucide-react";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { WhosUpBoard } from "@/components/court/WhosUpBoard";
 import { SessionQRCode } from "@/components/court/SessionQRCode";
 import { QueueBoxSystem } from "@/components/court/QueueBoxSystem";
 
-interface Session {
-  id: string;
-  name: string;
-  session_date: string;
-  start_time: string;
-  num_courts: number;
-  status: string;
-  match_type: string;
-  qr_join_url: string | null;
-  courts: {
-    name: string;
-  };
-}
-
-interface CheckIn {
-  id: string;
-  player_id: string;
-  status: string;
-  checked_in_at: string;
-  profiles: {
-    display_name: string | null;
-    full_name: string;
-    current_rating: number | null;
-  };
-}
-
-interface QueueEntry {
-  id: string;
-  player_id: string;
-  joined_at: string;
-  games_played: number;
-  box_number: number | null;
-  profiles: {
-    display_name: string | null;
-    full_name: string;
-    current_rating: number | null;
-  };
-}
-
-interface MatchTicket {
-  id: string;
-  court_number: number;
-  status: string;
-  team1_score: number | null;
-  team2_score: number | null;
-  team1_player1_id: string;
-  team1_player2_id: string;
-  team2_player1_id: string;
-  team2_player2_id: string;
-  team1_player1: {
-    display_name: string | null;
-    full_name: string;
-  };
-  team1_player2: {
-    display_name: string | null;
-    full_name: string;
-  };
-  team2_player1: {
-    display_name: string | null;
-    full_name: string;
-  };
-  team2_player2: {
-    display_name: string | null;
-    full_name: string;
-  };
-}
-
 export default function SessionQueue() {
-  const navigate = useNavigate();
   const back = useReturnNavigation("/player/dashboard", "Home");
   const [searchParams] = useSearchParams();
-  const sessionId = searchParams.get("session");
   const { toast } = useToast();
-  const [loading, setLoading] = useState(true);
-  const [userId, setUserId] = useState<string | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
-  const [checkIns, setCheckIns] = useState<CheckIn[]>([]);
-  const [queueEntries, setQueueEntries] = useState<QueueEntry[]>([]);
-  const [matchTickets, setMatchTickets] = useState<MatchTicket[]>([]);
-  const [isCheckedIn, setIsCheckedIn] = useState(false);
-  const [isInQueue, setIsInQueue] = useState(false);
-  const [userQueuePosition, setUserQueuePosition] = useState<number | null>(null);
-  const [userCheckInId, setUserCheckInId] = useState<string | null>(null);
-  const [userQueueId, setUserQueueId] = useState<string | null>(null);
-
-  // Define fetchSessionData early so other functions can use it
-  const fetchSessionData = useCallback(async (sessionId: string) => {
-    try {
-      // Fetch all data in parallel for faster updates
-      const [checkInsResult, queueResult, ticketsResult] = await Promise.all([
-        supabase
-          .from("check_ins")
-          .select(`
-            *,
-            profiles:player_id (display_name, full_name, current_rating)
-          `)
-          .eq("session_id", sessionId)
-          .eq("status", "active"),
-        
-        supabase
-          .from("queue_entries")
-          .select(`
-            *,
-            profiles:player_id (display_name, full_name, current_rating)
-          `)
-          .eq("session_id", sessionId)
-          .eq("status", "waiting")
-          .order("joined_at", { ascending: true }),
-        
-        supabase
-          .from("match_tickets")
-          .select(`
-            *,
-            team1_player1:team1_player1_id (display_name, full_name),
-            team1_player2:team1_player2_id (display_name, full_name),
-            team2_player1:team2_player1_id (display_name, full_name),
-            team2_player2:team2_player2_id (display_name, full_name)
-          `)
-          .eq("session_id", sessionId)
-          .in("status", ["on-deck", "live"])
-          .order("court_number", { ascending: true })
-      ]);
-
-      if (checkInsResult.data) {
-        setCheckIns(checkInsResult.data as any);
-      }
-      if (queueResult.data) {
-        setQueueEntries(queueResult.data as any);
-      }
-      if (ticketsResult.data) {
-        setMatchTickets(ticketsResult.data as any);
-      }
-    } catch (error) {
-      console.error('Error fetching session data:', error);
-    }
-  }, []);
-
-  const checkUser = useCallback(async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-    setUserId(user.id);
-    
-    // Once we have userId, fetch session data if session already loaded
-    if (session?.id) {
-      await fetchSessionData(session.id);
-    }
-  }, [session?.id, fetchSessionData, navigate]);
-
-  const fetchSessionById = useCallback(async (id: string) => {
-    try {
-      const { data: sessionData, error } = await supabase
-        .from("sessions")
-        .select(`
-          *,
-          courts:court_id (name)
-        `)
-        .eq("id", id)
-        .eq("status", "active")
-        .single();
-
-      if (error) throw error;
-
-      if (sessionData) {
-        setSession(sessionData);
-        await fetchSessionData(sessionData.id);
-      }
-    } catch (error: any) {
-      console.error("Error fetching session:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load session",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchSessionData, toast]);
-
-  const fetchActiveSession = useCallback(async () => {
-    try {
-      const { data: sessions, error } = await supabase
-        .from("sessions")
-        .select(`
-          *,
-          courts:court_id (name)
-        `)
-        .eq("status", "active")
-        .order("created_at", { ascending: false })
-        .limit(1);
-
-      if (error) throw error;
-
-      if (sessions && sessions.length > 0) {
-        setSession(sessions[0]);
-        await fetchSessionData(sessions[0].id);
-      }
-    } catch (error: any) {
-      console.error("Error fetching session:", error);
-      toast({
-        title: "Error",
-        description: "Failed to load active session",
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchSessionData, toast]);
-
-  useEffect(() => {
-    checkUser();
-    if (sessionId) {
-      fetchSessionById(sessionId);
-    } else {
-      fetchActiveSession();
-    }
-    
-    // Auto-refresh every 30 seconds as fallback
-    const refreshInterval = setInterval(() => {
-      if (sessionId) {
-        fetchSessionById(sessionId);
-      } else {
-        fetchActiveSession();
-      }
-    }, 30000);
-
-    return () => clearInterval(refreshInterval);
-  }, [sessionId, checkUser, fetchSessionById, fetchActiveSession]);
-
-  // Set up realtime subscriptions with reconnection
-  useEffect(() => {
-    if (!session) return;
-
-    let reconnectAttempts = 0;
-    const maxReconnectAttempts = 5;
-
-    const setupChannel = () => {
-      const channel = supabase
-        .channel(`session_${session.id}`, {
-          config: {
-            broadcast: { self: false },
-            presence: { key: userId || 'anonymous' },
-          },
-        })
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'check_ins',
-            filter: `session_id=eq.${session.id}`,
-          },
-          (payload) => {
-            console.log('Check-ins updated:', payload.eventType);
-            fetchSessionData(session.id);
-          }
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'queue_entries',
-            filter: `session_id=eq.${session.id}`,
-          },
-          (payload) => {
-            console.log('Queue updated:', payload.eventType);
-            fetchSessionData(session.id);
-          }
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: '*',
-            schema: 'public',
-            table: 'match_tickets',
-            filter: `session_id=eq.${session.id}`,
-          },
-          (payload) => {
-            console.log('Match tickets updated:', payload.eventType);
-            fetchSessionData(session.id);
-            
-            // Show notification if user is assigned to a match
-            if (userId && payload.eventType === 'INSERT') {
-              const ticket = payload.new;
-              const isMyMatch = [
-                ticket.team1_player1_id,
-                ticket.team1_player2_id,
-                ticket.team2_player1_id,
-                ticket.team2_player2_id,
-              ].includes(userId);
-
-              if (isMyMatch) {
-                toast({
-                  title: "🎾 You're Up!",
-                  description: `Report to Court ${ticket.court_number}`,
-                  duration: 10000,
-                });
-              }
-            }
-          }
-        )
-        .on(
-          'postgres_changes',
-          {
-            event: 'UPDATE',
-            schema: 'public',
-            table: 'sessions',
-            filter: `id=eq.${session.id}`,
-          },
-          (payload) => {
-            console.log('Session updated:', payload.eventType);
-            if (payload.new.status === 'completed') {
-              toast({
-                title: "Session Ended",
-                description: "This session has been closed by the admin",
-                variant: "destructive",
-              });
-              setTimeout(() => {
-                navigate('/player/dashboard');
-              }, 3000);
-            }
-          }
-        )
-        .subscribe((status) => {
-          if (status === 'SUBSCRIBED') {
-            console.log('✅ Realtime subscribed successfully');
-            reconnectAttempts = 0;
-          } else if (status === 'CHANNEL_ERROR') {
-            console.error('❌ Realtime error, attempting reconnect...');
-            if (reconnectAttempts < maxReconnectAttempts) {
-              reconnectAttempts++;
-              setTimeout(() => {
-                channel.unsubscribe();
-                setupChannel();
-              }, 1000 * reconnectAttempts);
-            }
-          } else if (status === 'CLOSED') {
-            console.log('🔌 Realtime connection closed');
-          }
-        });
-
-      return channel;
-    };
-
-    const channel = setupChannel();
-
-    return () => {
-      console.log('🧹 Cleaning up realtime subscription');
-      supabase.removeChannel(channel);
-    };
-  }, [session, userId, fetchSessionData]);
-
-  // Refetch session data when userId becomes available
-  useEffect(() => {
-    if (session?.id && userId) {
-      fetchSessionData(session.id);
-    }
-  }, [session?.id, userId]);
-
-  // Track user check-in and queue status whenever data changes
-  useEffect(() => {
-    if (!session || !userId) return;
-
-    // Check if user is already checked in
-    const userCheckIn = checkIns.find(ci => ci.player_id === userId);
-    setIsCheckedIn(!!userCheckIn);
-    setUserCheckInId(userCheckIn?.id || null);
-
-    // Check if user is in queue
-    const userQueue = queueEntries.find(qe => qe.player_id === userId);
-    setIsInQueue(!!userQueue);
-    setUserQueueId(userQueue?.id || null);
-
-    // Calculate queue position (only for players without box numbers)
-    if (userQueue && userQueue.box_number === null) {
-      const queueWithoutBoxes = queueEntries
-        .filter(qe => qe.box_number === null)
-        .sort((a, b) => new Date(a.joined_at).getTime() - new Date(b.joined_at).getTime());
-      const position = queueWithoutBoxes.findIndex(qe => qe.player_id === userId) + 1;
-      setUserQueuePosition(position);
-    } else {
-      setUserQueuePosition(null);
-    }
-  }, [checkIns, queueEntries, userId, session]);
-
-  const handleCheckIn = async () => {
-    if (!userId || !session) return;
-
-    try {
-      const { error } = await supabase
-        .from("check_ins")
-        .insert({
-          session_id: session.id,
-          player_id: userId,
-          status: "active",
-        });
-
-      if (error) throw error;
-
-      toast({
-        title: "Checked In!",
-        description: "You're now checked in to the session",
-      });
-
-      await fetchSessionData(session.id);
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleJoinBox = async (boxNumber: number) => {
-    if (!userId || !session) return;
-
-    try {
-      const { error } = await supabase
-        .from("queue_entries")
-        .insert({
-          session_id: session.id,
-          player_id: userId,
-          status: "waiting",
-          box_number: boxNumber,
-        });
-
-      if (error) throw error;
-
-      toast({
-        title: "Joined Box!",
-        description: `You're now in Box ${boxNumber}`,
-      });
-
-      await fetchSessionData(session.id);
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleCheckOut = async () => {
-    if (!userId || !session) return;
-
-    try {
-      // Delete check-in
-      if (userCheckInId) {
-        const { error: checkInError } = await supabase
-          .from("check_ins")
-          .delete()
-          .eq("id", userCheckInId);
-
-        if (checkInError) throw checkInError;
-      }
-
-      // Delete queue entry if exists
-      if (userQueueId) {
-        const { error: queueError } = await supabase
-          .from("queue_entries")
-          .delete()
-          .eq("id", userQueueId);
-
-        if (queueError) throw queueError;
-      }
-
-      toast({
-        title: "Checked Out",
-        description: "You've been removed from the session",
-      });
-
-      await fetchSessionData(session.id);
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    }
-  };
-
-  const handleLeaveBox = async () => {
-    if (!userId || !session || !userQueueId) return;
-
-    try {
-      const { error } = await supabase
-        .from("queue_entries")
-        .delete()
-        .eq("id", userQueueId);
-
-      if (error) throw error;
-
-      toast({
-        title: "Left Box",
-        description: "You've been removed from the box",
-      });
-
-      await fetchSessionData(session.id);
-    } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    }
-  };
-
+  const { loading, board, refetch, failed, userId } = useCourtSession(searchParams.get("session"));
+  const { run, busy } = useSingleAction();
   if (loading) {
+    return <p className="grid min-h-dvh place-items-center" role="status">Loading session…</p>;
+  }
+  if (failed) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-muted-foreground">Loading session...</p>
-      </div>
+      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
+        <p role="alert">Couldn’t refresh the queue. Check your connection and try again.</p>
+        <Button onClick={() => void refetch()}>Retry</Button>
+        <Button variant="outline" onClick={back.goBack}>{back.label}</Button>
+      </main>
     );
   }
-
-  if (!session) {
+  if (!board || !userId) {
     return (
       <div className="min-h-screen flex flex-col">
         <PageHeader userId={userId} />
@@ -557,6 +55,53 @@ export default function SessionQueue() {
     );
   }
 
+  const { session, checkIns, queueEntries, matchTickets } = board;
+  const checkedIn = checkIns.find(row => row.player_id === userId);
+  const entry = queueEntries.find(row => row.player_id === userId);
+
+  function changeQueue(work: () => Promise<void>, title: string, description: string) {
+    return run(async () => {
+      try {
+        await work();
+        toast({ title, description });
+      } catch (error) {
+        toast({ title: "Couldn’t update the queue", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+      } finally {
+        await refetch();
+      }
+    });
+  }
+  const handleCheckIn = () => changeQueue(async () => {
+    const { error } = await supabase.from("check_ins").insert({
+      session_id: session.id, player_id: userId, status: "active",
+    });
+    if (error) throw error;
+  }, "Checked In!", "You're checked in to the session");
+
+  const handleJoinBox = (box: number) => changeQueue(async () => {
+    const { error } = await supabase.from("queue_entries").insert({
+      session_id: session.id, player_id: userId, status: "waiting", box_number: box,
+    });
+    if (error) throw error;
+  }, "Joined Box!", "You're now in Box " + box);
+
+  async function leaveQueue() {
+    if (!entry) return;
+    const { error } = await supabase.from("queue_entries").delete()
+      .eq("id", entry.id).eq("player_id", userId).eq("status", "waiting");
+    if (error) throw error;
+  }
+
+  const handleCheckOut = () => changeQueue(async () => {
+    // A failed queue removal must leave the player checked in and able to retry.
+    await leaveQueue();
+    const { error } = await supabase.from("check_ins").delete()
+      .eq("id", checkedIn!.id).eq("player_id", userId);
+    if (error) throw error;
+  }, "Checked Out", "You've been removed from the session");
+
+  const handleLeaveBox = () => changeQueue(leaveQueue, "Left Box", "You've been removed from the box");
+
   return (
     <div className="min-h-screen flex flex-col">
       <PageHeader userId={userId} />
@@ -575,7 +120,7 @@ export default function SessionQueue() {
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <p className="text-muted-foreground">Facility</p>
-                  <p className="font-semibold">{session.courts.name}</p>
+                  <p className="font-semibold">{session.courts?.name || "Court session"}</p>
                 </div>
                 <div>
                   <p className="text-muted-foreground">Courts</p>
@@ -591,8 +136,8 @@ export default function SessionQueue() {
                 </div>
               </div>
               
-              {!isCheckedIn ? (
-                <Button onClick={handleCheckIn} className="w-full">
+              {!checkedIn ? (
+                <Button disabled={busy} onClick={handleCheckIn} className="w-full">
                   Check In
                 </Button>
               ) : (
@@ -600,11 +145,11 @@ export default function SessionQueue() {
                   <div className="bg-primary/10 p-4 rounded-lg text-center">
                     <p className="text-sm font-medium text-primary">✓ Checked In</p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      Join a box below to get in queue
+                      {entry ? "You’re in the queue" : "Join a box below to get in queue"}
                     </p>
                   </div>
                   <Button 
-                    onClick={handleCheckOut} 
+                    disabled={busy} onClick={handleCheckOut}
                     variant="outline" 
                     className="w-full"
                   >
@@ -632,42 +177,36 @@ export default function SessionQueue() {
             players: [
               {
                 id: ticket.team1_player1_id,
-                ...ticket.team1_player1,
-                current_rating: 3.0 // Default, would need to fetch if needed
+                ...ticket.team1_player1
               },
               {
                 id: ticket.team1_player2_id,
-                ...ticket.team1_player2,
-                current_rating: 3.0
+                ...ticket.team1_player2
               },
               {
                 id: ticket.team2_player1_id,
-                ...ticket.team2_player1,
-                current_rating: 3.0
+                ...ticket.team2_player1
               },
               {
                 id: ticket.team2_player2_id,
-                ...ticket.team2_player2,
-                current_rating: 3.0
+                ...ticket.team2_player2
               },
             ]
           }))}
           waitingPlayers={queueEntries
             .filter(entry => entry.box_number === null)
-            .map(entry => ({
-              id: entry.player_id,
-              ...entry.profiles
-            }))}
+            .map(entry => entry.profiles)}
           totalCourts={session.num_courts}
           currentUserId={userId}
         />
 
         {/* Box System - Only show if checked in */}
-        {isCheckedIn && (
+        {checkedIn && (!entry || entry.box_number !== null) && (
           <QueueBoxSystem
+            busy={busy}
             sessionId={session.id}
             userId={userId}
-            boxEntries={queueEntries.filter(entry => entry.box_number !== null) as any}
+            boxEntries={queueEntries.filter(entry => entry.box_number !== null)}
             onJoinBox={handleJoinBox}
             onLeaveBox={handleLeaveBox}
             numBoxes={12}

@@ -985,7 +985,7 @@ const AppContent = () => {
           />
           <Route path="/match/ticket/:ticketId" element={<MatchTicket />} />
           <Route path="/qr-checkin" element={<QRCheckIn />} />
-          <Route path="/kiosk" element={<Kiosk />} />
+          <Route path="/kiosk" element={<AuthGuard><Kiosk /></AuthGuard>} />
           <Route path="/changelog" element={<Changelog />} />{" "}
           {/* NOTE: /events/browse is intentionally redirected to /play above
               (the unified hub). The former <BrowseEvents /> route here was dead
