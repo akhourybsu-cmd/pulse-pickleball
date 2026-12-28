@@ -1,44 +1,23 @@
-/**
- * Completion-authorization DB integration scenarios (PULSE Skill Assessment).
- *
- * These prove the release-candidate invariant that the pure unit tests cannot
- * reach: the `skill-complete` edge function (→ apply_skill_scoring_snapshot
- * under the service role) is the ONLY path that can produce an AUTHORITATIVE
- * result. They exercise the RLS + column-privilege boundary added in
- * 20260729160000_skill_completion_authorization_hardening.sql.
- *
- * SKIPPED unless SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY
- * are set (see tests/skill_shared/harness.ts + tests/README.md). Point them at
- * a DISPOSABLE staging project — never production. The service role is used
- * only for fixture setup/inspection; every security assertion goes through an
- * anon or signed-in client so the real boundary is what's tested.
- *
- * NOTE ON THE HARDENING MIGRATION: scenarios 2, 3, 4 (scoring-column path), and
- * the immutability checks in 6 are EXPECTED TO FAIL before
- * 20260729160000_...sql is applied (that failure IS the reproduced exploit) and
- * to PASS after. Run the suite once before and once after the migration.
- */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import {
-  readSkillEnv, SkillHarness, anonClient, invokeComplete,
+  SkillHarness, invokeComplete,
   validResponses, maxResponses, ACTIVE_ITEM_KEYS,
 } from "../skill_shared/harness";
 
-const env = readSkillEnv();
-const d = env ? describe : describe.skip;
+
 
 // A real active item key, so the invalid-response test isolates the
 // response_key CHECK constraint (not an unknown item).
-const ACTIVE_ITEM_KEY_PLACEHOLDER = ACTIVE_ITEM_KEYS[0] ?? "sv_depth";
+const UNSAVED_ITEM_KEY = ACTIVE_ITEM_KEYS[28];
 
 const draftCols = (playerId: string, version = 1) => ({
   player_id: playerId, assessment_version: version, assessment_type: "full", status: "in_progress",
 });
 
-d("skill completion authorization (staging integration)", () => {
+describe("skill completion authorization (database integration)", () => {
   let h: SkillHarness;
-  beforeAll(() => { h = new SkillHarness(env!); });
+  beforeAll(async () => { h = await SkillHarness.create(); }, 30000);
   afterAll(async () => { await h?.cleanup(); });
 
   // 1 -----------------------------------------------------------------------
@@ -184,7 +163,7 @@ d("skill completion authorization (staging integration)", () => {
 
   // 7 -----------------------------------------------------------------------
   it("makes apply_skill_scoring_snapshot effectively service-role-only", async () => {
-    const anon = anonClient(env!);
+    const anon = h.anonymous();
     const anonRes = await anon.rpc("apply_skill_scoring_snapshot" as never, {
       p_attempt_id: randomUUID(), p_snapshot: {},
     } as never);
@@ -272,9 +251,9 @@ d("skill completion authorization (staging integration)", () => {
     const attemptId = await h.seedDraft(p.id, validResponses(28));
     // Attempt to write an invalid response_key directly as the owner.
     const bad = await p.client.from("skill_assessment_responses").insert({
-      attempt_id: attemptId, item_key: ACTIVE_ITEM_KEY_PLACEHOLDER, response_key: "bogus",
+      attempt_id: attemptId, item_key: UNSAVED_ITEM_KEY, response_key: "bogus",
     }).select();
-    expect(bad.error, "the DB CHECK constraint must reject an invalid response key").toBeTruthy();
+    expect(bad.error?.code, "the DB CHECK constraint must reject an invalid response key").toBe("23514");
   });
 
 

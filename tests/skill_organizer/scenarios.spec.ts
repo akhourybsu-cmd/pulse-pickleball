@@ -1,25 +1,10 @@
-/**
- * Organizer-visibility DB integration scenarios (PULSE Skill Assessment).
- *
- * Exercises the authorization + sanitization boundaries that RLS + the
- * SECURITY DEFINER RPCs enforce (get_player_skill_card / record_skill_review /
- * skill_organizer_reviews), which pure unit tests cannot cover.
- *
- * SKIPPED unless SUPABASE_URL / SUPABASE_ANON_KEY / SUPABASE_SERVICE_ROLE_KEY
- * are set (see tests/skill_shared/harness.ts + tests/README.md). Point them at
- * a DISPOSABLE staging project — never production. The service role is used
- * only for fixture setup/inspection; every authorization assertion is made
- * through an anon or signed-in client so the real boundary is what's tested.
- */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { randomUUID } from "node:crypto";
 import {
-  readSkillEnv, SkillHarness, anonClient, computeSnapshot, validResponses, type TestUser,
+  SkillHarness, computeSnapshot, validResponses, type TestUser,
 } from "../skill_shared/harness";
 import type { ScoringSnapshot } from "@/lib/skill/scoring";
 
-const env = readSkillEnv();
-const d = env ? describe : describe.skip;
+
 
 const NIL = "00000000-0000-0000-0000-000000000000";
 
@@ -48,7 +33,7 @@ async function card(client: TestUser["client"], playerId: string, leagueId: stri
   return { error, rows, row: rows[0] ?? null };
 }
 
-d("skill organizer visibility (staging integration)", () => {
+describe("skill organizer visibility (database integration)", () => {
   let h: SkillHarness;
   let organizerA: TestUser;   // creator/admin of leagueA
   let leagueA: string;
@@ -58,24 +43,25 @@ d("skill organizer visibility (staging integration)", () => {
   const baseConfidence = 68;
 
   beforeAll(async () => {
-    h = new SkillHarness(env!);
+    h = await SkillHarness.create();
     organizerA = await h.createUser("org-a");
     leagueA = await h.createLeague(organizerA.id);
     playerMain = await h.createUser("player-main");
     await h.addMember(leagueA, playerMain.id);
 
     baseSnapshot = computeSnapshot(validResponses(28, "usually"));
-    await h.seedCompleted(playerMain.id, {
+    const attempt = await h.seedCompleted(playerMain.id, {
       snapshot: baseSnapshot, level: baseLevel, confidence: baseConfidence,
       band: "Established", provisional: true, preferredSide: "right", handedness: "right",
       visibility: "organizers",
     });
-  });
+    await h.seedResponses(attempt,validResponses(28));
+  }, 30000);
   afterAll(async () => { await h?.cleanup(); });
 
   // 0 — anon rejection (defense in depth) --------------------------------
   it("rejects anonymous callers on both organizer RPCs", async () => {
-    const anon = anonClient(env!);
+    const anon = h.anonymous();
     const r1 = await anon.rpc("get_player_skill_card" as never, { p_player_id: NIL, p_league_id: null } as never);
     expect(r1.error, "anon get_player_skill_card must be rejected").toBeTruthy();
     const r2 = await anon.rpc("record_skill_review" as never,
@@ -112,8 +98,13 @@ d("skill organizer visibility (staging integration)", () => {
       (await h.service.from("skill_assessment_attempts").select("id")
         .eq("player_id", playerMain.id).eq("status", "completed").limit(1).single()).data!.id as string,
     );
+    const own = await playerMain.client.from("skill_assessment_responses")
+      .select("item_key").eq("attempt_id", attempt!.id as string);
+    expect(own.error).toBeNull();
+    expect(own.data).toHaveLength(28);
     const resp = await organizerA.client.from("skill_assessment_responses")
       .select("item_key").eq("attempt_id", attempt!.id as string);
+    expect(resp.error).toBeNull();
     expect(resp.data?.length ?? 0, "organizer must not read raw responses").toBe(0);
   });
 
@@ -166,29 +157,34 @@ d("skill organizer visibility (staging integration)", () => {
   // 7 — organizer-review privacy -----------------------------------------
   it("keeps organizer notes private from the player and other organizations", async () => {
     // Ensure at least one review exists (from scenario 6 ordering-independence).
-    await organizerA.client.rpc("record_skill_review" as never,
+    const review = await organizerA.client.rpc("record_skill_review" as never,
       { p_player_id: playerMain.id, p_league_id: leagueA, p_review_status: "reviewed", p_note: "private note" } as never);
 
+    expect(review.error).toBeNull();
     const asPlayer = await playerMain.client.from("skill_organizer_reviews")
       .select("id").eq("player_id", playerMain.id);
+    expect(asPlayer.error).toBeNull();
     expect(asPlayer.data?.length ?? 0, "the reviewed player must not read organizer notes").toBe(0);
 
     const organizerB = await h.createUser("org-b-priv");
     await h.createLeague(organizerB.id);
     const asOther = await organizerB.client.from("skill_organizer_reviews")
       .select("id").eq("player_id", playerMain.id);
+    expect(asOther.error).toBeNull();
     expect(asOther.data?.length ?? 0, "an unrelated organizer must not read the review").toBe(0);
 
     // The player's own card must not surface the organizer's review status.
     const { row } = await card(playerMain.client, playerMain.id, leagueA);
+    expect(row).toBeTruthy();
     expect(row?.latest_review_status, "player must not see latest_review_status").toBeNull();
   });
 
   // 8 — no global-level mutation -----------------------------------------
   it("never mutates the player's global self-assessed level via a review", async () => {
     const before = await h.getProfile(playerMain.id);
-    await organizerA.client.rpc("record_skill_review" as never,
+    const review = await organizerA.client.rpc("record_skill_review" as never,
       { p_player_id: playerMain.id, p_league_id: leagueA, p_review_status: "too_low", p_note: "should play up" } as never);
+    expect(review.error).toBeNull();
     const after = await h.getProfile(playerMain.id);
     expect(Number(after?.self_assessed_level)).toBe(Number(before?.self_assessed_level));
     expect(after?.self_assessment_confidence).toBe(before?.self_assessment_confidence);
@@ -209,6 +205,7 @@ d("skill organizer visibility (staging integration)", () => {
 
     const draftResp = await organizerA.client.from("skill_assessment_responses")
       .select("item_key").eq("attempt_id", draftId);
+    expect(draftResp.error).toBeNull();
     expect(draftResp.data?.length ?? 0, "draft responses must never leak to an organizer").toBe(0);
   });
 

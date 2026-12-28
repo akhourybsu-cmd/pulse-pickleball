@@ -226,7 +226,7 @@ export function leagueSimulationClient(
               if (shouldThrow) throw error;
               return {
                 data: null,
-                error: { message: (error as Error).message },
+                error: { message: (error as Error).message, code: (error as { code?: string }).code },
                 count: null,
               };
             }
@@ -276,15 +276,22 @@ export async function leagueEdgeHandler(db: PGlite, name: string) {
       handler = callback;
     },
   };
-  const createClient = (_url: string, key: string, options: Row = {}) =>
+  const createClient = (_url: string, key: string, options: { global?: { headers?: { Authorization?: string } } } = {}) =>
     leagueSimulationClient(
       db,
       options.global?.headers?.Authorization?.replace(/^Bearer /, "") ?? null,
       key === "isolated-service"
     );
-  new Function("Deno", "__createClient", source.outputFiles[0].text)(
-    deno,
-    createClient
+  // Only the identity provider is simulated. Reject any unexpected network request.
+  const isolatedFetch = async (url: string, options: RequestInit) => {
+    if (url !== "isolated-anon/rest/v1/rpc/pulse_mfa_status") {
+      throw new Error("Unexpected network request in isolated function");
+    }
+    const userId = new Headers(options.headers).get("authorization")?.replace(/^Bearer /, "");
+    return Response.json({ method: "none", verified: !!userId, userId, sessionId: userId });
+  };
+  new Function("Deno", "__createClient", "fetch", source.outputFiles[0].text)(
+    deno, createClient, isolatedFetch
   );
   return async (user: string | null, body: Row) => {
     const response = await handler(

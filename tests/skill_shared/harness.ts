@@ -1,22 +1,9 @@
-/**
- * Shared staging-integration harness for the PULSE Skill Assessment suites
- * (tests/skill_security + tests/skill_organizer).
- *
- * SAFETY MODEL
- *   • Runs ONLY when SUPABASE_URL + SUPABASE_ANON_KEY + SUPABASE_SERVICE_ROLE_KEY
- *     are all present; otherwise the suites `describe.skip` and never touch a
- *     database. Point these at a DISPOSABLE staging project, never production.
- *   • The service-role client is used ONLY for controlled fixture setup,
- *     inspection, and teardown. Every SECURITY assertion is made through an
- *     anonymous or a signed-in (authenticated) client, so the tests exercise
- *     the real RLS + grant + SECURITY DEFINER boundaries — they never weaken
- *     them to pass.
- *   • Every run creates unique users / leagues / attempts (random emails +
- *     UUID suffixes) and registers them for cleanup, so runs are isolated and
- *     do not depend on or mutate pre-existing data.
- *
- * The service-role key is read from the environment and never logged.
- */
+// Use local PostgreSQL by default. Hosted fixtures require an explicit staging run.
+import { readFileSync, readdirSync } from "node:fs";
+import type { PGlite } from "@electric-sql/pglite";
+import { leagueSimulationDatabase } from "../helpers/leagueSimulationDatabase";
+import { leagueSimulationClient, leagueEdgeHandler } from "../helpers/leagueSimulationClient";
+import { PRODUCTION_SUPABASE_PROJECT } from "../../src/lib/backendPolicy.mjs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { QUESTION_BANK_V1 } from "@/lib/skill/questionBank";
@@ -31,7 +18,13 @@ export interface SkillEnv {
 
 export function readSkillEnv(): SkillEnv | null {
   const { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = process.env;
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY) return null;
+  if (process.env.PULSE_SKILL_STAGING !== "true") return null;
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !SUPABASE_SERVICE_ROLE_KEY)
+    throw new Error("A staging run requires the staging URL, anonymous key and service role key.");
+  const url = new URL(SUPABASE_URL);
+  if (url.hostname.includes(PRODUCTION_SUPABASE_PROJECT) ||
+      !(url.origin === SUPABASE_URL.replace(/\/$/, "") && /^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url.origin)))
+    throw new Error("Use a disposable Supabase project for staging.");
   return { url: SUPABASE_URL, anonKey: SUPABASE_ANON_KEY, serviceKey: SUPABASE_SERVICE_ROLE_KEY };
 }
 
@@ -113,20 +106,74 @@ export async function invokeComplete(
  * then users, whose CASCADE removes profiles/attempts/responses/scores/evidence).
  */
 export class SkillHarness {
-  readonly env: SkillEnv;
+  private static readonly skillMigrations = [
+    "20260729123000", "20260729140000", "20260729160000",
+    "20260729224155", "20260729224327", "20260729232349",
+    "20260922180000", "20261008130000",
+  ];
+
+  static async create() {
+    const env = readSkillEnv();
+    if (env) return new SkillHarness(env);
+    const db = await leagueSimulationDatabase();
+    try {
+      const files = readdirSync("supabase/migrations");
+      await db.exec("ALTER TABLE profiles ADD COLUMN IF NOT EXISTS handedness text");
+      for (const version of this.skillMigrations) {
+        const file = files.find(f => f.startsWith(version + "_"));
+        if (!file) throw new Error("Missing skill migration " + version);
+        await db.exec(readFileSync("supabase/migrations/" + file, "utf8"));
+      }
+      await db.exec("GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role");
+      const complete = await leagueEdgeHandler(db, "skill-complete");
+      return new SkillHarness(null, db, complete);
+    } catch (error) {
+      await db.close();
+      throw error;
+    }
+  }
+
   readonly service: SupabaseClient;
   private userIds: string[] = [];
   private leagueIds: string[] = [];
 
-  constructor(env: SkillEnv) {
-    this.env = env;
-    this.service = serviceClient(env);
+  private constructor(
+    private readonly env: SkillEnv | null,
+    private readonly db?: PGlite,
+    private readonly complete?: Awaited<ReturnType<typeof leagueEdgeHandler>>,
+  ) {
+    this.service = env ? serviceClient(env) : this.localClient(null, true);
+  }
+
+  anonymous() {
+    return this.env ? anonClient(this.env) : this.localClient(null);
+  }
+
+  private localClient(id: string | null, service = false) {
+    const client = leagueSimulationClient(this.db!, id, service);
+    return Object.assign(client, {
+      functions: {
+        invoke: async (name: string, { body }: { body: Record<string, unknown> }) => {
+          if (name !== "skill-complete") throw new Error("Unexpected function " + name);
+          const response = await this.complete!(id, body);
+          return response.status < 400
+            ? { data: response.body, error: null }
+            : { data: null, error: { context: Response.json(response.body, { status: response.status }) } };
+        },
+      },
+    }) as unknown as SupabaseClient;
   }
 
   /** Create a confirmed auth user (→ profiles row via handle_new_user) + a signed-in client. */
   async createUser(label: string): Promise<TestUser> {
     const email = `pulse-skilltest+${label}-${randomUUID()}@example.com`;
     const password = `Pw-${randomUUID()}`;
+    if (!this.env) {
+      const id = randomUUID();
+      await this.db!.query("INSERT INTO auth.users(id) VALUES ($1)", [id]);
+      await this.db!.query("INSERT INTO profiles(id, full_name) VALUES ($1, $2)", [id, label]);
+      return { id, email, password, client: this.localClient(id) };
+    }
     const { data, error } = await this.service.auth.admin.createUser({
       email, password, email_confirm: true,
     });
@@ -277,6 +324,7 @@ export class SkillHarness {
 
   /** FK-safe teardown. Best-effort: logs (never throws) so one failure can't mask others. */
   async cleanup(): Promise<void> {
+    if (this.db) return this.db.close();
     for (const id of this.leagueIds) {
       const { error } = await this.service.from("leagues").delete().eq("id", id);
       if (error) console.warn(`cleanup: league ${id}: ${error.message}`);
