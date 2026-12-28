@@ -4,6 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { StaticRouter } from "react-router-dom/server";
 import { HelmetProvider } from "react-helmet-async";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { assessmentPreviewHtml } from "../../scripts/assessment-preview.mjs";
+import { PlayerHero } from "@/components/players-landing/PlayerHero";
+import { FinalConversionSection } from "@/components/players-landing/FinalConversionSection";
+import { DemoSignUpCTA } from "@/components/demo/DemoSignUpCTA";
 import { PublicHomepage } from "@/components/homepage/PublicHomepage";
 import { HomepageNav } from "@/components/homepage/HomepageNav";
 import { productScreens } from "@/components/homepage/productScreens";
@@ -27,6 +31,11 @@ describe("public homepage", () => {
     }
     expect(new Set(marketingLinks.map(link => link.href)).size).toBe(marketingLinks.length);
   });
+  it("opens signup from both player landing and demo calls to action", () => {
+    for (const action of [<PlayerHero />, <FinalConversionSection />, <DemoSignUpCTA />, <DemoSignUpCTA variant="inline" />]) {
+      expect(render(action)).toContain('href="/auth?mode=signup"');
+    }
+  });
   it("opens account creation in signup mode, not the default sign-in form", () => {
     const html = render(<PublicHomepage />);
     expect(new URL(SIGNUP_URL, "https://pulsepb.com").searchParams.get("mode")).toBe("signup");
@@ -39,6 +48,9 @@ describe("public homepage", () => {
     const html = render(<PublicHomepage />);
     expect(html).toContain('Take my free assessment');
     expect(html).toContain('href="/skill-assessment?source=hero"');
+    expect(html).toContain('href="/skill-assessment?source=homepage"');
+    expect(html).toContain('href="/skill-assessment?source=footer"');
+    expect(html).toContain('href="/faq"');
     expect(html).toContain('No signup to see results');
     expect(html).toContain('Account to save your analysis');
     expect(html).toContain('href="/pickleball-guide"');
@@ -50,6 +62,7 @@ describe("public homepage", () => {
     const html = render(<PublicHomepage />);
     expect(html).not.toContain('Take my free assessment');
     expect(html).not.toContain('href="/skill-assessment?source=hero"');
+    expect(html).not.toContain('href="/skill-assessment');
     expect(html).toContain('Create your free account');
   });
   it("does not send anonymous discovery navigation straight into protected routes", () => {
@@ -105,6 +118,23 @@ describe("public homepage", () => {
     expect(html).toContain('href="/player/dashboard"');
     expect(html).toContain("Dashboard");
     expect(html).not.toContain('href="/auth"');
+  });
+  it("serves public assessment metadata to crawlers before React loads", () => {
+    const read = (file: string) => readFileSync(new URL("../../" + file, import.meta.url));
+    const original = read("index.html").toString();
+    const html = assessmentPreviewHtml(original);
+    const rules = JSON.parse(read("firebase.json").toString()).hosting.rewrites;
+    for (const path of ["/skill-assessment", "/skill-assessment/"]) {
+      expect(rules.find((rule: { source: string }) => [path, "**"].includes(rule.source)).destination).toBe("/assessment-preview.html");
+    }
+    expect(html).toContain('property="og:url" content="https://pulsepb.com/skill-assessment"');
+    expect(html).toContain('rel="canonical" href="https://pulsepb.com/skill-assessment"');
+    expect(html).toContain('property="og:image" content="https://pulsepb.com/pulse-assessment.png"');
+    expect(html).toContain('name="twitter:image" content="https://pulsepb.com/pulse-assessment.png"');
+    expect(html).not.toContain("save=");
+    expect(html.slice(html.indexOf("<body"))).toEqual(original.slice(original.indexOf("<body")));
+    const png = read("public/pulse-assessment.png");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
   });
   it("keeps static share/search metadata aligned with the rendered homepage", () => {
     const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");

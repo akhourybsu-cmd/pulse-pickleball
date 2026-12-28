@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AssessmentShareCard } from '../../src/components/skill/AssessmentShareCard';
-import { ASSESSMENT_CARD_SIZE, assessmentCardName, assessmentShareSummary, renderAssessmentCard, shareAssessmentCard } from '../../src/lib/skill/assessmentShare';
+import { ASSESSMENT_LINK, assessmentCaption, ASSESSMENT_CARD_SIZE, assessmentCardName, assessmentShareSummary, renderAssessmentCard, shareAssessmentCard } from '../../src/lib/skill/assessmentShare';
 import { QUESTION_BANK_V3 } from '../../src/lib/skill/questionBankV3';
 import { QUESTION_BANK_V1 } from '../../src/lib/skill/questionBank';
 import { scoreAssessment } from '../../src/lib/skill/scoring';
@@ -27,6 +27,10 @@ describe('assessment card privacy and accurate reporting', () => {
     expect(html).toContain(`viewBox="0 0 1080 ${ASSESSMENT_CARD_SIZE[format].height}"`);
     expect(html).toContain('Alex &amp; Jordan &lt;script&gt;');
     expect(html).toContain('SELF-ASSESSED LEVEL');
+    expect(html).toContain('Take the free assessment');
+    expect(ASSESSMENT_LINK).toBe('https://pulsepb.com/skill-assessment');
+    expect(assessmentCaption(snapshot)).toMatch(/https:\/\/pulsepb\.com\/skill-assessment$/);
+    expect(assessmentCaption(snapshot)).not.toMatch(/player_id|save=|responses|confidence/i);
     expect(html).toContain('Provisional self-report');
     expect(html).toContain('Not a match rating or DUPR rating');
     expect(html).not.toMatch(/<image|<foreignObject|<script/);
@@ -86,6 +90,18 @@ describe('native image sharing and download fallback', () => {
 });
 
 describe('image preparation failures', () => {
+  it('lets the player retry when the PNG encoder never responds', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('XMLSerializer', class { serializeToString() { return '<svg />'; } });
+    vi.stubGlobal('Image', class { onload?: () => void; set src(_url: string) { this.onload?.(); } });
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ drawImage: vi.fn() }), toBlob: vi.fn() }) });
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:encoding');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const check = expect(renderAssessmentCard({} as SVGSVGElement, 'portrait')).rejects.toThrow('export timed out');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await check;
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:encoding');
+  });
   it('releases the image URL and returns control if image decoding stalls', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('XMLSerializer', class { serializeToString() { return '<svg />'; } });

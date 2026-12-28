@@ -28,7 +28,7 @@ const groups: GroupWithMembership[] = [
   { name: 'Weeknight League', description: 'A new match. A shared season.', type: 'league', member_count: 24 },
 ].map((group, index) => ({
   ...group, type: group.type as GroupWithMembership['type'], id: `group-${index}`,
-  visibility: 'public', join_method: 'open', invite_code: null, invite_code_expires_at: null,
+  visibility: 'private', join_method: 'invite_only', invite_code: null, invite_code_expires_at: null,
   cover_url: null, icon_url: null, venue_id: null, court_id: null, created_by: user.id,
   settings: {}, created_at: date, updated_at: date, unread_count: index === 0 ? 2 : 0,
   membership: { id: `member-${index}`, group_id: `group-${index}`, user_id: user.id, role: 'member', status: 'active', last_read_at: date, joined_at: date },
@@ -47,7 +47,7 @@ export const useAuthState = () => ({ user, profile, loading: false, session: nul
 export const useFriends = () => ({ friends, currentUserId: user.id, pendingRequests: [], sentRequests: [], loading: false, error: null, isPending: () => false, getFriendshipStatus: () => 'accepted', refetch: noop, acceptRequest: blocked, declineRequest: blocked, cancelRequest: blocked, removeFriend: blocked, sendFriendRequest: blocked });
 export const useFriendsPresence = () => ({ onlineFriends, isConnected: true, isOnline: (id: string) => onlineFriends.has(id), onlineCount: onlineFriends.size });
 export const useFriendSuggestions = () => ({ suggestions: [], loading: false, error: null, refetch: noop, dismissSuggestion: blocked });
-export const useGroups = () => ({ myGroups: groups, publicGroups: groups, loading: false, createGroup: blocked, joinGroupByCode: blocked, joinPublicGroup: blocked, updateGroupOrder: blocked });
+export const useGroups = () => ({ myGroups: groups, publicGroups: [], loading: false, createGroup: blocked, joinGroupByCode: blocked, joinPublicGroup: blocked, updateGroupOrder: blocked });
 export const useDirectMessages = () => ({ conversations, loading: false, error: null, totalUnread: 0, currentUserId: user.id, startConversation: async () => 'demo-chat', markRead: async () => true, refetch: noop, setMuted: blocked, leaveConversation: blocked });
 export const useConversation = () => ({ messages, loading: false, hasMore: false, loadingOlder: false, loadOlder: noop, participant, viewerMembership: { isMuted: false, leftAt: null }, currentUserId: user.id, notFound: false, sendMessage: blocked, retryMessage: blocked });
 export const useTypingIndicator = () => ({ typingUsers: [], startTyping: noop, stopTyping: noop });
@@ -101,3 +101,6 @@ export const supabase = {
   from: query, channel: () => channel, removeChannel: noop, rpc: async () => ({ data: [], error: null }),
   functions: { invoke: blocked }, storage: { from: blocked },
 };
+
+export const DirectMessagesProvider = ({ children }: { children: React.ReactNode }) => children;
+export const useDiscoverEvents = () => ({ data: [], isLoading: false, error: null });

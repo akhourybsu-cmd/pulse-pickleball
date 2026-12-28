@@ -6,6 +6,8 @@ interface PageSEOProps {
   title: string;
   description: string;
   path: string;
+  image?: string;
+  imageAlt?: string;
   /** Optional JSON-LD object(s) to include on the page. */
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   ogType?: "website" | "article";
@@ -20,6 +22,8 @@ export function PageSEO({
   title,
   description,
   path,
+  image = "/pulse-og.png",
+  imageAlt = "PULSE Pickleball — For the love of the game",
   jsonLd,
   ogType = "website",
 }: PageSEOProps) {
@@ -35,6 +39,10 @@ export function PageSEO({
       <meta property="og:description" content={description} />
       <meta property="og:url" content={url} />
       <meta property="og:type" content={ogType} />
+      <meta property="og:image" content={SITE_URL + image} />
+      <meta property="og:image:alt" content={imageAlt} />
+      <meta name="twitter:image" content={SITE_URL + image} />
+      <meta name="twitter:image:alt" content={imageAlt} />
       <meta name="twitter:title" content={title} />
       <meta name="twitter:description" content={description} />
       {schemas.map((schema, i) => (

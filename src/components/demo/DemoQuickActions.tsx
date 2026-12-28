@@ -1,15 +1,8 @@
 import { Plus, Trophy } from "lucide-react";
-import { toast } from "sonner";
+import { useDemoSignup } from "./useDemoSignup";
 
 export const DemoQuickActions = () => {
-  const handleClick = () => {
-    toast.info("Sign up to use this feature!", {
-      action: {
-        label: "Sign Up",
-        onClick: () => window.location.href = "/auth",
-      },
-    });
-  };
+  const handleClick = useDemoSignup();
 
   const actions = [
     {

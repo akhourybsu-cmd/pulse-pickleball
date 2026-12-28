@@ -67,6 +67,10 @@ export const isAssessmentSaveRedirect = (path: string | null | undefined) =>
     path
   );
 
+// Only these destinations may be carried through email or OAuth callbacks.
+export const isAuthCallbackReturnPath = (path: string | null | undefined) =>
+  isSharedPageReturnPath(path) || isAssessmentSaveRedirect(path);
+
 export const sanitizeRedirectPath = (path: string | null | undefined) => {
   // Reject URL-parser normalization of backslashes, whitespace and controls.
   // eslint-disable-next-line no-control-regex
@@ -109,12 +113,20 @@ export const peekPostAuthRedirect = () => {
   return stored ? sanitizeRedirectPath(stored) : null;
 };
 
+// A visit to Home or a fresh login is not evidence that a previous guest
+// chose to attach their answers to this session. Only verified callbacks and
+// explicit assessment sign-in links may resume a pending claim.
+export const peekNavigationRedirect = () => {
+  const path = peekPostAuthRedirect();
+  return isAssessmentSaveRedirect(path) ? null : path;
+};
+
 export const consumePostAuthRedirect = () => {
   const redirect = peekPostAuthRedirect();
   // App's callback listener, Index and Auth can all resolve the same login.
   // Keep assessment and community handoffs until the destination acknowledges arrival;
   // otherwise a second resolver can replace it with the default dashboard.
-  if (!isAssessmentSaveRedirect(redirect) && !isSharedPageReturnPath(redirect))
+  if (!isAuthCallbackReturnPath(redirect))
     clearPostAuthRedirect();
   return redirect || DEFAULT_AUTH_DESTINATION;
 };

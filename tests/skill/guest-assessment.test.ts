@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createGuestAssessment, parseGuestAssessment, readGuestAssessment, writeGuestAssessment, clearGuestAssessment, GUEST_ASSESSMENT_KEY, GUEST_RETENTION_MS, canAutoSaveGuest, guestSaveReturnPath } from '../../src/lib/skill/guestAssessment';
+import { sameGuestAnswers, createGuestAssessment, parseGuestAssessment, readGuestAssessment, writeGuestAssessment, clearGuestAssessment, GUEST_ASSESSMENT_KEY, GUEST_RETENTION_MS, canAutoSaveGuest, guestSaveReturnPath } from '../../src/lib/skill/guestAssessment';
 import { QUESTION_BANK_V3 } from '../../src/lib/skill/questionBankV3';
 import { selectNextV2 } from '../../src/lib/skill/adaptiveV2';
 import { scoreAssessment, type Responses } from '../../src/lib/skill/scoring';
@@ -33,10 +33,18 @@ describe('draft storage across app upgrades', () => {
     storage.removeItem(LEGACY_GUEST_ASSESSMENT_KEY); // An older open client cannot clear the migrated draft.
     expect(readGuestAssessment(storage)).toEqual(legacy);
   });
+  it('requires the reviewed answers and completion to match across tabs', () => {
+    const draft = { ...createGuestAssessment(), responses: { v4_serve_0: 'count_8' as const } };
+    expect(sameGuestAnswers(draft, { ...draft, saveRequested: true })).toBe(true);
+    expect(sameGuestAnswers(draft, { ...draft, responses: { v4_serve_0: 'count_9' } })).toBe(false);
+    expect(sameGuestAnswers(draft, { ...draft, completedAt: Date.now() })).toBe(false);
+    expect(sameGuestAnswers(draft, { ...draft, id: crypto.randomUUID() })).toBe(false);
+  });
   it('leaves future-version data untouched', () => {
     const storage = memory(), raw = JSON.stringify({ ...createGuestAssessment(), version: 5 });
     storage.setItem(GUEST_ASSESSMENT_KEY, raw);
     expect(readGuestAssessment(storage)).toBeNull();
+    expect(writeGuestAssessment(storage, createGuestAssessment())).toBe(false);
     expect(storage.getItem(GUEST_ASSESSMENT_KEY)).toBe(raw);
   });
 });

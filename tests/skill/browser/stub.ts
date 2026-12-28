@@ -62,7 +62,15 @@ export const supabase = {
     getSession: async () => ({ data: { session: currentSession() }, error: null }),
     signOut: async () => { signOutPreview(); return { error: null }; },
     signInWithPassword: async () => { signInPreview(); return { data: { user: currentUser(), session: currentSession() }, error: null }; },
-    signUp: async () => ({ data: { user: { id: 'preview-player' }, session: null }, error: null }),
+    signUp: async ({ options }: { options: { emailRedirectTo: string } }) => {
+      sessionStorage.setItem('preview-email-callback', options.emailRedirectTo);
+      if (sessionStorage.getItem('preview-immediate-signup')) signInPreview();
+      return { data: { user: { id: 'preview-player' }, session: currentSession() }, error: null };
+    },
+    signInWithOAuth: async ({ options }: { options: { redirectTo: string } }) => {
+      sessionStorage.setItem('preview-oauth-callback', options.redirectTo);
+      return { error: new Error('Provider cancelled for local preview') };
+    },
     onAuthStateChange: (fn: (event: string, session: unknown) => void) => { authListeners.add(fn); return { data: { subscription: { unsubscribe: () => authListeners.delete(fn) } } }; },
   },
   from(table: string) {

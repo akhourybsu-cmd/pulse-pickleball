@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Logo } from "@/components/Logo";
 import { PageSEO } from "@/components/seo/PageSEO";
+import { isSkillAssessmentEnabled } from "@/lib/skill/featureFlag";
 import { PLACEMENT_UI_ENABLED } from "@/lib/rating/placementStatus";
 
 // Top FAQ entries used to power FAQPage JSON-LD for rich Q&A results.
@@ -202,6 +203,14 @@ const FAQ = () => {
               </ul>
               <p>Open the gold <Path>Play</Path> menu at the top to record a match, find players, join a game or host a round robin.</p>
             </FAQItem>
+
+            {isSkillAssessmentEnabled() && <FAQItem value="assessment" icon={Sparkles} question="How do I save or share a free skill assessment?">
+              <p>Read your full doubles analysis before signing up. This provisional level is separate from your match rating.</p>
+              <p>Select <strong>Save analysis</strong>, then create an account or sign in. Finish in the same browser within 7 days. If your email opens elsewhere, return to the original browser and sign in there.</p>
+              <p>Choose <strong>Share card</strong> to share a picture of your results. Use <strong>Invite a partner</strong> for a link without any results. Your individual answers stay private.</p>
+              <p><Link to="/skill-assessment?source=help" className={helpLink}>Open free assessment <ArrowRight className="h-3 w-3" /></Link></p>
+              <p><Link to="/player/self-assessment?mode=view" className={helpLink}>View saved assessments <ArrowRight className="h-3 w-3" /></Link></p>
+            </FAQItem>}
 
             <FAQItem value="setup-profile" icon={Settings} question="How do I set up my profile?">
               <p>
@@ -449,7 +458,7 @@ const FAQ = () => {
           />
           <Accordion type="single" collapsible className="border-t border-border/70">
             <FAQItem value="hub" icon={Users} question="What's in the Community tab?">
-              <p>Open <Path>Joined</Path> for your groups or <Path>Discover</Path> to find a crew by name, venue or town. Open a community to see its posts and upcoming games.</p>
+              <p>Open <Path>Joined</Path> for your private groups, posts and upcoming games. Use <Path>Find a venue</Path> for places to play.</p>
               <p>
                 <Link to="/player/community" className={helpLink}>
                   Open Community <ArrowRight className="h-3 w-3" />
@@ -459,8 +468,7 @@ const FAQ = () => {
 
             <FAQItem value="groups" icon={Users} question="How do I join or create a group?">
               <p>
-                In <Path>Community</Path> → <Path>Discover</Path>, open a group to join or request access.
-                If you have an invitation, tap <strong>Join with code</strong> on the Community page.
+                Open an invitation link, scan the group’s QR code or choose <Path>Community</Path> → <Path>Join with code</Path>. Some groups require organizer approval.
               </p>
               <p>
                 Choose <strong>Create community</strong> to start your own group.
@@ -492,6 +500,10 @@ const FAQ = () => {
                   Manage friends <ArrowRight className="h-3 w-3" />
                 </Link>
               </p>
+            </FAQItem>
+
+            <FAQItem value="circles" icon={MessageCircle} question="Can I invite someone who isn’t a friend yet?">
+              <p>Open <Path>Social</Path> → <Path>New circle</Path> to create a group chat. Share the Circle’s invite link or QR code. Players can join without sending a friend request first.</p>
             </FAQItem>
 
             <FAQItem value="dm" icon={MessageCircle} question="How do I send a direct message?">

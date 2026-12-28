@@ -8,10 +8,15 @@ records, private conversations, live backend, generated artwork, or external
 image host is used. The homepage labels every capture “Actual PULSE screen ·
 Demo data” and offers a larger view.
 
-The original captures used application base `ba51c9c7`. The dashboard and
-Friends captures were refreshed with the court-themed player update using
-this harness and the combined Social view. Every screen is captured from the top. The league capture
-starts at the league header, not partway through the Standings section.
+For this refresh, dismiss the dashboard checklist and select Standings on
+the league page. Clear keyboard focus before capturing each screen from the
+top. The guest report uses the current scoring model and synthetic responses.
+
+For the public invitation graphic open `?assessment-art` in the marketing
+fixture and capture a 1200 × 630 PNG at 1×. The fixture reuses the PULSE logo,
+assessment illustration and homepage colors. Save it to `public/pulse-assessment.png`.
+Use `?home-art` at the same dimensions for `public/pulse-og.png`, which uses
+the credited homepage photo by Mason Tuttle.
 
 | Asset | Actual screen | Local source |
 | --- | --- | --- |

@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { assessmentPreviewHtml } from "./assessment-preview.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -38,6 +39,7 @@ export function validateCommittedBackend(root) {
 
 export function backendBuildPlugin({ root, mode, config }) {
   let outDir;
+  let assessmentEnabled;
   let manifest;
   let revision;
   try {
@@ -61,9 +63,12 @@ export function backendBuildPlugin({ root, mode, config }) {
     apply: "build",
     configResolved(resolved) {
       outDir = path.resolve(root, resolved.build.outDir);
+      assessmentEnabled = /^(on|true|1)$/i.test(resolved.env.VITE_SKILL_ASSESSMENT ?? "");
     },
     closeBundle() {
       // Read the final bytes after Vite's HTML/CSS post-processing has finished.
+      const html = readFileSync(path.join(outDir, "index.html"), "utf8");
+      writeFileSync(path.join(outDir, "assessment-preview.html"), assessmentEnabled ? assessmentPreviewHtml(html) : html);
       const walk = (directory, prefix = "") =>
         readdirSync(directory, { withFileTypes: true }).flatMap((item) => {
           const name = `${prefix}${item.name}`;

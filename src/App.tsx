@@ -41,7 +41,7 @@ import {
 } from "@/lib/authCallback";
 import {
   consumePostAuthRedirect,
-  isSharedPageReturnPath,
+  isAuthCallbackReturnPath,
   sanitizeRedirectPath,
   stashPostAuthRedirect,
 } from "@/lib/authRedirect";
@@ -358,7 +358,7 @@ const AppContent = () => {
     const callbackReturn = sanitizeRedirectPath(
       new URL(window.location.href).searchParams.get("redirect")
     );
-    if (isSharedPageReturnPath(callbackReturn))
+    if (isAuthCallbackReturnPath(callbackReturn))
       stashPostAuthRedirect(callbackReturn);
     // StrictMode may run the effect twice; both subscribers observe one check.
     callbackCheck.current ??= completeAuthCallback(
@@ -372,7 +372,7 @@ const AppContent = () => {
         callbackHandled.current = true;
         if (result.handled && result.entryPath)
           navigate(
-            isSharedPageReturnPath(callbackReturn)
+            isAuthCallbackReturnPath(callbackReturn)
               ? callbackReturn
               : consumePostAuthRedirect(),
             { replace: true }
@@ -442,7 +442,7 @@ const AppContent = () => {
                 new URL(window.location.href).searchParams.get("redirect")
               );
               navigate(
-                isSharedPageReturnPath(destination)
+                isAuthCallbackReturnPath(destination)
                   ? `/auth?${new URLSearchParams({ redirect: destination })}`
                   : "/auth",
                 { replace: true }

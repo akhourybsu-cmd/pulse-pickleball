@@ -3,26 +3,19 @@ import { assessmentBank } from '@/lib/skill/banks';
 import { adaptiveConfig, selectNextV2 } from '@/lib/skill/adaptiveV2';
 import { scoreAssessment } from '@/lib/skill/scoring';
 import { ASSESSMENT_VERSION, validResponse, type ResponseKey } from '@/lib/skill/model';
-import { browserGuestStorage, clearGuestAssessment, createGuestAssessment, readGuestAssessment, writeGuestAssessment, PREVIOUS_GUEST_KEY, GUEST_ASSESSMENT_KEY, LEGACY_GUEST_ASSESSMENT_KEY, type GuestAssessment } from '@/lib/skill/guestAssessment';
+import { browserGuestStorage, clearGuestAssessment, createGuestAssessment, readGuestAssessment, sameGuestAnswers, writeGuestAssessment, subscribeGuestAssessment, type GuestAssessment } from '@/lib/skill/guestAssessment';
 import { trackAssessmentFunnel } from '@/lib/skill/assessmentFunnel';
 
 export function useGuestSkillAssessment() {
   const [draft, setDraft] = useState(() => readGuestAssessment(browserGuestStorage()));
   const [intro, setIntro] = useState(!draft);
   const [durable, setDurable] = useState(true);
-  useEffect(() => {
-    const sync = (event: StorageEvent) => {
-      if (event.key !== GUEST_ASSESSMENT_KEY && event.key !== PREVIOUS_GUEST_KEY && event.key !== LEGACY_GUEST_ASSESSMENT_KEY && event.key !== null) return;
-      const next = readGuestAssessment(browserGuestStorage());
-      // An email callback can open a second tab. If it saves first and clears
-      // storage, retain this tab's completed report while its own save resolves.
-      // The shared idempotency ID makes both requests safe.
-      setDraft(current => !next && current?.completedAt ? current : next);
-      if (next) setIntro(false);
-    };
-    window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
-  }, []);
+  useEffect(() => subscribeGuestAssessment(next => {
+    // An email callback in a second tab can clear storage while this tab is
+    // still saving. The shared claim ID keeps both requests idempotent.
+    setDraft(current => !next && current?.completedAt ? current : next);
+    if (next) setIntro(false);
+  }), []);
   const bank = assessmentBank(draft?.version ?? ASSESSMENT_VERSION);
   const responses = useMemo(() => draft?.responses ?? {}, [draft]);
   const nextItemKey = useMemo(() => selectNextV2(bank, responses), [bank, responses]);
@@ -36,6 +29,12 @@ export function useGuestSkillAssessment() {
     return saved;
   }, []);
   const start = async () => {
+    const latest = readGuestAssessment(browserGuestStorage());
+    if (latest && (!draft || !sameGuestAnswers(draft, latest))) {
+      setDraft(latest);
+      setIntro(false);
+      return;
+    }
     if (!draft || draft.completedAt || draft.expiresAt <= Date.now()) {
       persist(createGuestAssessment());
       trackAssessmentFunnel('started');
@@ -53,14 +52,16 @@ export function useGuestSkillAssessment() {
     return true;
   };
   const finalize = async () => {
-    if (!draft || !canFinalize) return;
+    if (!draft || draft.completedAt || !canFinalize) return;
+    const latest = readGuestAssessment(browserGuestStorage());
+    if (latest && !sameGuestAnswers(draft, latest)) { setDraft(latest); return; }
     persist({ ...draft, completedAt: Date.now() });
     trackAssessmentFunnel('completed', draft.version);
   };
   const requestSave = () => {
-    if (!draft || !canFinalize || draft.expiresAt <= Date.now()) return false;
+    if (!draft?.completedAt || !canFinalize || draft.expiresAt <= Date.now()) return false;
     const latest = readGuestAssessment(browserGuestStorage());
-    if (latest && latest.id !== draft.id) { setDraft(latest); return false; }
+    if (latest && !sameGuestAnswers(draft, latest)) { setDraft(latest); return false; }
     return persist({ ...draft, saveRequested: true });
   };
   const clearSaved = (id: string) => clearGuestAssessment(browserGuestStorage(), id);

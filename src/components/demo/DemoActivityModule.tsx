@@ -1,18 +1,11 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Bell, CheckCircle, Users, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
+import { useDemoSignup } from "./useDemoSignup";
 import { demoPendingActions } from "@/data/demoData";
 
 export const DemoActivityModule = () => {
-  const handleClick = () => {
-    toast.info("Sign up to use this feature!", {
-      action: {
-        label: "Sign Up",
-        onClick: () => window.location.href = "/auth",
-      },
-    });
-  };
+  const handleClick = useDemoSignup();
 
   return (
     <div className="space-y-4">

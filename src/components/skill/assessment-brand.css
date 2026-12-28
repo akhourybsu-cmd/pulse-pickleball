@@ -74,6 +74,12 @@
 .skill-report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 16px; }
 .skill-wide { grid-column: 1 / -1; }
 .skill-report-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-inline: 2px; }
+.skill-report-actions, .skill-save-status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.skill-save-status { padding: 8px 16px; border-radius: 16px; background: hsl(var(--muted)); font-size: 14px; font-weight: 500; }
+.skill-save-status a { margin-left: auto; text-decoration: underline; text-underline-offset: 4px; padding-block: 12px; }
+@media (max-width: 520px) {
+  .skill-report-actions:has(.skill-quiet-link) { width: 100%; justify-content: space-between; }
+}
 .skill-report-toolbar h1 { font-size: clamp(25px, 4vw, 34px); font-weight: 600; letter-spacing: -.04em; line-height: 1.2; margin-bottom: 4px; }
 .skill-report-toolbar p { color: hsl(var(--muted-foreground)); font-size: 12px; }
 .skill-court-check { border: 1px solid hsl(var(--border) / .72); border-radius: 18px; background: hsl(var(--card)); overflow: hidden; }

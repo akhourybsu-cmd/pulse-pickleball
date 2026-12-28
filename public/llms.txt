@@ -7,6 +7,8 @@ PULSE pairs a player-facing identity (matches, ratings, friends, events) with ve
 ## Pages
 
 - [Home](/): Overview of PULSE for players and venues.
+- [Free Skill Assessment](/skill-assessment) estimates a provisional doubles level before signup. Sign in on the same browser to save it.
+- [Pickleball Guide](/pickleball-guide) explains rules and court skills.
 - [For Players](/players): Rating system, match tracking, events, and community features.
 - [FAQ](/faq): How PULSE works — ratings, matches, round robins, communities, venues.
 - [Live Demo](/demo): Interactive walkthrough of the player dashboard.

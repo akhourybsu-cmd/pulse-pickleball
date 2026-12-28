@@ -1,16 +1,15 @@
-import { useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
+import { SIGNUP_URL } from "@/components/homepage/marketingContent";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Check } from "lucide-react";
 
 const reassurances = [
   "Free to start",
   "No credit card",
-  "Takes under 1 minute",
+  "Works on mobile and desktop",
 ];
 
 export const FinalConversionSection = () => {
-  const navigate = useNavigate();
-
   return (
     <section className="py-20 md:py-28 bg-gradient-to-b from-background to-muted/30">
       <div className="container mx-auto px-4">
@@ -21,11 +20,13 @@ export const FinalConversionSection = () => {
 
           <Button
             size="lg"
-            onClick={() => navigate("/auth")}
-            className="w-full sm:w-auto text-lg px-10 py-7 bg-primary hover:bg-primary/90 text-primary-foreground shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300"
+            asChild
+            className="w-full sm:w-auto h-auto whitespace-normal text-base sm:text-lg px-5 sm:px-10 py-4 bg-primary hover:bg-primary/90 text-primary-foreground shadow-xl hover:shadow-2xl hover:scale-105 transition-all duration-300"
           >
-            Create Free Player Account
-            <ArrowRight className="ml-2 h-5 w-5" />
+            <Link to={SIGNUP_URL}>
+              Create Free Player Account
+              <ArrowRight className="ml-2 h-5 w-5" />
+            </Link>
           </Button>
 
           <div className="flex flex-wrap items-center justify-center gap-4 mt-8">
