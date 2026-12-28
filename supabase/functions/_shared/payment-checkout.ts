@@ -79,6 +79,7 @@ export async function startCheckout(
   if (
     ["court_rental", "event_registration", "venue_sale"].includes(order.kind)
   ) {
+    if (!order.venue_id) throw new Error("This checkout is missing its venue.");
     const venueAccount = await requireRentalAccount(r, order.venue_id);
     if (venueAccount.account_id !== order.account_id)
       throw new Error(

@@ -155,7 +155,7 @@ export async function squarePaymentAction(
     );
   if (order.provider !== "square") return undefined;
   if (body.action === "venue_sale_refund") {
-    if (body.confirm_refund !== true)
+    if (body.confirm_refund !== true || typeof body.amount_cents !== "number")
       throw new Error("Confirm the amount to refund.");
     const venue = checked(
       await store

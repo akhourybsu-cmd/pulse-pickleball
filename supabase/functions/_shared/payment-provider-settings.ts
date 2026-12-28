@@ -87,7 +87,7 @@ export async function providerSettings(
     }),
   );
   if (body.action === "provider_request") {
-    if (!["clover", "paypal", "authorize_net", "adyen"].includes(body.provider))
+    if (!body.provider || !["clover", "paypal", "authorize_net", "adyen"].includes(body.provider))
       throw new Error("Choose a listed payment provider.");
     checked(
       await store

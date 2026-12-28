@@ -82,7 +82,7 @@ Deno.serve(async (req) => {
   const type = String(body?.type ?? '') as AuthEmailType
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
   const newEmail =
-    typeof body?.newEmail === 'string' ? body.newEmail.trim().toLowerCase() : undefined
+    typeof body?.newEmail === 'string' ? body.newEmail.trim().toLowerCase() : ''
   const redirectTo =
     typeof body?.redirectTo === 'string' && body.redirectTo.startsWith('http')
       ? body.redirectTo
@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
     const options = { redirectTo }
     const { data: link, error: linkError } = await admin.auth.admin.generateLink(
       type === 'email_change'
-        ? { type: 'email_change_new', email, newEmail: newEmail!, options }
+        ? { type: 'email_change_new', email, newEmail, options }
         : { type: type === 'signup' ? 'magiclink' : type, email, options },
     )
 
@@ -119,21 +119,21 @@ Deno.serve(async (req) => {
       return ok({ success: true, sent: false })
     }
 
+    const recipient = type === 'email_change' ? newEmail : email
     const props = {
       siteName: SITE_NAME,
       siteUrl: `https://${ROOT_DOMAIN}`,
-      recipient: type === 'email_change' ? newEmail : email,
+      recipient,
       confirmationUrl: link.properties.action_link,
       email,
       oldEmail: email,
       newEmail,
     }
 
-    const Template = TEMPLATES[type]
-    const html = await renderAsync(React.createElement(Template, props))
-    const text = await renderAsync(React.createElement(Template, props), { plainText: true })
+    const message = React.createElement<typeof props>(TEMPLATES[type], props)
+    const html = await renderAsync(message)
+    const text = await renderAsync(message, { plainText: true })
 
-    const recipient = (type === 'email_change' ? newEmail : email)!
     const messageId = crypto.randomUUID()
 
     try {

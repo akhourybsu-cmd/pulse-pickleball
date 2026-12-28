@@ -18,9 +18,10 @@ export function requireSquareConfig() {
 }
 export async function squareConnection(
   store: ReturnType<typeof db>,
-  id: string,
+  id: string | null,
   config = requireSquareConfig(),
 ) {
+  if (!id) throw new Error("This payment is missing its Square connection.");
   let data = checked(
     await store.rpc("venue_processor_credentials", { p_id: id }),
   );
@@ -93,7 +94,7 @@ export async function squareLocations(
 }
 export async function verifySquareForNewPayment(
   store: ReturnType<typeof db>,
-  id: string,
+  id: string | null,
 ) {
   const context = await squareConnection(store, id);
   const c = context.connection;
@@ -219,6 +220,8 @@ export async function reconcileSquareOrder(
     order.status === "pending" &&
     !["COMPLETED", "CANCELED"].includes(remote.state)
   ) {
+    if (!order.checkout_session_id)
+      throw new Error("Square checkout link missing. Review the payment before canceling.");
     await squareRequest(
       config,
       token,

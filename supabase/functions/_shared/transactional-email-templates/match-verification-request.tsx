@@ -47,7 +47,7 @@ export const MatchVerificationRequestEmail = ({
       ]}
     />
     <CTA href={verifyUrl} label="Review & Verify" />
-    <Text style={styles.muted}>
+    <Text style={styles.small}>
       If the score looks wrong, you can contest it from the same screen. Matches
       left unverified may auto-confirm after a waiting period.
     </Text>

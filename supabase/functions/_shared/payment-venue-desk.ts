@@ -264,6 +264,7 @@ export async function venueDeskPayment(
       throw new Error("Confirm the refund before proceeding.");
     const amount = body.amount_cents;
     if (
+      typeof amount !== "number" ||
       !Number.isInteger(amount) ||
       amount < 1 ||
       amount > order.amount_cents - order.refunded_cents

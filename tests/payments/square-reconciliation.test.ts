@@ -181,6 +181,20 @@ it("does not mark an open checkout paid from a return URL or stored link", async
     false,
   );
 });
+it("blocks checkout and reconciliation before any provider call when the connection is missing", async () => {
+  const order = { ...mock.record, processor_connection_id: null };
+  await expect(startSquareCheckout(store, order)).rejects.toThrow("missing its Square connection");
+  await expect(reconcileSquareOrder(store, order)).rejects.toThrow("missing its Square connection");
+  expect(mock.rpc).not.toHaveBeenCalled();
+  expect(mock.request).not.toHaveBeenCalled();
+});
+it("retains the inventory hold without deleting a link when its ID is missing", async () => {
+  const order = { ...mock.record, checkout_session_id: null };
+  await expect(reconcileSquareOrder(store, order, true)).rejects.toThrow("checkout link missing");
+  expect(mock.request.mock.calls.some((call) => call[4] === "DELETE")).toBe(false);
+  expect(mock.rpc.mock.calls.some((call) => call[0] === "payment_apply_result")).toBe(false);
+  expect(mock.record.status).toBe("pending");
+});
 it("requires provider-confirmed cancellation before expiring an inventory hold", async () => {
   const result = await reconcileSquareOrder(store, { ...mock.record }, true);
   expect(result.status).toBe("expired");

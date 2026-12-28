@@ -659,7 +659,7 @@ Deno.serve(async (req) => {
           w.assertions.push({ name: `W${wk} finalize required a tiebreak`, passed: needsTie, detail: fin1.json?.error ?? fin1.json })
           if (needsTie) {
             const resolutions: Record<string, string[]> = {}
-            for (const t of (fin1.json.ties ?? [])) resolutions[String(t.group_index)] = t.player_ids
+            for (const t of (fin1.json?.ties ?? [])) resolutions[String(t.group_index)] = t.player_ids
             const fin2 = await invokeFn('ladder-finalize-batch', { batch_id: batchId, tie_resolutions: resolutions }, adminToken)
             w.assertions.push({ name: `W${wk} finalized after tie resolution`, passed: fin2.status === 200 && !fin2.json?.error, detail: fin2.json?.error })
           }
