@@ -20,22 +20,27 @@ beforeAll(async () => {
     CREATE FUNCTION pulse_has_required_mfa() RETURNS boolean LANGUAGE sql AS $$SELECT current_setting('test.mfa')='yes'$$;
     CREATE TABLE matches(id uuid PRIMARY KEY, updated_at timestamptz, match_date date, team1_score int, team2_score int,
       match_type text, court_id uuid, other_location text, event_id uuid, round_number text, event_court_number int,
-      verified_by text[], voided boolean, status text, verification_status text, match_format text);
+      verified_by text[], voided boolean, voided_by uuid, void_reason text, voided_at timestamptz, status text, verification_status text, match_format text);
     CREATE TABLE match_participants(match_id uuid, player_id uuid CHECK(player_id <> '${id(9)}'), guest_player_id uuid,
       team int, UNIQUE(match_id, player_id));
     CREATE TABLE match_approvals(match_id uuid, player_id uuid, approved boolean, approved_at timestamptz);
-    CREATE TABLE match_edits(match_id uuid, editor_id uuid, changes jsonb, reason text);
+    CREATE TABLE admin_audit_log(admin_user_id uuid, action text, resource_type text, resource_id text, details jsonb);
+    CREATE TABLE match_edits(match_id uuid REFERENCES matches ON DELETE CASCADE, editor_id uuid, changes jsonb, reason text);
     CREATE FUNCTION recalculate_all_ratings_authenticated() RETURNS void LANGUAGE plpgsql AS $$
       BEGIN IF current_setting('test.fail') = 'yes' THEN RAISE EXCEPTION 'forced failure'; END IF; END; $$;
     GRANT USAGE ON SCHEMA auth TO authenticated;
     GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
   `);
   await db.exec(readFileSync(sql, "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261230121000_atomic_admin_match_removal.sql", "utf8"));
 }, 30000);
 afterAll(() => db.close());
 beforeEach(async () => {
   await db.exec(`
-    RESET ROLE; TRUNCATE matches,match_participants,match_approvals,match_edits;
+    RESET ROLE;
+    ALTER TABLE match_participants DISABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS reads ON match_participants;
+    TRUNCATE matches,match_participants,match_approvals,match_edits,admin_audit_log;
     INSERT INTO matches(id, updated_at, match_date, team1_score, team2_score, match_type, verified_by, status, other_location)
     VALUES ('${id(10)}', '2026-01-01Z', '2026-01-01', 11, 5, 'casual', ARRAY['old'], 'approved', 'Community park');
     INSERT INTO match_participants(match_id,player_id,team) VALUES
@@ -80,4 +85,35 @@ it("retains row policies, rejects duplicates and requires admin access and curre
   await db.exec("RESET ROLE; ALTER TABLE match_participants ENABLE ROW LEVEL SECURITY; CREATE POLICY reads ON match_participants FOR SELECT USING (true); SET ROLE authenticated; SET test.mfa='yes'");
   await expect(save(swap, 12)).rejects.toThrow();
   expect(await snapshot()).toEqual(initial);
+});
+
+const remove = (action: string, reason = "Test reason") =>
+  db.query("select admin_void_or_delete_match($1,'2026-01-01Z',$2,$3)", [id(10), action, reason]);
+it("records a void with the administrator and rejects a stale delete", async () => {
+  await remove("void");
+  expect(await snapshot()).toMatchObject({
+    match: { voided: true, voided_by: id(5), void_reason: "Test reason" }, edits: 1,
+  });
+  await expect(remove("delete")).rejects.toThrow(/changed/i);
+});
+it("retains the deletion reason after match edits cascade away", async () => {
+  await db.exec("INSERT INTO match_edits(match_id,reason) SELECT id,'earlier correction' FROM matches");
+  await remove("delete");
+  expect(await snapshot()).toMatchObject({ match: null, edits: 0 });
+  expect((await db.query("select * from admin_audit_log")).rows).toEqual([{
+    admin_user_id: id(5), resource_type: "match", action: "delete_match",
+    resource_id: id(10), details: { reason: "Test reason" },
+  }]);
+});
+it.each(["void", "delete"])("guards %s and rolls back on a rating failure", async action => {
+  const initial = await snapshot();
+  await expect(remove(action, "   ")).rejects.toThrow(/reason/i);
+  await db.exec("SET test.admin='no'");
+  await expect(remove(action)).rejects.toThrow(/admin/i);
+  await db.exec("SET test.admin='yes'; SET test.mfa='no'");
+  await expect(remove(action)).rejects.toThrow(/admin/i);
+  await db.exec("SET test.mfa='yes'; SET test.fail='yes'");
+  await expect(remove(action)).rejects.toThrow("forced failure");
+  expect(await snapshot()).toEqual(initial);
+  expect((await db.query("select * from admin_audit_log")).rows).toHaveLength(0);
 });

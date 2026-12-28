@@ -36,12 +36,21 @@ import { toast } from "sonner";
 import { Trash2, AlertTriangle } from "lucide-react";
 import { z } from "zod";
 
-// Narrow the ungenerated RPC here until the next Supabase type refresh.
+// Narrow the new RPCs here until the next Supabase type refresh.
 const editor = supabase as unknown as {
   rpc(name: "admin_save_match_edit", args: {
     p_match_id: string; p_updated_at: string | null; p_original: string[]; p_players: string[]; p_fields: Json;
   }): PromiseLike<{ data: boolean; error: { code: string } | null }>;
+  rpc(name: "admin_void_or_delete_match", args: {
+    p_match_id: string; p_updated_at: string | null; p_action: "void" | "delete"; p_reason: string;
+  }): PromiseLike<{ error: { code: string } | null }>;
 };
+
+function showEditError(code: string) {
+  toast.error(code === "40001" ? "The match changed. Reopen it to see the latest result."
+    : code === "42501" ? "Your account can’t complete this edit. No changes were saved."
+    : "Couldn’t save the edit. Reopen the match to check its status.");
+}
 
 const matchEditSchema = z.object({
   match_date: z.string().min(1, "Date is required"),
@@ -183,9 +192,7 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
         },
       });
       if (error) {
-        toast.error(error.code === "40001" ? "The match changed. Reopen it to see the latest result."
-          : error.code === "42501" ? "Your account can’t complete this edit. No changes were saved."
-          : "Couldn’t save the edit. Reopen the match to check its status.");
+        showEditError(error.code);
         return;
       }
       toast.success(reset ? "Match updated. Verification cleared due to changes." : "Match updated");
@@ -195,94 +202,23 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
     }
   });
 
-  const handleVoid = async () => {
-    if (!voidReason.trim()) {
-      toast.error("Please provide a reason for voiding");
-      return;
-    }
-
+  const handleRemoval = (action: "void" | "delete") => run(async () => {
+    const reason = (action === "void" ? voidReason : deleteReason).trim();
+    if (!original || !reason) return;
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        toast.error("Not authenticated");
+      const { error } = await editor.rpc("admin_void_or_delete_match", {
+        p_match_id: matchId, p_updated_at: original.updated, p_action: action, p_reason: reason,
+      });
+      if (error) {
+        showEditError(error.code);
         return;
       }
-
-      const { error } = await supabase
-        .from("matches")
-        .update({
-          voided: true,
-          void_reason: voidReason,
-          voided_by: user.id,
-          voided_at: new Date().toISOString(),
-        })
-        .eq("id", matchId);
-
-      if (error) throw error;
-
-      // Log to audit trail
-      await supabase
-        .from("match_edits")
-        .insert({
-          match_id: matchId,
-          editor_id: user.id,
-          changes: { voided: { from: false, to: true } },
-          reason: voidReason,
-        });
-
-      // Trigger rating recalculation
-      await supabase.rpc("recalculate_all_ratings_authenticated");
-
-      toast.success("Match voided");
-      setVoidDialogOpen(false);
+      toast.success(action === "void" ? "Match voided" : "Match deleted");
       onSaved();
-    } catch (error) {
-      console.error("Error voiding match:", error);
-      toast.error("Failed to void match. Please try again.");
+    } catch {
+      toast.error("Connection interrupted. Reopen the match before trying again.");
     }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteReason.trim()) {
-      toast.error("Please provide a reason for deletion");
-      return;
-    }
-
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        toast.error("Not authenticated");
-        return;
-      }
-
-      // Log deletion before removing
-      await supabase
-        .from("match_edits")
-        .insert({
-          match_id: matchId,
-          editor_id: user.id,
-          changes: { deleted: true },
-          reason: deleteReason,
-        });
-
-      const { error } = await supabase
-        .from("matches")
-        .delete()
-        .eq("id", matchId);
-
-      if (error) throw error;
-
-      // Trigger rating recalculation
-      await supabase.rpc("recalculate_all_ratings_authenticated");
-
-      toast.success("Match deleted");
-      setDeleteDialogOpen(false);
-      onSaved();
-    } catch (error) {
-      console.error("Error deleting match:", error);
-      toast.error("Failed to delete match. Please try again.");
-    }
-  };
+  });
 
   if (loading || !original) {
     return (
@@ -553,7 +489,7 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
           />
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void run(handleVoid)} disabled={saving || !voidReason.trim()}>
+            <AlertDialogAction onClick={() => void handleRemoval("void")} disabled={saving || !voidReason.trim()}>
               Void Match
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -566,7 +502,7 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this match?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete the match and all associated data.
+              This permanently deletes the match. The reason stays in the admin audit log.
               Ratings will be recalculated. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -579,7 +515,7 @@ export function EditMatchSheet({ matchId, open, onOpenChange, onSaved }: EditMat
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction 
-              onClick={() => void run(handleDelete)}
+              onClick={() => void handleRemoval("delete")}
               disabled={saving || !deleteReason.trim()}
               className="bg-destructive text-destructive-foreground"
             >
