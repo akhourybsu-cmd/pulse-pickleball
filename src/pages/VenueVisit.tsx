@@ -2,6 +2,8 @@ import { VenueBrandMark } from '@/components/venue/VenueBrandMark';
 import { VenueServiceContact } from '@/components/venue/VenueServiceContact';
 import { VenueTheme } from "@/components/venue/VenueTheme";
 import { useState } from "react";
+import { useSingleAction } from "@/hooks/useSingleAction";
+import { withAuthDeadline } from "@/lib/authDeadline";
 import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
@@ -15,20 +17,34 @@ import { Input } from "@/components/ui/input";
 /** A short-lived, individual visit link. It never exposes a directory or staff session. */
 export default function VenueVisit() {
   const { token = "" } = useParams();
-  return <VenueVisitContent token={token} />;
+  return <VenueVisitContent key={token} token={token} />;
 }
 export function VenueVisitContent({ token }: { token: string }) {
   const [error, setError] = useState("");
-  const [working, setWorking] = useState(false);
+  const { busy: working, run } = useSingleAction();
   const q = useQuery({
     queryKey: ["venue-visit-documents", token],
-    queryFn: () =>
-      rpc<VisitDocumentView>("venue_visit_document_view", { p_token: token }),
+    queryFn: () => withAuthDeadline(signal =>
+      rpc<VisitDocumentView>("venue_visit_document_view", { p_token: token }, signal)),
+    staleTime: 0,
+    gcTime: 0,
     retry: false,
     refetchOnWindowFocus: true,
     refetchInterval: 15000,
   });
-  const data = q.data;
+  const data = q.isError ? undefined : q.data;
+  function save(name: "venue_document_accept" | "venue_self_checkin", args: Record<string, unknown>) {
+    return run(async () => {
+      setError("");
+      try {
+        await rpc(name, { ...args, p_token: token });
+        await q.refetch();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not save. Please see the front desk.");
+      }
+    });
+  }
+
   return (
     <VenueTheme brand={data?.brand}>
       <main className="min-h-dvh bg-background px-4 py-8 text-foreground">
@@ -45,7 +61,8 @@ export function VenueVisitContent({ token }: { token: string }) {
               <p className="mt-3 text-lg">Your visit, {data.player_name}</p>
             )}
           </header>
-          {q.isPending && <p role="status">Opening your visit…</p>}
+          {q.isPending && <p role="status">{q.isPaused ? "Waiting for a connection…" : "Opening your visit…"}</p>}
+          {q.isError && <Button disabled={q.isFetching} onClick={() => void q.refetch()}>Retry visit</Button>}
           {(error || q.error) && (
             <p
               role="alert"
@@ -54,7 +71,7 @@ export function VenueVisitContent({ token }: { token: string }) {
               {error || q.error?.message}
             </p>
           )}
-          {data && !q.isError && (
+          {data && (
             <>
               <p className="text-sm text-muted-foreground">
                 These documents are provided and managed by {data.venue_name}. Review the venue’s documents below. Your acknowledgment is saved
@@ -85,29 +102,14 @@ export function VenueVisitContent({ token }: { token: string }) {
                   ) : (
                     <form
                       className="space-y-4"
-                      onSubmit={async (e) => {
+                      onSubmit={(e) => {
                         e.preventDefault();
-                        if (working) return;
                         const f = new FormData(e.currentTarget);
-                        setWorking(true);
-                        setError("");
-                        try {
-                          await rpc("venue_document_accept", {
-                            p_token: token,
-                            p_document: d.id,
-                            p_signer: f.get("signer"),
-                            p_agree: f.get("agree") === "on",
-                          });
-                          await q.refetch();
-                        } catch (e) {
-                          setError(
-                            e instanceof Error
-                              ? e.message
-                              : "Could not save acknowledgment."
-                          );
-                        } finally {
-                          setWorking(false);
-                        }
+                        return save("venue_document_accept", {
+                          p_document: d.id,
+                          p_signer: f.get("signer"),
+                          p_agree: f.get("agree") === "on",
+                        });
                       }}
                     >
                       <label className="block text-sm font-medium">
@@ -177,26 +179,10 @@ export function VenueVisitContent({ token }: { token: string }) {
                           ) +
                             3600000
                       }
-                      onClick={async () => {
-                        setWorking(true);
-                        setError("");
-                        try {
-                          await rpc("venue_self_checkin", {
-                            p_token: token,
-                            p_rsvp: v.kind === "registration" ? v.id : null,
-                            p_visit: v.kind === "desk" ? v.id : null,
-                          });
-                          await q.refetch();
-                        } catch (e) {
-                          setError(
-                            e instanceof Error
-                              ? e.message
-                              : "Could not check in. Please see the front desk."
-                          );
-                        } finally {
-                          setWorking(false);
-                        }
-                      }}
+                      onClick={() => save("venue_self_checkin", {
+                        p_rsvp: v.kind === "registration" ? v.id : null,
+                        p_visit: v.kind === "desk" ? v.id : null,
+                      })}
                     >
                       {Date.parse(v.start_time) >
                       Date.parse(data.server_now || new Date().toISOString()) +

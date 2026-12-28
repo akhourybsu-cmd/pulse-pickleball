@@ -2,6 +2,8 @@ import { clearPostAuthRedirect } from "@/lib/authRedirect";
 import { communityAuthUrl } from "@/lib/communityAccess";
 import { publicAppUrl } from "@/lib/share";
 import { useEffect, useState } from "react";
+import { useSingleAction } from "@/hooks/useSingleAction";
+import { withAuthDeadline } from "@/lib/authDeadline";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { QRCodeSVG } from "qrcode.react";
@@ -31,31 +33,38 @@ export default function VenuePlayerCheckin({
   station?: boolean;
 }) {
   const { token = "" } = useParams();
+  return <Checkin key={token} token={token} station={station} />;
+}
+
+function Checkin({ token, station }: { token: string; station: boolean }) {
   const auth = useAuthState();
+  const signedIn = !auth.loading && auth.isAuthenticated && !!auth.user;
   useEffect(() => {
     if (!station && auth.isAuthenticated) clearPostAuthRedirect(`/venue-check-in/${token}`);
   }, [auth.isAuthenticated, station, token]);
   const client = useQueryClient();
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+  const { busy, run } = useSingleAction();
+  const [error, setError] = useState("");
   const q = useQuery({
     queryKey: ["venue-kiosk-public", token],
-    queryFn: () => rpc<KioskView>("venue_kiosk_view", { p_token: token }),
+    queryFn: () => withAuthDeadline(signal => rpc<KioskView>("venue_kiosk_view", { p_token: token }, signal)),
+    gcTime: 0,
+    staleTime: 0,
     retry: false,
     refetchInterval: 30000,
   });
   const own = useQuery({
     queryKey: ["venue-self-checkin", token, auth.user?.id],
-    enabled: !station && !!auth.user && !!q.data && !q.isError,
-    queryFn: () =>
-      rpc<{ visit_token: string }>("venue_self_checkin_context", {
-        p_token: token,
-      }),
+    enabled: !station && signedIn && !!q.data && !q.isError,
+    queryFn: () => withAuthDeadline(signal =>
+      rpc<{ visit_token: string }>("venue_self_checkin_context", { p_token: token }, signal)),
+    gcTime: 0,
+    staleTime: 0,
     retry: false,
   });
   const data = q.data;
-  if (!station && auth.user && own.data && !q.isError)
-    return <VenueVisitContent token={own.data.visit_token} />;
+  if (!station && signedIn && own.data && !own.isError && !q.isError)
+    return <VenueVisitContent key={own.data.visit_token} token={own.data.visit_token} />;
   return (
     <VenueTheme brand={data?.brand} className="min-h-dvh">
       <main className="mx-auto flex min-h-dvh max-w-5xl flex-col items-center justify-center px-6 py-10 text-center">
@@ -84,6 +93,7 @@ export default function VenuePlayerCheckin({
             {error || q.error?.message}
           </p>
         )}
+        {q.isError && <Button className="mt-4" disabled={q.isFetching} onClick={() => void q.refetch()}>Retry check-in</Button>}
         {q.isPending && (
           <p className="mt-6" role="status">
             Opening check-in…
@@ -93,8 +103,10 @@ export default function VenuePlayerCheckin({
           !q.isError &&
           (station ? (
             <>
-              {auth.loading ? (
-                <p className="mt-6">Preparing station…</p>
+              {auth.loading || auth.sessionError ? (
+                auth.sessionError ? (
+                  <Button className="mt-4" onClick={() => void auth.refresh()}>Retry session check</Button>
+                ) : <p className="mt-6">Preparing station…</p>
               ) : auth.user ? (
                 <section className="mt-8 max-w-xl rounded-2xl border bg-card p-6">
                   <LockKeyhole className="mx-auto h-8 w-8" />
@@ -109,13 +121,10 @@ export default function VenuePlayerCheckin({
                   <Button
                     className="mt-5 h-12"
                     disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
+                    onClick={() => run(async () => {
                       setError("");
                       try {
-                        const { error } = await supabase.auth.signOut({
-                          scope: "local",
-                        });
+                        const { error } = await supabase.auth.signOut({ scope: "local" });
                         if (error) throw error;
                         client.clear();
                       } catch (e) {
@@ -124,10 +133,8 @@ export default function VenuePlayerCheckin({
                             ? e.message
                             : "Could not lock this browser."
                         );
-                      } finally {
-                        setBusy(false);
                       }
-                    }}
+                    })}
                   >
                     {busy ? "Locking…" : "Lock browser & show player QR"}
                   </Button>
@@ -141,10 +148,11 @@ export default function VenuePlayerCheckin({
                     Use your phone to confirm your visit and complete any
                     required venue documents.
                   </p>
-                  <div className="my-8 rounded-3xl border bg-white p-6 shadow-sm">
+                  <div className="my-8 w-full max-w-[310px] rounded-3xl border bg-white p-4 shadow-sm sm:p-6">
                     <QRCodeSVG
                       value={publicAppUrl(`/venue-check-in/${token}`)}
                       size={260}
+                      className="mx-auto h-auto max-w-full"
                       marginSize={2}
                       level="M"
                     />
@@ -155,13 +163,14 @@ export default function VenuePlayerCheckin({
                   <Button
                     variant="outline"
                     className="mt-8"
-                    onClick={() =>
-                      void document.documentElement
-                        .requestFullscreen()
-                        .catch(() =>
-                          setError("Use your browser’s fullscreen control.")
-                        )
-                    }
+                    onClick={async () => {
+                      setError("");
+                      try {
+                        await document.documentElement.requestFullscreen();
+                      } catch {
+                        setError("Use your browser’s fullscreen control.");
+                      }
+                    }}
                   >
                     <Maximize className="mr-2 h-4 w-4" />
                     Fullscreen
@@ -177,11 +186,11 @@ export default function VenuePlayerCheckin({
                 </>
               )}
             </>
-          ) : auth.loading || (own.isPending && !!auth.user) ? (
+          ) : auth.loading || (own.isPending && signedIn) ? (
             <p className="mt-6" role="status">
               Finding your visit…
             </p>
-          ) : auth.user ? (
+          ) : signedIn ? (
             <section className="mt-8 max-w-lg rounded-2xl border bg-card p-6">
               <p role="alert">
                 {own.error?.message || "Your visit could not be loaded."}
