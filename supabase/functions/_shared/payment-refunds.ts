@@ -9,7 +9,7 @@ export async function settledRefundAmount(r: Runtime, account: string, charge: {
   if (!Number.isSafeInteger(total) || total < 0 || total > charge.amount) throw new Error('Refund amounts require review.');
   return total;
 }
-export async function recordSettledCharge(r: Runtime, account: string, charge: any) {
+export async function recordSettledCharge(r: Runtime, account: string, charge: { id: string; payment_intent: string | { id: string } | null }) {
   const intent = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
   if (!intent) return;
   await reconcileRefundPayment(r, account, intent, charge.id);

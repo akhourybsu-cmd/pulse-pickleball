@@ -83,7 +83,7 @@ serve(async (req) => {
       JSON.stringify({ success: true, sent, teams: teamIds.length }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error sending team assignment emails:", error);
     return new Response(JSON.stringify({ error: "Failed to send team assignment notification" }), {
       status: 500,

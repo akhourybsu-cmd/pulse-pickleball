@@ -172,7 +172,15 @@ function userClient(token: string): SupabaseClient {
   })
 }
 
-async function invokeFn(fn: string, body: unknown, token: string): Promise<{ status: number; json: any }> {
+interface LadderResult {
+  message?: string
+  error?: string
+  advanced?: boolean
+  sub_seed_errors?: string[]
+  ties?: { group_index: number; player_ids: string[] }[]
+}
+
+async function invokeFn(fn: string, body: unknown, token: string): Promise<{ status: number; json: LadderResult | null }> {
   const r = await fetch(`${SUPABASE_URL}/functions/v1/${fn}`, {
     method: 'POST',
     headers: {
@@ -182,7 +190,7 @@ async function invokeFn(fn: string, body: unknown, token: string): Promise<{ sta
     },
     body: JSON.stringify(body ?? {}),
   })
-  let json: any = null
+  let json: LadderResult | null = null
   try { json = await r.json() } catch { /* body may be empty */ }
   return { status: r.status, json }
 }
@@ -196,7 +204,7 @@ function scorePair(seed: number, aWins: boolean): { a: number; b: number } {
 async function loadBatch(admin: SupabaseClient, batchId: string) {
   const { data: batch } = await admin.from('ladder_batches').select('*').eq('id', batchId).maybeSingle()
   const { data: groups } = await admin.from('ladder_batch_groups').select('*').eq('batch_id', batchId).order('group_index')
-  const groupIds = (groups ?? []).map((g: any) => g.id)
+  const groupIds = (groups ?? []).map((g) => g.id)
   const { data: games } = await admin.from('league_matches').select('*').in('ladder_batch_group_id', groupIds).order('ladder_game_number')
   return { batch, groups: groups ?? [], games: games ?? [] }
 }
@@ -205,7 +213,7 @@ async function loadBatch(admin: SupabaseClient, batchId: string) {
 // splits game 3, so per-player records are (usually) distinct.
 async function scoreBatch(admin: SupabaseClient, adminToken: string, batchId: string, mode: 'admin' | 'submit', playerRatings: Map<string, number>): Promise<{ scored: number }> {
   const { games } = await loadBatch(admin, batchId)
-  const scores = games.map((m: any, idx: number) => {
+  const scores = games.map((m, idx: number) => {
     const ra = (playerRatings.get(m.player_a_id) ?? 3) + (playerRatings.get(m.player_b_id) ?? 3)
     const rb = (playerRatings.get(m.player_c_id) ?? 3) + (playerRatings.get(m.player_d_id) ?? 3)
     const aWins = ra >= rb ? (m.ladder_game_number !== 3) : (m.ladder_game_number === 3)
@@ -247,7 +255,7 @@ function defaultWeeks(total: number): WeekSpec[] {
   return arr
 }
 
-function parseConfig(raw: any): SimConfig {
+function parseConfig(raw?: Partial<SimConfig>): SimConfig {
   const c = (raw && typeof raw === 'object') ? raw : {}
   let playerCount = clampInt(c.playerCount, 8, 64, 32)
   playerCount = Math.max(8, Math.floor(playerCount / 4) * 4) // multiple of 4
@@ -280,7 +288,7 @@ function parseConfig(raw: any): SimConfig {
       week: d.week,
       sitouts: o.sitouts != null ? clampInt(o.sitouts, 0, playerCount - 4, 0) : undefined,
       subRequests: o.subRequests != null ? clampInt(o.subRequests, 0, Math.min(12, playerCount - 4), 0) : undefined,
-      subResolutions: Array.isArray(o.subResolutions) ? o.subResolutions.filter((r: any) => ['sub','cancel','decline'].includes(r)) : undefined,
+      subResolutions: Array.isArray(o.subResolutions) ? o.subResolutions.filter((r) => ['sub','cancel','decline'].includes(r)) : undefined,
       forceTie: o.forceTie === true,
       dispute: o.dispute === true,
       lateSwap: o.lateSwap === true,
@@ -319,15 +327,22 @@ Deno.serve(async (req) => {
   const { data: roleRow } = await admin.from('user_roles').select('role').eq('user_id', user.id).eq('role', 'admin').maybeSingle()
   if (!roleRow) return json({ error: 'Admin access required' }, 403)
 
-  let body: any = {}
-  try { body = await req.json() } catch {}
+  let body: { mode?: string; config?: Partial<SimConfig> }
+  try {
+    body = await req.json()
+  } catch {
+    return json({ error: 'Invalid simulation request' }, 400)
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return json({ error: 'Invalid simulation request' }, 400)
+  }
   const mode = body.mode === 'teardown' ? 'teardown' : 'run'
 
   // ---------------- TEARDOWN ----------------
   if (mode === 'teardown') {
     const { data: leagues } = await admin.from('leagues').select('id')
       .eq('created_by', user.id).ilike('description', `%${SIM_MARKER}%`)
-    const leagueIds = (leagues ?? []).map((l: any) => l.id)
+    const leagueIds = (leagues ?? []).map((l) => l.id)
     if (leagueIds.length) await admin.from('leagues').delete().in('id', leagueIds)
     let deleted = 0
     let page = 1
@@ -357,7 +372,7 @@ Deno.serve(async (req) => {
     // === 1. Reset prior SIM league(s) owned by admin ===
     const { data: priors } = await admin.from('leagues').select('id')
       .eq('created_by', user.id).ilike('description', `%${SIM_MARKER}%`)
-    if (priors?.length) await admin.from('leagues').delete().in('id', priors.map((l: any) => l.id))
+    if (priors?.length) await admin.from('leagues').delete().in('id', priors.map((l) => l.id))
 
     // === 2. Ensure players + subs ===
     const playerIds: string[] = []
@@ -380,7 +395,7 @@ Deno.serve(async (req) => {
 
     const beforeRatings = new Map<string, number>()
     const { data: baseRows } = await admin.from('profiles').select('id, current_rating').in('id', [...playerIds, ...subIds])
-    for (const r of (baseRows ?? []) as any[]) beforeRatings.set(r.id, r.current_rating ?? 3.0)
+    for (const r of (baseRows ?? [])) beforeRatings.set(r.id, r.current_rating ?? 3.0)
 
     // === 3. League + season + settings + roster (direct insert; owner=admin) ===
     const { data: league, error: lErr } = await admin.from('leagues').insert({
@@ -435,7 +450,7 @@ Deno.serve(async (req) => {
         p_location: 'PULSE Simulation Courts', p_court_count: cfg.courtCount,
       })
       if (error) throw new Error(`schedule_ladder_week W${w}: ${error.message}`)
-      let sid = (res as any)?.session_id ?? (typeof res === 'string' ? res : '')
+      let sid = res?.session_id ?? (typeof res === 'string' ? res : '')
       if (!sid) {
         const { data: sess } = await admin.from('league_sessions').select('id')
           .eq('season_id', seasonId).eq('week_number', w).maybeSingle()
@@ -527,7 +542,7 @@ Deno.serve(async (req) => {
           w.actions.push(`${requesters.length} sub request(s)`)
 
           const { data: reqs } = await admin.from('ladder_sub_requests').select('id, player_id').eq('session_id', sessionIds[wk - 1])
-          const reqIdFor = (uid: string) => (reqs ?? []).find((r: any) => r.player_id === uid)?.id as string
+          const reqIdFor = (uid: string) => (reqs ?? []).find((r) => r.player_id === uid)?.id as string
           const resolutions = spec.subResolutions?.length ? spec.subResolutions : (['sub'] as Resolution[])
           // Bench subs not already on the ladder this week.
           let benchPtr = 0
@@ -583,12 +598,12 @@ Deno.serve(async (req) => {
 
       const { games: gen0, groups } = await loadBatch(admin, batchId)
       w.counts.games = gen0.length
-      w.counts.courts = new Set(gen0.map((g: any) => g.court_number)).size
+      w.counts.courts = new Set(gen0.map((g) => g.court_number)).size
 
       // ---- late swap ----
       if (spec.lateSwap) {
         const inGame = new Set<string>()
-        gen0.forEach((g: any) => [g.player_a_id, g.player_b_id, g.player_c_id, g.player_d_id].forEach((p) => p && inGame.add(p)))
+        gen0.forEach((g) => [g.player_a_id, g.player_b_id, g.player_c_id, g.player_d_id].forEach((p) => p && inGame.add(p)))
         const freshSub = subIds.find((s) => !inGame.has(s))
         if (freshSub) {
           const outPlayer = gen0[0].player_a_id
@@ -596,7 +611,7 @@ Deno.serve(async (req) => {
             p_league_id: leagueId, p_season_id: seasonId,
             p_out_player_id: outPlayer, p_in_player_id: freshSub, p_note: 'sim late drop', p_batch_id: batchId,
           })
-          w.assertions.push({ name: 'Late swap succeeded', passed: !swap.error && !(swap.data as any)?.error, detail: swap.error?.message ?? (swap.data as any)?.error })
+          w.assertions.push({ name: 'Late swap succeeded', passed: !swap.error && !swap.data?.error, detail: swap.error?.message ?? swap.data?.error })
         } else {
           w.assertions.push({ name: 'Late swap skipped (no free bench sub)', passed: true })
         }
@@ -613,7 +628,7 @@ Deno.serve(async (req) => {
 
       if (canForceTie) {
         const tieGroup = groups[1]
-        const tGames = gen0.filter((g: any) => g.ladder_batch_group_id === tieGroup.id).sort((a: any, b: any) => a.ladder_game_number - b.ladder_game_number)
+        const tGames = gen0.filter((g) => g.ladder_batch_group_id === tieGroup.id).sort((a, b) => a.ladder_game_number - b.ladder_game_number)
         const forced = [
           { id: tGames[0].id, a: 11, b: 9 },
           { id: tGames[1].id, a: 11, b: 9 },
@@ -644,7 +659,7 @@ Deno.serve(async (req) => {
           w.assertions.push({ name: `W${wk} finalize required a tiebreak`, passed: needsTie, detail: fin1.json?.error ?? fin1.json })
           if (needsTie) {
             const resolutions: Record<string, string[]> = {}
-            for (const t of (fin1.json.ties as any[])) resolutions[String(t.group_index)] = t.player_ids
+            for (const t of (fin1.json.ties ?? [])) resolutions[String(t.group_index)] = t.player_ids
             const fin2 = await invokeFn('ladder-finalize-batch', { batch_id: batchId, tie_resolutions: resolutions }, adminToken)
             w.assertions.push({ name: `W${wk} finalized after tie resolution`, passed: fin2.status === 200 && !fin2.json?.error, detail: fin2.json?.error })
           }
@@ -656,7 +671,7 @@ Deno.serve(async (req) => {
       // ---- common post-week checks ----
       const { games: after } = await loadBatch(admin, batchId)
       if (cfg.ratingEligible) {
-        const linked = after.map((g: any) => g.linked_match_id).filter(Boolean) as string[]
+        const linked = after.map((g) => g.linked_match_id).filter(Boolean) as string[]
         w.counts.bridged_matches = linked.length
         w.assertions.push({ name: `W${wk} games bridged to matches`, passed: linked.length === after.length, detail: `${linked.length}/${after.length}` })
       }
@@ -682,8 +697,8 @@ Deno.serve(async (req) => {
     const { data: afterRows } = await admin.from('profiles').select('id, current_rating, full_name').in('id', [...playerIds, ...subIds])
     const { data: partRows } = await admin.from('match_participants').select('player_id, match_id').in('player_id', [...playerIds, ...subIds])
     const gameCounts = new Map<string, number>()
-    for (const r of (partRows ?? []) as any[]) gameCounts.set(r.player_id, (gameCounts.get(r.player_id) ?? 0) + 1)
-    report.rating_deltas = (afterRows ?? []).map((r: any) => ({
+    for (const r of (partRows ?? [])) gameCounts.set(r.player_id, (gameCounts.get(r.player_id) ?? 0) + 1)
+    report.rating_deltas = (afterRows ?? []).map((r) => ({
       player: r.full_name, before: beforeRatings.get(r.id) ?? null, after: r.current_rating, games: gameCounts.get(r.id) ?? 0,
     })).sort((a, b) => (b.after ?? 0) - (a.after ?? 0))
 

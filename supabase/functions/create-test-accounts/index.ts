@@ -106,8 +106,8 @@ Deno.serve(async (req) => {
 
           createdAccounts.push({ email, status: 'created' })
         }
-      } catch (error: any) {
-        errors.push({ email, error: error.message })
+      } catch (error) {
+        errors.push({ email, error: error instanceof Error ? error.message : "Unknown error" })
       }
     }
 
@@ -119,9 +119,9 @@ Deno.serve(async (req) => {
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
-  } catch (error: any) {
+  } catch (error) {
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" }),
       { 
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }

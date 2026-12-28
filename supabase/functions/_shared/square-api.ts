@@ -1,3 +1,4 @@
+import type { PaymentOrderRow } from "./payment-types.ts";
 export type SquareConfig = {
   applicationId: string;
   applicationSecret: string;
@@ -106,7 +107,7 @@ export async function validSquareSignature(
   }
 }
 export function squareCheckoutRequest(
-  order: any,
+  order: Pick<PaymentOrderRow, "provider" | "billing_cadence" | "kind" | "currency" | "amount_cents" | "id" | "description">,
   location: string,
   returnUrl: string,
 ) {
@@ -147,7 +148,14 @@ export function squareCheckoutRequest(
     payment_note: `PULSE ${order.id}`,
   };
 }
-export function assertSquareOrder(order: any, remote: any, location: string) {
+type SquareOrderRef = Pick<PaymentOrderRow, "processor_order_id" | "amount_cents" | "id">;
+type SquareTotal = { location_id: string; total_money?: { amount: number; currency: string } };
+
+export function assertSquareOrder(
+  order: SquareOrderRef,
+  remote: SquareTotal & { id: string; reference_id: string },
+  location: string,
+) {
   if (
     !remote ||
     remote.id !== order.processor_order_id ||
@@ -161,8 +169,8 @@ export function assertSquareOrder(order: any, remote: any, location: string) {
     );
 }
 export function assertSquarePayment(
-  order: any,
-  payment: any,
+  order: SquareOrderRef,
+  payment: SquareTotal & { order_id: string; status: string },
   location: string,
 ) {
   if (

@@ -1,3 +1,4 @@
+import type { DeskRequest } from "./payment-types.ts";
 import { checked, db } from "./payment-runtime.ts";
 import { uuid } from "./payment-contracts.ts";
 import { desk } from "./payment-venue-desk.ts";
@@ -12,7 +13,7 @@ import {
 export async function squarePaymentAction(
   store: ReturnType<typeof db>,
   user: { id: string },
-  body: any,
+  body: DeskRequest,
 ) {
   const starts = [
     "venue_sale_checkout",
@@ -36,7 +37,7 @@ export async function squarePaymentAction(
               .eq("id", uuid(body.customer_id))
               .single(),
           );
-    await desk({ store } as any, user.id, source.venue_id);
+    await desk({ store }, user.id, source.venue_id);
     const choice = checked(
       await store
         .from("venue_processor_preferences")
@@ -130,7 +131,7 @@ export async function squarePaymentAction(
         .single(),
     );
     await desk(
-      { store } as any,
+      { store },
       user.id,
       sale.venue_id,
       body.action === "venue_sale_refund",

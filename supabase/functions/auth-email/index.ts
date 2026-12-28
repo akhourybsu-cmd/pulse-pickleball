@@ -41,7 +41,7 @@ const SUBJECTS: Record<AuthEmailType, string> = {
   email_change: 'Confirm your new PULSE email',
 }
 
-const TEMPLATES: Record<AuthEmailType, React.ComponentType<any>> = {
+const TEMPLATES = {
   signup: SignupEmail,
   invite: InviteEmail,
   magiclink: MagicLinkEmail,
@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
     { auth: { persistSession: false } },
   )
 
-  let body: any
+  let body: Record<string, unknown>
   try {
     body = await req.json()
   } catch {
@@ -106,13 +106,12 @@ Deno.serve(async (req) => {
   try {
     // GoTrue mints the real action link; `signup` for an existing unconfirmed
     // user is delivered as a magic link (verifying it confirms the address).
-    const linkType = type === 'signup' ? 'magiclink' : type
-    const { data: link, error: linkError } = await admin.auth.admin.generateLink({
-      type: linkType as any,
-      email,
-      ...(type === 'email_change' ? { newEmail } : {}),
-      options: { redirectTo },
-    } as any)
+    const options = { redirectTo }
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink(
+      type === 'email_change'
+        ? { type: 'email_change_new', email, newEmail: newEmail!, options }
+        : { type: type === 'signup' ? 'magiclink' : type, email, options },
+    )
 
     if (linkError || !link?.properties?.action_link) {
       // Never disclose whether an address exists.
@@ -151,20 +150,20 @@ Deno.serve(async (req) => {
         recipient_email: recipient,
         status: 'sent',
       })
-    } catch (sendError: any) {
+    } catch (sendError) {
       await admin.from('email_send_log').insert({
         message_id: messageId,
         template_name: type,
         recipient_email: recipient,
         status: 'failed',
-        error_message: String(sendError?.message ?? sendError).slice(0, 500),
+        error_message: String(sendError instanceof Error ? sendError.message : sendError).slice(0, 500),
       })
       throw sendError
     }
 
     return ok({ success: true, sent: true })
-  } catch (error: any) {
-    console.error('auth-email failed', { type, error: error?.message })
+  } catch (error) {
+    console.error('auth-email failed', { type, error: error instanceof Error ? error.message : undefined })
     return bad('Failed to send email', 500)
   }
 })

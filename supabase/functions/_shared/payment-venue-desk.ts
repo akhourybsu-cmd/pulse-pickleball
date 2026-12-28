@@ -1,3 +1,4 @@
+import type { DeskRequest, PaymentOrderRow } from "./payment-types.ts";
 import { checked, options, type Runtime } from "./payment-runtime.ts";
 import { requireRentalAccount } from "./payment-connect.ts";
 import { reconcileOrder, startCheckout } from "./payment-checkout.ts";
@@ -6,7 +7,7 @@ import { uuid } from "./payment-contracts.ts";
 
 /** Called only after the payments handler authenticates the caller and verifies MFA. */
 export async function desk(
-  r: Runtime,
+  r: Pick<Runtime, "store">,
   userId: string,
   venueId: string,
   ownerOnly = false
@@ -36,7 +37,7 @@ export async function desk(
   );
   if (
     !roles.some(
-      (s: any) =>
+      (s) =>
         s.is_active !== false &&
         (!s.status || s.status === "active") &&
         (["owner", "manager"].includes(s.role) ||
@@ -48,7 +49,7 @@ export async function desk(
 export async function venueDeskPayment(
   r: Runtime,
   user: { id: string; email?: string },
-  body: any
+  body: DeskRequest
 ) {
   if (body.action === "venue_membership_cancel") {
     if (
@@ -287,7 +288,7 @@ export async function venueDeskPayment(
     await reconcileRefundPayment(r, order.account_id, result.payment_intent_id);
   return { order: result };
 }
-async function startDeskCheckout(r: Runtime, order: any) {
+async function startDeskCheckout(r: Runtime, order: PaymentOrderRow) {
   let buyer: { id: string; email?: string } = { id: order.buyer_id || "" };
   if (order.buyer_id) {
     const result = await r.store.auth.admin.getUserById(order.buyer_id);

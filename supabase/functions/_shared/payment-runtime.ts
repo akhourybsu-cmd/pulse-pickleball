@@ -14,7 +14,7 @@ export const db = () =>
   createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-export function checked<T extends { error: any; data: any }>(
+export function checked<T extends { error: { message: string } | null; data: unknown }>(
   result: T
 ): T["data"] {
   if (result.error) throw new Error(result.error.message);

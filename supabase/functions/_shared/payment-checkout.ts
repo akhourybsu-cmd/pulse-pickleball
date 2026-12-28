@@ -1,3 +1,5 @@
+import type Stripe from "https://esm.sh/stripe@18.5.0";
+import type { PaymentOrderRow } from "./payment-types.ts";
 import { assertCheckoutMatches } from "./payment-contracts.ts";
 import { startSquareCheckout, reconcileSquareOrder } from './square-payments.ts';
 import { requireRentalAccount } from "./payment-connect.ts";
@@ -9,14 +11,14 @@ import {
   type Runtime,
 } from "./payment-runtime.ts";
 
-export const objectId = (value: any): string | null =>
+export const objectId = (value: string | { id?: string } | null | undefined): string | null =>
   typeof value === "string" ? value : value?.id ?? null;
-export async function recoverCheckout(r: Runtime, order: any) {
+export async function recoverCheckout(r: Runtime, order: PaymentOrderRow) {
   if (order.checkout_session_id || order.status !== "pending") return order;
   if (order.customer_id) {
     // A Stripe response may have been lost after creation. Search only this
     // user's scoped customer, including all pages, before considering release.
-    let recovered: any = null;
+    let recovered: Stripe.Checkout.Session | null = null;
     for await (const session of r.stripe.checkout.sessions.list(
       {
         customer: order.customer_id,
@@ -66,7 +68,7 @@ export async function recoverCheckout(r: Runtime, order: any) {
 }
 export async function startCheckout(
   r: Runtime,
-  order: any,
+  order: PaymentOrderRow,
   user: { id: string; email?: string }
 ) {
   if (order.provider === 'square') return startSquareCheckout(r.store, order);
@@ -223,7 +225,7 @@ export async function startCheckout(
 
 export async function reconcileOrder(
   r: Runtime,
-  order: any,
+  order: PaymentOrderRow,
   sessionId?: string
 ) {
   if (order.provider === 'square') return reconcileSquareOrder(r.store, order);
@@ -243,7 +245,7 @@ export async function reconcileOrder(
     return order;
   let intent = objectId(session.payment_intent);
   let paidThrough: string | null = null;
-  let subscription: any = null;
+  let subscription: Stripe.Subscription | null = null;
   const subscriptionId = objectId(session.subscription);
   if (session.payment_status === "paid" && subscriptionId) {
     subscription = await r.stripe.subscriptions.retrieve(

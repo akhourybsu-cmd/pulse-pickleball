@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
     // Validate dispatch secret
     const provided = req.headers.get("x-dispatch-secret") ?? "";
     const { data: isValidSecret, error: secretErr } = await admin.rpc(
-      "is_valid_push_dispatch_secret" as any,
+      "is_valid_push_dispatch_secret",
       { p_secret: provided },
     );
     if (secretErr || isValidSecret !== true) {
@@ -65,8 +65,8 @@ Deno.serve(async (req) => {
               { TTL: 60 * 60 * 24, urgency: priority === "high" ? "high" : "normal" },
             );
             sent++;
-          } catch (err: any) {
-            const status = err?.statusCode ?? 0;
+          } catch (err) {
+            const status = err && typeof err === "object" && "statusCode" in err ? err.statusCode : 0;
             if (status === 404 || status === 410) deadIds.push(s.id);
           }
         }));
@@ -82,9 +82,9 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ sent, fcm: fcmSent, pruned: deadIds.length }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-  } catch (e: any) {
+  } catch (e) {
     console.error("push-send error", e);
-    return new Response(JSON.stringify({ error: e?.message ?? "internal" }), {
+    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "internal" }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

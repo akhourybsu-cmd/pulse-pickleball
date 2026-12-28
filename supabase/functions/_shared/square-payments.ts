@@ -1,3 +1,4 @@
+import type { PaymentOrderRow } from "./payment-types.ts";
 import { checked, env, db } from "./payment-runtime.ts";
 import {
   assertSquareOrder,
@@ -5,7 +6,6 @@ import {
   squareCheckoutRequest,
   squareConfiguration,
   squareRequest,
-  type SquareConfig,
 } from "./square-api.ts";
 
 export function requireSquareConfig() {
@@ -73,14 +73,18 @@ export async function squareLocations(
 ) {
   const { config, token } = await squareConnection(store, id);
   const data = await squareRequest(config, token, "/v2/locations");
-  return (data.locations || [])
+  const locations: {
+    id: string; name: string; country: string; currency: string;
+    status: string; capabilities?: string[];
+  }[] = data.locations || [];
+  return locations
     .filter(
-      (l: any) =>
+      (l) =>
         l.status === "ACTIVE" &&
         l.currency === "USD" &&
         l.capabilities?.includes("CREDIT_CARD_PROCESSING"),
     )
-    .map((l: any) => ({
+    .map((l) => ({
       id: l.id,
       name: l.name,
       country: l.country,
@@ -124,7 +128,7 @@ export async function verifySquareForNewPayment(
 }
 export async function startSquareCheckout(
   store: ReturnType<typeof db>,
-  order: any,
+  order: PaymentOrderRow,
   recovery = false,
 ) {
   if (order.status !== "pending" || order.provider !== "square")
@@ -183,7 +187,7 @@ export async function startSquareCheckout(
 }
 export async function reconcileSquareOrder(
   store: ReturnType<typeof db>,
-  order: any,
+  order: PaymentOrderRow,
   cancel = false,
 ) {
   if (order.provider !== "square") throw new Error("Choose a Square payment.");
@@ -233,7 +237,7 @@ export async function reconcileSquareOrder(
   }
   if (remote.state === "CANCELED" && order.status === "pending") {
     // A timer or deleted local link is never sufficient to release inventory.
-    if (remote.tenders?.some((t: any) => t.payment_id))
+    if (remote.tenders?.some((t: { payment_id?: string }) => t.payment_id))
       throw new Error(
         "This canceled checkout has payment activity. Venue review is required.",
       );
@@ -253,7 +257,7 @@ export async function reconcileSquareOrder(
   }
   const ids = [
     ...new Set<string>(
-      (remote.tenders || []).map((t: any) => t.payment_id).filter(Boolean),
+      (remote.tenders || []).map((t: { payment_id?: string }) => t.payment_id).filter(Boolean),
     ),
   ];
   if (ids.length !== 1) {
@@ -344,7 +348,7 @@ export async function reconcileSquareOrder(
       if (cursor) params.set("cursor", cursor);
       const page = await squareRequest(config, token, `/v2/disputes?${params}`);
       disputed = (page.disputes || []).some(
-        (d: any) =>
+        (d: { location_id: string; disputed_payment?: { payment_id: string } }) =>
           d.location_id === c.location_id &&
           d.disputed_payment?.payment_id === payment.id,
       );
@@ -373,7 +377,7 @@ export async function reconcileSquareOrder(
 }
 export async function refundSquareOrder(
   store: ReturnType<typeof db>,
-  order: any,
+  order: PaymentOrderRow,
   amount: number,
   request: string,
 ) {

@@ -1,7 +1,22 @@
-import { renderVenueEmail } from "../_shared/venue-email-template.ts";
-import { deliverVenueEmail, type DeliveryResult } from "./providers.ts";
+import { renderVenueEmail, type VenueEmailBrand } from "../_shared/venue-email-template.ts";
+import { deliverVenueEmail, type DeliveryResult, type EmailProvider } from "./providers.ts";
+type EmailClaim = { skipped: true } | {
+  skipped?: false;
+  key?: string;
+  job: {
+    id: string; lease: string; kind: string; brand: VenueEmailBrand;
+    recipient_email: string; subject: string; body: string; footer?: string;
+    venue_url: string; unsubscribe_token?: string;
+  };
+  connection: {
+    provider: EmailProvider; from_email: string; sender_name: string;
+    reply_to: string; message_stream?: string;
+  };
+};
+
 export interface EmailWorkerDeps {
-  rpc(name: string, args: Record<string, unknown>): Promise<any>;
+  rpc(name: "venue_email_claim", args: Record<string, unknown>): Promise<EmailClaim | null>;
+  rpc(name: "venue_email_finish", args: Record<string, unknown>): Promise<unknown>;
   managedKey?: string;
   baseUrl: string;
   deliver?: typeof deliverVenueEmail;
@@ -18,7 +33,7 @@ export async function processVenueEmail(
     if (Date.now() - started >= 30000) break;
     const claim = await deps.rpc("venue_email_claim", { p_job: jobId });
     if (!claim) break;
-    if (claim.skipped) continue;
+    if (!("job" in claim)) continue;
     const { job: j, connection: c } = claim;
     const unsubscribeUrl =
       j.kind === "announcement"

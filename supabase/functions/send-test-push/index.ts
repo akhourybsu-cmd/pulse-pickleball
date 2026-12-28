@@ -67,7 +67,8 @@ Deno.serve(async (req) => {
       .select("id, endpoint, p256dh, auth")
       .eq("user_id", userId);
     if (endpointFilter) q = q.eq("endpoint", endpointFilter);
-    let { data: subs, error: subsErr } = await q;
+    const { data, error: subsErr } = await q;
+    let subs = data;
 
     if (subsErr) {
       console.error("subs query error", subsErr);
@@ -113,9 +114,9 @@ Deno.serve(async (req) => {
           { TTL: 60, urgency: "high" },
         );
         sent++;
-      } catch (err: any) {
-        const status = err?.statusCode ?? 0;
-        console.error("push error", status, err?.body ?? err?.message);
+      } catch (err) {
+        const status = err && typeof err === "object" && "statusCode" in err ? err.statusCode : 0;
+        console.error("push error", status, err && typeof err === "object" && "body" in err ? err.body : err instanceof Error ? err.message : undefined);
         if (status === 404 || status === 410) deadIds.push(s.id);
       }
     }));
@@ -143,7 +144,7 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
 
-  } catch (e: any) {
+  } catch (e) {
     console.error("send-test-push error", e);
     return new Response(JSON.stringify({ error: "internal" }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },

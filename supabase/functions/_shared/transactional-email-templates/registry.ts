@@ -6,8 +6,8 @@ import * as React from 'npm:react@18.3.1'
 // `component` is the React Email component, `subject` is either a string or a
 // function of templateData. `previewData` is used by the dashboard preview.
 export interface TemplateEntry {
-  component: React.ComponentType<any>
-  subject: string | ((data: any) => string)
+  component: React.ComponentType<Record<string, unknown>>
+  subject: string | ((data: Record<string, unknown>) => string)
   displayName?: string
   previewData?: Record<string, unknown>
   to?: string

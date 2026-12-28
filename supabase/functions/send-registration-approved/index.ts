@@ -110,7 +110,7 @@ serve(async (req) => {
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error sending approval email:", error);
     return new Response(JSON.stringify({ error: "Failed to send approval notification" }), {
       status: 500,
