@@ -11,7 +11,7 @@ const useCases = [
     description: "Track games and find play opportunities without the pressure.",
     features: [
       "Easy match logging",
-      "Find open play sessions",
+      "Organize a round robin",
       "Connect with local players",
       "No commitment required",
     ],
@@ -20,10 +20,10 @@ const useCases = [
     id: "competitive",
     icon: Target,
     title: "Competitive Players",
-    description: "Get accurate ratings and track your tournament journey.",
+    description: "Follow your results from the first match of the season.",
     features: [
-      "Precise Pulse rating",
-      "Tournament registration",
+      "Match-based PULSE rating",
+      "Round robin play",
       "Performance analytics",
       "Opponent history",
     ],

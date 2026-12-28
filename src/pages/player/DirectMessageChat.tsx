@@ -230,6 +230,9 @@ export default function DirectMessageChat() {
   const [leftAt, setLeftAt] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportPending, setReportPending] = useState(false);
+  const activeReport = useRef<object | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [newBelowCount, setNewBelowCount] = useState(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -259,6 +262,8 @@ export default function DirectMessageChat() {
     setLeftAt(null);
     setReportOpen(false);
     setReportReason('');
+    setReportDetails('');
+    setReportPending(false);
     setAtBottom(true);
     setNewBelowCount(0);
     prevCountRef.current = 0;
@@ -475,17 +480,34 @@ export default function DirectMessageChat() {
     }
   };
 
+  const closeReport = () => {
+    if (activeReport.current === scope) return;
+    setReportOpen(false);
+    setReportReason('');
+    setReportDetails('');
+  };
+
   const submitReport = async () => {
-    if (!participant?.id || !reportReason.trim()) {
-      toast.error('Please pick a reason');
-      return;
+    if (!participant?.id || !reportReason || activeReport.current === scope) return;
+    activeReport.current = scope;
+    setReportPending(true);
+    let sent = false;
+    try {
+      sent = await reportUser({
+        reportedUserId: participant.id,
+        reason: reportReason,
+        details: reportDetails.trim() || undefined,
+        conversationId: conversationId || undefined,
+      });
+    } catch {
+      if (activeScope.current === scope) toast.error('Couldn’t submit. Check your connection and retry.');
+    } finally {
+      if (activeReport.current === scope) activeReport.current = null;
+      if (activeScope.current === scope) {
+        setReportPending(false);
+        if (sent) closeReport();
+      }
     }
-    const ok = await reportUser({
-      reportedUserId: participant.id,
-      reason: reportReason,
-      conversationId: conversationId || undefined,
-    });
-    if (ok && activeScope.current === scope) { setReportOpen(false); setReportReason(''); }
   };
 
   const name = participant?.display_name || participant?.full_name || 'Player';
@@ -730,12 +752,12 @@ export default function DirectMessageChat() {
       </div>
 
 
-      <Dialog open={reportOpen} onOpenChange={setReportOpen}>
+      <Dialog open={reportOpen} onOpenChange={open => { if (!open) closeReport(); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Report {name}</DialogTitle>
             <DialogDescription>
-              Tell us what's wrong. Our team will review this report.
+              Choose a reason. Your report goes to PULSE administrators. The other player won’t be notified.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -746,6 +768,8 @@ export default function DirectMessageChat() {
                   type="button"
                   variant={reportReason === r ? 'default' : 'outline'}
                   size="sm"
+                  aria-pressed={reportReason === r}
+                  disabled={reportPending}
                   onClick={() => setReportReason(r)}
                 >
                   {r}
@@ -754,13 +778,19 @@ export default function DirectMessageChat() {
             </div>
             <Textarea
               placeholder="Additional details (optional)"
-              onChange={(e) => setReportReason(prev => prev.includes(':') ? `${prev.split(':')[0]}: ${e.target.value}` : `${prev || 'Other'}: ${e.target.value}`)}
+              aria-label="Additional details (optional)"
+              value={reportDetails}
+              disabled={reportPending}
+              maxLength={2000}
+              onChange={e => setReportDetails(e.target.value)}
               rows={3}
             />
           </div>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setReportOpen(false)}>Cancel</Button>
-            <Button onClick={submitReport}>Submit report</Button>
+            <Button variant="ghost" disabled={reportPending} onClick={closeReport}>Cancel</Button>
+            <Button disabled={reportPending || !reportReason} onClick={submitReport}>
+              {reportPending ? 'Submitting…' : 'Submit report'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

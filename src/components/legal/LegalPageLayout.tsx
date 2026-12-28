@@ -54,7 +54,7 @@ export function LegalPageLayout({
             <Link to="/terms" className="hover:text-foreground transition-colors">Terms</Link>
             <Link to="/delete-account" className="hover:text-foreground transition-colors">Delete account</Link>
           </div>
-          <p className="text-[11px] text-muted-foreground/70">
+          <p className="text-[11px] text-muted-foreground">
             © {new Date().getFullYear()} PULSE — Pickleball Universal Level & Skill Estimator
           </p>
         </div>

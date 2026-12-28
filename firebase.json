@@ -16,6 +16,38 @@
         "destination": "/assessment-preview.html"
       },
       {
+        "source": "/players",
+        "destination": "/players-preview.html"
+      },
+      {
+        "source": "/players/",
+        "destination": "/players-preview.html"
+      },
+      {
+        "source": "/faq",
+        "destination": "/faq-preview.html"
+      },
+      {
+        "source": "/faq/",
+        "destination": "/faq-preview.html"
+      },
+      {
+        "source": "/pickleball-guide",
+        "destination": "/pickleball-guide-preview.html"
+      },
+      {
+        "source": "/pickleball-guide/",
+        "destination": "/pickleball-guide-preview.html"
+      },
+      {
+        "source": "/demo",
+        "destination": "/demo-preview.html"
+      },
+      {
+        "source": "/demo/",
+        "destination": "/demo-preview.html"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

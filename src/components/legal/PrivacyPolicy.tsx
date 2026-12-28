@@ -1,7 +1,7 @@
+import { MeasurementChoice } from '@/components/MeasurementChoice';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Shield, Database, Users, Globe, Lock, Mail, Cookie, Clock, ShieldCheck, Baby, Plane, FileText } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 
 export const PrivacyPolicy = () => {
   return (
@@ -15,11 +15,8 @@ export const PrivacyPolicy = () => {
             <div className="flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <CardTitle>Privacy Policy</CardTitle>
-                <Badge variant="outline" className="text-xs bg-green-500/10 text-green-600 border-green-500/30">
-                  App Store Compliant
-                </Badge>
               </div>
-              <p className="text-sm text-muted-foreground mt-1">Last updated: January 3, 2026</p>
+              <p className="text-sm text-muted-foreground mt-1">Updated December 28, 2026</p>
             </div>
           </div>
         </CardHeader>
@@ -28,8 +25,17 @@ export const PrivacyPolicy = () => {
             PULSE ("we," "our," or "us") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, store, and safeguard your information when you use the PULSE pickleball player rating, events, and community platform (the "Service").
           </p>
           <p className="text-muted-foreground mb-6 font-medium">
-            By using PULSE, you agree to the collection and use of information in accordance with this Privacy Policy.
+            You must be at least 13 to use PULSE. Players under 18 need permission from a parent or guardian.
           </p>
+
+          <section className="mb-5 space-y-3 text-sm leading-relaxed">
+            <h2 className="text-base font-semibold">Your browser and privacy choices</h2>
+            <p>Guest assessment answers stay in this browser for up to seven days. To keep a report with your account, choose to save and finish signing in here. Clearing site data can remove an unsaved report.</p>
+            <p>With your permission, PULSE uses a random browser code and a campaign label to count visits, starts, completions, confirmed new accounts and report saves. These counts exclude names, emails, answers and skill levels. We check account and save status on our server. We don’t send this information to ad networks.</p>
+            <p>Uncheck the box to stop future measurement and clear the browser code. This won’t remove earlier counts. Codes expire after seven days. Expired server records are removed during daily cleanup. We respect Global Privacy Control and Do Not Track.</p>
+            <MeasurementChoice privacy />
+            <p>Separately, we count app display, sign-up, email request and report save failures by day to resolve service problems. The latest signal includes a broad app section and version. These counters contain no browser code or error text.</p>
+          </section>
 
           <Accordion type="single" collapsible className="w-full">
             {/* Section 1: Information We Collect */}
@@ -153,7 +159,7 @@ export const PrivacyPolicy = () => {
                   <ul className="list-disc list-inside space-y-1">
                     <li><strong>Supabase:</strong> Authentication, database hosting, and row-level security</li>
                     <li><strong>Cloud Infrastructure Providers:</strong> Secure data storage and processing</li>
-                    <li><strong>Analytics Providers:</strong> Anonymous and aggregated usage insights</li>
+                    <li><strong>Resend:</strong> Transactional email delivery</li>
                   </ul>
                   <p className="mt-3">These providers are contractually required to safeguard your data and may only access it as necessary to perform their services.</p>
                 </div>
@@ -334,17 +340,10 @@ export const PrivacyPolicy = () => {
             </AccordionItem>
           </Accordion>
 
-          {/* Compliance Badge Footer */}
-          <div className="mt-8 pt-6 border-t border-border">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              <span className="font-medium">Compliance:</span>
-              <Badge variant="outline" className="text-xs">COPPA</Badge>
-              <Badge variant="outline" className="text-xs">CCPA</Badge>
-              <Badge variant="outline" className="text-xs">GDPR</Badge>
-              <Badge variant="outline" className="text-xs">App Store</Badge>
-              <Badge variant="outline" className="text-xs">Play Store</Badge>
-            </div>
-          </div>
+          <p className="mt-6 border-t pt-5 text-sm leading-relaxed [overflow-wrap:anywhere]">
+            Need help? <a className="font-medium underline underline-offset-4" href="mailto:support@pulsepb.com">Email support@pulsepb.com</a> or
+            {' '}<a href="/delete-account" className="font-medium underline underline-offset-4">request account deletion</a>.
+          </p>
         </CardContent>
       </Card>
     </div>

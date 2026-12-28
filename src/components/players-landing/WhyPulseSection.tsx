@@ -5,17 +5,17 @@ const valueProps = [
   {
     icon: Smartphone,
     title: "Play Smarter",
-    description: "Record matches instantly. No spreadsheets, no confusion.",
+    description: "Choose your teams and enter the final score.",
   },
   {
     icon: TrendingUp,
     title: "Real Ratings",
-    description: "Pulse score reflects actual play. Built for pickleball, not adapted from tennis.",
+    description: "Eligible, verified matches shape your PULSE rating.",
   },
   {
     icon: Users,
     title: "Find Your People",
-    description: "Join groups. Discover players, venues, and events.",
+    description: "Invite a friend to your Circle or join a community by code.",
   },
   {
     icon: Layers,

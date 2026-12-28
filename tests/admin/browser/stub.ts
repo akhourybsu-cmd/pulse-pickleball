@@ -11,7 +11,11 @@ export const supabase={
     const result={data:value,error:null};
     const chain={select:()=>chain,eq:()=>chain,order:()=>chain,limit:()=>chain,range:()=>chain,maybeSingle:()=>Promise.resolve({data:value[0],error:null}),then:(resolve:(value:typeof result)=>unknown)=>Promise.resolve(result).then(resolve)};return chain;
   },
-  rpc:async(name:string,args:{ p_confirmed?:boolean; p_expected_owner?:string; p_modules:string[]; p_expires?:string; p_note?:string })=>{
+  rpc:(name:string, args:Parameters<typeof runAdminRpc>[1]) => name === 'admin_launch_health'
+    ? { abortSignal: async () => ({ data: {openReports:1, failures:{}, email:{}, latest:null, campaigns:[]}, error:null }) }
+    : runAdminRpc(name, args),
+};
+const runAdminRpc = async(name:string,args:{ p_confirmed?:boolean; p_expected_owner?:string; p_modules:string[]; p_expires?:string; p_note?:string })=>{
     if(params.has('error'))return {error:new Error('Local preview connection error'),data:null};
     if(name==='platform_admin_overview')return {data:{account_email:'admin@example.com',pending_requests:3,needs_info:2,venues:12,unverified_venues:4,recent_actions:actions},error:null};
     if(name==='platform_admin_venues')return {data:{total:1,rows:[venue]},error:null};
@@ -26,5 +30,4 @@ export const supabase={
       return {data:venue.modules,error:null};
     }
     return {error:new Error('Backend mutations are blocked in this local preview.'),data:null};
-  }
-};
+  };

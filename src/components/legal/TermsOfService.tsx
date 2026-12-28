@@ -1,6 +1,5 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Badge } from "@/components/ui/badge";
 import { 
   FileText, 
   UserCheck, 
@@ -30,12 +29,9 @@ export const TermsOfService = () => {
               </div>
               <div>
                 <CardTitle>Terms of Service</CardTitle>
-                <p className="text-sm text-muted-foreground mt-1">Last updated: January 3, 2026</p>
+                <p className="text-sm text-muted-foreground mt-1">Updated December 28, 2026</p>
               </div>
             </div>
-            <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">
-              App Store Ready
-            </Badge>
           </div>
         </CardHeader>
         <CardContent>
@@ -360,14 +356,10 @@ export const TermsOfService = () => {
             </AccordionItem>
           </Accordion>
 
-          {/* Compliance Footer */}
-          <div className="mt-8 pt-6 border-t">
-            <div className="flex flex-wrap gap-2 justify-center">
-              <Badge variant="secondary" className="text-xs">COPPA Compliant</Badge>
-              <Badge variant="secondary" className="text-xs">App Store Ready</Badge>
-              <Badge variant="secondary" className="text-xs">Play Store Ready</Badge>
-            </div>
-          </div>
+          <p className="mt-6 border-t pt-5 text-sm leading-relaxed [overflow-wrap:anywhere]">
+            Need help? <a className="font-medium underline underline-offset-4" href="mailto:support@pulsepb.com">Email support@pulsepb.com</a> or
+            {' '}<a href="/delete-account" className="font-medium underline underline-offset-4">request account deletion</a>.
+          </p>
         </CardContent>
       </Card>
     </div>

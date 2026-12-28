@@ -1,3 +1,5 @@
+import { LaunchHealth } from "@/components/admin/LaunchHealth";
+import { MessageReportQueue } from "@/components/admin/MessageReportQueue";
 /**
  * Admin System Health page
  */
@@ -52,6 +54,8 @@ export default function AdminSystemHealth() {
   return (
     <AdminLayout title="System Health">
       <div className="container mx-auto px-4 py-6 space-y-6">
+        <MessageReportQueue />
+        <LaunchHealth />
         <SystemHealthDashboard />
         <TestPushCard />
       </div>

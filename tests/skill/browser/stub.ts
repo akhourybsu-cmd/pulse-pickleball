@@ -62,6 +62,10 @@ export const supabase = {
     getSession: async () => ({ data: { session: currentSession() }, error: null }),
     signOut: async () => { signOutPreview(); return { error: null }; },
     signInWithPassword: async () => { signInPreview(); return { data: { user: currentUser(), session: currentSession() }, error: null }; },
+    resend: async () => {
+      sessionStorage.setItem('preview-resends', String(Number(sessionStorage.getItem('preview-resends')) + 1));
+      return { error: null };
+    },
     signUp: async ({ options }: { options: { emailRedirectTo: string } }) => {
       sessionStorage.setItem('preview-email-callback', options.emailRedirectTo);
       if (sessionStorage.getItem('preview-immediate-signup')) signInPreview();

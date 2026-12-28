@@ -31,7 +31,7 @@ const typeMeta: Record<
 > = {
   major: {
     label: "Major Release",
-    className: "bg-primary/15 text-primary border border-primary/30",
+    className: "bg-primary/15 text-amber-900 dark:text-amber-300 border border-primary/30",
   },
   feature: {
     label: "Feature Update",
@@ -339,7 +339,7 @@ export default function Changelog() {
             <Card className="bg-muted/40 border-border/60">
               <CardContent className="py-6 text-center space-y-2">
                 <p className="text-sm text-muted-foreground">
-                  These policies are effective as of {formatDate(LAST_UPDATED)}.
+                  See the date on each policy for its latest update.
                   We update them as the product evolves and will notify you of
                   significant changes.
                 </p>

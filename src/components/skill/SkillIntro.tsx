@@ -1,3 +1,4 @@
+import { MeasurementChoice } from '@/components/MeasurementChoice';
 import { Link } from 'react-router-dom';
 import { ArrowRight, BookOpen, CircleCheck, LockKeyhole, PlayCircle, Target } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,7 @@ export function SkillIntro({ onStart, starting, hasDraft, minItems, maxItems, gu
     <div className="skill-start-note"><LockKeyhole size={15} aria-hidden />
       <span>{!durable ? 'Keep this tab open until your answers are saved.' : guest ? 'Free results before signup. Your answers stay in this browser for up to 7 days.' : 'Your answers save as you go. Organizers of your leagues may see your skill summary. Individual answers stay private.'}</span>
     </div>
+    {guest && durable && <MeasurementChoice />}
     <section className="skill-start-steps" aria-label="How to take the assessment">
       <article><PlayCircle /><h2>Picture the play</h2>
         <p>Think of your last 10 doubles games against similar players. Use the court examples for help.</p></article>

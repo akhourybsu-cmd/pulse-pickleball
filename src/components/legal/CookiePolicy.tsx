@@ -13,7 +13,7 @@ export const CookiePolicy = () => {
             </div>
             <div>
               <CardTitle>Cookie Policy</CardTitle>
-              <p className="text-sm text-muted-foreground mt-1">Last updated: January 3, 2026</p>
+              <p className="text-sm text-muted-foreground mt-1">Updated December 28, 2026</p>
             </div>
           </div>
         </CardHeader>
@@ -110,28 +110,12 @@ export const CookiePolicy = () => {
               <AccordionTrigger className="text-left">
                 <div className="flex items-center gap-2">
                   <BarChart3 className="h-4 w-4 text-primary" />
-                  <span>Analytics Cookies</span>
+                  <span>Optional campaign measurement</span>
                 </div>
               </AccordionTrigger>
               <AccordionContent className="text-muted-foreground space-y-4">
-                <p>These cookies help us understand how users interact with PULSE so we can improve the experience.</p>
-                <div className="bg-muted/50 rounded-lg p-4 space-y-3">
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="font-medium text-foreground">Usage Analytics</p>
-                      <p className="text-sm">Anonymous data about feature usage and navigation</p>
-                    </div>
-                    <span className="text-xs bg-muted text-muted-foreground px-2 py-1 rounded">Optional</span>
-                  </div>
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="font-medium text-foreground">Error Tracking</p>
-                      <p className="text-sm">Helps us identify and fix bugs faster</p>
-                    </div>
-                    <span className="text-xs bg-muted text-muted-foreground px-2 py-1 rounded">Optional</span>
-                  </div>
-                </div>
-                <p className="text-sm">Note: We do not use third-party advertising cookies. Analytics data is anonymized and never sold.</p>
+                <p>With permission, we use local storage for seven days to count visits, assessment starts and finishes, new accounts and saves by campaign. Change this choice in <a className="underline" href="/privacy">Privacy settings</a>.</p>
+                <p>Separate daily service error counts use no cookies or visitor IDs. We don’t use third-party advertising cookies.</p>
               </AccordionContent>
             </AccordionItem>
 

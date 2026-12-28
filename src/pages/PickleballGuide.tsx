@@ -1,3 +1,4 @@
+import publicPages from "@/lib/publicPages.json";
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, BookOpen, Search } from 'lucide-react';
@@ -6,7 +7,7 @@ import { PageSEO } from '@/components/seo/PageSEO';
 import { PulseTrace } from '@/components/skill/PulseTrace';
 import { KnowledgeLinks, TechniqueLesson } from '@/components/skill/SkillKnowledge';
 import { SkillExamples } from '@/components/skill/SkillExamples';
-import { ASSESSMENT_REFERENCES, FUNDAMENTALS, GLOSSARY, GUIDE_PATH, KNOWLEDGE_REVIEWED, KNOWLEDGE_SOURCES, SKILL_KNOWLEDGE, getLevelContext } from '@/lib/skill/knowledge';
+import { ASSESSMENT_REFERENCES, FUNDAMENTALS, GLOSSARY, KNOWLEDGE_REVIEWED, KNOWLEDGE_SOURCES, SKILL_KNOWLEDGE, getLevelContext } from '@/lib/skill/knowledge';
 import { LEVEL_BANDS, SUBSKILL_GROUPS, SUBSKILL_LABELS, type Subskill } from '@/lib/skill/model';
 import { isSkillAssessmentEnabled } from '@/lib/skill/featureFlag';
 import '@/components/skill/assessment-brand.css';
@@ -21,7 +22,7 @@ export default function PickleballGuide() {
   const matches = (skill: Subskill) => [SUBSKILL_LABELS[skill], ...Object.values(SKILL_KNOWLEDGE[skill])].join(' ').toLowerCase().includes(query.trim().toLowerCase());
   const count = Object.keys(SKILL_KNOWLEDGE).filter(s => matches(s as Subskill)).length;
   return <div className="skill-studio skill-public">
-    <PageSEO title="Pickleball Fundamentals & PULSE Score Guide" description="Learn the rules, 16 pickleball skills, practice observations and the difference between a PULSE self-assessment and a match rating." path={GUIDE_PATH} />
+    <PageSEO {...publicPages["pickleball-guide"]} />
     <header className="skill-public-nav"><div className="skill-public-nav-inner"><Link to="/" className="skill-brand-link" aria-label="PULSE home"><Logo compact /></Link><Link className="skill-quiet-link text-sm" to="/">Back to PULSE</Link></div></header>
     <main className="skill-public-main skill-guide space-y-6">
       <section className="skill-intro-hero"><div className="skill-overline">The PULSE learning library · no account needed</div><h1>Understand the play.<br /><em>Understand your score.</em></h1><p>Practical pickleball fundamentals, the meaning of each assessed skill, and a clear way to read your PULSE analysis.</p><PulseTrace /></section>

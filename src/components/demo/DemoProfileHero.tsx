@@ -35,7 +35,7 @@ export const DemoProfileHero = () => {
             className="h-14 w-14 min-[360px]:h-16 min-[360px]:w-16 sm:h-[72px] sm:w-[72px] ring-2 ring-primary/60 shadow-lg opacity-0 animate-scale-in flex-shrink-0"
             style={{ animationDelay: '80ms', animationFillMode: 'forwards' }}
           >
-            <AvatarFallback className="text-base min-[360px]:text-lg sm:text-xl font-bold bg-primary/20 text-primary">
+            <AvatarFallback className="text-base min-[360px]:text-lg sm:text-xl font-bold bg-primary/20 text-amber-900 dark:text-amber-300">
               {initials}
             </AvatarFallback>
           </Avatar>
@@ -50,7 +50,7 @@ export const DemoProfileHero = () => {
             </h2>
             
             {/* Rating Pill */}
-            <div className="inline-flex items-center gap-1.5 bg-primary/10 text-primary rounded-full px-2.5 py-1 w-fit">
+            <div className="inline-flex items-center gap-1.5 bg-primary/10 text-amber-900 dark:text-amber-300 rounded-full px-2.5 py-1 w-fit">
               <Star className="h-3.5 w-3.5 fill-primary" />
               <span className="text-sm font-semibold">
                 {demoProfile.current_rating.toFixed(2)} Rating

@@ -11,21 +11,21 @@ const features = [
   {
     icon: TrendingUp,
     headline: "Know your game",
-    title: "Pulse Rating & Match Tracking",
+    title: "PULSE Rating & Match Tracking",
     points: [
-      "Pulse rating updates automatically",
+      "See how eligible verified matches affect your rating",
       "Track wins, losses, opponents, and formats",
       "See your growth over time",
     ],
   },
   {
     icon: Zap,
-    headline: "Record matches in seconds",
-    title: "One-Tap Match Recording",
+    headline: "After the final point",
+    title: "Record a match",
     points: [
-      "Designed for real courts",
-      "Minimal inputs",
-      "No friction after play",
+      "Choose singles or doubles",
+      "Pick the players on each team",
+      "Enter and review the final score",
     ],
   },
   {
@@ -45,17 +45,17 @@ const features = [
     points: [
       "Join or create round robins",
       "Perfect for open play and group nights",
-      "No manual coordination",
+      "See court assignments for each round",
     ],
   },
   {
     icon: Trophy,
-    headline: "Compete with confidence",
-    title: "Tournaments",
+    headline: "From week one to the final standings",
+    title: "League play",
     points: [
-      "Browse upcoming tournaments",
-      "Register easily",
-      "Track results inside your profile",
+      "Check your schedule",
+      "Submit scores",
+      "Compare weekly standings",
     ],
   },
   {
@@ -63,7 +63,7 @@ const features = [
     headline: "Connect off the court",
     title: "Community Groups",
     points: [
-      "Join groups by venue, skill, or interest",
+      "Join by invitation, QR code or group code",
       "Stay in the loop",
       "Build rivalries and friendships",
     ],
@@ -100,7 +100,7 @@ export const CoreFeaturesSection = () => {
 
               {/* Text Block */}
               <div className="flex-1 text-center md:text-left">
-                <p className="text-primary font-medium text-sm uppercase tracking-wide mb-2">
+                <p className="text-amber-900 dark:text-amber-300 font-medium text-sm uppercase tracking-wide mb-2">
                   {feature.title}
                 </p>
                 <h3 className="text-2xl sm:text-3xl font-display font-bold mb-4">

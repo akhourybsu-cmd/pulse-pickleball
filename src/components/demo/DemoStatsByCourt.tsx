@@ -7,7 +7,7 @@ export const DemoStatsByCourt = () => {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
-          <MapPin className="w-4 h-4 text-primary" />
+          <MapPin className="w-4 h-4 text-amber-900 dark:text-amber-300" />
           Stats by Court
         </CardTitle>
       </CardHeader>
@@ -22,7 +22,7 @@ export const DemoStatsByCourt = () => {
               <p className="text-xs text-muted-foreground">{court.matches} matches</p>
             </div>
             <div className="text-right flex-shrink-0 ml-3">
-              <p className="font-bold text-primary text-sm">{court.rating.toFixed(2)}</p>
+              <p className="font-bold text-amber-900 dark:text-amber-300 text-sm">{court.rating.toFixed(2)}</p>
               <p className="text-xs text-muted-foreground">{court.wins}W-{court.losses}L</p>
             </div>
           </div>

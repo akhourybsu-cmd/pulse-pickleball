@@ -13,9 +13,9 @@ export const DemoActivityModule = () => {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Bell className="w-4 h-4 text-primary" />
+            <Bell className="w-4 h-4 text-amber-900 dark:text-amber-300" />
             Pending Actions
-            <span className="ml-auto bg-primary/10 text-primary text-xs font-medium px-2 py-0.5 rounded-full">
+            <span className="ml-auto bg-primary/10 text-amber-900 dark:text-amber-300 text-xs font-medium px-2 py-0.5 rounded-full">
               {demoPendingActions.length}
             </span>
           </CardTitle>
@@ -28,9 +28,9 @@ export const DemoActivityModule = () => {
             >
               <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
                 {action.type === "match_verification" ? (
-                  <CheckCircle className="w-4 h-4 text-primary" />
+                  <CheckCircle className="w-4 h-4 text-amber-900 dark:text-amber-300" />
                 ) : (
-                  <Users className="w-4 h-4 text-primary" />
+                  <Users className="w-4 h-4 text-amber-900 dark:text-amber-300" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
@@ -61,11 +61,11 @@ export const DemoActivityModule = () => {
         <CardContent>
           <div className="grid grid-cols-2 gap-3">
             <div className="text-center p-3 bg-muted/30 rounded-lg">
-              <p className="text-2xl font-bold text-primary">3</p>
+              <p className="text-2xl font-bold text-amber-900 dark:text-amber-300">3</p>
               <p className="text-xs text-muted-foreground">Matches Played</p>
             </div>
             <div className="text-center p-3 bg-muted/30 rounded-lg">
-              <p className="text-2xl font-bold text-green-600 dark:text-green-400">+0.09</p>
+              <p className="text-2xl font-bold text-green-800 dark:text-green-300">+0.09</p>
               <p className="text-xs text-muted-foreground">Rating Change</p>
             </div>
           </div>

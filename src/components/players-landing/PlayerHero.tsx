@@ -31,7 +31,7 @@ export const PlayerHero = () => {
 
           {/* Subheadline */}
           <p className="text-lg sm:text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-            Track your Pulse rating, record matches in seconds, and find games, round robins, and tournaments near you.
+            Record a match, follow your PULSE rating and get your group together for the next round robin.
           </p>
 
           {/* CTAs */}
