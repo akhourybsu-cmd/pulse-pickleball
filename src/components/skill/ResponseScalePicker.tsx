@@ -19,7 +19,7 @@ import {
 
 // One-line, glanceable hints (the descriptive % ranges live in
 // RESPONSE_DESCRIPTIONS; these are their compact display form).
-const RESPONSE_HINT: Record<ResponseKey, string> = {
+const RESPONSE_HINT: Record<typeof RESPONSE_KEYS[number], string> = {
   not_yet: "Can't do it yet",
   drill_only: "Only in practice",
   occasionally: "Under 30% of the time",
@@ -39,7 +39,7 @@ export function ResponseScalePicker({
   const reduced = useReducedMotion();
   const scale = RESPONSE_KEYS.filter((k) => k !== "not_sure");
 
-  const Row = ({ optionKey, dashed }: { optionKey: ResponseKey; dashed?: boolean }) => {
+  const Row = ({ optionKey, dashed }: { optionKey: typeof RESPONSE_KEYS[number]; dashed?: boolean }) => {
     const active = value === optionKey;
     return (
       <button

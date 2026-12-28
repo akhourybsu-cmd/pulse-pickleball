@@ -22,7 +22,7 @@ import { requireCallerMfa } from '../_shared/mfa.ts';
 // =====================================================================
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { RESPONSE_MASTERY, type ResponseKey } from "../_shared/skill/model.ts";
+import { validResponse, RESPONSE_MASTERY, type ResponseKey } from "../_shared/skill/model.ts";
 import { computeAuthoritativeResult, type StoredResponse } from "../_shared/skill/complete.ts";
 import { assessmentBank } from '../_shared/skill/banks.ts';
 
@@ -75,10 +75,10 @@ Deno.serve(async (req) => {
     // ---- persist any final unsaved answers (response_key only) -------
     if (finalResponses !== undefined) {
       if (!finalResponses || typeof finalResponses !== 'object' || Array.isArray(finalResponses)) return json({ error: 'invalid_response' }, 422);
-      if (![1, 2, 3].includes(attempt.assessment_version)) return json({ error: 'unsupported_assessment_version' }, 422);
+      if (![1, 2, 3, 4].includes(attempt.assessment_version)) return json({ error: 'unsupported_assessment_version' }, 422);
       const bank = assessmentBank(attempt.assessment_version);
       const activeKeys = new Set(bank.filter(i => i.active).map(i => i.itemKey));
-      if (Object.entries(finalResponses).some(([item, key]) => !activeKeys.has(item) || typeof key !== 'string' || !Object.hasOwn(RESPONSE_MASTERY, key))) {
+      if (Object.entries(finalResponses).some(([item, key]) => !activeKeys.has(item) || !validResponse(attempt.assessment_version, key))) {
         return json({ error: 'invalid_response', message: 'Unknown question or response. No answers were saved.' }, 422);
       }
       const rows = Object.entries(finalResponses)

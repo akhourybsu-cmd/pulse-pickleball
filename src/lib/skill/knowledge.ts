@@ -1,7 +1,12 @@
 import { bandForLevel, type Subskill } from './model';
 
 export const GUIDE_PATH = '/pickleball-guide';
-export const KNOWLEDGE_REVIEWED = '2026-10-08';
+export const KNOWLEDGE_REVIEWED = '2026-12-28';
+export const ASSESSMENT_REFERENCES = {
+  matrix: { url: 'https://usapickleball.org/docs/levels/Player-Skill-Level-Matrix.pdf' },
+  observation: { url: 'https://usapickleball.org/docs/levels/Skill-Assessment-for-3.5.pdf' },
+  matchStudy: { url: 'https://ideas.repec.org/a/taf/rpanxx/v25y2025i5p868-880.html' },
+} as const;
 /** Public teaching references, not evidence validating PULSE's scoring model. */
 export const KNOWLEDGE_SOURCES = {
   rules: { label: 'USA Pickleball · rules summary', url: 'https://usapickleball.org/rules/summary/' },
@@ -199,14 +204,46 @@ export const GLOSSARY = [
 ] as const;
 
 // PULSE-specific learning directions, not USAP labels or a validated crosswalk.
-const BAND_CONTEXT: Record<string, { meaning: string; next: string }> = {
-  new: { meaning: 'Your reported situations suggest starting with comfortable contact and the structure of a rally.', next: 'Practise legal serves, returns after the bounce and simple cooperative rallies. Learn kitchen boundaries before chasing pace.' },
-  beginner: { meaning: 'Routine play is the useful starting point; reliability across opportunities needs attention.', next: 'Build repeatable serves and returns, then add controlled forehand and backhand placement.' },
-  adv_beginner: { meaning: 'The useful question is whether routine shots stay reliable when placement or movement changes.', next: 'Observe depth, a low soft reply and recovery. Bring the serving team forward behind a useful third shot.' },
-  low_intermediate: { meaning: 'Your report can help identify where isolated shot skills do not yet connect into a reliable rally pattern.', next: 'Compare execution with repeatability. Work on drop-to-transition sequences and a calm response to an attack.' },
-  intermediate: { meaning: 'Consistency and decision-making deserve separate attention at this point on the PULSE scale.', next: 'Choose attacks with margin, keep low-ball replies controlled and coordinate coverage with your partner.' },
-  high_intermediate: { meaning: 'Use the breakdown to examine whether control holds during movement, fast exchanges and close scores.', next: 'Observe reset quality, purposeful placement and readiness for a counter. Review one recurring opponent pattern.' },
-  advanced: { meaning: 'Stronger reported skills call for more demanding observation to establish how well they transfer across opponents.', next: 'Vary opponents and pressure situations, then ask a coach to check placement, shot selection and partnership coverage.' },
-  expert: { meaning: 'You have reached the upper end of this assessment. The model cannot establish a higher level or confirm expert status.', next: 'Use independent observation and eligible match results. Do not interpret the ceiling as proof of tournament or professional ability.' },
+const BAND_CONTEXT: Record<string, { meaning: string; play: string; next: string }> = {
+  new: {
+    meaning: 'You’re learning to start a point, keep the ball in play and find your spot on court.',
+    play: 'Try a learn-to-play session with time to pause between points.',
+    next: 'Practice a legal serve, a return after the bounce and a third shot after the next bounce.',
+  },
+  beginner: {
+    meaning: 'You’re building a rally. Getting the serve and return in consistently can give you more chances to play each point.',
+    play: 'Look for beginner doubles with partners who can help call the score and explain positioning.',
+    next: 'Aim for the middle of the court on returns. See how often you can keep three more shots in play.',
+  },
+  adv_beginner: {
+    meaning: 'You’re moving from getting the ball back to choosing where it lands and recovering for the next shot.',
+    play: 'Try advanced beginner open play with partners who rotate after each game.',
+    next: 'Return deep, move up with your partner and see if you can keep your first soft reply low.',
+  },
+  low_intermediate: {
+    meaning: 'You’re linking shots together. The challenge is getting from the baseline to the kitchen without giving away an easy attack.',
+    play: 'Try a mixed-level social session or a clinic on the third shot and moving forward.',
+    next: 'Follow a low third shot forward. Stop as the opponent hits and soften the next ball into the kitchen.',
+  },
+  intermediate: {
+    meaning: 'You’re working on when to attack and when to slow the rally down. Those decisions matter as much as making the shot.',
+    play: 'Try intermediate doubles where both teams can build a point at the kitchen.',
+    next: 'Keep low balls soft, attack higher balls with room for error and agree who covers the middle.',
+  },
+  high_intermediate: {
+    meaning: 'Your answers suggest you can build a point with purpose. Check whether your control holds when the pace changes.',
+    play: 'Try competitive intermediate games against a mix of patient and aggressive teams.',
+    next: 'Reset a fast ball into the kitchen, recover your paddle position and watch for the counterattack.',
+  },
+  advanced: {
+    meaning: 'You report strong control across demanding situations. Different opponents and close scores can reveal where it still breaks down.',
+    play: 'Ask an organizer about a trial session with advanced doubles players.',
+    next: 'Ask a coach to watch your placement under pressure, decisions on low balls and coverage with different partners.',
+  },
+  expert: {
+    meaning: 'You’ve reached the top of this assessment. The model cannot establish a higher level or confirm expert status.',
+    play: 'Use verified results and a coach’s evaluation to choose a competitive division.',
+    next: 'Track a specific pattern against strong opponents, such as a reset after a fast attack. Review it with a coach.',
+  },
 };
 export function getLevelContext(raw: number) { return { ...bandForLevel(raw), ...BAND_CONTEXT[bandForLevel(raw).key] }; }

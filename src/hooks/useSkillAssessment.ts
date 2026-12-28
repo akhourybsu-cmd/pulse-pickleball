@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { readResponses } from '@/lib/skill/readResponses';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { assessmentBank } from '@/lib/skill/banks';
-import { ADAPTIVE_CONFIG_V2 } from '@/lib/skill/adaptiveV2';
+import { adaptiveConfig } from '@/lib/skill/adaptiveV2';
 import {
   ASSESSMENT_VERSION,
   RESPONSE_MASTERY,
+  validResponse,
   type ResponseKey,
 } from "@/lib/skill/model";
 import { scoreAssessment, type Responses, type ScoringSnapshot } from "@/lib/skill/scoring";
@@ -13,7 +15,6 @@ import { haptic } from "@/lib/haptics";
 import { withAuthDeadline } from '@/lib/authDeadline';
 import {
   selectNextItemKey,
-  isComplete,
   DEFAULT_ADAPTIVE_CONFIG,
 } from "@/lib/skill/adaptive";
 
@@ -97,18 +98,9 @@ export function useSkillAssessment() {
         const history = ((completed ?? []) as unknown as CompletedAttempt[]);
         const draftId = (draft as unknown as { id: string } | null)?.id ?? null;
         const assessmentVersion = (draft as unknown as { assessment_version: number } | null)?.assessment_version ?? ASSESSMENT_VERSION;
-        if (![1, 2, 3].includes(assessmentVersion)) throw new Error('This assessment version needs a newer app.');
+        if (![1, 2, 3, 4].includes(assessmentVersion)) throw new Error('This assessment version needs a newer app.');
 
-        let responses: Responses = {};
-        if (draftId) {
-          const { data: rows, error: responsesError } = await supabase.from("skill_assessment_responses" as never)
-            .select("item_key, response_key").eq("attempt_id", draftId).abortSignal(signal);
-          if (responsesError) throw responsesError;
-          responses = Object.fromEntries(
-            ((rows ?? []) as unknown as Array<{ item_key: string; response_key: ResponseKey }>)
-              .map((r) => [r.item_key, r.response_key]),
-          );
-        }
+        const responses = draftId ? await readResponses(draftId, assessmentVersion, signal) : {};
 
         return {
           userId: user.id,
@@ -175,7 +167,8 @@ export function useSkillAssessment() {
   /** Persist one answer, then advance; failed writes leave the question open. */
   const answer = useCallback(async (itemKey: string, responseKey: ResponseKey) => {
     const attemptId = state.attemptId;
-    if (!attemptId || inFlight.current) return false;
+    if (!attemptId || inFlight.current || !validResponse(state.assessmentVersion, responseKey) ||
+      !assessmentBank(state.assessmentVersion).some(i => i.active && i.itemKey === itemKey)) return false;
     inFlight.current = true;
     setState((s) => ({ ...s, saving: true }));
     try {
@@ -204,7 +197,7 @@ export function useSkillAssessment() {
       inFlight.current = false;
       setState((s) => ({ ...s, saving: false }));
     }
-  }, [state.attemptId]);
+  }, [state.attemptId, state.assessmentVersion]);
 
   /**
    * Finalize via the server-authoritative edge function. The client's local
@@ -274,19 +267,18 @@ export function useSkillAssessment() {
 
   // Derived (pure) values for the wizard.
   const bank = assessmentBank(state.assessmentVersion);
-  const cfg = state.assessmentVersion >= 2 ? ADAPTIVE_CONFIG_V2 : DEFAULT_ADAPTIVE_CONFIG;
-  const nextItemKey = state.phase === "in_progress"
-    ? selectNextItemKey(bank, state.responses, cfg)
-    : null;
+  const cfg = state.assessmentVersion >= 2 ? adaptiveConfig(state.assessmentVersion) : DEFAULT_ADAPTIVE_CONFIG;
+  const nextItemKey = useMemo(() => selectNextItemKey(bank, state.responses, cfg), [bank, state.responses, cfg]);
   const answeredCount = Object.keys(state.responses).length;
-  const complete = isComplete(bank, state.responses, cfg);
-  const runningSnapshot = answeredCount > 0 ? scoreAssessment(bank, state.responses) : null;
+  const complete = nextItemKey === null;
+  const runningSnapshot = useMemo(() => answeredCount > 0 ? scoreAssessment(bank, state.responses) : null,
+    [answeredCount, bank, state.responses]);
 
   return {
     ...state,
     bank,
     canFinalize: complete && (state.assessmentVersion >= 2 ? !!runningSnapshot?.meta.evidence?.sufficient : (runningSnapshot?.meta.scoredCount ?? 0) >= 20),
-    nextItemKey,
+    nextItemKey: state.phase === 'in_progress' ? nextItemKey : null,
     answeredCount,
     complete,
     runningSnapshot,

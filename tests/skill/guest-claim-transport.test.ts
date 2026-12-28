@@ -5,7 +5,7 @@ import { QUESTION_BANK_V3 } from '../../src/lib/skill/questionBankV3';
 import { QUESTION_BANK_V2 } from '../../src/lib/skill/questionBankV2';
 import { scoreAssessment } from '../../src/lib/skill/scoring';
 
-const draft = createGuestAssessment();
+const draft = { ...createGuestAssessment(), version: 3 as const };
 const snapshot = scoreAssessment(QUESTION_BANK_V3, {});
 const result = { data: { authoritative: true, attemptId: draft.id, snapshot }, error: null };
 const session = { access_token: 'unit-test-token', user: { id: 'player-a' } };

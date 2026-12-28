@@ -1,3 +1,5 @@
+import { readResponses } from '@/lib/skill/readResponses';
+import { withAuthDeadline } from '@/lib/authDeadline';
 import { localBackAction } from '@/lib/navigation/backActions';
 import { useBackAction } from "@/hooks/useBackAction";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
@@ -12,6 +14,9 @@ import { SkillFingerprint } from "@/components/skill/SkillFingerprint";
 import { useSkillAssessment, type CompletedAttempt } from "@/hooks/useSkillAssessment";
 import { useAuthState } from '@/hooks/useAuthState';
 import { cn } from "@/lib/utils";
+
+const loadAnswers = (attempt: CompletedAttempt) => () =>
+  withAuthDeadline(signal => readResponses(attempt.id, attempt.assessment_version, signal));
 
 const AssessmentShareDialog = lazy(() => import('@/components/skill/AssessmentShareDialog'));
 
@@ -100,7 +105,7 @@ export default function SelfAssessment() {
       {historyVisible ? (
         selectedHistory?.scoring_snapshot ? <div className="space-y-4">
           <Button variant="outline" onClick={() => setSelectedHistory(null)}><ArrowLeft className="mr-2 h-4 w-4" /> Back to history</Button>
-          <SkillFingerprint snapshot={selectedHistory.scoring_snapshot} completedAt={selectedHistory.completed_at} onShare={() => setShareAttempt(selectedHistory)} />
+          <SkillFingerprint key={selectedHistory.id} readAnswers={loadAnswers(selectedHistory)} snapshot={selectedHistory.scoring_snapshot} completedAt={selectedHistory.completed_at} onShare={() => setShareAttempt(selectedHistory)} />
         </div> : <AssessmentHistory history={a.history} onSelect={setSelectedHistory} />
       ) : a.phase === "finalizing" ? (
         <Centered>
@@ -131,6 +136,7 @@ export default function SelfAssessment() {
             </div>
           )}
           <SkillFingerprint
+            key={a.latest!.id} readAnswers={loadAnswers(a.latest!)}
             snapshot={a.latest!.scoring_snapshot!}
             completedAt={a.latest!.completed_at}
             onRetake={() => { setMode("retake"); a.showIntro(); }}
@@ -146,6 +152,8 @@ export default function SelfAssessment() {
             onStart={() => { setMode('retake'); void a.start(); }}
             starting={a.starting}
             hasDraft={!!a.attemptId}
+            draftVersion={a.assessmentVersion}
+            answered={a.answeredCount}
             minItems={a.minItems}
             maxItems={a.maxItems}
           />

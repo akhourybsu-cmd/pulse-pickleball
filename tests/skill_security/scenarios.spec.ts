@@ -1,3 +1,6 @@
+import { QUESTION_BANK_V4 } from '../../src/lib/skill/questionBankV4';
+import { selectNextV2 } from '../../src/lib/skill/adaptiveV2';
+import { scoreAssessment, type Responses } from '../../src/lib/skill/scoring';
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { randomUUID } from "node:crypto";
 import {
@@ -19,6 +22,35 @@ describe("skill completion authorization (database integration)", () => {
   let h: SkillHarness;
   beforeAll(async () => { h = await SkillHarness.create(); }, 30000);
   afterAll(async () => { await h?.cleanup(); });
+
+  it('saves exact counts on the owner’s draft and completes V4 only once', async () => {
+    const p = await h.createUser('v4');
+    const ins = await p.client.from('skill_assessment_attempts').insert(draftCols(p.id, 4)).select('id').single();
+    expect(ins.error).toBeNull();
+    const attemptId = ins.data!.id;
+    const responses: Responses = {};
+    for (let n = 0; n < 64; n++) {
+      const key = selectNextV2(QUESTION_BANK_V4, responses);
+      if (!key) break;
+      responses[key] = 'count_7';
+    }
+    const save = (response_key: string) => p.client.from('skill_assessment_responses').insert({
+      attempt_id: attemptId, item_key: 'v4_serve_0', response_key, response_value: 0.7,
+    });
+    expect((await save('usually')).error).toBeTruthy();
+    expect((await save('count_7')).error).toBeNull();
+    const res = await invokeComplete(p.client, { attemptId, finalResponses: responses });
+    expect(res.body).toMatchObject({ authoritative: true, idempotent: false });
+    expect((await h.getAttempt(attemptId))?.scoring_snapshot).toEqual(scoreAssessment(QUESTION_BANK_V4, responses));
+    const replay = await invokeComplete(p.client, { attemptId });
+    expect(replay.body?.idempotent).toBe(true);
+    expect(await h.countEvidence(attemptId)).toBe(1);
+    const own = await p.client.from('skill_assessment_responses').select('item_key, response_key').eq('attempt_id', attemptId);
+    expect(own.data).toHaveLength(Object.keys(responses).length);
+    const other = await h.createUser('v4-other');
+    const hidden = await other.client.from('skill_assessment_responses').select('item_key, response_key').eq('attempt_id', attemptId);
+    expect(hidden.data).toEqual([]);
+  });
 
   // 1 -----------------------------------------------------------------------
   it("valid player completion produces the full authoritative result", async () => {

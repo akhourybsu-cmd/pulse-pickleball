@@ -1,10 +1,10 @@
 // Isolated preview storage. No backend, auth tokens, network calls or live data.
-import { QUESTION_BANK_V3 } from '../../../src/lib/skill/questionBankV3';
+import { QUESTION_BANK_V4 } from '../../../src/lib/skill/questionBankV4';
 import { selectNextV2 } from '../../../src/lib/skill/adaptiveV2';
 import { computeAuthoritativeResult } from '../../../supabase/functions/_shared/skill/complete';
 import type { Responses } from '../../../src/lib/skill/scoring';
 import type { ResponseKey } from '../../../src/lib/skill/model';
-import { createGuestAssessment, writeGuestAssessment, GUEST_ASSESSMENT_KEY, LEGACY_GUEST_ASSESSMENT_KEY } from '../../../src/lib/skill/guestAssessment';
+import { createGuestAssessment, writeGuestAssessment, GUEST_ASSESSMENT_KEY, PREVIOUS_GUEST_KEY, LEGACY_GUEST_ASSESSMENT_KEY } from '../../../src/lib/skill/guestAssessment';
 import { computeGuestClaim } from '../../../supabase/functions/_shared/skill/claim';
 type Row = Record<string, unknown>;
 const storageKey = 'pulse-assessment-v2-preview';
@@ -31,24 +31,24 @@ export function signInPreview() {
 }
 export function signOutPreview() { localStorage.removeItem('skill-preview-user'); sessionStorage.removeItem('skill-preview-verified'); previewChallenge = null; for (const fn of authListeners) fn('SIGNED_OUT', null); window.dispatchEvent(new Event('preview-auth')); }
 export function failNextSave() { failSave = true; }
-export function resetPreview() { setPreviewStall('none'); localStorage.removeItem(storageKey); localStorage.removeItem(GUEST_ASSESSMENT_KEY); localStorage.removeItem(LEGACY_GUEST_ASSESSMENT_KEY); localStorage.removeItem('skill-preview-user'); localStorage.removeItem('skill-preview-mfa'); sessionStorage.removeItem('skill-preview-verified'); localStorage.setItem('skill-preview-route', '/skill-assessment'); location.reload(); }
+export function resetPreview() { setPreviewStall('none'); localStorage.removeItem(storageKey); localStorage.removeItem(GUEST_ASSESSMENT_KEY); localStorage.removeItem(PREVIOUS_GUEST_KEY); localStorage.removeItem(LEGACY_GUEST_ASSESSMENT_KEY); localStorage.removeItem('skill-preview-user'); localStorage.removeItem('skill-preview-mfa'); sessionStorage.removeItem('skill-preview-verified'); localStorage.setItem('skill-preview-route', '/skill-assessment'); location.reload(); }
 export function seedGuest() {
   const draft = createGuestAssessment();
-  while (Object.keys(draft.responses).length < 64) { const key = selectNextV2(QUESTION_BANK_V3, draft.responses); if (!key) break; draft.responses[key] = 'usually'; }
+  while (Object.keys(draft.responses).length < 64) { const key = selectNextV2(QUESTION_BANK_V4, draft.responses); if (!key) break; draft.responses[key] = 'count_8'; }
   writeGuestAssessment(localStorage, draft);
   localStorage.setItem('skill-preview-route', '/skill-assessment');
   location.reload();
 }
-export function seedReady() { seedResponses('usually'); }
+export function seedReady() { seedResponses('count_8'); }
 export function seedUnknown() { seedResponses('not_sure'); }
 function seedResponses(answer: ResponseKey) {
   const responses: Responses = {};
   for (let n = 0; n < 64; n++) {
-    const next = selectNextV2(QUESTION_BANK_V3, responses);
+    const next = selectNextV2(QUESTION_BANK_V4, responses);
     if (!next) break;
     responses[next] = answer;
   }
-  write({ skill_assessment_attempts: [{ id: 'preview-draft', player_id: 'preview-player', assessment_version: 3, status: 'in_progress' }],
+  write({ skill_assessment_attempts: [{ id: 'preview-draft', player_id: 'preview-player', assessment_version: 4, status: 'in_progress' }],
     skill_assessment_responses: Object.entries(responses).map(([item_key, response_key]) => ({ attempt_id: 'preview-draft', item_key, response_key })) });
   location.reload();
 }

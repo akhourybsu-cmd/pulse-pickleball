@@ -15,15 +15,15 @@
  * each item's response_key. Everything derived is computed here.
  */
 import {
-  RESPONSE_KEYS,
+  validResponse,
   type ResponseKey,
 } from "./model.ts";
 import { assessmentBank } from './banks.ts';
 import { selectNextV2 } from './adaptiveV2.ts';
 import { scoreAssessment, type ScoringSnapshot } from "./scoring.ts";
 
-export const SUPPORTED_ASSESSMENT_VERSIONS = [1, 2, 3] as const;
-export const SUPPORTED_SCORING_MODEL_VERSIONS = [1, 2, 3] as const;
+export const SUPPORTED_ASSESSMENT_VERSIONS = [1, 2, 3, 4] as const;
+export const SUPPORTED_SCORING_MODEL_VERSIONS = [1, 2, 3, 4] as const;
 
 /** Minimum scored answers before a completion is accepted. */
 export const MIN_RESPONSES_TO_COMPLETE = 20;
@@ -43,8 +43,6 @@ export interface StoredResponse {
 export type CompletionResult =
   | { ok: true; snapshot: ScoringSnapshot; scoringModelVersion: number }
   | { ok: false; code: CompletionErrorCode; message: string };
-
-const RESPONSE_SET = new Set<string>(RESPONSE_KEYS as readonly string[]);
 
 /**
  * Validate + recompute. `responses` are the AUTHORITATIVE rows loaded from
@@ -73,14 +71,14 @@ export function computeAuthoritativeResult(input: {
 
   const resolved: Record<string, ResponseKey> = {};
   for (const r of responses) {
-    if (!RESPONSE_SET.has(r.response_key)) {
+    if (!validResponse(assessmentVersion, r.response_key)) {
       return { ok: false, code: "invalid_response", message: `Invalid response "${r.response_key}" for ${r.item_key}.` };
     }
     if (!activeKeys.has(r.item_key)) {
       // Inactive or mismatched question reference — reject rather than guess.
       return { ok: false, code: "invalid_question_reference", message: `Response references unknown/inactive item "${r.item_key}".` };
     }
-    resolved[r.item_key] = r.response_key as ResponseKey;
+    resolved[r.item_key] = r.response_key;
   }
 
   const scoredCount = Object.values(resolved).filter((k) => k !== "not_sure").length;

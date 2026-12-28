@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { assessmentBank } from '@/lib/skill/banks';
-import { ADAPTIVE_CONFIG_V2, selectNextV2 } from '@/lib/skill/adaptiveV2';
+import { adaptiveConfig, selectNextV2 } from '@/lib/skill/adaptiveV2';
 import { scoreAssessment } from '@/lib/skill/scoring';
-import { RESPONSE_KEYS, type ResponseKey } from '@/lib/skill/model';
-import { browserGuestStorage, clearGuestAssessment, createGuestAssessment, readGuestAssessment, writeGuestAssessment, GUEST_ASSESSMENT_KEY, LEGACY_GUEST_ASSESSMENT_KEY, type GuestAssessment } from '@/lib/skill/guestAssessment';
+import { ASSESSMENT_VERSION, validResponse, type ResponseKey } from '@/lib/skill/model';
+import { browserGuestStorage, clearGuestAssessment, createGuestAssessment, readGuestAssessment, writeGuestAssessment, PREVIOUS_GUEST_KEY, GUEST_ASSESSMENT_KEY, LEGACY_GUEST_ASSESSMENT_KEY, type GuestAssessment } from '@/lib/skill/guestAssessment';
 import { trackAssessmentFunnel } from '@/lib/skill/assessmentFunnel';
 
 export function useGuestSkillAssessment() {
@@ -12,7 +12,7 @@ export function useGuestSkillAssessment() {
   const [durable, setDurable] = useState(true);
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key !== GUEST_ASSESSMENT_KEY && event.key !== LEGACY_GUEST_ASSESSMENT_KEY && event.key !== null) return;
+      if (event.key !== GUEST_ASSESSMENT_KEY && event.key !== PREVIOUS_GUEST_KEY && event.key !== LEGACY_GUEST_ASSESSMENT_KEY && event.key !== null) return;
       const next = readGuestAssessment(browserGuestStorage());
       // An email callback can open a second tab. If it saves first and clears
       // storage, retain this tab's completed report while its own save resolves.
@@ -23,9 +23,9 @@ export function useGuestSkillAssessment() {
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
   }, []);
-  const bank = assessmentBank(draft?.version ?? 3);
+  const bank = assessmentBank(draft?.version ?? ASSESSMENT_VERSION);
   const responses = useMemo(() => draft?.responses ?? {}, [draft]);
-  const nextItemKey = selectNextV2(bank, responses);
+  const nextItemKey = useMemo(() => selectNextV2(bank, responses), [bank, responses]);
   const complete = nextItemKey === null;
   const runningSnapshot = useMemo(() => scoreAssessment(bank, responses), [bank, responses]);
   const canFinalize = complete && !!runningSnapshot.meta.evidence?.sufficient;
@@ -43,7 +43,7 @@ export function useGuestSkillAssessment() {
     setIntro(false);
   };
   const answer = async (key: string, value: ResponseKey) => {
-    if (!draft || draft.completedAt || !bank.some(i => i.itemKey === key) || !RESPONSE_KEYS.includes(value)) return false;
+    if (!draft || draft.completedAt || !bank.some(i => i.itemKey === key) || !validResponse(draft.version, value)) return false;
     const stored = readGuestAssessment(browserGuestStorage());
     // Merge independent answers from another tab; never overwrite its new or
     // completed assessment while a storage event is still waiting to arrive.
@@ -64,9 +64,9 @@ export function useGuestSkillAssessment() {
     return persist({ ...draft, saveRequested: true });
   };
   const clearSaved = (id: string) => clearGuestAssessment(browserGuestStorage(), id);
-  return { draft, durable, bank, assessmentVersion: draft?.version ?? 3, responses, nextItemKey,
+  return { draft, durable, bank, assessmentVersion: draft?.version ?? ASSESSMENT_VERSION, responses, nextItemKey,
     answeredCount: Object.keys(responses).length, complete, canFinalize, runningSnapshot,
     phase: intro || !draft ? 'intro' : draft.completedAt && canFinalize ? 'result' : 'in_progress',
-    minItems: ADAPTIVE_CONFIG_V2.minItems, maxItems: ADAPTIVE_CONFIG_V2.maxItems, saving: false,
+    ...adaptiveConfig(draft && !draft.completedAt ? draft.version : ASSESSMENT_VERSION), saving: false,
     start, answer, finalize, requestSave, clearSaved, showIntro: () => setIntro(true), showResult: () => setIntro(false) };
 }
