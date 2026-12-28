@@ -16,7 +16,7 @@ Each suite creates an in-memory PostgreSQL database with PGlite. It runs the rep
 
 The assessment harness runs the bundled `skill-complete` handler and shared scoring engine. The local adapter supplies a verified test identity and translates the database calls into SQL executed with the caller's role. Transactions share one database connection, so overlapping handler requests exercise idempotency but do not measure multi-connection lock contention.
 
-The layout suite uses headless Chrome on Linux. Set `PULSE_CHROME` to an alternative Chrome-compatible executable if needed. It must support the Chrome DOM dump command.
+The layout suite runs in headless Chrome or Chromium using Playwright Core. CI uses system Chrome. Set `PULSE_CHROME` to a local browser executable if needed. Missing browsers fail the check. The suite intercepts all requests and serves its local build in memory.
 
 ## Optional skill checks on hosted staging
 
