@@ -1,129 +1,189 @@
-/**
- * Slice 2a integration-test harness.
- *
- * This is a scaffold. It intentionally does NOT execute against production.
- * It reads a disposable project's credentials from environment variables and
- * fails fast if they are missing so the suite is skipped rather than run
- * against the wrong database.
- */
-import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
+import { readFileSync, readdirSync } from "node:fs";
+import type { PGlite } from "@electric-sql/pglite";
+import { createRoundRobinDatabase } from "../round-robin/fixtures/database";
+import { leagueActor } from "../helpers/leagueSimulationDatabase";
 
-export interface HarnessEnv {
-  url: string;
-  anonKey: string;
-  organizerEmail: string;
-  organizerPassword: string;
-  participantIds: string[];
+export const organizer = randomUUID();
+export const event = randomUUID();
+export const players = Array.from({ length: 6 }, () => randomUUID());
+export const seats = players.map(() => randomUUID());
+export const guest = randomUUID();
+
+const files = readdirSync("supabase/migrations");
+function migration(prefix: string, from?: string, until?: string) {
+  const name = files.find((file) => file.startsWith(prefix + "_"));
+  if (!name) throw new Error("Missing migration " + prefix);
+  const source = readFileSync("supabase/migrations/" + name, "utf8");
+  const start = from ? source.indexOf(from) : 0;
+  const end = until ? source.indexOf(until, start) : source.length;
+  if (start < 0 || end <= start)
+    throw new Error("Missing migration section " + name);
+  return source.slice(start, end);
 }
 
-export function readEnv(): HarnessEnv | null {
-  const {
-    SUPABASE_URL,
-    SUPABASE_ANON_KEY,
-    TEST_ORGANIZER_EMAIL,
-    TEST_ORGANIZER_PASSWORD,
-    TEST_PARTICIPANT_IDS,
-  } = process.env;
-  if (
-    !SUPABASE_URL ||
-    !SUPABASE_ANON_KEY ||
-    !TEST_ORGANIZER_EMAIL ||
-    !TEST_ORGANIZER_PASSWORD ||
-    !TEST_PARTICIPANT_IDS
-  ) {
-    return null;
+export async function participantDatabase() {
+  const db = await createRoundRobinDatabase();
+  await db.exec(`
+    CREATE TABLE auth.users(id uuid PRIMARY KEY);
+    ALTER TABLE guest_players ADD COLUMN display_name text;
+    ALTER TABLE round_robin_schedule ADD COLUMN original_schedule_id uuid;
+    ALTER TABLE round_robin_players ADD UNIQUE(event_id,player_id), ADD UNIQUE(event_id,guest_player_id);
+    CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$
+      SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+    $$;
+  `);
+  await db.exec(
+    migration(
+      "20260714171355",
+      undefined,
+      "CREATE OR REPLACE FUNCTION public.rr_plan_participant_change"
+    )
+  );
+  await db.exec(
+    migration(
+      "20260714173445",
+      "CREATE FUNCTION public.rr_plan_participant_change",
+      "CREATE FUNCTION public.rr_manage_participant"
+    )
+  );
+  await db.exec(
+    migration(
+      "20260714174112",
+      undefined,
+      "DROP FUNCTION IF EXISTS public.rr_manage_participant"
+    )
+  );
+  // The venue migration updates the installed permission check in place.
+  await db.exec(
+    migration("20260719002414").replace(
+      "(v_event.organizer_id = v_actor)",
+      "public.can_manage_round_robin(p_event_id,v_actor)"
+    )
+  );
+  await db.exec(migration("20261230130000"));
+  return db;
+}
+
+export async function seed(db: PGlite) {
+  await db.exec(
+    "TRUNCATE auth.users,round_robin_events,round_robin_schedule,round_robin_players,round_robin_audit,profiles,guest_players CASCADE"
+  );
+  await db.query("INSERT INTO auth.users VALUES ($1), ($2)", [
+    organizer,
+    players[1],
+  ]);
+  await db.query(
+    "INSERT INTO round_robin_events(id,organizer_id,status,rating_eligible) VALUES ($1,$2,'active',true)",
+    [event, organizer]
+  );
+  await db.query(
+    "INSERT INTO guest_players(id,display_name) VALUES ($1,'Stand-in')",
+    [guest]
+  );
+  for (const [i, id] of seats.entries()) {
+    const isGuest = i === 5;
+    await db.query(
+      "INSERT INTO round_robin_players(id,event_id,player_id,guest_player_id) VALUES ($1,$2,$3,$4)",
+      [id, event, isGuest ? null : players[i], isGuest ? guest : null]
+    );
   }
-  return {
-    url: SUPABASE_URL,
-    anonKey: SUPABASE_ANON_KEY,
-    organizerEmail: TEST_ORGANIZER_EMAIL,
-    organizerPassword: TEST_ORGANIZER_PASSWORD,
-    participantIds: TEST_PARTICIPANT_IDS.split(",").map((s) => s.trim()),
-  };
 }
 
-export async function signedInClient(env: HarnessEnv): Promise<SupabaseClient> {
-  const client = createClient(env.url, env.anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { error } = await client.auth.signInWithPassword({
-    email: env.organizerEmail,
-    password: env.organizerPassword,
-  });
-  if (error) throw new Error(`sign-in failed: ${error.message}`);
-  return client;
+export async function schedule(db: PGlite, round = 1, scored = false) {
+  const id = randomUUID();
+  await db.query(
+    `INSERT INTO round_robin_schedule(id,event_id,round_no,court_no,is_bye,
+    a1_player_id,a2_player_id,b1_player_id,b2_player_id,team1_score,team2_score)
+    VALUES ($1,$2,$3,1,false,$4,$5,$6,$7,$8,$9)`,
+    [
+      id,
+      event,
+      round,
+      ...players.slice(0, 4),
+      scored ? 11 : null,
+      scored ? 7 : null,
+    ]
+  );
+  return id;
 }
 
-export const newRequestId = () => randomUUID();
-
-export interface RpcArgs {
-  p_request_id: string;
-  p_event_id: string;
-  p_player_id: string;
-  p_action: "withdraw" | "injure" | "remove" | "replace" | "restore";
-  p_reason?: string | null;
-  p_expected_version?: number | null;
-  p_regen_mode?: "minimal" | "reoptimize" | "auto";
-  p_preview_only?: boolean;
-  p_substitute?: unknown;
-  p_active_match_resolution?: unknown;
+export function call(
+  db: PGlite,
+  options: {
+    request?: string;
+    actor?: string | null;
+    action?: string;
+    preview?: boolean;
+    participant?: string;
+    version?: number;
+    mode?: string;
+    substitute?: number;
+    gender?: string;
+    resolution?: string;
+    plan?: Record<string, unknown>;
+  } = {}
+) {
+  const {
+    actor = organizer,
+    request = randomUUID(),
+    action = "withdraw",
+    participant = seats[0],
+    preview = false,
+    version = null,
+    mode = "auto",
+    substitute,
+    gender,
+    resolution,
+  } = options;
+  const replacement =
+    substitute == null
+      ? null
+      : {
+          participant_id: seats[substitute],
+          guest: gender ? { display_name: "New sub", gender } : undefined,
+        };
+  return leagueActor(db, actor)<{
+    result: {
+      schedule_version: number;
+      preview: boolean;
+      plan: { code?: string; regen?: { reason: string } };
+    };
+  }>(
+    "SELECT public.rr_manage_participant($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) AS result",
+    [
+      request,
+      event,
+      participant,
+      action,
+      "Fixture",
+      version,
+      mode,
+      preview,
+      replacement,
+      resolution ? { kind: resolution } : null,
+      options.plan ?? null,
+    ]
+  ).then((r) => r.rows[0].result);
 }
 
-export async function callRpc(client: SupabaseClient, args: RpcArgs) {
-  return client.rpc("rr_manage_participant", args as never);
-}
-
-export interface EventSnapshot {
-  version: number;
-  scheduleRowIds: string[];
-  auditIds: string[];
-  ledgerIds: string[];
-  ratingEligible: Record<string, boolean>;
-}
-
-export async function snapshotEvent(
-  client: SupabaseClient,
-  eventId: string,
-): Promise<EventSnapshot> {
-  const [{ data: ev }, { data: sched }, { data: audit }, { data: ledger }, { data: players }] =
-    await Promise.all([
-      client.from("round_robin_events").select("version").eq("id", eventId).single(),
-      client.from("round_robin_schedule").select("id").eq("event_id", eventId),
-      client.from("round_robin_audit").select("id").eq("event_id", eventId),
-      client
-        .from("rr_participant_mutation_requests")
-        .select("request_id")
-        .eq("event_id", eventId),
-      client
-        .from("round_robin_players")
-        .select("player_id, rating_eligible")
-        .eq("event_id", eventId),
-    ]);
-  return {
-    version: (ev as { version: number } | null)?.version ?? -1,
-    scheduleRowIds: (sched ?? []).map((r: { id: string }) => r.id).sort(),
-    auditIds: (audit ?? []).map((r: { id: string }) => r.id).sort(),
-    ledgerIds: (ledger ?? []).map((r: { request_id: string }) => r.request_id).sort(),
-    ratingEligible: Object.fromEntries(
-      (players ?? []).map((p: { player_id: string; rating_eligible: boolean }) => [
-        p.player_id,
-        p.rating_eligible,
-      ]),
-    ),
-  };
-}
-
-export function assertNoWrites(before: EventSnapshot, after: EventSnapshot) {
-  const diffs: string[] = [];
-  if (before.version !== after.version) diffs.push(`version ${before.version} -> ${after.version}`);
-  if (JSON.stringify(before.scheduleRowIds) !== JSON.stringify(after.scheduleRowIds))
-    diffs.push("schedule row set changed");
-  if (JSON.stringify(before.auditIds) !== JSON.stringify(after.auditIds))
-    diffs.push("audit row set changed");
-  if (JSON.stringify(before.ledgerIds) !== JSON.stringify(after.ledgerIds))
-    diffs.push("ledger row set changed");
-  if (JSON.stringify(before.ratingEligible) !== JSON.stringify(after.ratingEligible))
-    diffs.push("rating_eligible changed");
-  if (diffs.length) throw new Error(`expected no writes, but: ${diffs.join("; ")}`);
+// Include complete row values so in-place edits also invalidate a preview.
+export async function snapshot(db: PGlite) {
+  const tables = [
+    "round_robin_events",
+    "round_robin_players",
+    "round_robin_schedule",
+    "round_robin_audit",
+    "rr_participant_mutation_requests",
+  ];
+  return Promise.all(
+    tables.map(
+      async (table) =>
+        (
+          await db.query(
+            `SELECT to_jsonb(t) AS row FROM ${table} t ORDER BY to_jsonb(t)`
+          )
+        ).rows
+    )
+  );
 }
