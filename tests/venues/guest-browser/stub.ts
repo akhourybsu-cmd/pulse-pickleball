@@ -1,3 +1,4 @@
+import type { VenueEmailWorkspace } from '@/lib/venues/email';
 import { useSyncExternalStore } from 'react';
 const listeners = new Set<() => void>();
 let signedIn = false;
@@ -18,6 +19,18 @@ export const community = {
 };
 export const supabase = {
   rpc: (name: string, args?: Record<string, unknown>) => {
+    if (name === 'venue_email_workspace') {
+      const { name: venueName, primary_color, address } = community.venue;
+      const data: VenueEmailWorkspace = {
+        eligible: true,
+        brand: { name: venueName, primary_color, address },
+        test_email: 'manager@example.test',
+        connection: null,
+        deliveries: [],
+        campaigns: [],
+      };
+      return Promise.resolve({ data, error: null });
+    }
     if (name === 'find_group_by_invite_code' || name === 'join_group_by_code') {
       const data = name === 'find_group_by_invite_code' ? [{ ...community, name: 'Rally House Sports', is_expired: args?.p_code === 'EXPIRED' }] : { status: args?.p_code === 'PENDING' ? 'pending' : 'joined', group_id: community.id };
       const result = { data: args?.p_code === 'REVOKED' ? [] : data, error: null };
@@ -44,6 +57,7 @@ export const supabase = {
     mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }), listFactors: async () => ({ data: { all: [], totp: [] }, error: null }) },
   },
   functions: { invoke: async (name?:string) => {
+    if (name === 'venue-email') return { data: null, error: new Error('Email changes are disabled in the venue preview.') };
     if(name==='venue-integrations') {
       const setup=JSON.parse(sessionStorage.getItem('venue-address-preview')!);
       const connected=setup.connection.status==='action_required';
