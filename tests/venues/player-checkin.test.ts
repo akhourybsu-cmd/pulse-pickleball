@@ -14,7 +14,7 @@ const owner = id(1),
   rsvp = id(9),
   otherRsvp = id(10);
 let db: PGlite;
-async function as(
+async function as<T = Record<string, unknown>>(
   user: string,
   sql: string,
   args: unknown[] = [],
@@ -23,7 +23,7 @@ async function as(
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec(`SET ROLE ${role}`);
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -90,7 +90,7 @@ async function context() {
     await as(staff, "SELECT * FROM venue_kiosk_create($1,8)", [venue])
   )[0];
   const own = (
-    await as(player, "SELECT venue_self_checkin_context($1) data", [
+    await as<{ data: { visits: { id: string }[]; visit_token: string } }>(player, "SELECT venue_self_checkin_context($1) data", [
       station.token,
     ])
   )[0].data;
@@ -98,11 +98,11 @@ async function context() {
 }
 it("returns only the signed-in player visits and checks them in idempotently", async () => {
   const { own } = await context();
-  expect(own.visits.map((v: any) => v.id)).toEqual([rsvp]);
+  expect(own.visits.map((v) => v.id)).toEqual([rsvp]);
   await as(player, "SELECT venue_self_checkin($1,$2)", [own.visit_token, rsvp]);
   await as(player, "SELECT venue_self_checkin($1,$2)", [own.visit_token, rsvp]);
   const row = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT checked_in_at,attendance_version FROM group_event_rsvps WHERE id=$1",
       [rsvp]
     )
@@ -182,20 +182,20 @@ it("rejects early check-ins, unverified MFA and expired personal visit links", a
 it("revokes public kiosk access when the station or issuing staff authority is revoked", async () => {
   const { station } = await context();
   const view = (
-    await as("", "SELECT venue_kiosk_view($1) data", [station.token], "anon")
+    await as<{ data: { venue_name: string; visits?: unknown[] } }>("", "SELECT venue_kiosk_view($1) data", [station.token], "anon")
   )[0].data;
   expect(view.venue_name).toBe("Venue");
   expect(view.visits).toBeUndefined();
   await as(staff, "SELECT venue_kiosk_manage($1,$2)", [venue, station.id]);
   await expect(
-    as("", "SELECT venue_kiosk_view($1)", [station.token], "anon")
+    as<{ data: { venue_name: string; visits?: unknown[] } }>("", "SELECT venue_kiosk_view($1)", [station.token], "anon")
   ).rejects.toThrow(/station is closed/);
   const next = (
     await as(staff, "SELECT * FROM venue_kiosk_create($1,8)", [venue])
   )[0];
   await db.exec("UPDATE venue_staff SET is_active=false");
   await expect(
-    as("", "SELECT venue_kiosk_view($1)", [next.token], "anon")
+    as<{ data: { venue_name: string; visits?: unknown[] } }>("", "SELECT venue_kiosk_view($1)", [next.token], "anon")
   ).rejects.toThrow(/station is closed/);
 });
 

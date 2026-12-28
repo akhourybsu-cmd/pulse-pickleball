@@ -1,17 +1,8 @@
+import type { PaymentOrderRow } from "../../supabase/functions/_shared/payment-types";
 import { readFileSync } from 'node:fs';
 import { venueEventDatabase } from "../helpers/venueEventDatabase";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  assertCheckoutMatches,
-  assertPaymentConfiguration,
-  billingMode,
-  MODULE_AMOUNT_CENTS,
-  MODULE_BILLING_TERMS,
-  moduleName,
-  moneyInput,
-  uuid,
-} from "../../supabase/functions/_shared/payment-contracts";
+import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
 const id = (n: number) =>
   `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -22,16 +13,14 @@ const buyer = id(1),
   group = id(5),
   court = id(6),
   secondCourt = id(7);
-const start = "2099-06-08T10:00:00Z",
-  end = "2099-06-08T11:30:00Z";
 const policy = "Cancel at least 24 hours before play for a full refund.";
 let db: PGlite;
 let tomorrow: string, later: string;
-async function asUser(user: string, query: string, args: unknown[] = []) {
+async function asUser<T = Record<string, unknown>>(user: string, query: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return await db.query(query, args);
+    return await db.query<T>(query, args);
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -46,7 +35,7 @@ async function reserve(
   acceptedPolicy = policy
 ) {
   return (
-    await db.query<any>(
+    await db.query<PaymentOrderRow>(
       "SELECT * FROM payment_reserve_court($1,$2,$3,$4,$5,$6,$7,$8,$9)",
       [
         user,
@@ -63,7 +52,7 @@ async function reserve(
   ).rows[0];
 }
 async function apply(
-  order: any,
+  order: PaymentOrderRow,
   status = "paid",
   changes: Record<string, unknown> = {}
 ) {
@@ -80,7 +69,7 @@ async function apply(
     ...changes,
   };
   return (
-    await db.query<any>(
+    await db.query<PaymentOrderRow>(
       "SELECT * FROM payment_apply_result($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
       [
         order.id,
@@ -169,21 +158,21 @@ const doc = () => ({
 });
 async function draft(document = doc()) {
   return (
-    await asUser(
+    await asUser<{ id: string; updated_at: Date }>(
       owner,
       "SELECT * FROM save_venue_event_draft($1,$2,NULL,$3,NULL)",
       [venue, group, JSON.stringify(document)]
     )
-  ).rows[0] as any;
+  ).rows[0];
 }
-async function publish(d: any) {
+async function publish(d: { id: string; updated_at: Date }) {
   return (
     (
       await asUser(owner, "SELECT publish_venue_event_draft($1,$2) ids", [
         d.id,
         d.updated_at,
       ])
-    ).rows[0] as any
+    ).rows[0]
   ).ids as string[];
 }
 async function event(price = 2000) {
@@ -191,7 +180,7 @@ async function event(price = 2000) {
 }
 async function book(e: string, user = buyer, live = true, request = id(90)) {
   return (
-    await db.query<any>(
+    await db.query<PaymentOrderRow>(
       "SELECT * FROM payment_reserve_event($1,$2,$3,2000,$4,$5)",
       [user, e, live, policy, request]
     )
@@ -199,7 +188,7 @@ async function book(e: string, user = buyer, live = true, request = id(90)) {
 }
 async function rsvps(e: string) {
   return (
-    await db.query<any>("SELECT * FROM group_event_rsvps WHERE event_id=$1", [
+    await db.query<Record<string, unknown>>("SELECT * FROM group_event_rsvps WHERE event_id=$1", [
       e,
     ])
   ).rows;
@@ -270,7 +259,7 @@ it("test payments never create registrations and verified expiry releases a hold
   await apply(live, "expired", { intent: null, session: null });
   expect(
     (
-      await db.query<any>("SELECT payment_event_quote($1,$2,true) q", [
+      await db.query<{ q: { spots_left: number } }>("SELECT payment_event_quote($1,$2,true) q", [
         buyer,
         e,
       ])
@@ -281,7 +270,7 @@ it("cancellation preserves history, releases all courts, and queues a late payme
   const e = await event();
   const o = await book(e);
   const before = (
-    await db.query<any>("SELECT * FROM group_events WHERE id=$1", [e])
+    await db.query<Record<string, unknown>>("SELECT * FROM group_events WHERE id=$1", [e])
   ).rows[0];
   await asUser(owner, "SELECT cancel_venue_program($1,$2,$3)", [
     e,
@@ -312,7 +301,7 @@ it("pending or failed refunds keep a place; confirmed refunds release it and nev
   ]);
   async function snap(status: string) {
     const v = (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT payment_begin_refund_sync('acct_venue',true,'pi_valid') v"
       )
     ).rows[0].v;
@@ -336,7 +325,7 @@ it("enforces optimistic edits, price locks, check-in access and abbreviated mana
   const o = await book(e);
   await apply(o);
   const before = (
-    await db.query<any>("SELECT * FROM group_events WHERE id=$1", [e])
+    await db.query<Record<string, unknown>>("SELECT * FROM group_events WHERE id=$1", [e])
   ).rows[0];
   await expect(
     asUser(owner, "SELECT update_venue_program($1,$2,$3,$4)", [
@@ -354,7 +343,7 @@ it("enforces optimistic edits, price locks, check-in access and abbreviated mana
   expect((await rsvps(e))[0].checked_in_at).toBeTruthy();
   const people = (
     await asUser(owner, "SELECT get_venue_event_attendees($1) people", [e])
-  ).rows[0] as any;
+  ).rows[0];
   expect(people.people[0].name).toBe("Alex S.");
   expect(JSON.stringify(people)).not.toContain("Surname");
   await expect(
@@ -383,7 +372,7 @@ it("preserves rental fulfillment and refund behavior alongside paid events", asy
     "refund_pending",
   ]);
   const v = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT payment_begin_refund_sync('acct_venue',true,'pi_valid') v"
     )
   ).rows[0].v;
@@ -452,7 +441,7 @@ it("rejects forged payment links, moved RSVP identities and unsafe capacity chan
   ).rejects.toThrow("Invalid registration payment");
   await book(e, other, true, id(92));
   const current = (
-    await db.query<any>("SELECT * FROM group_events WHERE id=$1", [e])
+    await db.query<Record<string, unknown>>("SELECT * FROM group_events WHERE id=$1", [e])
   ).rows[0];
   await expect(
     asUser(owner, "SELECT update_venue_program($1,$2,$3,$4)", [
@@ -480,7 +469,7 @@ it("edits court allocations atomically and rejects stale management saves", asyn
   const d = await draft({ ...doc(), court_ids: [secondCourt], price_cents: 0 });
   await publish(d);
   const current = (
-    await db.query<any>("SELECT * FROM group_events WHERE id=$1", [e])
+    await db.query<Record<string, unknown>>("SELECT * FROM group_events WHERE id=$1", [e])
   ).rows[0];
   await expect(
     asUser(owner, "SELECT update_venue_program($1,$2,$3,$4)", [
@@ -491,7 +480,7 @@ it("edits court allocations atomically and rejects stale management saves", asyn
     ])
   ).rejects.toMatchObject({ code: "23P01" });
   expect(
-    (await db.query<any>("SELECT title FROM group_events WHERE id=$1", [e]))
+    (await db.query<Record<string, unknown>>("SELECT title FROM group_events WHERE id=$1", [e]))
       .rows[0].title
   ).toBe("Evening clinic");
   await asUser(owner, "SELECT update_venue_program($1,$2,$3,$4)", [
@@ -519,12 +508,12 @@ it("returns a scoped management workspace and keeps payment activation restricte
   await event();
   await draft();
   const workspace = (
-    await asUser(
+    await asUser<{ w: { events: { id: string }[]; drafts: unknown[] } }>(
       owner,
       "SELECT get_venue_event_management($1,now(),now()+interval '180 days') w",
       [group]
     )
-  ).rows[0] as any;
+  ).rows[0];
   expect(workspace.w).toMatchObject({
     is_owner: true,
     accepting_event_payments: true,
@@ -565,7 +554,7 @@ it("applies the required restrictive MFA policy to event drafts", async () => {
   }
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT polpermissive FROM pg_policy WHERE polname='pulse_required_mfa' AND polrelid='venue_event_drafts'::regclass"
       )
     ).rows[0].polpermissive

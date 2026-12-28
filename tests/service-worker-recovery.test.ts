@@ -24,7 +24,10 @@ function worker(
   cached?: ReturnType<typeof response>,
   network = response("application/javascript"),
 ) {
-  const handlers = new Map<string, (event: any) => void>();
+  type WorkerEvent =
+    | { request: { url: string; method: string; mode: string }; respondWith(value: Promise<unknown>): void }
+    | { waitUntil(value: Promise<unknown>): void };
+  const handlers = new Map<string, (event: WorkerEvent) => void>();
   const cache = {
     match: vi.fn().mockResolvedValue(cached),
     delete: vi.fn().mockResolvedValue(true),
@@ -45,7 +48,7 @@ function worker(
   runInNewContext(workerSource, {
     self: {
       location: { origin: "https://pulsepb.com" },
-      addEventListener: (name: string, handler: (event: any) => void) =>
+      addEventListener: (name: string, handler: (event: WorkerEvent) => void) =>
         handlers.set(name, handler),
       clients: { claim: vi.fn() },
     },

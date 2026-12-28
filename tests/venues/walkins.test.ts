@@ -17,7 +17,7 @@ async function as(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<Record<string, unknown>>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -78,7 +78,7 @@ beforeEach(async () => {
     "INSERT INTO venue_payment_settings(venue_id,cancellation_policy) VALUES($1,'Venue policy supplied for testing.')",
     [venue]
   );
-  const day = (await db.query<any>("SELECT (current_date+3)::text AS date"))
+  const day = (await db.query<Record<string, unknown>>("SELECT (current_date+3)::text AS date"))
     .rows[0].date;
   start = day + "T09:30:00Z";
   end = day + "T10:30:00Z";
@@ -145,7 +145,7 @@ it("requires waivers before check-in, then uses attendance versions to prevent l
   const token = (
     await as(staff, "SELECT venue_visit_link($1) token", [customer])
   )[0].token;
-  const doc = (await db.query<any>("SELECT id FROM venue_documents")).rows[0]
+  const doc = (await db.query<Record<string, unknown>>("SELECT id FROM venue_documents")).rows[0]
     .id;
   await db.query("SELECT venue_document_accept($1,$2,$3,true)", [
     token,
@@ -157,7 +157,7 @@ it("requires waivers before check-in, then uses attendance versions to prevent l
     as(staff, "SELECT venue_visit_status($1,'expected',0)", [visit.id])
   ).rejects.toThrow(/changed on another desk/);
   expect(
-    (await db.query<any>("SELECT checked_in_at FROM venue_visits")).rows[0]
+    (await db.query<Record<string, unknown>>("SELECT checked_in_at FROM venue_visits")).rows[0]
       .checked_in_at
   ).toBeTruthy();
 });
@@ -176,7 +176,7 @@ it("allocates a paid walk-in court in the shared calendar and releases it on can
   expect(visit.status).toBe("expected");
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT venue_court_id FROM group_events WHERE venue_visit_id=$1",
         [visit.id]
       )
@@ -201,7 +201,7 @@ it("allocates a paid walk-in court in the shared calendar and releases it on can
     ).rows
   ).toHaveLength(0);
   expect(
-    (await db.query<any>("SELECT status FROM venue_sales")).rows[0].status
+    (await db.query<Record<string, unknown>>("SELECT status FROM venue_sales")).rows[0].status
   ).toBe("paid");
 });
 it("uses half an hour from a court-hour pack for a 30-minute reservation", async () => {
@@ -214,7 +214,7 @@ it("uses half an hour from a court-hour pack for a 30-minute reservation", async
     id(40),
     id(41),
   ]);
-  const pass = (await db.query<any>("SELECT id FROM venue_entitlements"))
+  const pass = (await db.query<Record<string, unknown>>("SELECT id FROM venue_entitlements"))
     .rows[0].id;
   const s = new Date(start);
   s.setUTCHours(12);
@@ -226,7 +226,7 @@ it("uses half an hour from a court-hour pack for a 30-minute reservation", async
   );
   expect(
     Number(
-      (await db.query<any>("SELECT remaining_units FROM venue_entitlements"))
+      (await db.query<Record<string, unknown>>("SELECT remaining_units FROM venue_entitlements"))
         .rows[0].remaining_units
     )
   ).toBe(1.5);

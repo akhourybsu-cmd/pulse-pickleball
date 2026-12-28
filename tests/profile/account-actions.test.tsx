@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ invoke: vi.fn(), signOut: vi.fn(), toast: vi.f
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invoke: mocks.invoke }, auth: { signOut: mocks.signOut } } }));
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: mocks.user, loading: false }) }));
 vi.mock('sonner', () => ({ toast: { error: mocks.toast } }));
-vi.mock('@/components/legal/LegalPageLayout', () => ({ LegalPageLayout: ({ children }: any) => <main>{children}</main> }));
+vi.mock('@/components/legal/LegalPageLayout', () => ({ LegalPageLayout: ({ children }: React.PropsWithChildren) => <main>{children}</main> }));
 import DeleteAccount from '@/pages/DeleteAccount';
 let renderer: ReactTestRenderer;
 const deletion = () => renderer.root.findAllByType('button').find(button => button.children.some(child => typeof child === 'string' && child.includes('Permanently delete my account')))!;

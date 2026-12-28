@@ -23,7 +23,7 @@ async function as(
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec(`SET ROLE ${role}`);
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<Record<string, unknown>>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -164,10 +164,10 @@ it("reminds confirmed players once for each event start and respects opt-out", a
     [venue, "Enter through reception."]
   );
   expect(
-    (await db.query<any>("SELECT venue_process_automations() n")).rows[0].n
+    (await db.query<Record<string, unknown>>("SELECT venue_process_automations() n")).rows[0].n
   ).toBe(2);
   expect(
-    (await db.query<any>("SELECT venue_process_automations() n")).rows[0].n
+    (await db.query<Record<string, unknown>>("SELECT venue_process_automations() n")).rows[0].n
   ).toBe(0);
   await db.query(
     "UPDATE group_events SET start_time=start_time+interval '30 minutes',end_time=end_time+interval '30 minutes' WHERE id=$1",
@@ -178,7 +178,7 @@ it("reminds confirmed players once for each event start and respects opt-out", a
     [other]
   );
   expect(
-    (await db.query<any>("SELECT venue_process_automations() n")).rows[0].n
+    (await db.query<Record<string, unknown>>("SELECT venue_process_automations() n")).rows[0].n
   ).toBe(1);
   await expect(as(owner, "SELECT venue_process_automations()")).rejects.toThrow(
     /permission denied/

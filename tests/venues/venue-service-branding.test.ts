@@ -7,7 +7,7 @@ let db: PGlite, token: string, saleToken: string;
 async function asGuest(sql: string, args: unknown[] = []) {
   await db.exec("SET ROLE anon");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<{ data: { brand: { logo_crop: unknown }; venue_contact: unknown } }>(sql, args)).rows;
   } finally {
     await db.exec("RESET ROLE");
   }
@@ -28,7 +28,7 @@ beforeAll(async () => {
     [id(3), id(2)],
   );
   token = (
-    await db.query<any>(
+    await db.query<{ token: string }>(
       "INSERT INTO venue_visit_links(venue_id,customer_id,created_by) VALUES($1,$2,$3) RETURNING token",
       [id(2), id(3), id(1)],
     )
@@ -45,7 +45,7 @@ beforeAll(async () => {
     id(1),
   ]);
   saleToken = (
-    await db.query<any>(
+    await db.query<{ token: string }>(
       "SELECT (venue_cash_sale($1,$2,1,500,$3,true)).receipt_token token",
       [id(3), id(4), id(5)],
     )

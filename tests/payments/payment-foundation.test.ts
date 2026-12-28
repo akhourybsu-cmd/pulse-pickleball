@@ -1,3 +1,4 @@
+import type { PaymentOrderRow } from "../../supabase/functions/_shared/payment-types";
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -43,7 +44,7 @@ async function reserve(
   acceptedPolicy = policy
 ) {
   return (
-    await db.query<any>(
+    await db.query<PaymentOrderRow>(
       "SELECT * FROM payment_reserve_court($1,$2,$3,$4,$5,$6,$7,$8,$9)",
       [
         user,
@@ -60,7 +61,7 @@ async function reserve(
   ).rows[0];
 }
 async function apply(
-  order: any,
+  order: PaymentOrderRow,
   status = "paid",
   changes: Record<string, unknown> = {}
 ) {
@@ -77,7 +78,7 @@ async function apply(
     ...changes,
   };
   return (
-    await db.query<any>(
+    await db.query<PaymentOrderRow>(
       "SELECT * FROM payment_apply_result($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
       [
         order.id,
@@ -187,9 +188,9 @@ afterAll(async () => {
 
 describe('versioned refund failure recovery', () => {
   const attempt = (status: string, amount = 3000, refundId = 're_original') => ({ id: refundId, amount, status });
-  const begin = async (account = 'acct_venue', live = true) => (await db.query<any>('SELECT payment_begin_refund_sync($1,$2,$3) AS version', [account, live, 'pi_valid'])).rows[0].version;
-  const snapshot = async (attempts: unknown[], version?: number) => (await db.query<any>('SELECT payment_apply_refund_snapshot($1,true,$2,$3,3000,$4,false) AS applied', ['acct_venue','pi_valid',version ?? await begin(),JSON.stringify(attempts)])).rows[0].applied;
-  const saved = async () => (await db.query<any>('SELECT o.*,r.status AS request_status,r.refund_review_only FROM payment_orders o LEFT JOIN payment_cancellation_requests r ON r.order_id=o.id')).rows[0];
+  const begin = async (account = 'acct_venue', live = true) => (await db.query<{ version: number }>('SELECT payment_begin_refund_sync($1,$2,$3) AS version', [account, live, 'pi_valid'])).rows[0].version;
+  const snapshot = async (attempts: unknown[], version?: number) => (await db.query<Record<string, unknown>>('SELECT payment_apply_refund_snapshot($1,true,$2,$3,3000,$4,false) AS applied', ['acct_venue','pi_valid',version ?? await begin(),JSON.stringify(attempts)])).rows[0].applied;
+  const saved = async () => (await db.query<Record<string, unknown>>('SELECT o.*,r.status AS request_status,r.refund_review_only FROM payment_orders o LEFT JOIN payment_cancellation_requests r ON r.order_id=o.id')).rows[0];
   async function cancellation() {
     const order = await reserve(); await apply(order);
     await db.query('SELECT payment_request_cancellation($1,$2,$3)', [order.id,buyer,'Unable to attend.']);
@@ -256,8 +257,8 @@ describe('versioned refund failure recovery', () => {
 describe('independent venue Stripe connections', () => {
   it('saves the same time zone for the calendar and payment quote', async () => {
     await db.query("SELECT payment_save_venue($1,$2,false,$3,'venue@example.com','America/New_York','[]'::jsonb)", [owner, venue, policy]);
-    expect((await db.query<any>('SELECT timezone FROM venues WHERE id=$1', [venue])).rows[0].timezone).toBe('America/New_York');
-    expect((await db.query<any>('SELECT timezone FROM venue_payment_settings WHERE venue_id=$1', [venue])).rows[0].timezone).toBe('America/New_York');
+    expect((await db.query<Record<string, unknown>>('SELECT timezone FROM venues WHERE id=$1', [venue])).rows[0].timezone).toBe('America/New_York');
+    expect((await db.query<Record<string, unknown>>('SELECT timezone FROM venue_payment_settings WHERE venue_id=$1', [venue])).rows[0].timezone).toBe('America/New_York');
   });
   const anotherVenue = id(40);
   async function secondVenue() {
@@ -267,7 +268,7 @@ describe('independent venue Stripe connections', () => {
     await secondVenue();
     await expect(db.query('SELECT payment_link_venue_account($1,$2,true,$3)', [anotherVenue, other, 'acct_venue'])).rejects.toThrow('already belongs');
     await db.query('SELECT payment_link_venue_account($1,$2,true,$3)', [anotherVenue, other, 'acct_independent']);
-    expect((await db.query<any>('SELECT account_id FROM venue_payment_accounts WHERE venue_id=$1', [anotherVenue])).rows[0].account_id).toBe('acct_independent');
+    expect((await db.query<Record<string, unknown>>('SELECT account_id FROM venue_payment_accounts WHERE venue_id=$1', [anotherVenue])).rows[0].account_id).toBe('acct_independent');
   });
   it('cannot replace an existing financial account or inherit it through ownership transfer', async () => {
     await expect(db.query('SELECT payment_link_venue_account($1,$2,true,$3)', [venue, owner, 'acct_replacement'])).rejects.toThrow('cannot be replaced');
@@ -294,7 +295,7 @@ describe('independent venue Stripe connections', () => {
     await db.query('SELECT payment_request_cancellation($1,$2,$3)', [order.id, buyer, 'Please cancel my court booking.']);
     await db.query('UPDATE venues SET owner_id=$1 WHERE id=$2', [other, venue]);
     await expect(db.query('SELECT payment_cancel_reservation($1,$2,$3,$4)', [order.id, other, 'Approved by new owner', 'refund_pending'])).rejects.toThrow('Financial ownership review');
-    expect((await db.query<any>('SELECT status FROM payment_cancellation_requests WHERE order_id=$1', [order.id])).rows[0].status).toBe('requested');
+    expect((await db.query<Record<string, unknown>>('SELECT status FROM payment_cancellation_requests WHERE order_id=$1', [order.id])).rows[0].status).toBe('requested');
   });
   it('keeps OAuth state private and server-written', async () => {
     await db.query('INSERT INTO venue_payment_oauth_states(state_hash,venue_id,owner_id,livemode) VALUES($1,$2,$3,true)', ['a'.repeat(64), venue, owner]);
@@ -323,7 +324,7 @@ describe('approved private venue payment sandbox', () => {
     await expect(connect()).rejects.toThrow('private sample');
     await db.exec('UPDATE private_venue_sandboxes SET test_payments_enabled=true');
     await connect();
-    expect((await db.query<any>('SELECT verification_approved_at FROM venues')).rows[0].verification_approved_at).toBeNull();
+    expect((await db.query<Record<string, unknown>>('SELECT verification_approved_at FROM venues')).rows[0].verification_approved_at).toBeNull();
     for (const live of [true, null]) await expect(db.query("SELECT payment_link_venue_account($1,$2,$3,'acct_venue')", [venue, owner, live])).rejects.toThrow('private sample');
     await expect(db.query("SELECT payment_link_venue_account($1,$2,false,'acct_venue')", [venue, other])).rejects.toThrow('private sample');
   });
@@ -336,7 +337,7 @@ describe('approved private venue payment sandbox', () => {
     await db.query('SELECT payment_request_cancellation($1,$2,$3)', [order.id, owner, 'Testing my sandbox refund']);
     await db.query("SELECT payment_cancel_reservation($1,$2,'Sandbox refund approved','refund_pending')", [order.id, owner]);
     await db.query("SELECT payment_record_charge('acct_venue',false,'pi_valid',3000,false)");
-    expect((await db.query<any>('SELECT status,refunded_cents FROM payment_orders WHERE id=$1', [order.id])).rows[0]).toMatchObject({ status: 'refunded', refunded_cents: 3000 });
+    expect((await db.query<Record<string, unknown>>('SELECT status,refunded_cents FROM payment_orders WHERE id=$1', [order.id])).rows[0]).toMatchObject({ status: 'refunded', refunded_cents: 3000 });
   });
   it('blocks another buyer even if an old membership existed, and blocks live collection settings', async () => {
     await sample(); await connect();
@@ -354,10 +355,10 @@ describe('approved private venue payment sandbox', () => {
   });
   it('records a test subscription without changing the included feature access', async () => {
     await sample();
-    const order = (await db.query<any>("INSERT INTO payment_orders(buyer_id,venue_id,kind,module_key,billing_cadence,description,merchant_name,account_id,livemode,amount_cents,request_key,policy_snapshot) VALUES($1,$2,'venue_module','court_booking','monthly','Test feature','PULSE Pickleball','acct_platform',false,1000,$3,$4) RETURNING *", [owner, venue, id(60), policy])).rows[0];
+    const order = (await db.query<PaymentOrderRow>("INSERT INTO payment_orders(buyer_id,venue_id,kind,module_key,billing_cadence,description,merchant_name,account_id,livemode,amount_cents,request_key,policy_snapshot) VALUES($1,$2,'venue_module','court_booking','monthly','Test feature','PULSE Pickleball','acct_platform',false,1000,$3,$4) RETURNING *", [owner, venue, id(60), policy])).rows[0];
     await apply(order, 'paid', { account: 'acct_platform', subscription: 'sub_private_test', through: later });
-    expect((await db.query<any>('SELECT livemode,status FROM payment_subscriptions')).rows[0]).toMatchObject({ livemode: false, status: 'active' });
-    expect((await db.query<any>('SELECT source,enabled FROM venue_module_access')).rows[0]).toMatchObject({ source: 'existing_venue', enabled: true });
+    expect((await db.query<Record<string, unknown>>('SELECT livemode,status FROM payment_subscriptions')).rows[0]).toMatchObject({ livemode: false, status: 'active' });
+    expect((await db.query<Record<string, unknown>>('SELECT source,enabled FROM venue_module_access')).rows[0]).toMatchObject({ source: 'existing_venue', enabled: true });
     await expect(db.exec('UPDATE payment_subscriptions SET livemode=true')).rejects.toThrow('private sample');
     await expect(db.exec('UPDATE payment_orders SET livemode=true')).rejects.toThrow('private sample');
   });
@@ -398,7 +399,7 @@ describe("ELEVENO free-tier reset", () => {
     const before = (await db.query("SELECT * FROM group_events")).rows;
     await db.exec(migration);
     expect(
-      (await db.query<any>("SELECT * FROM venues WHERE id=$1", [target]))
+      (await db.query<Record<string, unknown>>("SELECT * FROM venues WHERE id=$1", [target]))
         .rows[0]
     ).toMatchObject({
       owner_id: owner,
@@ -407,7 +408,7 @@ describe("ELEVENO free-tier reset", () => {
     });
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT enabled,source FROM venue_module_access WHERE venue_id=$1",
           [target]
         )
@@ -430,7 +431,7 @@ describe("ELEVENO free-tier reset", () => {
     ).toHaveLength(1);
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT enabled FROM venue_module_access WHERE venue_id=$1",
           [venue]
         )
@@ -451,7 +452,7 @@ describe("ELEVENO free-tier reset", () => {
     await db.exec("ROLLBACK");
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT enabled FROM venue_module_access WHERE venue_id=$1",
           [target]
         )
@@ -467,7 +468,7 @@ describe("ELEVENO free-tier reset", () => {
     await db.exec("ROLLBACK");
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT enabled FROM venue_module_access WHERE venue_id=$1",
           [target]
         )
@@ -486,7 +487,7 @@ describe("payment boundary helpers", () => {
     expect(() => assertPaymentConfiguration(() => undefined)).toThrow(
       "not enabled"
     );
-    const values: any = {
+    const values: Record<string, string> = {
       PULSE_PAYMENTS_MODE: "test",
       PULSE_STRIPE_SECRET_KEY: "sk_live_no",
       PULSE_STRIPE_ACCOUNT_ID: "acct_123",
@@ -719,7 +720,7 @@ describe("court checkout and isolation", () => {
     ).rejects.toThrow("belong");
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT hourly_rate FROM venue_courts WHERE id=$1",
           [court]
         )
@@ -754,7 +755,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
         [buyer]
       );
     expect(
-      (await db.query<any>("SELECT additional_league_slots FROM profiles"))
+      (await db.query<Record<string, unknown>>("SELECT additional_league_slots FROM profiles"))
         .rows[0].additional_league_slots
     ).toBe(1);
     await expect(
@@ -792,7 +793,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
     await apply(order);
     expect((await db.query("SELECT * FROM group_events")).rows).toHaveLength(0);
     expect(
-      (await db.query<any>("SELECT status FROM payment_orders")).rows[0].status
+      (await db.query<Record<string, unknown>>("SELECT status FROM payment_orders")).rows[0].status
     ).toBe("paid");
   });
   it("only processor-confirmed expiry releases a hold", async () => {
@@ -827,7 +828,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
       "SELECT payment_record_charge('acct_venue',true,'pi_valid',1000,false)"
     );
     expect(
-      (await db.query<any>("SELECT refunded_cents,status FROM payment_orders"))
+      (await db.query<Record<string, unknown>>("SELECT refunded_cents,status FROM payment_orders"))
         .rows[0]
     ).toMatchObject({ refunded_cents: 3000, status: "refunded" });
   });
@@ -862,7 +863,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
       "Outside cancellation window.",
       "cancel_without_refund",
     ]);
-    const saved = (await db.query<any>("SELECT * FROM payment_orders")).rows[0];
+    const saved = (await db.query<Record<string, unknown>>("SELECT * FROM payment_orders")).rows[0];
     expect(saved.canceled_at).not.toBeNull();
     expect(saved.refunded_cents).toBe(0);
   });
@@ -891,7 +892,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
   it("module test payments grant nothing, while paid live renewals extend access exactly once", async () => {
     async function module(live: boolean) {
       return (
-        await db.query<any>(
+        await db.query<PaymentOrderRow>(
           "INSERT INTO payment_orders(buyer_id,venue_id,kind,module_key,billing_cadence,description,merchant_name,account_id,livemode,amount_cents,request_key) VALUES($1,$2,'venue_module','facility_tools','monthly','Facility tools','PULSE Pickleball','acct_pulse',$3,1000,$4) RETURNING *",
           [owner, venue, live, id(live ? 21 : 20)]
         )
@@ -925,7 +926,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
     }
     expect(
       (
-        await db.query<any>("SELECT status FROM payment_orders WHERE id=$1", [
+        await db.query<Record<string, unknown>>("SELECT status FROM payment_orders WHERE id=$1", [
           liveOrder.id,
         ])
       ).rows[0].status
@@ -956,7 +957,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
     ).toHaveLength(1);
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT enabled FROM venue_module_access WHERE module_key='facility_tools'"
         )
       ).rows[0].enabled
@@ -976,7 +977,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
         [venue, source, enabled, expires]
       );
       const order = (
-        await db.query<any>(
+        await db.query<PaymentOrderRow>(
           "INSERT INTO payment_orders(buyer_id,venue_id,kind,module_key,billing_cadence,description,merchant_name,account_id,livemode,amount_cents,request_key) VALUES($1,$2,'venue_module','facility_tools','monthly','Facility tools','PULSE','acct_pulse',true,1000,$3) RETURNING *",
           [owner, venue, id(25)]
         )
@@ -988,7 +989,7 @@ describe("verified fulfillment, refunds and subscriptions", () => {
         through,
       });
       const grant = (
-        await db.query<any>(
+        await db.query<{ expires_at: Date; enabled: boolean; source: string }>(
           "SELECT * FROM venue_module_access WHERE venue_id=$1 AND module_key='facility_tools'",
           [venue]
         )

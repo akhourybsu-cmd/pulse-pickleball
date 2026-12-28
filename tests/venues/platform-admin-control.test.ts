@@ -5,11 +5,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 const uid = (n: number) => `a0000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const admin=uid(1), owner=uid(2), former=uid(3), venue=uid(10), otherVenue=uid(11), group=uid(20);
 let db: PGlite;
-async function asUser(user: string | null, sql: string, args: unknown[] = []) {
-  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[user ?? '']); await db.exec('SET ROLE authenticated');
-  try { return await db.query(sql,args); } finally { await db.exec('RESET ROLE'); }
+async function asUser<T = Record<string, unknown>>(user: string | null, sql: string, args: unknown[] = []) {
+  await db.query<Record<string, unknown>>("SELECT set_config('request.jwt.claim.sub',$1,false)",[user ?? '']); await db.exec('SET ROLE authenticated');
+  try { return await db.query<T>(sql,args); } finally { await db.exec('RESET ROLE'); }
 }
-const snapshot = async () => (await db.query('SELECT platform_venue_access_snapshot($1) AS value',[venue])).rows[0].value;
+const snapshot = async () => (await db.query<{ value: { module_key: string; source: string }[] }>('SELECT platform_venue_access_snapshot($1) AS value',[venue])).rows[0].value;
 const grant = async (modules: string[] = ['court_booking'], user = admin, expires: string | null = null, expected?: unknown, note = 'Complimentary feature approved for onboarding support.') =>
   asUser(user,'SELECT platform_set_venue_access($1,$2,$3,$4,$5) AS value',[venue,modules,expires,note,expected ?? await snapshot()]);
 const details={name:'Another Venue',address:'100 Court Street',city:'Boston',state:'MA',description:'Test',website:'https://venue.example.com',contact_name:'Owner',contact_email:'owner@example.com',contact_phone:'555-555-5555',evidence:'Business records demonstrate my authority to represent this venue.',authorized:true,visibility:'public',join_method:'open'};
@@ -73,7 +73,7 @@ describe('sole platform administrator', () => {
       for (const table of ['venues','venue_module_access','venue_staff','group_members','private_venue_sandboxes','venue_payment_settings','venue_payment_accounts','payment_orders','payment_subscriptions']) await isolated.exec('CREATE TABLE '+table+'(id uuid)');
       await expect(isolated.exec(readFileSync('supabase/migrations/20260922100000_platform_admin_venue_control.sql','utf8'))).rejects.toThrow('exactly one confirmed');
       await isolated.exec('ROLLBACK');
-      expect((await isolated.query("SELECT to_regclass('public.platform_admin_identity') AS relation")).rows[0].relation).toBeNull();
+      expect((await isolated.query<{ relation: string | null }>("SELECT to_regclass('public.platform_admin_identity') AS relation")).rows[0].relation).toBeNull();
     } finally { await isolated.close(); }
   });
   it('binds access to the account UUID, not a mutable email address',async () => {
@@ -82,8 +82,8 @@ describe('sole platform administrator', () => {
     finally { await db.query("UPDATE auth.users SET email='akhourybsu@gmail.com' WHERE id=$1",[admin]); }
   });
   it('keeps the requested account as the only admin and preserves other ordinary roles',async () => {
-    expect((await db.query("SELECT user_id FROM user_roles WHERE role='admin'")).rows).toEqual([{user_id:admin}]);
-    expect((await db.query("SELECT user_id FROM user_roles WHERE role='user'")).rows).toEqual([{user_id:former}]);
+    expect((await db.query<Record<string, unknown>>("SELECT user_id FROM user_roles WHERE role='admin'")).rows).toEqual([{user_id:admin}]);
+    expect((await db.query<Record<string, unknown>>("SELECT user_id FROM user_roles WHERE role='user'")).rows).toEqual([{user_id:former}]);
     expect((await asUser(admin,'SELECT is_platform_superadmin() AS allowed')).rows[0].allowed).toBe(true);
     expect((await asUser(former,'SELECT is_platform_superadmin() AS allowed')).rows[0].allowed).toBe(false);
   });
@@ -103,7 +103,7 @@ describe('sole platform administrator', () => {
     await grant(); expect((await asUser(owner,'SELECT * FROM platform_admin_audit')).rows).toHaveLength(0);
     await expect(asUser(admin,"UPDATE platform_admin_audit SET note='changed'")).rejects.toThrow('permission denied');
     for (const sig of ['platform_admin_overview()','platform_admin_venues(text,text,integer)','platform_set_venue_access(uuid,text[],timestamp with time zone,text,jsonb)'])
-      expect((await db.query("SELECT has_function_privilege('anon',$1,'EXECUTE') AS allowed",[sig])).rows[0].allowed).toBe(false);
+      expect((await db.query<Record<string, unknown>>("SELECT has_function_privilege('anon',$1,'EXECUTE') AS allowed",[sig])).rows[0].allowed).toBe(false);
   });
 });
 
@@ -111,17 +111,17 @@ describe('venue platform controls', () => {
   it('grants both features atomically, records a reason and notifies the owner without a charge',async () => {
     await grant(['court_booking','facility_tools']);
     expect((await snapshot()) as unknown[]).toHaveLength(2);
-    expect((await db.query('SELECT * FROM payment_orders')).rows).toHaveLength(0);
-    expect((await db.query('SELECT * FROM platform_admin_audit')).rows[0]).toMatchObject({actor_id:admin,venue_id:venue,action:'venue_access_changed'});
-    expect((await db.query('SELECT * FROM notifications')).rows[0]).toMatchObject({recipient:owner});
-    expect((await db.query('SELECT owner_id FROM venues WHERE id=$1',[venue])).rows[0].owner_id).toBe(owner);
+    expect((await db.query<Record<string, unknown>>('SELECT * FROM payment_orders')).rows).toHaveLength(0);
+    expect((await db.query<Record<string, unknown>>('SELECT * FROM platform_admin_audit')).rows[0]).toMatchObject({actor_id:admin,venue_id:venue,action:'venue_access_changed'});
+    expect((await db.query<Record<string, unknown>>('SELECT * FROM notifications')).rows[0]).toMatchObject({recipient:owner});
+    expect((await db.query<Record<string, unknown>>('SELECT owner_id FROM venues WHERE id=$1',[venue])).rows[0].owner_id).toBe(owner);
   });
   it('reverts to free without deleting venue content or changing another venue',async () => {
     await grant(); await db.query("INSERT INTO group_events(group_id,title) VALUES($1,'Existing event')",[group]); await grant([]);
-    expect((await db.query("SELECT venue_has_module($1,'court_booking') AS allowed",[venue])).rows[0].allowed).toBe(false);
-    expect((await db.query('SELECT * FROM group_events')).rows).toHaveLength(1);
-    expect((await db.query('SELECT * FROM venue_staff')).rows).toHaveLength(1);
-    expect((await db.query('SELECT * FROM venue_module_access WHERE venue_id=$1',[otherVenue])).rows).toHaveLength(0);
+    expect((await db.query<Record<string, unknown>>("SELECT venue_has_module($1,'court_booking') AS allowed",[venue])).rows[0].allowed).toBe(false);
+    expect((await db.query<Record<string, unknown>>('SELECT * FROM group_events')).rows).toHaveLength(1);
+    expect((await db.query<Record<string, unknown>>('SELECT * FROM venue_staff')).rows).toHaveLength(1);
+    expect((await db.query<Record<string, unknown>>('SELECT * FROM venue_module_access WHERE venue_id=$1',[otherVenue])).rows).toHaveLength(0);
   });
   it('blocks stale decisions, invalid modules, oversized notes and past expiries',async () => {
     const old=await snapshot(); await grant();
@@ -141,7 +141,7 @@ describe('venue platform controls', () => {
     await db.query("INSERT INTO venue_module_access VALUES($1,'court_booking','subscription',true,now()+interval '1 month',now())",[venue]);
     await expect(grant([])).rejects.toThrow('Subscription-managed');
     await grant(['court_booking','facility_tools']);
-    expect((await snapshot() as any[]).find(r=>r.module_key==='court_booking').source).toBe('subscription');
+    expect((await snapshot()).find(r=>r.module_key==='court_booking').source).toBe('subscription');
     await grant(['court_booking']);
     await db.query("INSERT INTO payment_orders(venue_id,module_key,kind,livemode,status) VALUES($1,'facility_tools','venue_module',true,'pending')",[venue]);
     await expect(grant(['court_booking','facility_tools'])).rejects.toThrow('checkout');
@@ -151,7 +151,7 @@ describe('venue platform controls', () => {
     await expect(db.query("INSERT INTO payment_orders(venue_id,module_key,kind,livemode,status) VALUES($1,'court_booking','venue_module',true,'pending')",[venue])).rejects.toThrow('already has access');
     await db.query("INSERT INTO payment_subscriptions VALUES($1,'facility_tools',true,'canceled',now()+interval '2 days')",[venue]);
     await expect(grant(['court_booking','facility_tools'])).rejects.toThrow('subscription');
-    expect((await snapshot() as any[])).toHaveLength(1);
+    expect((await snapshot())).toHaveLength(1);
   });
   it('protects pending player checkout from a downgrade and blocks new rentals after access is removed',async () => {
     await grant();
@@ -164,31 +164,31 @@ describe('venue platform controls', () => {
   it('uses recorded expiry, keeps free community features and rejects silent partial changes',async () => {
     await grant(['court_booking'],admin,'2099-01-01T12:00:00Z');
     await db.query("UPDATE venue_module_access SET expires_at=now()-interval '1 second' WHERE venue_id=$1",[venue]);
-    expect((await db.query("SELECT venue_has_module($1,'court_booking') AS allowed",[venue])).rows[0].allowed).toBe(false);
+    expect((await db.query<Record<string, unknown>>("SELECT venue_has_module($1,'court_booking') AS allowed",[venue])).rows[0].allowed).toBe(false);
     await db.query("INSERT INTO venue_module_access VALUES($1,'facility_tools','subscription',true,NULL,now())",[venue]);
     await expect(grant(['court_booking'])).rejects.toThrow('Subscription-managed');
-    expect((await db.query("SELECT venue_has_module($1,'court_booking') AS allowed",[venue])).rows[0].allowed).toBe(false);
+    expect((await db.query<Record<string, unknown>>("SELECT venue_has_module($1,'court_booking') AS allowed",[venue])).rows[0].allowed).toBe(false);
   });
   it('provides accurate searchable/filterable directory and excludes samples from production counts',async () => {
     await grant();
-    const list=(await asUser(admin,"SELECT platform_admin_venues('owner@example.com','upgraded',0) AS value")).rows[0].value as any;
+    const list=(await asUser<{ value: { total: number; rows: unknown[] } }>(admin,"SELECT platform_admin_venues('owner@example.com','upgraded',0) AS value")).rows[0].value;
     expect(list.total).toBe(1); expect(list.rows[0]).toMatchObject({name:'Verified Palace',booking:true,facility:false,owner_email:'owner@example.com'});
     await db.query('INSERT INTO private_venue_sandboxes VALUES($1,$2,$3)',[venue,group,owner]);
-    const overview=(await asUser(admin,'SELECT platform_admin_overview() AS value')).rows[0].value as any;
+    const overview=(await asUser(admin,'SELECT platform_admin_overview() AS value')).rows[0].value;
     expect(overview).toMatchObject({venues:1,unverified_venues:1,account_email:'akhourybsu@gmail.com'});
-    const hiddenSamples=(await asUser(admin,"SELECT platform_admin_venues('','samples',0) AS value")).rows[0].value as any;
+    const hiddenSamples=(await asUser<{ value: { total: number; rows: unknown[] } }>(admin,"SELECT platform_admin_venues('','samples',0) AS value")).rows[0].value;
     expect(hiddenSamples.total).toBe(0);
     await db.query('UPDATE private_venue_sandboxes SET owner_id=$1',[admin]);
-    const samples=(await asUser(admin,"SELECT platform_admin_venues('','samples',0) AS value")).rows[0].value as any;
+    const samples=(await asUser<{ value: { total: number; rows: unknown[] } }>(admin,"SELECT platform_admin_venues('','samples',0) AS value")).rows[0].value;
     expect(samples.total).toBe(1);
   });
   it('records transparent sole-admin self-review while retaining validation and stale-review guards',async () => {
     const req=(await asUser(admin,'SELECT submit_venue_application($1) AS id',[details])).rows[0].id;
     await expect(asUser(admin,"SELECT review_venue_application($1,'approved',$2,false)",[req,'Business authority documented with registration records.'])).rejects.toThrow('Confirm');
     await asUser(admin,"SELECT review_venue_application($1,'approved',$2,true)",[req,'Business authority documented with registration records.']);
-    const history=(await db.query("SELECT details FROM venue_application_history WHERE action='approved'")).rows[0].details as any;
+    const history=(await db.query<{ details: { superadmin_self_review: boolean } }>("SELECT details FROM venue_application_history WHERE action='approved'")).rows[0].details;
     expect(history.superadmin_self_review).toBe(true);
-    expect((await db.query("SELECT * FROM platform_admin_audit WHERE action='venue_request_approved'")).rows).toHaveLength(1);
+    expect((await db.query<Record<string, unknown>>("SELECT * FROM platform_admin_audit WHERE action='venue_request_approved'")).rows).toHaveLength(1);
     await expect(asUser(admin,"SELECT review_venue_application($1,'approved',$2,true)",[req,'Business authority documented with registration records.'])).rejects.toThrow('no longer');
   });
 });
@@ -197,7 +197,7 @@ describe('streamlined superadmin verification',()=>{
  const verify=(user:string|null=admin,expected=owner,note='',confirmed=true)=>asUser(user,'SELECT platform_verify_venue($1,$2,$3,$4) AS value',[otherVenue,expected,note,confirmed]);
  it('allows blank feature notes and generates an honest audit summary',async()=>{
   await grant(['court_booking'],admin,null,undefined,'  ');
-  expect((await db.query("SELECT note FROM platform_admin_audit WHERE action='venue_access_changed'")).rows[0].note).toContain('platform superadmin');
+  expect((await db.query<Record<string, unknown>>("SELECT note FROM platform_admin_audit WHERE action='venue_access_changed'")).rows[0].note).toContain('platform superadmin');
  });
  it('verifies the existing owner without application fields, preserving venue settings and billing',async()=>{
   await db.query("UPDATE venues SET address=NULL,state=NULL,is_published=false WHERE id=$1",[otherVenue]);
@@ -205,17 +205,17 @@ describe('streamlined superadmin verification',()=>{
   await db.query("INSERT INTO groups(name,type,venue_id,created_by) VALUES('Free Club','venue_official',$1,$2)",[otherVenue,owner]);
   await db.query('UPDATE venues SET verification_approved_at=NULL,verification_approved_by=NULL WHERE id=$1',[otherVenue]);
   await verify();
-  const v=(await db.query('SELECT * FROM venues WHERE id=$1',[otherVenue])).rows[0];
+  const v=(await db.query<Record<string, unknown>>('SELECT * FROM venues WHERE id=$1',[otherVenue])).rows[0];
   expect(v).toMatchObject({owner_id:owner,address:null,state:null,is_published:false,verification_approved_by:admin});
   expect(v.verification_approved_at).toBeTruthy();
-  expect((await db.query('SELECT is_venue_verified FROM groups WHERE venue_id=$1',[otherVenue])).rows[0].is_venue_verified).toBe(true);
-  expect((await db.query('SELECT * FROM venue_applications')).rows).toHaveLength(0);
-  expect((await db.query('SELECT * FROM venue_module_access')).rows).toHaveLength(0);
-  expect((await db.query('SELECT * FROM payment_orders')).rows).toHaveLength(0);
-  const audit=(await db.query("SELECT * FROM platform_admin_audit WHERE action='venue_ownership_verified'")).rows[0];
+  expect((await db.query<Record<string, unknown>>('SELECT is_venue_verified FROM groups WHERE venue_id=$1',[otherVenue])).rows[0].is_venue_verified).toBe(true);
+  expect((await db.query<Record<string, unknown>>('SELECT * FROM venue_applications')).rows).toHaveLength(0);
+  expect((await db.query<Record<string, unknown>>('SELECT * FROM venue_module_access')).rows).toHaveLength(0);
+  expect((await db.query<Record<string, unknown>>('SELECT * FROM payment_orders')).rows).toHaveLength(0);
+  const audit=(await db.query<Record<string, unknown>>("SELECT * FROM platform_admin_audit WHERE action='venue_ownership_verified'")).rows[0];
   expect(audit).toMatchObject({actor_id:admin,venue_id:otherVenue});
   expect(audit.after_state).toMatchObject({owner_id:owner,source:'direct_superadmin_review',self_review:false});
-  await verify();expect((await db.query('SELECT * FROM platform_admin_audit')).rows).toHaveLength(1);
+  await verify();expect((await db.query<Record<string, unknown>>('SELECT * FROM platform_admin_audit')).rows).toHaveLength(1);
  });
  it('denies non-superadmins, missing confirmation, stale owners, sample venues and insufficient MFA',async()=>{
   for(const user of [owner,former,null])await expect(verify(user)).rejects.toThrow('superadmin');
@@ -225,21 +225,21 @@ describe('streamlined superadmin verification',()=>{
   await db.exec("SELECT set_config('test.mfa','no',false)");await expect(verify()).rejects.toThrow('superadmin');
   await db.exec("SELECT set_config('test.mfa','yes',false)");
   await db.query('INSERT INTO private_venue_sandboxes VALUES($1,NULL,$2)',[otherVenue,owner]);await expect(verify()).rejects.toThrow('samples');
-  expect((await db.query('SELECT * FROM platform_admin_audit')).rows).toHaveLength(0);
-  expect((await db.query("SELECT has_function_privilege('anon','platform_verify_venue(uuid,uuid,text,boolean)','EXECUTE') AS allowed")).rows[0].allowed).toBe(false);
+  expect((await db.query<Record<string, unknown>>('SELECT * FROM platform_admin_audit')).rows).toHaveLength(0);
+  expect((await db.query<Record<string, unknown>>("SELECT has_function_privilege('anon','platform_verify_venue(uuid,uuid,text,boolean)','EXECUTE') AS allowed")).rows[0].allowed).toBe(false);
  });
  it('approves an existing needs-info request without making the owner refill the application',async()=>{
   const req=(await asUser(owner,'SELECT submit_venue_application($1,NULL,$2) AS id',[details,otherVenue])).rows[0].id;
   await asUser(admin,"SELECT review_venue_application($1,'needs_info','Website?',false)",[req]);
   await verify();
-  expect((await db.query('SELECT status FROM venue_applications WHERE id=$1',[req])).rows[0].status).toBe('approved');
-  expect((await db.query("SELECT * FROM platform_admin_audit WHERE action='venue_request_approved'")).rows).toHaveLength(1);
+  expect((await db.query<Record<string, unknown>>('SELECT status FROM venue_applications WHERE id=$1',[req])).rows[0].status).toBe('approved');
+  expect((await db.query<Record<string, unknown>>("SELECT * FROM platform_admin_audit WHERE action='venue_request_approved'")).rows).toHaveLength(1);
  });
  it('accepts optional approval notes while still requiring useful instructions for returned requests',async()=>{
   const req=(await asUser(owner,'SELECT submit_venue_application($1) AS id',[details])).rows[0].id;
   await expect(asUser(admin,"SELECT review_venue_application($1,'needs_info','',false)",[req])).rejects.toThrow('Tell the applicant');
   await expect(asUser(admin,"SELECT review_venue_application($1,'rejected','',false)",[req])).rejects.toThrow('Tell the applicant');
   await asUser(admin,"SELECT review_venue_application($1,'approved','',true)",[req]);
-  expect((await db.query('SELECT review_note FROM venue_applications WHERE id=$1',[req])).rows[0].review_note).toBe('Approved by the platform superadmin.');
+  expect((await db.query<Record<string, unknown>>('SELECT review_note FROM venue_applications WHERE id=$1',[req])).rows[0].review_note).toBe('Approved by the platform superadmin.');
  });
 });

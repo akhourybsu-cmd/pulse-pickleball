@@ -4,9 +4,9 @@ import { VenuePaymentsPanel } from '@/components/venue/VenuePaymentsPanel';
 import { emptyPaymentDraft, paymentDraftFrom, paymentDraftReducer } from '@/lib/venues/paymentDraft';
 
 const state = vi.hoisted(() => ({
-  data: {} as any,
-  requests: { data: { requests: [] }, isPending: false, isError: false, isFetching: false } as any,
-  draft: null as any,
+  data: {} as import("@/lib/venues/paymentReadiness").VenuePaymentSetup,
+  requests: { data: { requests: [] as Record<string, unknown>[] }, isPending: false, isError: false, isFetching: false },
+  draft: null as typeof emptyPaymentDraft | null,
   buttons: [] as { label: string; disabled?: boolean; click?: () => unknown }[],
   keys: [] as unknown[][],
   api: vi.fn(), success: vi.fn(), error: vi.fn(), refetch: vi.fn(),
@@ -14,7 +14,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: { id: 'viewer' } }) }));
 vi.mock('@/components/venue/VenueStripeReturn', () => ({ VenueStripeReturn: () => null }));
 vi.mock('@/components/venue/VenueAddonCheckout', () => ({ VenueAddonCheckout: () => <div>Test subscription checkout</div> }));
-vi.mock('react-router-dom', () => ({ Link: ({ to, children }: any) => <a href={to}>{children}</a> }));
+vi.mock('react-router-dom', () => ({ Link: ({ to, children }: React.ComponentProps<"a"> & { to: string }) => <a href={to}>{children}</a> }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (query: { queryKey: unknown[] }) => {
     state.keys.push(query.queryKey);
@@ -25,12 +25,12 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>();
   const { paymentDraftReducer } = await import('@/lib/venues/paymentDraft');
-  return { ...actual, useReducer: (reducer: any, ...args: any[]) => reducer === paymentDraftReducer ? [state.draft, vi.fn()] : (actual.useReducer as any)(reducer, ...args) };
+  return { ...actual, useReducer: (...args: Parameters<typeof actual.useReducer>) => args[0] === paymentDraftReducer ? [state.draft, vi.fn()] : actual.useReducer(...args) };
 });
 vi.mock('@/components/ui/button', async importOriginal => {
   const actual = await importOriginal<typeof import('@/components/ui/button')>();
   const { Children, createElement } = await import('react');
-  return { ...actual, Button: (props: any) => {
+  return { ...actual, Button: (props: React.PropsWithChildren<{ disabled?: boolean; onClick?: () => unknown }>) => {
     state.buttons.push({ label: Children.toArray(props.children).filter(child => typeof child === 'string').join('').trim(), disabled: props.disabled, click: props.onClick });
     return createElement(actual.Button, props);
   } };
@@ -41,9 +41,9 @@ vi.mock('@/lib/payments', () => ({ paymentApi: state.api, openStripe: vi.fn(), f
 const render = () => renderToStaticMarkup(<VenuePaymentsPanel venueId="venue" />);
 beforeEach(() => {
   vi.clearAllMocks(); state.buttons = []; state.keys = [];
-  state.data = { mode: 'live', venue: { name: 'Pickleball Palace', verification_approved_at: '2026-09-09' }, courts: [{ id: 'c1', name: 'Championship court with a long name', hourly_rate: 25, is_active: false }], account: { charges_enabled: true, payouts_enabled: true }, settings: { cancellation_policy: 'Cancel at least 24 hours before your reservation for a full refund.', support_email: 'support@palace.example', timezone: 'America/New_York', tax_inclusive_acknowledged: true, accepting_payments: false } };
+  state.data = { mode: 'live', venue: { name: 'Pickleball Palace', verification_approved_at: '2026-09-09' }, courts: [{ id: 'c1', name: 'Championship court with a long name', hourly_rate: 25, is_active: false }], account: { account_id: 'acct_venue', charges_enabled: true, payouts_enabled: true }, settings: { cancellation_policy: 'Cancel at least 24 hours before your reservation for a full refund.', support_email: 'support@palace.example', timezone: 'America/New_York', tax_inclusive_acknowledged: true, accepting_payments: false } };
   state.requests = { data: { requests: [] }, isPending: false, isError: false, isFetching: false };
-  state.data.ready = true; state.data.booking_enabled = true; state.data.account.card_payments_active = true; state.data.account.account_id = 'acct_venue';
+  state.data.ready = true; state.data.booking_enabled = true; state.data.account.card_payments_active = true;
   state.draft = paymentDraftReducer(emptyPaymentDraft, { type: 'receive', scope: 'venue:viewer', value: paymentDraftFrom(state.data) });
   state.refetch.mockResolvedValue({ isError: false });
 });

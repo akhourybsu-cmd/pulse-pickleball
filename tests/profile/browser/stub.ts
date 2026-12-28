@@ -1,5 +1,5 @@
 const params = new URLSearchParams(window.location.search);
-const profile: Record<string, any> = {
+const profile: Record<string, unknown> = {
   first_name: "Alex",
   last_name: "Player",
   name_locked: true,
@@ -61,8 +61,8 @@ export const usePushSubscription = () => ({
   disable: async () => false,
   refresh: async () => {},
 });
-let privacy = { dm_privacy: "friends" };
-const preferences: any[] = [];
+let privacy: Record<string, unknown> = { dm_privacy: "friends" };
+const preferences: Record<string, unknown>[] = [];
 export const supabase = {
   auth: {
     getUser: async () => ({
@@ -79,19 +79,19 @@ export const supabase = {
   },
   functions: { invoke: async () => ({ data: { ok: true }, error: null }) },
   from: (table: string) => {
-    let patch: any,
+    let patch: Record<string, unknown>,
       single = false;
-    const b: any = {
+    const b = {
       select: () => b,
       eq: () => b,
       in: () => b,
       order: () => b,
       abortSignal: () => b,
-      update: (value: any) => {
+      update: (value: Record<string, unknown>) => {
         patch = value;
         return b;
       },
-      upsert: (value: any) => {
+      upsert: (value: Record<string, unknown>) => {
         patch = value;
         return b;
       },
@@ -103,7 +103,7 @@ export const supabase = {
         single = true;
         return b;
       },
-      then: (resolve: any, reject: any) =>
+      then: (resolve: (result: unknown) => unknown, reject: (error: unknown) => unknown) =>
         Promise.resolve()
           .then(() => {
             if (table === "profiles") {

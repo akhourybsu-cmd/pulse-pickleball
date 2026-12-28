@@ -23,20 +23,20 @@ vi.mock("@/lib/venues/programAvailability", () => ({
 }));
 // Exercise the real steps and handlers; native equivalents replace portal-only controls.
 vi.mock("@/components/ui/select", () => ({
-  Select: ({ value, onValueChange, children }: any) => (
+  Select: ({ value, onValueChange, children }: React.PropsWithChildren<{ value: string; onValueChange(value: string): void }>) => (
     <select value={value} onChange={(e) => onValueChange(e.target.value)}>
       {children}
     </select>
   ),
-  SelectContent: ({ children }: any) => <>{children}</>,
+  SelectContent: ({ children }: React.PropsWithChildren) => <>{children}</>,
   SelectTrigger: () => null,
   SelectValue: () => null,
-  SelectItem: ({ value, children }: any) => (
+  SelectItem: ({ value, children }: React.PropsWithChildren<{ value: string }>) => (
     <option value={value}>{children}</option>
   ),
 }));
 vi.mock("@/components/ui/switch", () => ({
-  Switch: ({ checked, onCheckedChange, ...props }: any) => (
+  Switch: ({ checked, onCheckedChange, ...props }: React.ComponentProps<"button"> & { checked: boolean; onCheckedChange(value: boolean): void }) => (
     <button
       {...props}
       role="switch"
@@ -79,9 +79,7 @@ const change = (key: string, value: string) => {
 };
 const select = (index: number, value: string) =>
   act(() =>
-    view.root
-      .findAllByType("select")
-      [index].props.onChange({ target: { value } })
+    view.root.findAllByType("select")[index].props.onChange({ target: { value } })
   );
 const start = async (
   type = "Open PlayDrop-in games with a player rotation"

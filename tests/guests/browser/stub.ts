@@ -9,7 +9,7 @@ const profiles = [{ id: 'p-jamie', full_name: 'Jamie Chen', display_name: 'Jamie
 export const useFriends = () => ({ friends: profiles.map(profile => ({ profile })), loading: false });
 export const useGroupMembers = () => ({ members: profiles.map(profile => ({ profile })), loading: false });
 export const useRecentCoPlayers = () => ({ data: profiles, isLoading: false });
-type Row = Record<string, any>;
+type Row = Record<string, unknown>;
 const guests: Row[] = [
   { id: 'guest-alex', display_name: 'Alex Rivera', created_by: 'owner', gender: 'female', email: 'alex@example.test' },
   { id: 'guest-jordan', display_name: 'Jordan Brooks', created_by: 'owner', gender: 'male' },
@@ -31,17 +31,17 @@ function from(table: string) {
     if (range) rows = rows.slice(range[0], range[1] + 1);
     return { data: single ? rows[0] ?? null : rows.map(r => ({ ...r })), error: null };
   };
-  const query: any = {
+  const query = {
     select: () => query, order: () => query,
     eq: (k: string, v: unknown) => { filters.push(r => r[k] === v); return query; },
     is: (k: string, v: unknown) => { filters.push(r => (r[k] ?? null) === v); return query; },
     in: (k: string, v: unknown[]) => { filters.push(r => v.includes(r[k])); return query; },
-    gt: (k: string, v: string) => { filters.push(r => r[k] > v); return query; },
+    gt: (k: string, v: string) => { filters.push(r => typeof r[k] === "string" && r[k] > v); return query; },
     or: () => query, range: (a: number, b: number) => { range = [a, b]; return query; },
     insert: (payload: Row | Row[]) => { mutation = { op: 'insert', payload }; return query; },
     update: (payload: Row) => { mutation = { op: 'update', payload }; return query; },
     single: () => { single = true; return query; },
-    then: (yes: any, no: any) => execute().then(yes, no),
+    then: (yes: (value: Awaited<ReturnType<typeof execute>>) => unknown, no: (error: unknown) => unknown) => execute().then(yes, no),
   };
   return query;
 }

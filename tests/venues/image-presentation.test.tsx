@@ -8,7 +8,7 @@ import { VenueMasthead } from '@/components/venue/VenuePageChrome';
 import { GroupCard } from '@/components/community/GroupCard';
 import { ReorderableGroupList } from '@/components/community/ReorderableGroupList';
 import type { GroupWithMembership } from '@/hooks/useGroups';
-vi.mock('react-router-dom', () => ({ Link: ({to,children,...props}: any) => <a href={to} {...props}>{children}</a> }));
+vi.mock('react-router-dom', () => ({ Link: ({to,children,...props}: React.ComponentProps<"a"> & { to: string }) => <a href={to} {...props}>{children}</a> }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ prefetchQuery: vi.fn() }) }));
 vi.mock('@/hooks/useGroupPosts', () => ({ fetchGroupPosts: vi.fn() }));
 vi.mock('@/hooks/useGroupEvents', () => ({ fetchGroupEvents: vi.fn() }));

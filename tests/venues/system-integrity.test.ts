@@ -38,7 +38,7 @@ it("separates venue setup and visibility choices from broken data links", () => 
     integrityPassed: false,
     failures: ["overlapping_court_blocks"],
   });
-  const incomplete = valid();
+  const incomplete: Record<string, unknown> = valid();
   delete incomplete.cross_venue_visits;
   expect(summarizeVenueChecks(incomplete).integrityPassed).toBe(false);
 });
@@ -46,16 +46,16 @@ it("rejects arbitrary SQL and never changes live data", async () => {
   expect(() => venueIntegrityQuery("'; DELETE FROM venues; --")).toThrow(
     /UUID/
   );
-  let body: any;
+  let body: { read_only: boolean; query: string };
   const result = await checkVenueSystem(
     {
       SUPABASE_PROJECT_REF: "rqfqwavhtfwwtmfjnxkx",
       SUPABASE_ACCESS_TOKEN: "sbp_test",
       VENUE_ID: venue,
     },
-    async (_url: any, options: any) => {
-      body = JSON.parse(options.body);
-      return { ok: true, json: async () => [{ checks: valid() }] };
+    async (_url, options) => {
+      body = JSON.parse(String(options.body));
+      return Response.json([{ checks: valid() }]);
     }
   );
   expect(body.read_only).toBe(true);
@@ -72,11 +72,7 @@ it("redacts provider error bodies", async () => {
         SUPABASE_ACCESS_TOKEN: "sbp_test",
         VENUE_ID: venue,
       },
-      async () => ({
-        ok: false,
-        status: 400,
-        text: async () => "private customer and token",
-      })
+      async () => new Response("private customer and token", { status: 400 })
     )
   ).rejects.toThrow("Venue integrity query failed (HTTP 400).");
 });
@@ -95,7 +91,7 @@ it("executes the read-only integrity query against the deployed venue schema", a
       "INSERT INTO groups(id,venue_id,type,visibility) VALUES($1,$1,'venue_official','public')",
       [venue]
     );
-    const result = await db.query<any>(venueIntegrityQuery(venue));
+    const result = await db.query<Record<string, unknown>>(venueIntegrityQuery(venue));
     expect(summarizeVenueChecks(result.rows[0].checks)).toMatchObject({
       integrityPassed: true,
       publicAccess: "available",
@@ -105,7 +101,7 @@ it("executes the read-only integrity query against the deployed venue schema", a
     ]);
     expect(
       summarizeVenueChecks(
-        (await db.query<any>(venueIntegrityQuery(venue))).rows[0].checks
+        (await db.query<Record<string, unknown>>(venueIntegrityQuery(venue))).rows[0].checks
       ).publicAccess
     ).toBe("restricted");
   } finally {

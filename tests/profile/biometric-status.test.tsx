@@ -1,4 +1,3 @@
-import React from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ from: vi.fn(), profile: vi.fn(), devices: vi.fn() }));
@@ -15,8 +14,8 @@ beforeEach(() => {
   mocks.devices.mockResolvedValue({ data: [{ id: 'device', credential_id: 'fixture', device_name: 'Test device', created_at: '2026-10-01', last_used_at: null }], error: null });
   mocks.from.mockImplementation((table: string) => {
     const result = () => table === 'profiles' ? mocks.profile() : mocks.devices();
-    const b: any = { select: () => b, eq: () => b, order: () => b, abortSignal: () => b, single: () => b,
-      then: (resolve: any, reject: any) => result().then(resolve, reject) };
+    const b = { select: () => b, eq: () => b, order: () => b, abortSignal: () => b, single: () => b,
+      then: (resolve: (result: unknown) => unknown, reject: (error: unknown) => unknown) => result().then(resolve, reject) };
     return b;
   });
 });

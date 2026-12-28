@@ -112,7 +112,7 @@ describe("provider adapters", () => {
     expect(
       (
         await deliverVenueEmail(
-          { ...envelope, provider: "smtp" as any },
+          { ...envelope, provider: "smtp" as typeof envelope.provider },
           request,
         )
       ).status,
@@ -153,7 +153,7 @@ it("renders the same safe branding for preview and delivery without raw HTML inj
   expect(rendered.text).toContain("A & B");
 });
 const venue = "81000000-0000-4000-8000-000000000005";
-const request = (body: any) =>
+const request = (body: unknown) =>
   new Request("https://pulsepb.com/functions/v1/venue-email", {
     method: "POST",
     body: JSON.stringify(body),

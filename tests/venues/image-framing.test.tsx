@@ -55,11 +55,15 @@ describe("reversible venue image framing", () => {
           name: "Club",
           icon_url: "/old.png",
           venue: {
+            id: "venue", slug: null, cover_image_url: null, logo_image_fit: null,
+            cover_image_fit: null, logo_shape: null, cover_focal_point: null,
+            primary_color: null, secondary_color: null, tagline: null,
+            welcome_headline: null, welcome_message: null, city: null, state: null,
             name: "Venue",
             logo_url: "/venue.png",
             logo_crop: { x: 20, y: 80, zoom: 2 },
             logo_background_color: "#112233",
-          } as any,
+          },
         }}
       />,
     );

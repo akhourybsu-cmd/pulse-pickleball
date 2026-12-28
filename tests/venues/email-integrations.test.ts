@@ -11,7 +11,7 @@ const owner = id(1),
   venue = id(5),
   group = id(6);
 let db: PGlite;
-async function as(
+async function as<T = Record<string, unknown>>(
   user: string | null,
   sql: string,
   args: unknown[] = [],
@@ -22,17 +22,17 @@ async function as(
   ]);
   await db.exec(`SET ROLE ${role}`);
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)",
     );
   }
 }
-const service = (sql: string, args: unknown[] = []) =>
-  as(null, sql, args, "service_role");
+const service = <T = Record<string, unknown>>(sql: string, args: unknown[] = []) =>
+  as<T>(null, sql, args, "service_role");
 const workspace = async () =>
-  (await as(owner, "SELECT venue_email_workspace($1) w", [venue]))[0].w;
+  (await as<{ w: { connection: { provider: string; version: string; tested_at: string | null; enabled: boolean } } }>(owner, "SELECT venue_email_workspace($1) w", [venue]))[0].w;
 const config = {
   provider: "resend",
   sender_name: "Rally Haus",
@@ -61,7 +61,7 @@ async function ready() {
     c.version,
     id(10),
   ]);
-  const j = (await service("SELECT venue_email_claim($1) c", [id(10)]))[0].c;
+  const j = (await service<{ c: { job: { id: string; lease: string } } }>("SELECT venue_email_claim($1) c", [id(10)]))[0].c;
   await service(
     "SELECT venue_email_finish($1,$2,'accepted','test-provider-id')",
     [j.job.id, j.job.lease],
@@ -73,7 +73,7 @@ async function subscribe() {
   await as(player, "SELECT venue_email_preference($1,true)", [group]);
 }
 async function send(request = id(20)) {
-  const p = (await as(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p;
+  const p = (await as<{ p: { fingerprint: string; count: number } }>(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p;
   return (
     await as(
       owner,
@@ -220,7 +220,7 @@ it("sends a test only to the authenticated manager and safely retries a repeated
       id(10),
     ]);
   expect(
-    (await db.query<any>("SELECT * FROM venue_email_outbox")).rows,
+    (await db.query<Record<string, unknown>>("SELECT * FROM venue_email_outbox")).rows,
   ).toMatchObject([{ recipient_email: "owner@venue.test", kind: "test" }]);
   await expect(
     service("SELECT venue_email_test($1,$2,$3,$4)", [
@@ -234,30 +234,30 @@ it("sends a test only to the authenticated manager and safely retries a repeated
 it("requires explicit subscriptions and respects global opt-out, verification, and suppression", async () => {
   await ready();
   expect(
-    (await as(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
+    (await as<{ p: { fingerprint: string; count: number } }>(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
   ).toBe(0);
   await subscribe();
   expect(
-    (await as(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
+    (await as<{ p: { fingerprint: string; count: number } }>(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
   ).toBe(1);
   await db.query(
     "INSERT INTO notification_preferences(user_id,category,email_enabled) VALUES($1,'community',false)",
     [player],
   );
   expect(
-    (await as(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
+    (await as<{ p: { fingerprint: string; count: number } }>(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
   ).toBe(0);
   await db.exec("TRUNCATE notification_preferences");
   await db.query("INSERT INTO suppressed_emails VALUES('PLAYER@example.test')");
   expect(
-    (await as(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
+    (await as<{ p: { fingerprint: string; count: number } }>(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
   ).toBe(0);
   await db.exec("TRUNCATE suppressed_emails");
   await db.query("UPDATE auth.users SET email_confirmed_at=NULL WHERE id=$1", [
     player,
   ]);
   expect(
-    (await as(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
+    (await as<{ p: { fingerprint: string; count: number } }>(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p.count,
   ).toBe(0);
 });
 it("supports sender testing before a community exists and enforces the hourly test limit", async () => {
@@ -272,7 +272,7 @@ it("supports sender testing before a community exists and enforces the hourly te
       id(n),
     ]);
   expect(
-    (await db.query<any>("SELECT venue_url FROM venue_email_outbox LIMIT 1"))
+    (await db.query<Record<string, unknown>>("SELECT venue_url FROM venue_email_outbox LIMIT 1"))
       .rows[0].venue_url,
   ).toBe("https://pulsepb.com/player/community");
   await expect(
@@ -300,13 +300,13 @@ it("expires old queued work and cancels messages when the sending manager loses 
   await db.exec(
     "UPDATE venue_email_outbox SET created_at=now()-interval '25 hours' WHERE kind='announcement'",
   );
-  expect((await service("SELECT venue_email_claim() c"))[0].c).toBeNull();
+  expect((await service<{ c: { job: { id: string; lease: string } } }>("SELECT venue_email_claim() c"))[0].c).toBeNull();
   await send(id(21));
   await db.query("UPDATE venues SET owner_id=$1 WHERE id=$2", [other, venue]);
-  expect((await service("SELECT venue_email_claim() c"))[0].c).toBeNull();
+  expect((await service<{ c: { job: { id: string; lease: string } } }>("SELECT venue_email_claim() c"))[0].c).toBeNull();
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT status FROM venue_email_outbox WHERE kind='announcement'",
       )
     ).rows,
@@ -321,12 +321,12 @@ it("queues one campaign across retries and rechecks consent immediately before d
     (await db.query("SELECT * FROM venue_email_campaigns")).rows,
   ).toHaveLength(1);
   await as(player, "SELECT venue_email_preference($1,false)", [group]);
-  expect((await service("SELECT venue_email_claim() c"))[0].c).toEqual({
+  expect((await service<{ c: { job: { id: string; lease: string } } }>("SELECT venue_email_claim() c"))[0].c).toEqual({
     skipped: true,
   });
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT status FROM venue_email_outbox WHERE kind='announcement'",
       )
     ).rows[0].status,
@@ -335,7 +335,7 @@ it("queues one campaign across retries and rechecks consent immediately before d
 it("rejects stale audiences, foreign events and unsafe headers", async () => {
   await ready();
   await subscribe();
-  const p = (await as(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p;
+  const p = (await as<{ p: { fingerprint: string; count: number } }>(owner, "SELECT venue_email_preview($1) p", [venue]))[0].p;
   await as(player, "SELECT venue_email_preference($1,false)", [group]);
   await expect(
     as(owner, "SELECT venue_email_campaign_send($1,NULL,$2,$3,$4,$5)", [
@@ -364,11 +364,11 @@ it("pauses queued messages and cancels them on sender changes", async () => {
   await subscribe();
   await send();
   await as(owner, "SELECT venue_email_toggle($1,$2,false)", [venue, c.version]);
-  expect((await service("SELECT venue_email_claim() c"))[0].c).toBeNull();
+  expect((await service<{ c: { job: { id: string; lease: string } } }>("SELECT venue_email_claim() c"))[0].c).toBeNull();
   await save(c.version, null);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT status FROM venue_email_outbox WHERE kind='announcement'",
       )
     ).rows[0].status,
@@ -378,8 +378,8 @@ it("fences delivery leases and never automatically resends an uncertain attempt"
   await ready();
   await subscribe();
   await send();
-  const c = (await service("SELECT venue_email_claim() c"))[0].c;
-  expect((await service("SELECT venue_email_claim() c"))[0].c).toBeNull();
+  const c = (await service<{ c: { job: { id: string; lease: string } } }>("SELECT venue_email_claim() c"))[0].c;
+  expect((await service<{ c: { job: { id: string; lease: string } } }>("SELECT venue_email_claim() c"))[0].c).toBeNull();
   await expect(
     service("SELECT venue_email_finish($1,$2,'accepted')", [c.job.id, id(99)]),
   ).rejects.toThrow(/lease/);
@@ -387,10 +387,10 @@ it("fences delivery leases and never automatically resends an uncertain attempt"
     "UPDATE venue_email_outbox SET lease_until=now()-interval '1 second' WHERE id=$1",
     [c.job.id],
   );
-  expect((await service("SELECT venue_email_claim() c"))[0].c).toBeNull();
+  expect((await service<{ c: { job: { id: string; lease: string } } }>("SELECT venue_email_claim() c"))[0].c).toBeNull();
   expect(
     (
-      await db.query<any>("SELECT status FROM venue_email_outbox WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT status FROM venue_email_outbox WHERE id=$1", [
         c.job.id,
       ])
     ).rows[0].status,
@@ -401,7 +401,7 @@ it("accepts one-click unsubscribe only for its recipient and venue", async () =>
   await subscribe();
   await send();
   const j = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT * FROM venue_email_outbox WHERE kind='announcement'",
     )
   ).rows[0];
@@ -421,12 +421,12 @@ it("accepts one-click unsubscribe only for its recipient and venue", async () =>
     )[0].ok,
   ).toBe(true);
   expect(
-    (await as(player, "SELECT venue_email_preference($1) p", [group]))[0].p
+    (await as<{ p: { subscribed: boolean } }>(player, "SELECT venue_email_preference($1) p", [group]))[0].p
       .subscribed,
   ).toBe(false);
   expect(
     (
-      await db.query<any>("SELECT status FROM venue_email_outbox WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT status FROM venue_email_outbox WHERE id=$1", [
         j.id,
       ])
     ).rows[0].status,

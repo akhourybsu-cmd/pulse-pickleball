@@ -84,7 +84,7 @@ export const useGroups = () => {
 export const useCommunityDiscovery = (
   search: string,
   page: number,
-  area: any,
+  area: Parameters<typeof nearbyCommunities>[1],
   enabled = true,
 ) =>
   useQuery({
@@ -93,8 +93,8 @@ export const useCommunityDiscovery = (
     queryFn: async () => ({
       items: nearbyCommunities(
         rows
-          .filter((g) => matchesCommunity(g as any, search))
-          .map(({ unread_count, ...g }: any) => g),
+          .filter((g) => matchesCommunity(g as Parameters<typeof matchesCommunity>[0], search))
+          .map(({ unread_count, ...g }) => g as Parameters<typeof matchesCommunity>[0]),
         area,
       ),
       has_more: false,

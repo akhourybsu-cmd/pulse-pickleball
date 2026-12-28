@@ -9,6 +9,10 @@ const ident = (name: string) => {
   return `"${name}"`;
 };
 type Row = Record<string, unknown>;
+type LeagueEdgeResult = Row & {
+  batch_id?: string;
+  ties?: { group_index: number; player_ids: string[] }[];
+};
 const jsonValue = (value: unknown) => JSON.parse(JSON.stringify(value));
 
 /** Minimal PostgREST transport backed by PostgreSQL, not fabricated results.
@@ -301,6 +305,6 @@ export async function leagueEdgeHandler(db: PGlite, name: string) {
         body: JSON.stringify(body),
       })
     );
-    return { status: response.status, body: (await response.json()) as Row };
+    return { status: response.status, body: (await response.json()) as LeagueEdgeResult };
   };
 }

@@ -3,19 +3,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VenueEntrance, VenueLoadingScreen, VENUE_ENTRANCE_MS, VENUE_SLOW_LOAD_MS } from '@/components/venue/VenueEntrance';
 import { VenueBrandMark, venueInitials } from '@/components/venue/VenueBrandMark';
 
-const state = vi.hoisted(() => ({ slots: [] as any[], index: 0, effects: [] as (() => any)[], cleanup: [] as (() => any)[], reduced: false, listeners: [] as (() => void)[], imageError: null as any }));
+const state = vi.hoisted(() => ({ slots: [] as unknown[], index: 0, effects: [] as React.EffectCallback[], cleanup: [] as (() => void)[], reduced: false, listeners: [] as (() => void)[] }));
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>();
   return { ...actual,
-    useState: (initial: any) => {
+    useState: (initial: unknown) => {
       const index = state.index++;
       if (!(index in state.slots)) state.slots[index] = typeof initial === 'function' ? initial() : initial;
-      return [state.slots[index], (value: any) => { state.slots[index] = typeof value === 'function' ? value(state.slots[index]) : value; }];
+      return [state.slots[index], (value: unknown) => { state.slots[index] = typeof value === 'function' ? value(state.slots[index]) : value; }];
     },
-    useEffect: (effect: () => any) => { state.effects.push(effect); },
+    useEffect: (effect: React.EffectCallback) => { state.effects.push(effect); },
   };
 });
-vi.mock('react-router-dom', () => ({ Link: ({ to, children, ...props }: any) => <a href={to} {...props}>{children}</a> }));
+vi.mock('react-router-dom', () => ({ Link: ({ to, children, ...props }: React.ComponentProps<"a"> & { to: string }) => <a href={to} {...props}>{children}</a> }));
 const identity = { name: 'Pickleball Palace', logoUrl: '/palace-logo.png', logoShape: 'circle' as const, logoImageFit: 'contain' as const, primaryColor: '#abc', secondaryColor: '#102030' };
 const render = (patch = {}) => { state.index = 0; state.effects = []; return renderToStaticMarkup(<VenueEntrance identity={identity} {...patch}><button>Venue chat</button></VenueEntrance>); };
 const mountEffects = () => { for (const effect of state.effects) { const cleanup = effect(); if (typeof cleanup === 'function') state.cleanup.push(cleanup); } };

@@ -62,30 +62,30 @@ it("persists a full identity atomically, audits the manager and carries it throu
   ]);
   expect(
     (
-      await as(player)<any>("SELECT branding FROM leagues WHERE id=$1", [
+      await as(player)<Record<string, unknown>>("SELECT branding FROM leagues WHERE id=$1", [
         league,
       ])
     ).rows[0].branding
   ).toEqual(brand);
   expect(
     (
-      await as(player)<any>(
+      await as(player)<Record<string, unknown>>(
         "SELECT league_branding FROM get_my_leagues_with_context() WHERE league_id=$1",
         [league]
       )
     ).rows[0].league_branding
   ).toEqual(brand);
   const code = (
-    await db.query<any>("SELECT invite_code FROM leagues WHERE id=$1", [league])
+    await db.query<Record<string, unknown>>("SELECT invite_code FROM leagues WHERE id=$1", [league])
   ).rows[0].invite_code;
   const teaser = (
-    await as(null)<any>("SELECT * FROM find_league_by_invite_code($1)", [code])
+    await as(null)<Record<string, unknown>>("SELECT * FROM find_league_by_invite_code($1)", [code])
   ).rows[0];
   expect(teaser.branding).toEqual(brand);
   expect(teaser).not.toHaveProperty("invite_code");
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT actor_user_id,new_value FROM league_audit_log WHERE league_id=$1 AND action='league.branding_updated'",
         [league]
       )
@@ -178,7 +178,7 @@ it("validates colors, image scope and crops on both RPC and direct database writ
   }
   await as(owner)("SELECT set_league_branding($1,'{}')", [league]);
   const result = (
-    await as(owner)<any>(
+    await as(owner)<Record<string, unknown>>(
       "SELECT branding,name,status FROM leagues WHERE id=$1",
       [league]
     )
@@ -190,7 +190,7 @@ it("validates colors, image scope and crops on both RPC and direct database writ
   });
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT count(*)::int AS n FROM league_members WHERE league_id=$1",
         [league]
       )

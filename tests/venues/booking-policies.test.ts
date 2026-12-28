@@ -15,7 +15,7 @@ async function as(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<Record<string, unknown>>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -57,7 +57,7 @@ beforeEach(async () => {
     "INSERT INTO venue_customers(id,venue_id,first_name) VALUES($1,$2,'Member')",
     [customer, venue]
   );
-  day = (await db.query<any>("SELECT (current_date+3)::text AS date")).rows[0]
+  day = (await db.query<{ date: string }>("SELECT (current_date+3)::text AS date")).rows[0]
     .date;
   start = day + "T09:30:00Z";
   end = day + "T10:30:00Z";
@@ -80,7 +80,7 @@ async function band(court_id: string | null = court) {
 }
 const quote = async () =>
   (
-    await db.query<any>("SELECT venue_court_pricing($1,$2,$3,$4) data", [
+    await db.query<{ data: { amount_cents: number } }>("SELECT venue_court_pricing($1,$2,$3,$4) data", [
       court,
       start,
       end,

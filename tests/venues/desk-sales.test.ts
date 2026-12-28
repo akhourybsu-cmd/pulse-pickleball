@@ -11,11 +11,11 @@ const owner = id(1),
   customer = id(5),
   product = id(6);
 let db: PGlite;
-async function as(user: string, sql: string, args: unknown[] = []) {
+async function as<T = Record<string, unknown>>(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -90,7 +90,7 @@ describe("desk sale and entitlement integrity", () => {
   it("fulfills a verified guest card payment once and rejects mismatched amounts", async () => {
     await connected();
     const o = (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT * FROM payment_reserve_venue_sale($1,$2,$3,1,2500,$4,true)",
         [staff, customer, product, id(60)]
       )
@@ -116,7 +116,7 @@ describe("desk sale and entitlement integrity", () => {
       (await db.query("SELECT * FROM venue_entitlements")).rows
     ).toHaveLength(1);
     expect(
-      (await db.query<any>("SELECT status FROM venue_sales")).rows[0].status
+      (await db.query<Record<string, unknown>>("SELECT status FROM venue_sales")).rows[0].status
     ).toBe("paid");
   });
   it("extends memberships only for matching settled renewals and deduplicates invoices", async () => {
@@ -129,7 +129,7 @@ describe("desk sale and entitlement integrity", () => {
       "UPDATE venue_products SET kind='membership',units=1,billing_cadence='monthly'"
     );
     const o = (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT * FROM payment_reserve_venue_sale($1,$2,$3,1,2500,$4,true)",
         [staff, customer, product, id(61)]
       )
@@ -155,7 +155,7 @@ describe("desk sale and entitlement integrity", () => {
     expect((await db.query("SELECT * FROM venue_sales")).rows).toHaveLength(2);
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT paid_through>now()+interval '1 month' AS extended FROM payment_subscriptions"
         )
       ).rows[0].extended
@@ -167,10 +167,10 @@ describe("desk sale and entitlement integrity", () => {
     expect(again.id).toBe(first.id);
     expect(first.status).toBe("paid");
     expect(
-      (await db.query<any>("SELECT count(*)::integer n FROM venue_sales"))
+      (await db.query<Record<string, unknown>>("SELECT count(*)::integer n FROM venue_sales"))
         .rows[0].n
     ).toBe(1);
-    const passes = (await db.query<any>("SELECT * FROM venue_entitlements"))
+    const passes = (await db.query<Record<string, unknown>>("SELECT * FROM venue_entitlements"))
       .rows;
     expect(passes).toHaveLength(1);
     expect(Number(passes[0].remaining_units)).toBe(5);
@@ -196,7 +196,7 @@ describe("desk sale and entitlement integrity", () => {
   });
   it("redeems passes with retry safety and rejects overdrawn or expired balances", async () => {
     await sale();
-    const pass = (await db.query<any>("SELECT id FROM venue_entitlements"))
+    const pass = (await db.query<Record<string, unknown>>("SELECT id FROM venue_entitlements"))
       .rows[0].id;
     const use = () =>
       as(staff, "SELECT * FROM venue_use_entitlement($1,2,$2,$3)", [
@@ -245,7 +245,7 @@ describe("desk sale and entitlement integrity", () => {
       id(40),
     ]);
     expect(
-      (await db.query<any>("SELECT refunded_cents FROM venue_sales")).rows[0]
+      (await db.query<Record<string, unknown>>("SELECT refunded_cents FROM venue_sales")).rows[0]
         .refunded_cents
     ).toBe(1000);
     await as(owner, "SELECT venue_cash_refund($1,1500,$2,$3,true)", [
@@ -254,19 +254,19 @@ describe("desk sale and entitlement integrity", () => {
       id(41),
     ]);
     expect(
-      (await db.query<any>("SELECT revoked_at FROM venue_entitlements")).rows[0]
+      (await db.query<Record<string, unknown>>("SELECT revoked_at FROM venue_entitlements")).rows[0]
         .revoked_at
     ).toBeTruthy();
   });
   it("reconciles the venue-local cash day and refuses a stale close or later cash entry", async () => {
     await sale();
     const day = (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT (now() AT TIME ZONE 'America/New_York')::date::text AS day"
       )
     ).rows[0].day;
     const w = (
-      await as(owner, "SELECT venue_desk_workspace($1,$2) data", [venue, day])
+      await as<{ data: { cash_expected_cents: number } }>(owner, "SELECT venue_desk_workspace($1,$2) data", [venue, day])
     )[0].data;
     expect(w.cash_expected_cents).toBe(2500);
     await expect(
@@ -294,7 +294,7 @@ describe("desk sale and entitlement integrity", () => {
     await db.exec("SET ROLE anon");
     try {
       const data = (
-        await db.query<any>("SELECT venue_sale_receipt($1) data", [
+        await db.query<{ data: { amount_cents: number; status: string; customer_id?: string; cashier_id?: string } }>("SELECT venue_sale_receipt($1) data", [
           s.receipt_token,
         ])
       ).rows[0].data;

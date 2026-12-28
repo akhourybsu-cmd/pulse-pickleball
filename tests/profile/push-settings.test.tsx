@@ -1,4 +1,3 @@
-import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
@@ -43,7 +42,7 @@ beforeEach(async () => {
   mocks.remove.mockResolvedValue({ error: null });
   mocks.from.mockImplementation(() => {
     let mode = "read";
-    const b: any = {
+    const b = {
       select: () => b,
       eq: () => b,
       delete: () => {
@@ -56,7 +55,7 @@ beforeEach(async () => {
       },
       abortSignal: () => b,
       maybeSingle: mocks.read,
-      then: (resolve: any, reject: any) =>
+      then: (resolve: (result: unknown) => unknown, reject: (error: unknown) => unknown) =>
         (mode === "delete" ? mocks.remove() : mocks.write()).then(
           resolve,
           reject

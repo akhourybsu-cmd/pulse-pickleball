@@ -24,7 +24,7 @@ async function mark(group: string, role = "authenticated") {
   await db.exec("SET ROLE " + role);
   try {
     return (
-      await db.query<any>("SELECT mark_community_read($1) marker", [group])
+      await db.query<{ marker: Date }>("SELECT mark_community_read($1) marker", [group])
     ).rows[0].marker;
   } finally {
     await db.exec("RESET ROLE");
@@ -34,7 +34,7 @@ it("acknowledges only the caller’s active membership using server time and pre
   const marker = await mark(id(10));
   expect(new Date(marker).getFullYear()).toBeGreaterThan(2020);
   const rows = (
-    await db.query<any>(
+    await db.query<{ last_chat_read_at: Date; marked: boolean }>(
       "SELECT *,last_read_at=$1::timestamptz marked FROM group_members ORDER BY id",
       [marker],
     )

@@ -14,7 +14,7 @@ const owner = id(1),
   rsvp = id(9),
   otherRsvp = id(10);
 let db: PGlite;
-async function as(
+async function as<T = Record<string, unknown>>(
   user: string,
   sql: string,
   args: unknown[] = [],
@@ -23,7 +23,7 @@ async function as(
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec(`SET ROLE ${role}`);
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -92,7 +92,7 @@ it("keeps weekly wall-clock times across the fall daylight-saving transition", a
   ]);
   // First Sunday of November in the next year, so this is always a future series.
   const boundary = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT (d + ((7-extract(dow FROM d)::integer)%7))::text AS day FROM (SELECT make_date(extract(year FROM now())::integer+1,11,1) d)x"
     )
   ).rows[0].day;
@@ -114,7 +114,7 @@ it("keeps weekly wall-clock times across the fall daylight-saving transition", a
     await as(owner, "SELECT venue_series_preview($1,'all') data", [event])
   )[0].data;
   const changes = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT jsonb_build_object('start_time',start_time+interval '1 hour','end_time',end_time+interval '1 hour','registration_closes_at',start_time+interval '1 hour') d FROM group_events WHERE id=$1",
       [event]
     )
@@ -126,7 +126,7 @@ it("keeps weekly wall-clock times across the fall daylight-saving transition", a
     [court],
   ]);
   const times = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT to_char(start_time AT TIME ZONE 'America/New_York','HH24:MI') local_time,extract(hour FROM start_time AT TIME ZONE 'UTC')::integer utc_hour FROM group_events WHERE id IN ($1,$2) ORDER BY start_time",
       [event, id(51)]
     )
@@ -164,7 +164,7 @@ it("counts cash and card receipts once and attributes refunds to the original sa
     id(62),
   ]);
   const order = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT * FROM payment_reserve_venue_sale($1,$2,$3,1,2500,$4,true)",
       [staff, id(60), id(61), id(63)]
     )
@@ -178,9 +178,9 @@ it("counts cash and card receipts once and attributes refunds to the original sa
     [order.id]
   );
   // The report uses the venue day, which can differ from the runner's date.
-  const day = (await db.query<any>("SELECT (now() AT TIME ZONE timezone)::date::text d FROM venues WHERE id=$1", [venue])).rows[0].d;
+  const day = (await db.query<Record<string, unknown>>("SELECT (now() AT TIME ZONE timezone)::date::text d FROM venues WHERE id=$1", [venue])).rows[0].d;
   const r = (
-    await as(owner, "SELECT venue_operating_report($1,$2,$2) data", [
+    await as<{ data: { registrations: number; no_shows: number; unique_players: number; available_hours: number } }>(owner, "SELECT venue_operating_report($1,$2,$2) data", [
       venue,
       day,
     ])
@@ -218,7 +218,7 @@ it("moves an entire series in venue local time and cancels a selected exception"
     await as(owner, "SELECT venue_series_preview($1,'all') data", [event])
   )[0].data;
   const changes = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT jsonb_build_object('title','New series title','start_time',start_time+interval '1 hour','end_time',end_time+interval '1 hour','registration_closes_at',start_time+interval '1 hour') d FROM group_events WHERE id=$1",
       [event]
     )
@@ -231,7 +231,7 @@ it("moves an entire series in venue local time and cancels a selected exception"
   ]);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT count(*)::integer n FROM group_events WHERE title='New series title'"
       )
     ).rows[0].n
@@ -248,13 +248,13 @@ it("moves an entire series in venue local time and cancels a selected exception"
     await as(owner, "SELECT venue_series_preview($1,'all') data", [event])
   )[0].data;
   const day = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT (start_time AT TIME ZONE 'America/New_York')::date::text d FROM group_events WHERE id=$1",
       [id(51)]
     )
   ).rows[0].d;
   const newChanges = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT to_jsonb(e) d FROM group_events e WHERE id=$1",
       [event]
     )
@@ -268,7 +268,7 @@ it("moves an entire series in venue local time and cancels a selected exception"
   ]);
   expect(
     (
-      await db.query<any>("SELECT canceled_at FROM group_events WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT canceled_at FROM group_events WHERE id=$1", [
         id(51),
       ])
     ).rows[0].canceled_at
@@ -281,7 +281,7 @@ it("rolls back every occurrence when a reassigned court conflicts", async () => 
     ])
   )[0].data;
   const changes = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT jsonb_build_object('title','Should roll back','start_time',start_time+interval '5 hours','end_time',end_time+interval '5 hours','registration_closes_at',start_time+interval '5 hours') d FROM group_events WHERE id=$1",
       [event]
     )
@@ -299,7 +299,7 @@ it("rolls back every occurrence when a reassigned court conflicts", async () => 
     ])
   ).rejects.toThrow(/conflict|overlap/);
   expect(
-    (await db.query<any>("SELECT title FROM group_events WHERE id=$1", [event]))
+    (await db.query<Record<string, unknown>>("SELECT title FROM group_events WHERE id=$1", [event]))
       .rows[0].title
   ).toBe("Open play");
   expect(
@@ -312,12 +312,12 @@ it("rolls back every occurrence when a reassigned court conflicts", async () => 
 });
 it("reports visits once, uses opening hours, and restricts financial reporting", async () => {
   // The fixture starts 30 minutes from now and can be on the next venue day.
-  const dates = (await db.query<any>(
+  const dates = (await db.query<Record<string, unknown>>(
     "SELECT (e.start_time AT TIME ZONE v.timezone)::date::text AS day FROM group_events e JOIN venues v ON v.id=e.venue_id WHERE e.id=$1",
     [event],
   )).rows[0];
   const r = (
-    await as(owner, "SELECT venue_operating_report($1,$2,$2) data", [
+    await as<{ data: { registrations: number; no_shows: number; unique_players: number; available_hours: number } }>(owner, "SELECT venue_operating_report($1,$2,$2) data", [
       venue,
       dates.day,
     ])

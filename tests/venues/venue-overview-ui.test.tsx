@@ -2,8 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VenueAdminOverview } from '@/components/community/admin/VenueAdminOverview';
 
-const state = vi.hoisted(() => ({ query: {} as any, keys: [] as unknown[][] }));
-vi.mock('@tanstack/react-query', () => ({ useQuery: (options: any) => { state.keys.push(options.queryKey); return state.query; } }));
+const state = vi.hoisted(() => ({ query: {} as Record<string, unknown>, keys: [] as unknown[][] }));
+vi.mock('@tanstack/react-query', () => ({ useQuery: (options: { queryKey: unknown[]; enabled?: boolean }) => { state.keys.push(options.queryKey); return state.query; } }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 const counts = { courts: 0, staff: 1, upcoming: 0, posts: 3, members: 28, pendingMembers: 3, contactReady: false };
 const render = (props: Partial<Parameters<typeof VenueAdminOverview>[0]> = {}) => renderToStaticMarkup(<VenueAdminOverview venueId="venue" groupId="group" viewerId="owner" venueName="ELEVENO" memberCount={99} canManageCommunity chatEnabled isOwner verified={false} bookingEnabled={false} operationsEnabled={false} countsOverride={counts} onOpenTab={() => {}} onOperations={() => {}} onOpenVenueTab={() => {}} onMembers={() => {}} onVerification={() => {}} {...props} />);

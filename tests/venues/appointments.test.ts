@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, afterAll, it, expect } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { venueSuiteDatabase } from "../helpers/venueSuiteDatabase";
@@ -13,11 +12,11 @@ const owner = id(1),
   event = id(7),
   group = id(8);
 let db: PGlite, start: string, end: string;
-async function as(user: string, sql: string, args: unknown[] = []) {
+async function as<T = Record<string, unknown>>(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -68,7 +67,7 @@ beforeEach(async () => {
     "INSERT INTO venue_payment_settings(venue_id,cancellation_policy) VALUES($1,'Venue policy supplied for testing.')",
     [venue]
   );
-  const day = (await db.query<any>("SELECT (current_date+3)::text AS date"))
+  const day = (await db.query<{ date: string }>("SELECT (current_date+3)::text AS date"))
     .rows[0].date;
   start = day + "T09:30:00Z";
   end = day + "T10:30:00Z";
@@ -126,7 +125,7 @@ async function appointment(
     ...overrides,
   };
   return (
-    await as(
+    await as<Record<string, unknown> & { request_document: Record<string, unknown> }>(
       owner,
       "SELECT * FROM venue_appointment_save($1,NULL,NULL,$2,$3)",
       [
@@ -136,7 +135,7 @@ async function appointment(
           80 +
             Number(
               (
-                await db.query<any>(
+                await db.query<Record<string, unknown>>(
                   "SELECT count(*)::integer n FROM venue_appointments"
                 )
               ).rows[0].n
@@ -149,14 +148,14 @@ async function appointment(
 it("retries a quote once, rejects changed requests and uncollectable small balances", async () => {
   const a = await appointment();
   const retry = () =>
-    as(owner, "SELECT * FROM venue_appointment_save($1,NULL,NULL,$2,$3)", [
+    as<Record<string, unknown> & { request_document: Record<string, unknown> }>(owner, "SELECT * FROM venue_appointment_save($1,NULL,NULL,$2,$3)", [
       venue,
       JSON.stringify(a.request_document),
       a.request_key,
     ]);
   expect((await retry())[0].id).toBe(a.id);
   await expect(
-    as(owner, "SELECT venue_appointment_save($1,NULL,NULL,$2,$3)", [
+    as<Record<string, unknown> & { request_document: Record<string, unknown> }>(owner, "SELECT venue_appointment_save($1,NULL,NULL,$2,$3)", [
       venue,
       JSON.stringify({ ...a.request_document, title: "Different quote" }),
       a.request_key,
@@ -207,7 +206,7 @@ it("collects a deposit once, reserves courts, and collects only the remaining ba
   expect((await pay())[0].status).toBe("paid");
   await pay();
   const confirmed = (
-    await db.query<any>("SELECT * FROM venue_appointments WHERE id=$1", [a.id])
+    await db.query<Record<string, unknown>>("SELECT * FROM venue_appointments WHERE id=$1", [a.id])
   ).rows[0];
   expect(confirmed.status).toBe("confirmed");
   expect(
@@ -232,7 +231,7 @@ it("collects a deposit once, reserves courts, and collects only the remaining ba
   );
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT sum(amount_cents)::integer n FROM venue_sales WHERE appointment_id=$1",
         [a.id]
       )
@@ -288,7 +287,7 @@ it("uses one lesson from a package and restores it once on cancellation", async 
     p.id,
     id(95),
   ]);
-  const ent = (await db.query<any>("SELECT id FROM venue_entitlements"))
+  const ent = (await db.query<Record<string, unknown>>("SELECT id FROM venue_entitlements"))
     .rows[0];
   const a = await appointment("lesson");
   await as(
@@ -298,12 +297,12 @@ it("uses one lesson from a package and restores it once on cancellation", async 
   );
   expect(
     Number(
-      (await db.query<any>("SELECT remaining_units FROM venue_entitlements"))
+      (await db.query<Record<string, unknown>>("SELECT remaining_units FROM venue_entitlements"))
         .rows[0].remaining_units
     )
   ).toBe(2);
   const ap = (
-    await db.query<any>("SELECT * FROM venue_appointments WHERE id=$1", [a.id])
+    await db.query<Record<string, unknown>>("SELECT * FROM venue_appointments WHERE id=$1", [a.id])
   ).rows[0];
   await as(staff, "SELECT venue_appointment_cancel($1,$2,$3)", [
     a.id,
@@ -312,7 +311,7 @@ it("uses one lesson from a package and restores it once on cancellation", async 
   ]);
   expect(
     Number(
-      (await db.query<any>("SELECT remaining_units FROM venue_entitlements"))
+      (await db.query<Record<string, unknown>>("SELECT remaining_units FROM venue_entitlements"))
         .rows[0].remaining_units
     )
   ).toBe(3);
@@ -328,7 +327,7 @@ it("uses one lesson from a package and restores it once on cancellation", async 
 it("keeps quote sharing scoped and private notes off the public link, and blocks forged allocations", async () => {
   const a = await appointment();
   const view = (
-    await db.query<any>("SELECT venue_appointment_quote($1) d", [a.quote_token])
+    await db.query<{ d: { total_cents: number; notes?: string; customer_id?: string } }>("SELECT venue_appointment_quote($1) d", [a.quote_token])
   ).rows[0].d;
   expect(view.total_cents).toBe(20000);
   expect(view.notes).toBeUndefined();
@@ -337,7 +336,7 @@ it("keeps quote sharing scoped and private notes off the public link, and blocks
     /permission denied/
   );
   await expect(
-    as(staff, "SELECT venue_appointment_save($1,NULL,NULL,$2,$3)", [
+    as<Record<string, unknown> & { request_document: Record<string, unknown> }>(staff, "SELECT venue_appointment_save($1,NULL,NULL,$2,$3)", [
       venue,
       "{}",
       id(99),
@@ -379,7 +378,7 @@ it("tracks physical equipment returns independently of cash refunds and prevents
   )[0];
   expect(
     (
-      await db.query<any>("SELECT stock FROM venue_products WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT stock FROM venue_products WHERE id=$1", [
         p.id,
       ])
     ).rows[0].stock
@@ -391,7 +390,7 @@ it("tracks physical equipment returns independently of cash refunds and prevents
   ]);
   expect(
     (
-      await db.query<any>("SELECT stock FROM venue_products WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT stock FROM venue_products WHERE id=$1", [
         p.id,
       ])
     ).rows[0].stock
@@ -402,7 +401,7 @@ it("tracks physical equipment returns independently of cash refunds and prevents
   await back();
   expect(
     (
-      await db.query<any>("SELECT stock FROM venue_products WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT stock FROM venue_products WHERE id=$1", [
         p.id,
       ])
     ).rows[0].stock
@@ -425,7 +424,7 @@ it("projects an online court reservation into the player own check-in and preser
     )
   )[0];
   const ctx = (
-    await as(player, "SELECT venue_player_visit_context($1) data", [venue])
+    await as<{ data: { visits: { id: string }[]; visit_token: string } }>(player, "SELECT venue_player_visit_context($1) data", [venue])
   )[0].data;
   expect(ctx.visits).toHaveLength(1);
   const visit = ctx.visits[0];
@@ -435,7 +434,7 @@ it("projects an online court reservation into the player own check-in and preser
   ]);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT status FROM venue_visits WHERE reservation_id=$1",
         [booking.id]
       )
@@ -451,7 +450,7 @@ it("projects an online court reservation into the player own check-in and preser
   await as(player, "DELETE FROM group_events WHERE id=$1", [booking.id]);
   expect(
     (
-      await db.query<any>("SELECT status FROM venue_visits WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT status FROM venue_visits WHERE id=$1", [
         visit.id,
       ])
     ).rows[0].status
