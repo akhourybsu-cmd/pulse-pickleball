@@ -55,6 +55,7 @@ export function useNotifications(
   const navigate = useRef(options.onNavigate);
   navigate.current = options.onNavigate;
   const sequence = useRef(0);
+  const invalidateRequests = useCallback(() => { sequence.current++; }, []);
   const scope = JSON.stringify([userId, categoryKey, loadDetails]);
   const currentScope = useRef(scope);
   currentScope.current = scope;
@@ -274,11 +275,12 @@ export function useNotifications(
     const refresh = () => void fetchNotifications();
     window.addEventListener("focus", refresh);
     return () => {
-      sequence.current++;
+      invalidateRequests();
       window.removeEventListener("focus", refresh);
       void supabase.removeChannel(channel);
     };
   }, [
+    invalidateRequests,
     userId,
     channelId,
     categoryKey,

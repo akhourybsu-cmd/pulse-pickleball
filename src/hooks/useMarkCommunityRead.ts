@@ -51,15 +51,16 @@ export function useMarkCommunityRead(
 ) {
   const { user } = useAuthState();
   const client = useQueryClient();
+  const userId = user?.id;
   const entry = useRef("");
   useEffect(() => {
-    if (!groupId || !user || membership?.status !== "active") return;
-    const key = user.id + ":" + membership.id;
+    if (!groupId || !userId || membership?.status !== "active") return;
+    const key = userId + ":" + membership.id;
     if (entry.current === key) return;
     entry.current = key;
-    void markCommunityRead(client, groupId, user.id).catch((error) => {
+    void markCommunityRead(client, groupId, userId).catch((error) => {
       entry.current = "";
       console.warn("Community read marker could not be saved", error);
     });
-  }, [client, groupId, user?.id, membership?.id, membership?.status]);
+  }, [client, groupId, userId, membership?.id, membership?.status]);
 }

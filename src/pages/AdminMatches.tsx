@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
@@ -71,31 +71,7 @@ const AdminMatches = () => {
   const [venueFilter, setVenueFilter] = useState("all");
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
 
-  useEffect(() => {
-    checkAdminAndFetch();
-  }, []);
-
-  useEffect(() => {
-    applyFilters();
-  }, [matches, searchTerm, dateFilter, verifiedFilter, typeFilter, venueFilter]);
-
-  const checkAdminAndFetch = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-
-    if (!(await isPlatformAdmin(user.id))) {
-      toast.error("Unauthorized access");
-      navigate("/dashboard");
-      return;
-    }
-
-    await fetchMatches();
-  };
-
-  const fetchMatches = async () => {
+  const fetchMatches = useCallback(async () => {
     setLoading(true);
 
     const { data: matchesData, error } = await supabase
@@ -196,9 +172,29 @@ const AdminMatches = () => {
 
     setMatches(matchRows);
     setLoading(false);
-  };
+  }, []);
 
-  const applyFilters = () => {
+  const checkAdminAndFetch = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
+
+    if (!(await isPlatformAdmin(user.id))) {
+      toast.error("Unauthorized access");
+      navigate("/dashboard");
+      return;
+    }
+
+    await fetchMatches();
+  }, [fetchMatches, navigate]);
+
+  useEffect(() => {
+    checkAdminAndFetch();
+  }, [checkAdminAndFetch]);
+
+  const applyFilters = useCallback(() => {
     let filtered = [...matches];
 
     // Date filter
@@ -252,7 +248,11 @@ const AdminMatches = () => {
     setFilteredMatches(filtered);
     // New result set — start the render window over at the top.
     setShown(MATCH_PAGE);
-  };
+  }, [dateFilter, matches, searchTerm, typeFilter, venueFilter, verifiedFilter]);
+
+  useEffect(() => {
+    applyFilters();
+  }, [matches, searchTerm, dateFilter, verifiedFilter, typeFilter, venueFilter, applyFilters]);
 
   const exportToCSV = () => {
     const headers = ["Date", "Event", "Location", "Teams", "Score", "Type", "Verified", "Created By", "Match ID"];

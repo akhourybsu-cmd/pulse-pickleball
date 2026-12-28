@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,11 +53,7 @@ export function RegistrationsPanel({ eventId, divisions }: RegistrationsPanelPro
   const [divisionFilter, setDivisionFilter] = useState<string>("all");
   const [generating, setGenerating] = useState(false);
 
-  useEffect(() => {
-    fetchRegistrations();
-  }, [eventId]);
-
-  const fetchRegistrations = async () => {
+  const fetchRegistrations = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("tournament_registrations")
@@ -83,7 +79,11 @@ export function RegistrationsPanel({ eventId, divisions }: RegistrationsPanelPro
       })));
     }
     setLoading(false);
-  };
+  }, [eventId, toast]);
+
+  useEffect(() => {
+    fetchRegistrations();
+  }, [eventId, fetchRegistrations]);
 
   const handleUpdateStatus = async (registrationId: string, newStatus: Registration['status']) => {
     const { error } = await supabase

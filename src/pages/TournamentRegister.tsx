@@ -1,5 +1,5 @@
 import { getErrorMessage } from "@/lib/getErrorMessage";
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import { useNavigate, useParams, Link, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -123,40 +123,7 @@ export default function TournamentRegister() {
   const [partnerSearchOpen, setPartnerSearchOpen] = useState(false);
   const [partnerSearchQuery, setPartnerSearchQuery] = useState("");
 
-  useEffect(() => {
-    checkAuthAndFetchData();
-  }, [eventId]);
-
-  const checkAuthAndFetchData = async () => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session) {
-        toast({
-          title: "Authentication required",
-          description: "Please log in to register for tournaments",
-        });
-        navigate(`/auth?redirect=/tournament/${eventId}/register`);
-        return;
-      }
-
-      await Promise.all([
-        fetchEvent(),
-        fetchCurrentUser(),
-        fetchPlayers(),
-      ]);
-    } catch (error: unknown) {
-      toast({
-        title: "Error",
-        description: getErrorMessage(error),
-        variant: "destructive",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchEvent = async () => {
+  const fetchEvent = useCallback(async () => {
     const { data: eventData, error: eventError } = await supabase
       .from("tournaments_events")
       .select("*")
@@ -225,9 +192,9 @@ export default function TournamentRegister() {
     );
 
     setDivisions(enrichedDivisions);
-  };
+  }, [eventId]);
 
-  const fetchCurrentUser = async () => {
+  const fetchCurrentUser = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (user) {
       const { data: profile } = await supabase
@@ -238,15 +205,48 @@ export default function TournamentRegister() {
       setCurrentUser(profile);
       setUserProfile(profile);
     }
-  };
+  }, []);
 
-  const fetchPlayers = async () => {
+  const fetchPlayers = useCallback(async () => {
     const { data } = await supabase
       .from("profiles")
       .select("id, display_name, full_name, current_rating")
       .order("display_name");
     setPlayers(data || []);
-  };
+  }, []);
+
+  const checkAuthAndFetchData = useCallback(async () => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+
+      if (!session) {
+        toast({
+          title: "Authentication required",
+          description: "Please log in to register for tournaments",
+        });
+        navigate(`/auth?redirect=/tournament/${eventId}/register`);
+        return;
+      }
+
+      await Promise.all([
+        fetchEvent(),
+        fetchCurrentUser(),
+        fetchPlayers(),
+      ]);
+    } catch (error: unknown) {
+      toast({
+        title: "Error",
+        description: getErrorMessage(error),
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [eventId, fetchCurrentUser, fetchEvent, fetchPlayers, navigate, toast]);
+
+  useEffect(() => {
+    checkAuthAndFetchData();
+  }, [checkAuthAndFetchData, eventId]);
 
   const selectedDivision = divisions.find((d) => d.id === divisionId);
   const selectedPartner = players.find((p) => p.id === partnerId);

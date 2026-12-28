@@ -266,7 +266,7 @@ export function ScoreEntryDialog({ open, onOpenChange, match, onSuccess }: Score
         notes: match.notes || "",
       });
     }
-  }, [open, match]);
+  }, [open, match, form]);
 
   if (!match) return null;
 

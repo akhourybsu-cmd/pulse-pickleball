@@ -1,5 +1,5 @@
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { Plus, Loader2, Shuffle, Edit, Trash2, CheckCircle2, Award, ListOrdered, ArrowLeft, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -60,30 +60,7 @@ export default function TournamentDivisionDetail() {
   const [selectedMatch, setSelectedMatch] = useState<React.ComponentProps<typeof ScoreEntryDialog>["match"]>(null);
   const [isScoreEntryOpen, setIsScoreEntryOpen] = useState(false);
 
-  useEffect(() => {
-    if (divisionId) {
-      fetchDivision();
-      fetchMatches();
-    }
-  }, [divisionId, refreshKey]);
-
-  const fetchMatches = async () => {
-    const { data } = await supabase
-      .from("tournaments_matches")
-      .select(`
-        *,
-        team1:tournaments_teams!tournaments_matches_team1_id_fkey(team_name, seed_number),
-        team2:tournaments_teams!tournaments_matches_team2_id_fkey(team_name, seed_number),
-        tournaments_divisions(tournaments_scoring_rulesets(games_to, win_by_2, best_of))
-      `)
-      .eq("division_id", divisionId)
-      .order("round_number")
-      .order("match_number");
-
-    if (data) setMatches(data);
-  };
-
-  const fetchDivision = async () => {
+  const fetchDivision = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("tournaments_divisions")
@@ -112,7 +89,30 @@ export default function TournamentDivisionDetail() {
       setTeamCount(count || 0);
     }
     setLoading(false);
-  };
+  }, [divisionId, navigate, toast]);
+
+  const fetchMatches = useCallback(async () => {
+    const { data } = await supabase
+      .from("tournaments_matches")
+      .select(`
+        *,
+        team1:tournaments_teams!tournaments_matches_team1_id_fkey(team_name, seed_number),
+        team2:tournaments_teams!tournaments_matches_team2_id_fkey(team_name, seed_number),
+        tournaments_divisions(tournaments_scoring_rulesets(games_to, win_by_2, best_of))
+      `)
+      .eq("division_id", divisionId)
+      .order("round_number")
+      .order("match_number");
+
+    if (data) setMatches(data);
+  }, [divisionId]);
+
+  useEffect(() => {
+    if (divisionId) {
+      fetchDivision();
+      fetchMatches();
+    }
+  }, [divisionId, fetchDivision, fetchMatches, refreshKey]);
 
   const handleUpdateDivision = async (updates: Partial<Division>) => {
     const { error } = await supabase

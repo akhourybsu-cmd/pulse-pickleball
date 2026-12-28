@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -31,11 +31,7 @@ export function CourtManagementPanel({ eventId }: CourtManagementPanelProps) {
   const [newCourtNumber, setNewCourtNumber] = useState<number>(1);
   const [newCourtName, setNewCourtName] = useState<string>("");
 
-  useEffect(() => {
-    fetchCourts();
-  }, [eventId]);
-
-  const fetchCourts = async () => {
+  const fetchCourts = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("tournaments_courts")
@@ -56,7 +52,11 @@ export function CourtManagementPanel({ eventId }: CourtManagementPanelProps) {
       setNewCourtNumber(maxNumber + 1);
     }
     setLoading(false);
-  };
+  }, [eventId, toast]);
+
+  useEffect(() => {
+    fetchCourts();
+  }, [eventId, fetchCourts]);
 
   const handleAddCourt = async () => {
     if (newCourtNumber < 1) {

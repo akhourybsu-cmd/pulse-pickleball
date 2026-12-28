@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,11 +67,7 @@ export function TournamentSettingsPanel({ eventId }: TournamentSettingsPanelProp
   const [settings, setSettings] = useState<EventSettings>({ ...defaultSettings, event_id: eventId });
   const [hasChanges, setHasChanges] = useState(false);
 
-  useEffect(() => {
-    fetchSettings();
-  }, [eventId]);
-
-  const fetchSettings = async () => {
+  const fetchSettings = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("tournament_event_settings")
@@ -87,7 +83,11 @@ export function TournamentSettingsPanel({ eventId }: TournamentSettingsPanelProp
       setSettings({ ...defaultSettings, event_id: eventId });
     }
     setLoading(false);
-  };
+  }, [eventId]);
+
+  useEffect(() => {
+    fetchSettings();
+  }, [eventId, fetchSettings]);
 
   const handleSave = async () => {
     setSaving(true);

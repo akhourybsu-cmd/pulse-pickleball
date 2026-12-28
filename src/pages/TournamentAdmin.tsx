@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -31,11 +31,26 @@ export default function TournamentAdmin() {
   const [events, setEvents] = useState<TournamentEvent[]>([]);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
-  useEffect(() => {
-    checkAdminAccess();
-  }, []);
+  const fetchEvents = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("tournaments_events")
+      .select("*")
+      .order("start_date", { ascending: false });
 
-  const checkAdminAccess = async () => {
+    if (error) {
+      toast({
+        title: "Error loading events",
+        description: error.message,
+        variant: "destructive",
+      });
+    } else {
+      setEvents(data || []);
+    }
+    setLoading(false);
+  }, [toast]);
+
+  const checkAdminAccess = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     
     if (!user) {
@@ -59,26 +74,11 @@ export default function TournamentAdmin() {
     }
 
     fetchEvents();
-  };
+  }, [fetchEvents, navigate, toast]);
 
-  const fetchEvents = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("tournaments_events")
-      .select("*")
-      .order("start_date", { ascending: false });
-
-    if (error) {
-      toast({
-        title: "Error loading events",
-        description: error.message,
-        variant: "destructive",
-      });
-    } else {
-      setEvents(data || []);
-    }
-    setLoading(false);
-  };
+  useEffect(() => {
+    checkAdminAccess();
+  }, [checkAdminAccess]);
 
   const handleCreateEvent = async (eventData: Omit<TournamentEvent, "id" | "created_at">) => {
     const { data: { user } } = await supabase.auth.getUser();

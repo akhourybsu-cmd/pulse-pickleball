@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
@@ -57,7 +57,7 @@ export default function TournamentCustomize() {
   // Determine which system we're in based on the route
   const isNewPortal = location.pathname.startsWith('/tournaments/');
   const actualEventId = id || eventId; // Use id from new portal or eventId from admin
-  const getBackRoute = () => isNewPortal ? `/tournaments/${actualEventId}` : '/tournament-admin';
+  const getBackRoute = useCallback(() => isNewPortal ? `/tournaments/${actualEventId}` : '/tournament-admin', [actualEventId, isNewPortal]);
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [eventName, setEventName] = useState("");
@@ -103,13 +103,7 @@ export default function TournamentCustomize() {
     getUser();
   }, []);
 
-  useEffect(() => {
-    if (userId) {
-      fetchData();
-    }
-  }, [userId, actualEventId]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!actualEventId) return;
 
     // Check if user is admin or event creator
@@ -173,7 +167,13 @@ export default function TournamentCustomize() {
     }
 
     setLoading(false);
-  };
+  }, [actualEventId, getBackRoute, navigate, userId]);
+
+  useEffect(() => {
+    if (userId) {
+      fetchData();
+    }
+  }, [userId, actualEventId, fetchData]);
 
   const uploadFile = async (file: File, path: string) => {
     const fileExt = file.name.split('.').pop();

@@ -52,10 +52,8 @@ function WebEnablePushBanner({ dismissKey, contextLabel }: EnablePushBannerProps
     const raw = localStorage.getItem(storageKey);
     if (!raw) return setDismissed(false);
     const ts = Number(raw);
-    if (!Number.isFinite(ts) || Date.now() - ts > DISMISS_TTL_MS) {
-      setDismissed(false);
-    }
-  }, []);
+    setDismissed(Number.isFinite(ts) && Date.now() - ts <= DISMISS_TTL_MS);
+  }, [storageKey]);
 
   if (dismissed) return null;
   if (state === "loading" || state === "enabled") return null;
@@ -161,10 +159,8 @@ function NativeEnablePushBanner({ dismissKey, contextLabel }: EnablePushBannerPr
     const raw = localStorage.getItem(storageKey);
     if (!raw) return setDismissed(false);
     const ts = Number(raw);
-    if (!Number.isFinite(ts) || Date.now() - ts > DISMISS_TTL_MS) {
-      setDismissed(false);
-    }
-  }, []);
+    setDismissed(Number.isFinite(ts) && Date.now() - ts <= DISMISS_TTL_MS);
+  }, [storageKey]);
 
   if (permission === "granted") return null; // already on
   if (dismissed) return null;

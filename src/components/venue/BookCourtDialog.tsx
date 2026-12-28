@@ -86,7 +86,8 @@ export function BookCourtDialog({
   const [saving, setSaving] = useState(false);
   const lock = useRef(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
-  const scope = `${venueId}:${court?.id}:${start?.toISOString()}:${user?.id}`;
+  const startIso = start?.toISOString();
+  const scope = `${venueId}:${court?.id}:${startIso}:${user?.id}`;
   const currentScope = useRef(scope);
   currentScope.current = scope;
   const [title, setTitle] = useState("");
@@ -148,7 +149,7 @@ export function BookCourtDialog({
       "court-quote",
       court?.id,
       groupId,
-      start?.toISOString(),
+      startIso,
       end?.toISOString(),
       user?.id,
     ],
@@ -156,7 +157,7 @@ export function BookCourtDialog({
       paymentApi<CourtQuote>("quote", {
         court_id: court?.id,
         group_id: groupId,
-        start_time: start?.toISOString(),
+        start_time: startIso,
         end_time: end?.toISOString(),
       }),
     enabled: open && !!court && !!user && detailsReady && validRange && paid,
@@ -168,7 +169,7 @@ export function BookCourtDialog({
     setRequestKey(crypto.randomUUID());
   }, [
     minutes,
-    start?.toISOString(),
+    startIso,
     court?.id,
     quote.data?.amount_cents,
     quote.data?.policy,

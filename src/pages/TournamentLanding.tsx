@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { backendConfig } from '@/integrations/supabase/config';
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -106,11 +106,7 @@ export default function TournamentLanding() {
     getUser();
   }, []);
 
-  useEffect(() => {
-    fetchTournamentData();
-  }, [slug]);
-
-  const fetchTournamentData = async () => {
+  const fetchTournamentData = useCallback(async () => {
     if (!slug) return;
 
     // Support both custom slugs and UUIDs for backwards compatibility
@@ -174,7 +170,11 @@ export default function TournamentLanding() {
     }
 
     setLoading(false);
-  };
+  }, [slug]);
+
+  useEffect(() => {
+    fetchTournamentData();
+  }, [fetchTournamentData, slug]);
 
   const handleShare = async () => {
     const url = window.location.href;

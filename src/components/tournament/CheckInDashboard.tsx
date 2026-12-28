@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,11 +41,7 @@ export function CheckInDashboard({ eventId, divisions }: CheckInDashboardProps) 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedDivision, setSelectedDivision] = useState<string>("all");
 
-  useEffect(() => {
-    fetchRegistrations();
-  }, [eventId]);
-
-  const fetchRegistrations = async () => {
+  const fetchRegistrations = useCallback(async () => {
     setLoading(true);
 
     const divisionIds = divisions.map(d => d.id);
@@ -94,7 +90,11 @@ export function CheckInDashboard({ eventId, divisions }: CheckInDashboardProps) 
     }
 
     setLoading(false);
-  };
+  }, [divisions, toast]);
+
+  useEffect(() => {
+    fetchRegistrations();
+  }, [eventId, fetchRegistrations]);
 
   const handleCheckIn = async (registrationId: string) => {
     const { error } = await supabase

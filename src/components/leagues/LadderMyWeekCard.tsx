@@ -73,7 +73,8 @@ export function LadderMyWeekCard({
         subIds: substitutePlayerIds(games, substitutions), movement: movements[0] ?? null };
     },
   });
-  useEffect(() => { if (dataVersion) void query.refetch(); }, [dataVersion, query.refetch]);
+  const { refetch } = query;
+  useEffect(() => { if (dataVersion) void refetch(); }, [dataVersion, refetch]);
   if (query.isPending || !seasonId || !currentUserId) return null;
   if (query.error) return <div className="lg-card p-4 text-sm" role="alert">Your court could not be loaded. <button className="min-h-11 underline" onClick={() => void query.refetch()}>Retry court</button></div>;
   const { position, ladderSize, batch, group, participants, names, subIds, movement, coveringForMe } = query.data;

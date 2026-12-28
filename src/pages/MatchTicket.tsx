@@ -1,5 +1,5 @@
 import { getErrorMessage } from "@/lib/getErrorMessage";
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -67,21 +67,16 @@ export default function MatchTicket() {
   const [team2Score, setTeam2Score] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    checkUser();
-    fetchTicket();
-  }, [ticketId]);
-
-  const checkUser = async () => {
+  const checkUser = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       navigate("/auth");
       return;
     }
     setUserId(user.id);
-  };
+  }, [navigate]);
 
-  const fetchTicket = async () => {
+  const fetchTicket = useCallback(async () => {
     if (!ticketId) return;
 
     try {
@@ -121,7 +116,12 @@ export default function MatchTicket() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [ticketId, toast]);
+
+  useEffect(() => {
+    checkUser();
+    fetchTicket();
+  }, [checkUser, fetchTicket, ticketId]);
 
   const handleSubmitScore = async () => {
     if (!ticket || !userId) return;

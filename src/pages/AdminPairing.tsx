@@ -1,6 +1,6 @@
 import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
-import { useState, useEffect, useMemo } from "react";
+import { useCallback, useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
@@ -42,35 +42,7 @@ export default function AdminPairing() {
   const [queueEntries, setQueueEntries] = useState<QueueEntry[]>([]);
   const [generating, setGenerating] = useState(false);
 
-  useEffect(() => {
-    checkAdminAccess();
-  }, []);
-
-  const checkAdminAccess = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-
-    if (!(await isPlatformAdmin(user.id))) {
-      toast({
-        title: "Access Denied",
-        description: "You don't have admin access",
-        variant: "destructive",
-      });
-      navigate("/dashboard");
-      return;
-    }
-
-    setIsAdmin(true);
-    if (sessionId) {
-      await fetchSessionData();
-    }
-    setLoading(false);
-  };
-
-  const fetchSessionData = async () => {
+  const fetchSessionData = useCallback(async () => {
     if (!sessionId) return;
 
     const { data: sessionData } = await supabase
@@ -96,9 +68,37 @@ export default function AdminPairing() {
     if (queueData) {
       setQueueEntries(queueData);
     }
-  };
+  }, [sessionId]);
 
-  const generateBalancedPairings = () => {
+  const checkAdminAccess = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
+
+    if (!(await isPlatformAdmin(user.id))) {
+      toast({
+        title: "Access Denied",
+        description: "You don't have admin access",
+        variant: "destructive",
+      });
+      navigate("/dashboard");
+      return;
+    }
+
+    setIsAdmin(true);
+    if (sessionId) {
+      await fetchSessionData();
+    }
+    setLoading(false);
+  }, [fetchSessionData, navigate, sessionId, toast]);
+
+  useEffect(() => {
+    checkAdminAccess();
+  }, [checkAdminAccess]);
+
+  const generateBalancedPairings = useCallback(() => {
     if (queueEntries.length < 4) {
       return [];
     }
@@ -142,7 +142,7 @@ export default function AdminPairing() {
     }
 
     return matches;
-  };
+  }, [queueEntries, session?.num_courts]);
 
   const handleGeneratePairings = async () => {
     if (!session || !sessionId) return;
@@ -241,7 +241,7 @@ export default function AdminPairing() {
     }
   };
 
-  const pairings = useMemo(() => generateBalancedPairings(), [queueEntries, session]);
+  const pairings = useMemo(() => generateBalancedPairings(), [generateBalancedPairings]);
 
   if (loading) {
     return (

@@ -1,5 +1,5 @@
 import { getErrorMessage } from "@/lib/getErrorMessage";
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -72,7 +72,7 @@ const TournamentTeamView = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchTeamData = async () => {
+  const fetchTeamData = useCallback(async () => {
     if (!teamId || !eventId) return;
 
     try {
@@ -222,11 +222,11 @@ const TournamentTeamView = () => {
       setError(getErrorMessage(err));
       setLoading(false);
     }
-  };
+  }, [eventId, teamId]);
 
   useEffect(() => {
     fetchTeamData();
-  }, [teamId, eventId]);
+  }, [teamId, eventId, fetchTeamData]);
 
   useTournamentRealtime(
     eventId || '',

@@ -1,6 +1,6 @@
 import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
@@ -68,44 +68,7 @@ export default function AdminManage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [ticketToDelete, setTicketToDelete] = useState<string | null>(null);
 
-  useEffect(() => {
-    checkAdminAccess();
-    
-    // Auto-refresh every 15 seconds
-    const refreshInterval = setInterval(() => {
-      if (sessionId) {
-        fetchSessionData();
-      }
-    }, 15000);
-
-    return () => clearInterval(refreshInterval);
-  }, [sessionId]);
-
-  const checkAdminAccess = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-
-    if (!(await isPlatformAdmin(user.id))) {
-      toast({
-        title: "Access Denied",
-        description: "You don't have admin access",
-        variant: "destructive",
-      });
-      navigate("/dashboard");
-      return;
-    }
-
-    setIsAdmin(true);
-    if (sessionId) {
-      await fetchSessionData();
-    }
-    setLoading(false);
-  };
-
-  const fetchSessionData = async () => {
+  const fetchSessionData = useCallback(async () => {
     if (!sessionId) return;
 
     const { data: sessionData } = await supabase
@@ -147,7 +110,44 @@ export default function AdminManage() {
     if (ticketsData) {
       setMatchTickets(ticketsData);
     }
-  };
+  }, [sessionId]);
+
+  const checkAdminAccess = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
+
+    if (!(await isPlatformAdmin(user.id))) {
+      toast({
+        title: "Access Denied",
+        description: "You don't have admin access",
+        variant: "destructive",
+      });
+      navigate("/dashboard");
+      return;
+    }
+
+    setIsAdmin(true);
+    if (sessionId) {
+      await fetchSessionData();
+    }
+    setLoading(false);
+  }, [fetchSessionData, navigate, sessionId, toast]);
+
+  useEffect(() => {
+    checkAdminAccess();
+
+    // Auto-refresh every 15 seconds
+    const refreshInterval = setInterval(() => {
+      if (sessionId) {
+        fetchSessionData();
+      }
+    }, 15000);
+
+    return () => clearInterval(refreshInterval);
+  }, [checkAdminAccess, fetchSessionData, sessionId]);
 
   const togglePlayerSelection = (playerId: string) => {
     setSelectedPlayers(prev =>
