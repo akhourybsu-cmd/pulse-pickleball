@@ -147,7 +147,7 @@ export default function GuestSkillAssessment() {
           <h2 className="flex items-center gap-2 text-xl font-semibold leading-tight tracking-tight"><Share2 className="h-5 w-5 shrink-0 text-primary" aria-hidden />Invite a partner</h2>
           <p className="text-sm text-muted-foreground">Send a link to the assessment. It contains none of your answers or results.</p>
           <Button variant="outline" className="w-full gap-2" onClick={copyInvite}>Copy assessment invitation</Button>
-          <input aria-label="Assessment invitation link" readOnly value={inviteUrl} className="w-full rounded-lg border bg-muted p-2 text-sm min-h-11" onFocus={e => e.target.select()} />
+          <textarea aria-label="Assessment invitation link" rows={2} readOnly value={inviteUrl} className="block min-h-11 w-full resize-none rounded-lg border bg-muted p-2 text-sm" onFocus={e => e.target.select()} />
         </section>
         </div>
         <Button variant="ghost" className="w-full gap-2" disabled={saving} onClick={a.showIntro}><ArrowLeft className="h-4 w-4" /> Assessment introduction</Button>

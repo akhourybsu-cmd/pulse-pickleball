@@ -5,7 +5,7 @@
 .skill-wizard-progress { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 13px; }
 .skill-wizard-progress > div { display: flex; gap: 4px 12px; align-items: baseline; margin-right: auto; flex-wrap: wrap; line-height: 1.14; }
 .skill-wizard-progress strong { color: hsl(var(--foreground)); font-size: 14px; }
-.skill-wizard-progress button { display: inline-flex; gap: 6px; justify-content: center; align-items: center; min-height: 44px; min-width: 44px; border-radius: 14px; font-weight: 600; }
+.skill-wizard-progress button { display: inline-flex; flex: none; white-space: nowrap; gap: 6px; justify-content: center; align-items: center; min-height: 44px; min-width: 44px; border-radius: 14px; font-weight: 600; }
 .skill-review-trigger { padding-inline: 12px; color: var(--skill-teal); background: color-mix(in srgb,var(--skill-teal) 9%, transparent); }
 .skill-wizard .skill-progress-track { margin-bottom: 16px; }
 .skill-count-scene { display: grid; grid-template-columns: minmax(0,1fr); }
@@ -85,7 +85,7 @@
 .skill-start .skill-intro-hero { display: grid; grid-template-columns: minmax(0, 1fr) 46%; align-items: center; }
 .skill-art { width: 98%; grid-area: 1 / 2 / 4; justify-self: center; z-index: -1; }
 .skill-start-title { align-self: end; }
-.skill-start .skill-intro-hero h1 { font-size: clamp(3.25rem,6vw,4.65rem); line-height: .97; letter-spacing: -.058em; }
+.skill-start .skill-intro-hero h1 { font-size: clamp(3.25rem,6vw,4.65rem); line-height: 1.06; letter-spacing: -.058em; padding-bottom: .12em; margin-bottom: 8px; }
 .skill-start-title h1 em { display: block; font-style: italic; margin-left: .02em; }
 .skill-start-action { width: min(100%, 18rem); align-self: start; margin-top: 22px; }
 .skill-start-action > span { display: block; text-align: center; font-size: .81rem; color: #c5d7dc; margin-top: 10px; }
@@ -105,7 +105,7 @@
   .skill-art { grid-area: 2 / 2; width: min(126%, 182px); }
   .skill-start .skill-overline, .skill-start .skill-intro-hero p, .skill-start-action { grid-column: 1 / -1; }
   .skill-start .skill-overline { font-size: .625rem; letter-spacing: .1em; }
-  .skill-start .skill-intro-hero h1 { font-size: clamp(2rem, 11cqi, 3.8rem); margin-block: 18px; }
+  .skill-start .skill-intro-hero h1 { font-size: clamp(2rem, 11cqi, 3.8rem); margin-block: 16px 12px; }
   .skill-start .skill-intro-hero p { font-size: .955rem; max-width: 44ch; }
   .skill-start-action { margin: 18px auto 0; width: 100%; }
   .skill-start-note { font-size: .8rem; margin: 15px auto 22px; max-width: 36rem; }

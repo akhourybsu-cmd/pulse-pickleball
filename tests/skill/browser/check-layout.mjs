@@ -14,7 +14,7 @@ try {
   const tab = name => page.getByRole('tab', { name, exact: true });
   const fit = async () => {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), page.viewportSize().width);
-    const clipped = await page.locator('.skill-studio button:visible').evaluateAll(buttons =>
+    const clipped = await page.locator('.skill-studio button:visible, .skill-studio textarea:visible').evaluateAll(buttons =>
       buttons.filter(b => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map(b => b.textContent));
     assert.deepEqual(clipped, []);
   };
@@ -35,6 +35,12 @@ try {
   await button('Show court example').click();
   await resize(320, 640);
   await button('Show court example').waitFor();
+  const review = button('Review');
+  assert.equal(await review.evaluate(b => {
+    const text = document.createRange();
+    text.selectNodeContents(b.lastChild);
+    return text.getClientRects().length;
+  }), 1, 'Keep Review on one line on small phones');
   await button('Count on court').click();
   await button('Made it').click();
   await button('Review').click();

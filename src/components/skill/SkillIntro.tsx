@@ -18,7 +18,7 @@ export function SkillIntro({ onStart, starting, hasDraft, minItems, maxItems, gu
         <div className="skill-overline">Doubles skill assessment</div>
         <h1>Find your <em>level.</em></h1>
       </div>
-      <p>Find your most reliable shots and what to practice next.</p>
+      <p>See which shots you can trust and what to practice next.</p>
       <div className="skill-start-action">
         <Button onClick={onStart} disabled={starting} className="skill-primary-button min-h-12 h-auto w-full gap-3 whitespace-normal rounded-full py-3 text-[15px]">
           {starting ? 'Starting…' : hasDraft ? 'Resume assessment' : 'Start assessment'} <ArrowRight aria-hidden size={18} />

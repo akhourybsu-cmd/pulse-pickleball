@@ -26,7 +26,7 @@ export function SkillFingerprint({ snapshot, readAnswers, reportAction, complete
   const reduced = useReducedMotion();
   return <motion.div className="skill-studio skill-report-grid" initial={reduced ? false : { opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .4 }}>
     <header className="skill-wide skill-report-toolbar">
-      <div><h1>Skill Fingerprint</h1><p>Doubles self-assessment{completedAt && ` · ${new Date(completedAt).toLocaleDateString()}`}</p></div>
+      <div><h1>Skill Fingerprint</h1><p>{completedAt ? `Doubles · ${new Date(completedAt).toLocaleDateString()}` : 'Doubles self-assessment'}</p></div>
       {reportAction}
       {onShare && <Button onClick={onShare} className="skill-primary-button gap-2 min-h-11"><Share2 size={16} /> Share card</Button>}
     </header>

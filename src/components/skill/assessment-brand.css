@@ -141,7 +141,7 @@
 .skill-gauge-value span { color: #c6b98e; margin-top: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .2em; }
 .skill-gauge-value small { color: #b5c4d3; font-size: 11px; margin-top: 6px; }
 .skill-gauge-signal { filter: drop-shadow(0 0 4px #ffc75788); }
-.skill-hero-copy h2 { font-size: clamp(28px, 4vw, 38px); font-weight: 600; letter-spacing: -.04em; line-height: 1.1; margin: 9px 0 13px; }
+.skill-hero-copy h2 { font-size: clamp(28px, 4vw, 38px); font-weight: 600; letter-spacing: -.04em; line-height: 1.18; margin: 9px 0 13px; }
 .skill-hero-copy > p { color: #b6c0cd; font-size: .96rem; line-height: 1.55; max-width: 44ch; }
 .skill-hero-range { display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; margin-top: 12px; }
 .skill-hero-range strong { color: var(--skill-teal); font-size: 24px; font-weight: 550; font-variant-numeric: tabular-nums; }
@@ -250,6 +250,7 @@
 .skill-conversion-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; }
 .skill-save-card { background: radial-gradient(at top right, #8b642127, transparent 65%), hsl(var(--card)); border: 1px solid #ffd16a50; border-radius: 22px; padding: 28px; }
 .skill-save-card h2 { font-size: 20px; line-height: 1.15; letter-spacing: -.03em; }
+.skill-conversion-grid textarea { field-sizing: content; word-break: break-all; }
 .skill-conversion-grid .pulse-button { white-space: normal; height: auto; min-height: 48px; padding-block: 10px; }
 .skill-save-card button:first-of-type:not(:disabled) { box-shadow: 0 5px 26px #ffcf6420; }
 @media (max-width: 639px) {
@@ -263,7 +264,6 @@
 @media (max-width: 379px) {
   .skill-report-toolbar .skill-primary-button svg { display: none; }
   .skill-report-toolbar .skill-primary-button { padding-inline: 8px; }
-  .skill-report-toolbar p { max-width: 11rem; }
   .skill-review [data-answer] b { max-width: 6rem; }
 }
 .skill-primary-button { background: linear-gradient(110deg, #ffda80, #f4bd49); color: #15202b; border: 1px solid #ffe5a1; font-weight: 650; box-shadow: 0 6px 28px #ffca5920; }
@@ -275,7 +275,7 @@
 .skill-wizard .skill-progress-track { margin-top: .125rem; }
 .skill-wizard .skill-progress-track > div { background: linear-gradient(90deg, #dda831, #118575); }
 .dark .skill-wizard .skill-progress-track > div { background: linear-gradient(90deg, #ffca55, #7cedc9); }
-.skill-studio :is(button, a, summary, input):focus-visible { outline: 2px solid var(--skill-teal); outline-offset: 4px; }
+.skill-studio :is(button, a, summary, input, textarea, select):focus-visible { outline: 2px solid var(--skill-teal); outline-offset: 4px; }
 @media (prefers-reduced-motion: no-preference) {
   .skill-pulse-signal { animation: skill-trace 2.2s ease-in-out 2; }
   .skill-gauge-halo { animation: skill-halo 1.8s ease-out 2; transform-origin: center; }
