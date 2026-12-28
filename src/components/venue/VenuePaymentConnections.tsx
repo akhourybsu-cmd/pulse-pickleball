@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -67,11 +67,12 @@ export function VenuePaymentConnections({
     enabled: !!user,
     staleTime: 30_000,
   });
-  const refresh = async () => {
-    await query.refetch();
+  const { refetch } = query;
+  const refresh = useCallback(async () => {
+    await refetch();
     await client.invalidateQueries({ queryKey: ["venue-desk"] });
-  };
-  const act = async (
+  }, [client, refetch]);
+  const act = useCallback(async (
     action: string,
     values: Record<string, unknown> = {},
     success = "Payment settings updated.",
@@ -82,7 +83,7 @@ export function VenuePaymentConnections({
     setError("");
     setMessage("");
     try {
-      const result = await paymentApi<any>(action, {
+      const result = await paymentApi<{ url?: string; [key: string]: boolean | string | undefined }>(action, {
         venue_id: venueId,
         ...values,
       });
@@ -109,7 +110,7 @@ export function VenuePaymentConnections({
       lock.current = false;
       if (current.current === scope) setBusy("");
     }
-  };
+  }, [refresh, scope, venueId]);
   useEffect(() => {
     if (!returned || handled.current || !user) return;
     handled.current = true;
@@ -125,7 +126,7 @@ export function VenuePaymentConnections({
       { code: returned.code, state: returned.state },
       "Square account connected. Select its payment location, then choose whether to use it at the desk.",
     );
-  }, [returned, user, venueId]);
+  }, [act, returned, setParams, user, venueId]);
   const chooseLocation = async (c: ProviderConnection) => {
     if (lock.current) return;
     lock.current = true;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -106,15 +106,10 @@ export function MatchesPanel({ divisionId, refreshKey, divisionStatus }: Matches
   const [isSchedulerDialogOpen, setIsSchedulerDialogOpen] = useState(false);
   const [isForfeitDialogOpen, setIsForfeitDialogOpen] = useState(false);
   const [isDisputeDialogOpen, setIsDisputeDialogOpen] = useState(false);
-  const [courts, setCourts] = useState<any[]>([]);
+  const [courts, setCourts] = useState<import("@/integrations/supabase/types").Tables<"tournaments_courts">[]>([]);
 
 
-  useEffect(() => {
-    fetchMatches();
-    fetchCourts();
-  }, [divisionId, refreshKey]);
-
-  const fetchCourts = async () => {
+  const fetchCourts = useCallback(async () => {
     if (!eventId) return;
     
     const { data } = await supabase
@@ -124,9 +119,9 @@ export function MatchesPanel({ divisionId, refreshKey, divisionStatus }: Matches
       .order("court_number");
     
     if (data) setCourts(data);
-  };
+  }, [eventId]);
 
-  const fetchMatches = async () => {
+  const fetchMatches = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("tournaments_matches")
@@ -168,7 +163,12 @@ export function MatchesPanel({ divisionId, refreshKey, divisionStatus }: Matches
       setMatches(data || []);
     }
     setLoading(false);
-  };
+  }, [divisionId, toast]);
+
+  useEffect(() => {
+    fetchMatches();
+    fetchCourts();
+  }, [divisionId, fetchCourts, fetchMatches, refreshKey]);
 
   const handleStartMatch = async (match: Match) => {
     const { error } = await supabase

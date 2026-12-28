@@ -1,17 +1,8 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext } from "react";
 type Row = Record<string, unknown>;
 let currentUser = "";
-const Context = createContext("");
-export function QaAuth({
-  user,
-  children,
-}: {
-  user: string;
-  children: ReactNode;
-}) {
-  currentUser = user;
-  return <Context.Provider value={user}>{children}</Context.Provider>;
-}
+export const Context = createContext("");
+export const setCurrentUser = (user: string) => { currentUser = user; };
 export const useAuthState = () => {
   const id = useContext(Context);
   return { user: id ? { id } : null, profile: null, loading: false, isAuthenticated: !!id };

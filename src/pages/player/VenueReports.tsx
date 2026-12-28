@@ -54,7 +54,7 @@ type Report = {
 };
 const count = (n: number) =>
   Number(n).toLocaleString("en-US", { maximumFractionDigits: 1 });
-export function reportCsv(r: Report) {
+function reportCsv(r: Report) {
   const rows: unknown[][] = [
     ["Venue operating report", r.from, r.to, r.timezone],
     ["Gross USD", r.gross_cents / 100],

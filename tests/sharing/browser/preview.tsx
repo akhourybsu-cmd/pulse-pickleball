@@ -18,7 +18,7 @@ import { JoinGroupDialog } from "@/components/community/JoinGroupDialog";
 import { Button } from "@/components/ui/button";
 import { actions, signIn } from "./stub";
 import "../../../src/index.css";
-function Home() {
+export function Home() {
   const [league, setLeague] = useState(false),
     [group, setGroup] = useState(false);
   return (
@@ -46,7 +46,7 @@ function Home() {
     </main>
   );
 }
-function SignInPreview() {
+export function SignInPreview() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   return (

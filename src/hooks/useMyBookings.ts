@@ -18,11 +18,14 @@ import {
  */
 
 const EVENT_SELECT =
-  "id, group_id, title, event_format, start_time, end_time, payment_order_id, " +
-  "venues:venue_id (name), venue_courts:venue_court_id (name, court_number)";
+  "id, group_id, title, event_format, start_time, end_time, payment_order_id, venues:venue_id (name), venue_courts:venue_court_id (name, court_number)";
 
 /** Flatten the joined venue/court names onto the row. */
-function shape(row: any, rsvpStatus?: string | null): BookingSource {
+type JoinedBooking = BookingSource & {
+  venues: { name: string } | null;
+  venue_courts: { name: string | null; court_number: number } | null;
+};
+function shape(row: JoinedBooking, rsvpStatus?: string | null): BookingSource {
   const court = row.venue_courts;
   return {
     id: row.id,
@@ -72,7 +75,7 @@ export function useMyBookings() {
           .select(`status, group_events!inner (${EVENT_SELECT})`)
           .eq("user_id", user.id)
           .in("status", ["going", "waitlist"]),
-        (supabase as any).rpc("venue_my_private_bookings"),
+        supabase.rpc("venue_my_private_bookings"),
       ]);
 
       if (mine.error) throw mine.error;
@@ -85,11 +88,11 @@ export function useMyBookings() {
 
       const reservations = [
         ...(mine.data ?? []).map((row) => shape(row)),
-        ...(privateBookings.data as BookingSource[]),
+        ...privateBookings.data,
       ];
       const signups = (rsvps.data ?? [])
-        .filter((row: any) => !!row.group_events)
-        .map((row: any) => shape(row.group_events, row.status));
+        .filter((row) => !!row.group_events)
+        .map((row) => shape(row.group_events, row.status));
 
       return { userId: user.id, entries: mergeBookings(reservations, signups) };
     },

@@ -1,5 +1,6 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate, Link, useSearchParams } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, Calendar, MapPin, Users, Trophy, Edit, Trash2, ExternalLink, Copy, Palette } from "lucide-react";
@@ -69,39 +70,7 @@ export default function TournamentDetail() {
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 
-  useEffect(() => {
-    if (id) {
-      fetchTournament();
-    }
-  }, [id]);
-
-  // Handle division purchase success callback
-  useEffect(() => {
-    if (searchParams.get("division_purchased") === "true") {
-      handleDivisionPurchaseSuccess();
-      searchParams.delete("division_purchased");
-      setSearchParams(searchParams, { replace: true });
-    }
-  }, [searchParams]);
-
-  const handleDivisionPurchaseSuccess = async () => {
-    if (!id) return;
-    
-    const { error } = await supabase
-      .from("tournaments_events")
-      .update({ paid_divisions_count: (tournament?.paid_divisions_count || 3) + 1 })
-      .eq("id", id);
-
-    if (!error) {
-      toast({
-        title: "Division slot purchased!",
-        description: "You can now add another division to your tournament.",
-      });
-      fetchTournament();
-    }
-  };
-
-  const fetchTournament = async () => {
+  const fetchTournament = useCallback(async () => {
     setLoading(true);
     
     const { data: { user } } = await supabase.auth.getUser();
@@ -134,7 +103,7 @@ export default function TournamentDetail() {
 
     // Fetch team counts per division
     const divisionIds = (divisionsData || []).map(d => d.id);
-    let teamCounts: Record<string, number> = {};
+    const teamCounts: Record<string, number> = {};
     
     if (divisionIds.length > 0) {
       const { data: teamsData } = await supabase
@@ -155,7 +124,39 @@ export default function TournamentDetail() {
 
     setDivisions(divisionsWithCounts);
     setLoading(false);
-  };
+  }, [id, navigate, toast]);
+
+  useEffect(() => {
+    if (id) {
+      fetchTournament();
+    }
+  }, [fetchTournament, id]);
+
+  // Handle division purchase success callback
+  const handleDivisionPurchaseSuccess = useCallback(async () => {
+    if (!id) return;
+
+    const { error } = await supabase
+      .from("tournaments_events")
+      .update({ paid_divisions_count: (tournament?.paid_divisions_count || 3) + 1 })
+      .eq("id", id);
+
+    if (!error) {
+      toast({
+        title: "Division slot purchased!",
+        description: "You can now add another division to your tournament.",
+      });
+      fetchTournament();
+    }
+  }, [fetchTournament, id, toast, tournament?.paid_divisions_count]);
+
+  useEffect(() => {
+    if (searchParams.get("division_purchased") === "true") {
+      handleDivisionPurchaseSuccess();
+      searchParams.delete("division_purchased");
+      setSearchParams(searchParams, { replace: true });
+    }
+  }, [handleDivisionPurchaseSuccess, searchParams, setSearchParams]);
 
   const handleUpdateTournament = async (updates: Partial<Tournament>) => {
     const { error } = await supabase
@@ -267,10 +268,10 @@ export default function TournamentDetail() {
       if (response.data?.url) {
         window.location.href = response.data.url;
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Payment error",
-        description: error.message || "Could not start payment process",
+        description: getErrorMessage(error, "Could not start payment process"),
         variant: "destructive",
       });
     } finally {

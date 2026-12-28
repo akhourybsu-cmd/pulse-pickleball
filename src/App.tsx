@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "re
 import { isVenueCommunitiesEnabled } from "@/lib/venues/featureFlag";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
-import { PulseActivityBar } from "@/components/ui/pulse-activity";
+import { PulseActivityBar } from "@/components/ui/PulseActivityBar";
 
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -18,7 +18,7 @@ import {
 } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { ActiveViewProvider } from "@/contexts/ActiveViewContext";
+import { ActiveViewProvider } from "@/contexts/ActiveViewProvider";
 
 import { AuthStateProvider, useAuthState } from "@/hooks/useAuthState";
 import { setPushNavigator, initNativePush } from "@/lib/push";

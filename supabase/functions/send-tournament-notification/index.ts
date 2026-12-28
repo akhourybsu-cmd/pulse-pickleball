@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.50.0";
+import { isServiceRoleRequest } from "../_shared/service-role-auth.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -19,6 +20,7 @@ interface NotificationRequest {
   priority?: 'low' | 'normal' | 'high' | 'urgent';
   action?: string;
   metadata?: Record<string, unknown>;
+  /** Legacy callers can request email. Only in-app notifications are supported. */
   sendEmail?: boolean;
 }
 
@@ -78,19 +80,30 @@ function buildNotificationLink(
   return base;
 }
 
+function failure(status: number, error: string) {
+  return Response.json({ error }, { status, headers: corsHeaders });
+}
+
 serve(async (req: Request) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
+  if (req.method !== 'POST') return failure(405, 'Method not allowed');
 
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !supabaseServiceKey) return failure(500, 'Server configuration error');
+    if (!await isServiceRoleRequest(req, supabaseServiceKey, Deno.env.get('SUPABASE_SECRET_KEYS'))) {
+      return failure(401, 'Unauthorized');
+    }
 
-    const body: NotificationRequest = await req.json();
-    
+    const body: NotificationRequest | null = await req.json().catch(() => null);
+    if (!body || [body.type, body.title, body.message].some(value => typeof value !== 'string' || !value.trim())) {
+      return failure(400, 'Notification type, title and message are required');
+    }
+
     const {
       type,
       userId,
@@ -107,20 +120,15 @@ serve(async (req: Request) => {
       sendEmail = false,
     } = body;
 
-    // Collect all user IDs to notify
-    const allUserIds: string[] = [];
-    if (userId) allUserIds.push(userId);
-    if (userIds) allUserIds.push(...userIds);
-
-    if (allUserIds.length === 0) {
-      return new Response(
-        JSON.stringify({ error: 'No users specified' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (userIds != null && !Array.isArray(userIds)) return failure(400, 'Invalid recipients');
+    const recipients = userId == null ? (userIds ?? []) : [userId, ...(userIds ?? [])];
+    if (recipients.some(id => typeof id !== 'string' || !id.trim())) {
+      return failure(400, 'Invalid recipients');
     }
+    const allUserIds = [...new Set(recipients.map(id => id.trim()))];
+    if (!allUserIds.length) return failure(400, 'No users specified');
 
-    console.log(`Sending ${type} notification to ${allUserIds.length} user(s)`);
-
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
     const link = buildNotificationLink(type, tournamentId, divisionId);
     const finalPriority = priority || typePriorities[type] || 'normal';
 
@@ -150,31 +158,17 @@ serve(async (req: Request) => {
 
     if (error) {
       console.error('Error creating notifications:', error);
-      return new Response(
-        JSON.stringify({ error: error.message }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+      return failure(500, 'Unable to create notifications');
     }
 
-    console.log(`Created ${data?.length || 0} notifications`);
-
-    // TODO: Send emails if sendEmail is true
-    // This would integrate with the existing email sending infrastructure
-
-    return new Response(
-      JSON.stringify({ 
-        success: true, 
-        count: data?.length || 0,
-        notifications: data 
-      }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-
+    return Response.json({
+      success: true,
+      count: data?.length || 0,
+      notifications: data,
+      emailStatus: sendEmail ? 'unsupported' : 'not_requested',
+    }, { headers: corsHeaders });
   } catch (err) {
     console.error('Error in send-tournament-notification:', err);
-    return new Response(
-      JSON.stringify({ error: String(err) }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
+    return failure(500, 'Unable to create notifications');
   }
 });

@@ -21,22 +21,22 @@ vi.mock("@/components/match-wizard/CityAutocomplete", () => ({
   CityAutocomplete: () => null,
 }));
 vi.mock("@/components/ui/accordion", () => ({
-  Accordion: ({ children, ...props }: any) => (
+  Accordion: ({ children, ...props }: React.ComponentProps<"div">) => (
     <section {...props}>{children}</section>
   ),
-  AccordionItem: ({ children }: any) => <article>{children}</article>,
-  AccordionTrigger: ({ children }: any) => <header>{children}</header>,
-  AccordionContent: ({ children }: any) => <div>{children}</div>,
+  AccordionItem: ({ children }: React.PropsWithChildren) => <article>{children}</article>,
+  AccordionTrigger: ({ children }: React.PropsWithChildren) => <header>{children}</header>,
+  AccordionContent: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 vi.mock("@/components/profile/ProfileBasicsTab", () => ({
-  ProfileIdentitySection: ({ formData, onFormChange }: any) => (
+  ProfileIdentitySection: ({ formData, onFormChange }: React.ComponentProps<typeof import("@/components/profile/ProfileBasicsTab").ProfileIdentitySection>) => (
     <input
       aria-label="Display name"
       value={formData.display_name || ""}
       onChange={(e) => onFormChange({ display_name: e.target.value })}
     />
   ),
-  ProfileLocationSection: ({ formData, onFormChange }: any) => (
+  ProfileLocationSection: ({ formData, onFormChange }: React.ComponentProps<typeof import("@/components/profile/ProfileBasicsTab").ProfileLocationSection>) => (
     <input
       aria-label="Town"
       value={formData.town || ""}

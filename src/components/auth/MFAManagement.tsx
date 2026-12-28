@@ -1,7 +1,7 @@
 import { useAuthState } from '@/hooks/useAuthState';
 import { withAuthDeadline } from '@/lib/authDeadline';
 import { saveProfileChange } from '@/lib/saveProfileChange';
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,16 +36,14 @@ export const MFAManagement = () => {
   const [accountEmail, setAccountEmail] = useState('');
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  useEffect(() => {
-    checkMFAStatus();
-  }, []);
-
-  const checkMFAStatus = async () => {
+  const userId = user?.id;
+  const userEmail = user?.email ?? '';
+  const checkMFAStatus = useCallback(async () => {
     setLoading(true);
     setStatusError(null);
     try {
-      if (!user) return;
-      setAccountEmail(user.email ?? '');
+      if (!userId) return;
+      setAccountEmail(userEmail);
       const status = await getMfaStatus();
       const method = status.method;
       setMfaMethod(method as "authenticator" | "email" | "sms" | "none");
@@ -56,7 +54,11 @@ export const MFAManagement = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [userId, userEmail]);
+
+  useEffect(() => {
+    checkMFAStatus();
+  }, [checkMFAStatus]);
 
   const handleDisableMFA = async () => {
     if (lock.current || !user) return;

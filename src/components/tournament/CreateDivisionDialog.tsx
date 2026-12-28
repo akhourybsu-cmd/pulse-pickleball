@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -88,7 +88,7 @@ export function CreateDivisionDialog({ open, onOpenChange, eventId, onSuccess }:
     },
   });
 
-  const loadRulesets = async () => {
+  const loadRulesets = useCallback(async () => {
     const { data, error } = await supabase
       .from("tournaments_scoring_rulesets")
       .select("*")
@@ -103,7 +103,7 @@ export function CreateDivisionDialog({ open, onOpenChange, eventId, onSuccess }:
     } else {
       setRulesets(data || []);
     }
-  };
+  }, [toast]);
 
   useEffect(() => {
     if (open) {
@@ -111,7 +111,7 @@ export function CreateDivisionDialog({ open, onOpenChange, eventId, onSuccess }:
       form.reset();
       setActiveTab("basic");
     }
-  }, [open]);
+  }, [form, loadRulesets, open]);
 
   const handleOpenChange = (newOpen: boolean) => {
     onOpenChange(newOpen);

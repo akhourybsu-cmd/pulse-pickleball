@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { getErrorMessage } from "@/lib/getErrorMessage";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
@@ -28,11 +29,7 @@ export default function TournamentMatchScore() {
   const [settings, setSettings] = useState<EventSettings | null>(null);
   const [authorized, setAuthorized] = useState(false);
 
-  useEffect(() => {
-    checkAuthAndFetch();
-  }, [eventId, matchId]);
-
-  const checkAuthAndFetch = async () => {
+  const checkAuthAndFetch = useCallback(async () => {
     try {
       // Check authentication
       const { data: { user } } = await supabase.auth.getUser();
@@ -117,17 +114,21 @@ export default function TournamentMatchScore() {
       }
 
       setAuthorized(true);
-    } catch (error: any) {
+    } catch (error: unknown) {
       toast({
         title: "Error",
-        description: error.message,
+        description: getErrorMessage(error),
         variant: "destructive",
       });
       navigate("/tournaments");
     } finally {
       setLoading(false);
     }
-  };
+  }, [eventId, matchId, navigate, toast]);
+
+  useEffect(() => {
+    checkAuthAndFetch();
+  }, [checkAuthAndFetch, eventId, matchId]);
 
   const handleComplete = () => {
     toast({

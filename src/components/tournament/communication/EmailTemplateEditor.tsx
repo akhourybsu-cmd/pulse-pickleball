@@ -1,5 +1,5 @@
 import { backendConfig } from '@/integrations/supabase/config';
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -85,15 +85,7 @@ export function EmailTemplateEditor({ eventId }: EmailTemplateEditorProps) {
   const [enabled, setEnabled] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    fetchTemplates();
-  }, [eventId]);
-
-  useEffect(() => {
-    loadTemplate(activeTemplate);
-  }, [activeTemplate, templates]);
-
-  const fetchTemplates = async () => {
+  const fetchTemplates = useCallback(async () => {
     
     try {
       const session = await supabase.auth.getSession();
@@ -116,9 +108,13 @@ export function EmailTemplateEditor({ eventId }: EmailTemplateEditorProps) {
       console.error("Error fetching templates:", err);
     }
     
-  };
+  }, [eventId]);
 
-  const loadTemplate = (type: string) => {
+  useEffect(() => {
+    fetchTemplates();
+  }, [eventId, fetchTemplates]);
+
+  const loadTemplate = useCallback((type: string) => {
     const existing = templates.find(t => t.type === type);
     if (existing) {
       setSubject(existing.subject);
@@ -132,7 +128,11 @@ export function EmailTemplateEditor({ eventId }: EmailTemplateEditorProps) {
         setEnabled(true);
       }
     }
-  };
+  }, [templates]);
+
+  useEffect(() => {
+    loadTemplate(activeTemplate);
+  }, [activeTemplate, loadTemplate, templates]);
 
   const handleSave = async () => {
     setSaving(true);

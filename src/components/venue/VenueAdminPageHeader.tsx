@@ -1,9 +1,6 @@
-import { createContext, useContext, type ReactNode } from "react";
+import { VenueAdminPageContext } from "./venueAdminContext";
+import { useContext, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-export const VenueAdminPageContext = createContext<{
-  target: HTMLElement | null;
-} | null>(null);
-
 /** The persistent console owns the page title; individual tools supply actions. */
 export function VenueAdminPageHeader({
   title,

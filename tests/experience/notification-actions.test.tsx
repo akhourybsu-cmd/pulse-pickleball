@@ -3,7 +3,8 @@ import { MemoryRouter } from "react-router-dom";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, expect, it, vi } from "vitest";
 import { NotificationItem } from "@/components/notifications/NotificationItem";
-import { ActiveViewProvider, useActiveView, useRegisterActiveContext } from "@/contexts/ActiveViewContext";
+import { useActiveView, useRegisterActiveContext } from "@/contexts/ActiveViewContext";
+import { ActiveViewProvider } from "@/contexts/ActiveViewProvider";
 import type { Notification } from "@/hooks/useNotifications";
 import { notificationPath } from "@/lib/navigation/notificationLink";
 

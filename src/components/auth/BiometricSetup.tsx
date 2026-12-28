@@ -1,7 +1,7 @@
 import { useAuthState } from '@/hooks/useAuthState';
 import { withAuthDeadline } from '@/lib/authDeadline';
 import { saveProfileChange } from '@/lib/saveProfileChange';
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,27 +41,17 @@ export function BiometricSetup() {
   const [credentialToDelete, setCredentialToDelete] = useState<string | null>(null);
   const { toast } = useToast();
 
-  useEffect(() => {
-    checkBiometricSupport();
-    void loadCredentials();
-  }, []);
-
-  const checkBiometricSupport = () => {
-    const supported = window.PublicKeyCredential !== undefined &&
-                     navigator.credentials !== undefined;
-    setIsSupported(supported);
-  };
-
-  const loadCredentials = async () => {
-    if (!user) return;
+  const userId = user?.id;
+  const loadCredentials = useCallback(async () => {
+    if (!userId) return;
     setLoadError(false);
     try {
       const [devices, settings] = await Promise.all([
         withAuthDeadline(signal => supabase
           .from('biometric_credentials').select('id, credential_id, device_name, last_used_at, created_at')
-          .eq('user_id', user.id).order('created_at', { ascending: false }).abortSignal(signal)),
+          .eq('user_id', userId).order('created_at', { ascending: false }).abortSignal(signal)),
         withAuthDeadline(signal => supabase.from('profiles').select('biometric_enabled')
-          .eq('id', user.id).abortSignal(signal).single()),
+          .eq('id', userId).abortSignal(signal).single()),
       ]);
       const { data, error } = devices;
       if (error) throw error;
@@ -72,6 +62,17 @@ export function BiometricSetup() {
       return data ?? [];
     } catch { setLoadError(true); return null; }
     finally { setLoadingDevices(false); }
+  }, [userId]);
+
+  useEffect(() => {
+    checkBiometricSupport();
+    void loadCredentials();
+  }, [loadCredentials]);
+
+  const checkBiometricSupport = () => {
+    const supported = window.PublicKeyCredential !== undefined &&
+                     navigator.credentials !== undefined;
+    setIsSupported(supported);
   };
 
   const getBrowserName = () => {
@@ -199,19 +200,19 @@ export function BiometricSetup() {
         title: "Biometric Enabled",
         description: "You can now sign in with your fingerprint or Face ID on this device.",
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error('Enrollment error:', error);
       
       let errorMessage = "Failed to enable biometric login.";
       let errorType = "verification_failed";
       
-      if (error.name === 'NotAllowedError') {
+      if (error instanceof Error && error.name === 'NotAllowedError') {
         errorMessage = "Biometric authentication was cancelled. Please try again when ready.";
         errorType = "user_cancelled";
-      } else if (error.name === 'NotSupportedError') {
+      } else if (error instanceof Error && error.name === 'NotSupportedError') {
         errorMessage = "No biometric hardware detected on this device.";
         errorType = "no_hardware";
-      } else if (error.name === 'SecurityError') {
+      } else if (error instanceof Error && error.name === 'SecurityError') {
         errorMessage = "Security error. Make sure you're on a secure connection (HTTPS).";
         errorType = "network_error";
       }

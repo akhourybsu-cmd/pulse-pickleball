@@ -13,12 +13,12 @@ const DISMISS_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
 
 function isIOS() {
   if (typeof navigator === "undefined") return false;
-  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) && !("MSStream" in window && window.MSStream);
 }
 function isStandalone() {
   if (typeof window === "undefined") return false;
   return (
-    (window.navigator as any).standalone === true ||
+    ("standalone" in navigator && navigator.standalone === true) ||
     window.matchMedia?.("(display-mode: standalone)").matches
   );
 }
@@ -52,10 +52,8 @@ function WebEnablePushBanner({ dismissKey, contextLabel }: EnablePushBannerProps
     const raw = localStorage.getItem(storageKey);
     if (!raw) return setDismissed(false);
     const ts = Number(raw);
-    if (!Number.isFinite(ts) || Date.now() - ts > DISMISS_TTL_MS) {
-      setDismissed(false);
-    }
-  }, []);
+    setDismissed(Number.isFinite(ts) && Date.now() - ts <= DISMISS_TTL_MS);
+  }, [storageKey]);
 
   if (dismissed) return null;
   if (state === "loading" || state === "enabled") return null;
@@ -161,10 +159,8 @@ function NativeEnablePushBanner({ dismissKey, contextLabel }: EnablePushBannerPr
     const raw = localStorage.getItem(storageKey);
     if (!raw) return setDismissed(false);
     const ts = Number(raw);
-    if (!Number.isFinite(ts) || Date.now() - ts > DISMISS_TTL_MS) {
-      setDismissed(false);
-    }
-  }, []);
+    setDismissed(Number.isFinite(ts) && Date.now() - ts <= DISMISS_TTL_MS);
+  }, [storageKey]);
 
   if (permission === "granted") return null; // already on
   if (dismissed) return null;

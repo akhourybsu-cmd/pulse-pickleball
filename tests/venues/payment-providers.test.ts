@@ -9,12 +9,12 @@ const owner = id(1),
   venue = id(4),
   customer = id(5),
   product = id(6);
-let db: PGlite, connection: string, order: any;
+let db: PGlite, connection: string, order: { id: string; venue_sale_id: string; account_id: string };
 async function as(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<Record<string, unknown>>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE;SELECT set_config('request.jwt.claim.sub','',false)",
@@ -66,7 +66,7 @@ it("requires current owner access and hides all credential tables and RPCs from 
     as(owner, "SELECT venue_processor_credentials($1)", [id(100)]),
   ).rejects.toMatchObject({ code: "42501" });
   const rows = (
-    await db.query<any>(`SELECT c.relname,c.relrowsecurity AS rls,
+    await db.query<Record<string, unknown>>(`SELECT c.relname,c.relrowsecurity AS rls,
  EXISTS(SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='pulse_required_mfa' AND NOT p.polpermissive) AS mfa
  FROM pg_class c WHERE c.relname IN ('venue_processor_connections','venue_processor_oauth_states','venue_processor_preferences','venue_processor_requests')`)
   ).rows;
@@ -97,7 +97,7 @@ it("consumes an OAuth state only for its bound actor, venue and mode, once", asy
 });
 it("connects without exposing tokens, requires a location, and rejects replacing the merchant", async () => {
   connection = (
-    await db.query<any>(
+    await db.query<{ id: string }>(
       "SELECT venue_processor_store_square($1,$2,true,'merchant','Existing Square business',$3,now()+interval '30 days') id",
       [
         venue,
@@ -136,7 +136,7 @@ it("connects without exposing tokens, requires a location, and rejects replacing
 it("reserves a Square desk sale without requiring a Stripe account and keeps retry destination immutable", async () => {
   const args = [owner, customer, product, 1, 2500, id(10)];
   order = (
-    await db.query<any>(
+    await db.query<{ id: string; venue_sale_id: string; account_id: string }>(
       "SELECT (payment_reserve_venue_sale($1,$2,$3,$4,$5,$6,true)).*",
       args,
     )
@@ -149,21 +149,21 @@ it("reserves a Square desk sale without requiring a Stripe account and keeps ret
   });
   expect(
     (
-      await db.query<any>("SELECT stock FROM venue_products WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT stock FROM venue_products WHERE id=$1", [
         product,
       ])
     ).rows[0].stock,
   ).toBe(5);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT payment_provider FROM venue_sales WHERE id=$1",
         [order.venue_sale_id],
       )
     ).rows[0].payment_provider,
   ).toBe("square");
   const retry = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT (payment_reserve_venue_sale($1,$2,$3,$4,$5,$6,true)).id",
       args,
     )
@@ -200,13 +200,13 @@ it("fulfills only confirmed payment, presents the correct provider and does not 
     );
   expect(
     (
-      await db.query<any>("SELECT stock FROM venue_products WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT stock FROM venue_products WHERE id=$1", [
         product,
       ])
     ).rows[0].stock,
   ).toBe(4);
   const receipt = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT venue_sale_receipt(receipt_token) data FROM venue_sales WHERE id=$1",
       [order.venue_sale_id],
     )
@@ -229,10 +229,10 @@ it("routes court walk-ins and lesson deposits to Square while retaining court an
     "INSERT INTO venue_courts(id,venue_id,name,is_active,hourly_rate) VALUES($1,$2,'Court',true,30)",
     [court, venue],
   );
-  const day = (await db.query<any>("SELECT (current_date+3)::text AS date"))
+  const day = (await db.query<Record<string, unknown>>("SELECT (current_date+3)::text AS date"))
     .rows[0].date;
   const walk = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT (payment_reserve_venue_walkin($1,$2,NULL,$3,$4,$5,3000,$6,true)).*",
       [owner, customer, court, day + "T09:00:00Z", day + "T10:00:00Z", id(42)],
     )
@@ -275,7 +275,7 @@ it("routes court walk-ins and lesson deposits to Square while retaining court an
     )
   )[0];
   const lesson = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT (payment_reserve_venue_appointment($1,$2,$3,8000,$4,true)).*",
       [owner, appointment.id, appointment.version, id(44)],
     )
@@ -303,14 +303,14 @@ it("routes court walk-ins and lesson deposits to Square while retaining court an
   }
   expect(
     (
-      await db.query<any>("SELECT status FROM venue_visits WHERE sale_id=$1", [
+      await db.query<Record<string, unknown>>("SELECT status FROM venue_visits WHERE sale_id=$1", [
         walk.venue_sale_id,
       ])
     ).rows[0].status,
   ).toBe("expected");
   expect(
     (
-      await db.query<any>("SELECT status FROM venue_appointments WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT status FROM venue_appointments WHERE id=$1", [
         appointment.id,
       ])
     ).rows[0].status,
@@ -324,7 +324,7 @@ it("routes court walk-ins and lesson deposits to Square while retaining court an
     ).rows,
   ).toHaveLength(1);
   // Match the venue's calendar day, even when the runner has passed midnight.
-  const reportDay = (await db.query<any>("SELECT (now() AT TIME ZONE timezone)::date::text d FROM venues WHERE id=$1", [venue])).rows[0].d;
+  const reportDay = (await db.query<Record<string, unknown>>("SELECT (now() AT TIME ZONE timezone)::date::text d FROM venues WHERE id=$1", [venue])).rows[0].d;
   const report = (
     await as(
       owner,
@@ -352,7 +352,7 @@ it("pauses new payments without changing existing payment references or credenti
     ]),
   ).rejects.toThrow("Square needs attention");
   const credentials = (
-    await db.query<any>("SELECT venue_processor_credentials($1) data", [
+    await db.query<{ data: { credentials: { access_token: string } } }>("SELECT venue_processor_credentials($1) data", [
       connection,
     ])
   ).rows[0].data;
@@ -367,7 +367,7 @@ it("pauses new payments without changing existing payment references or credenti
   ]);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT provider,account_id FROM payment_orders WHERE id=$1",
         [order.id],
       )

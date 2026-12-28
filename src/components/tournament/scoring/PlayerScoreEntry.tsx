@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useRef, useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -55,34 +55,7 @@ export function PlayerScoreEntry({
   const [disputeReason, setDisputeReason] = useState("");
   const [countdown, setCountdown] = useState<number | null>(null);
 
-  useEffect(() => {
-    fetchMatch();
-  }, [matchId]);
-
-  // Countdown timer for auto-confirm
-  useEffect(() => {
-    if (!match?.player_score_submitted_at || match.opponent_confirmed !== null) return;
-
-    const updateCountdown = () => {
-      const submittedAt = new Date(match.player_score_submitted_at!);
-      const expiresAt = addMinutes(submittedAt, autoConfirmMinutes);
-      const remaining = differenceInSeconds(expiresAt, new Date());
-      
-      if (remaining <= 0) {
-        setCountdown(0);
-        // Trigger auto-confirm check
-        handleAutoConfirm();
-      } else {
-        setCountdown(remaining);
-      }
-    };
-
-    updateCountdown();
-    const interval = setInterval(updateCountdown, 1000);
-    return () => clearInterval(interval);
-  }, [match?.player_score_submitted_at, match?.opponent_confirmed, autoConfirmMinutes]);
-
-  const fetchMatch = async () => {
+  const fetchMatch = useCallback(async () => {
     setLoading(true);
     
     const { data: matchData, error: matchError } = await supabase
@@ -121,7 +94,62 @@ export function PlayerScoreEntry({
     if (matchData.team2_score !== null) setScoreB(matchData.team2_score.toString());
 
     setLoading(false);
-  };
+  }, [currentUserId, matchId, toast]);
+
+  useEffect(() => {
+    fetchMatch();
+  }, [fetchMatch, matchId]);
+
+  const submittedAt = match?.id === matchId ? match.player_score_submitted_at : null;
+  const awaitingDecision = match?.opponent_confirmed === null && !match.auto_confirmed;
+  const attempted = useRef<string | null>(null);
+  const handleAutoConfirm = useCallback(async () => {
+    const key = matchId + ":" + submittedAt;
+    if (!submittedAt || attempted.current === key) return;
+    attempted.current = key;
+    // A dispute or a corrected score can arrive while the clock is running.
+    const { data, error } = await supabase
+      .from("tournaments_matches")
+      .update({
+        opponent_confirmed: true,
+        auto_confirmed: true,
+        status: "completed",
+      })
+      .eq("id", matchId)
+      .eq("player_score_submitted_at", submittedAt)
+      .is("opponent_confirmed", null)
+      .select("id")
+      .maybeSingle();
+
+    if (error) {
+      toast({ title: "Could not confirm score", description: error.message, variant: "destructive" });
+    } else if (data) {
+      setMatch((current) => current?.id === matchId && current.player_score_submitted_at === submittedAt
+        ? { ...current, auto_confirmed: true, opponent_confirmed: true, status: "completed" }
+        : current);
+      toast({ title: "Score auto-confirmed", description: "Match result has been recorded" });
+      onComplete?.();
+    } else {
+      await fetchMatch();
+    }
+  }, [submittedAt, matchId, fetchMatch, onComplete, toast]);
+
+  useEffect(() => {
+    if (!submittedAt || !awaitingDecision || !Number.isFinite(Date.parse(submittedAt))) return;
+    const expiresAt = addMinutes(new Date(submittedAt), autoConfirmMinutes);
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const remaining = differenceInSeconds(expiresAt, new Date(), { roundingMethod: "ceil" });
+      setCountdown(Math.max(0, remaining));
+      if (remaining <= 0) {
+        void handleAutoConfirm();
+        return;
+      }
+      timer = setTimeout(tick, 1000);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [submittedAt, awaitingDecision, autoConfirmMinutes, handleAutoConfirm]);
 
   const handleSubmitScore = async () => {
     const numScoreA = parseInt(scoreA);
@@ -202,24 +230,6 @@ export function PlayerScoreEntry({
     }
 
     setSubmitting(false);
-  };
-
-  const handleAutoConfirm = async () => {
-    if (!match || match.opponent_confirmed !== null || match.auto_confirmed) return;
-
-    const { error } = await supabase
-      .from("tournaments_matches")
-      .update({
-        opponent_confirmed: true,
-        auto_confirmed: true,
-        status: "completed",
-      })
-      .eq("id", matchId);
-
-    if (!error) {
-      toast({ title: "Score auto-confirmed", description: "Match result has been recorded" });
-      onComplete?.();
-    }
   };
 
   const formatCountdown = (seconds: number) => {

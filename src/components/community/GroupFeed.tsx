@@ -47,7 +47,8 @@ import { useGroupPosts, type GroupPost } from '@/hooks/useGroupPosts';
 import { useGroupEvents } from '@/hooks/useGroupEvents';
 import { cn } from '@/lib/utils';
 import { RoundRobinPostCard } from '@/components/community/posts/RoundRobinPostCard';
-import { StaffBadge, useStaffEmphasis } from '@/components/venue/StaffBadge';
+import { StaffBadge } from '@/components/venue/StaffBadge';
+import { useStaffEmphasis } from '@/components/venue/VenueStaffContext';
 import { useVenueStaffUserIds } from '@/components/venue/VenueStaffContext';
 import { isInVenueFilter, type VenueFeedFilter } from '@/lib/venues/feed';
 

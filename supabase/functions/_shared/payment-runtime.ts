@@ -14,9 +14,11 @@ export const db = () =>
   createClient(env("SUPABASE_URL")!, env("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-export function checked<T extends { error: any; data: any }>(
-  result: T
-): T["data"] {
+// A failed PostgREST response has null data. Keep null in successful
+// responses only when the query itself permits it (e.g. maybeSingle).
+type DatabaseResult = { error: null; data: unknown } | { error: { message: string }; data: null };
+export function checked<T extends DatabaseResult>(result: T): Extract<T, { error: null }>["data"];
+export function checked(result: DatabaseResult) {
   if (result.error) throw new Error(result.error.message);
   return result.data;
 }

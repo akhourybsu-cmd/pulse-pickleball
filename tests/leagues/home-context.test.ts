@@ -14,7 +14,7 @@ const [owner, player, partner, opponent, opponentPartner, outsider] = ids;
 const branding = { primary_color: "#2563eb" };
 const upcoming = async (user = player, limit: number | null = 3) =>
   (
-    await leagueActor(db, user)<Record<string, any>>(
+    await leagueActor(db, user)<Record<string, unknown>>(
       "SELECT * FROM get_my_upcoming_league_matches($1)",
       [limit]
     )

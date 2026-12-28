@@ -19,13 +19,13 @@ describe('refund recovery UX', () => {
     expect(cancellationLabel('refund_failed')).toBe('Refund needs owner attention');
   });
   it('refreshes history, owner settings and owner requests together in the selected venue', async () => {
-    const refetchQueries = vi.fn(async () => {});
-    await refreshPaymentWorkspace({ refetchQueries } as any, 'venue-a', 'owner');
-    expect(refetchQueries.mock.calls.map(c => (c as any)[0].queryKey)).toEqual([
+    const refetchQueries = vi.fn(async (_filters: { queryKey?: readonly unknown[] }) => {});
+    await refreshPaymentWorkspace({ refetchQueries }, 'venue-a', 'owner');
+    expect(refetchQueries.mock.calls.map(c => c[0].queryKey)).toEqual([
       ['payment-history','venue-a'], ['venue-payment-providers','venue-a','owner'], ['venue-payment-requests','venue-a','owner'], ['venue-payments','venue-a','owner'],
     ]);
   });
   it('surfaces refresh failures rather than claiming the queue is current', async () => {
-    await expect(refreshPaymentWorkspace({ refetchQueries: vi.fn(async () => { throw new Error('offline'); }) } as any, 'venue-a', 'owner')).rejects.toThrow('offline');
+    await expect(refreshPaymentWorkspace({ refetchQueries: vi.fn(async () => { throw new Error('offline'); }) }, 'venue-a', 'owner')).rejects.toThrow('offline');
   });
 });

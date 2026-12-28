@@ -1,14 +1,13 @@
-import { execFileSync } from "node:child_process";
+import { chromium } from "playwright-core";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { expect, it, vi } from "vitest";
 
 // Exercise real portals, responsive CSS and event handlers without a live session.
-// Use the system Chrome available on GitHub's Ubuntu runner with its normal sandbox.
-const chrome = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable"].find(existsSync);
-it.skipIf(!chrome)("fits and operates the Play menu, host menu, live scorer, player court and results in both themes", async () => {
+// Resolve the browser explicitly so a missing CI dependency cannot silently skip coverage.
+const chrome = process.env.PULSE_CHROME || ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(existsSync);
+it("fits and operates the Play menu, host menu, live scorer, player court and results in both themes", async () => {
   const out = mkdtempSync(resolve(tmpdir(), "pulse-courtside-"));
   try {
     vi.stubEnv("NODE_ENV", "production");
@@ -27,7 +26,7 @@ it.skipIf(!chrome)("fits and operates the Play menu, host menu, live scorer, pla
     expect(css).toBeTruthy();
     const views = [[320, 568], [390, 844], [667, 375], [1280, 900]];
     const frames: string[] = [];
-    const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' file:; script-src file:; frame-src file:">`;
+    const policy = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src 'self'">`;
     for (const mode of ["light", "dark"]) {
       writeFileSync(resolve(out, mode + ".html"), `<!doctype html><html class="${mode}"><head>${policy}<meta charset="utf-8">
         <link rel="stylesheet" href="${css}"></head><body><div id="app"></div><script src="fixture.js"></script></body></html>`);
@@ -44,12 +43,36 @@ it.skipIf(!chrome)("fits and operates the Play menu, host menu, live scorer, pla
     `);
     const index = resolve(out, "index.html");
     writeFileSync(index, `<!doctype html>${policy}<script src="results.js"></script><body>${frames.join("")}</body>`);
-    const dom = execFileSync(chrome!, [
-      "--headless", "--disable-background-networking", "--no-first-run", "--disable-extensions",
-      "--user-data-dir=" + resolve(out, "profile"), "--window-size=1440,1100",
-      "--virtual-time-budget=10000", "--dump-dom", pathToFileURL(index).href,
-    ], { encoding: "utf8", timeout: 30000, stdio: ["ignore", "pipe", "pipe"] });
-    expect(dom.match(/data-result="ok"/g)?.length, dom).toBe(frames.length);
+    const browser = await chromium.launch({
+      executablePath: chrome,
+      headless: true,
+      chromiumSandbox: !!process.env.CI,
+      args: ["--disable-background-networking"],
+    });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      // Serve only this test's generated files. Nothing reaches a live origin.
+      const files = new Set(["index.html", "light.html", "dark.html", "results.js", "fixture.js", css]);
+      await page.route("**/*", async (route) => {
+        const url = new URL(route.request().url());
+        const file = url.pathname.slice(1);
+        if (url.origin !== "http://127.0.0.1" || !files.has(file)) return route.abort();
+        await route.fulfill({ path: resolve(out, file) });
+      });
+      await page.goto("http://127.0.0.1/index.html");
+      const results = () => page.locator("iframe").evaluateAll((items) =>
+        Object.fromEntries(items.map((frame) => [frame.getAttribute("name"), frame.getAttribute("data-result")]))
+      );
+      const expected = Object.fromEntries(["light", "dark"].flatMap((theme) =>
+        views.map(([width]) => [theme + "-" + width, "ok"])
+      ));
+      await expect.poll(results, { timeout: 20000 }).toEqual(expected);
+      expect(errors).toEqual([]);
+    } finally {
+      await browser.close();
+    }
   } finally {
     vi.unstubAllEnvs();
     rmSync(out, { recursive: true, force: true, maxRetries: 3 });

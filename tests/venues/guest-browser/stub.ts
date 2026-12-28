@@ -1,5 +1,5 @@
+import type { VenueEmailWorkspace } from '@/lib/venues/email';
 import { useSyncExternalStore } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
 const listeners = new Set<() => void>();
 let signedIn = false;
 let emailCallback = '';
@@ -19,6 +19,18 @@ export const community = {
 };
 export const supabase = {
   rpc: (name: string, args?: Record<string, unknown>) => {
+    if (name === 'venue_email_workspace') {
+      const { name: venueName, primary_color, address } = community.venue;
+      const data: VenueEmailWorkspace = {
+        eligible: true,
+        brand: { name: venueName, primary_color, address },
+        test_email: 'manager@example.test',
+        connection: null,
+        deliveries: [],
+        campaigns: [],
+      };
+      return Promise.resolve({ data, error: null });
+    }
     if (name === 'find_group_by_invite_code' || name === 'join_group_by_code') {
       const data = name === 'find_group_by_invite_code' ? [{ ...community, name: 'Rally House Sports', is_expired: args?.p_code === 'EXPIRED' }] : { status: args?.p_code === 'PENDING' ? 'pending' : 'joined', group_id: community.id };
       const result = { data: args?.p_code === 'REVOKED' ? [] : data, error: null };
@@ -45,6 +57,7 @@ export const supabase = {
     mfa: { getAuthenticatorAssuranceLevel: async () => ({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }), listFactors: async () => ({ data: { all: [], totp: [] }, error: null }) },
   },
   functions: { invoke: async (name?:string) => {
+    if (name === 'venue-email') return { data: null, error: new Error('Email changes are disabled in the venue preview.') };
     if(name==='venue-integrations') {
       const setup=JSON.parse(sessionStorage.getItem('venue-address-preview')!);
       const connected=setup.connection.status==='action_required';
@@ -56,7 +69,4 @@ export const supabase = {
   } },
   from: () => { const query = { select: () => query, eq: () => query, abortSignal: () => query, maybeSingle: async () => ({ data: { mfa_method: 'none' }, error: null }) }; return query; },
 };
-export default function SignedInSurface() {
-  const location = useLocation();
-  return <><div className="rounded-xl border p-5"><h1 className="text-xl font-semibold">Signed-in destination</h1><p className="break-all">{location.pathname}{location.search}{location.hash}</p></div><Outlet /></>;
-}
+export { default } from "./SignedInSurface";

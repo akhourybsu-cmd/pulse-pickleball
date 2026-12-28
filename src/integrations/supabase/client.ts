@@ -1,6 +1,6 @@
 import { backendConfig } from '@/integrations/supabase/config';
 import { createClient } from '@supabase/supabase-js';
-import type { Database } from './types';
+import type { VenueSchema } from './venueSchema';
 import { createSafeAuthStorage, getSupabaseAuthStorageKey } from '@/lib/supabaseAuthStorage';
 
 const SUPABASE_URL = backendConfig.url;
@@ -10,7 +10,7 @@ const SUPABASE_PROJECT_ID = backendConfig.projectId;
 // Import the supabase client like this:
 // import { supabase } from "@/integrations/supabase/client";
 
-export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+export const supabase = createClient<VenueSchema>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
     storage: createSafeAuthStorage(),
     persistSession: true,

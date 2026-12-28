@@ -4,7 +4,7 @@ name: CI
 # protection / auto-merge waits on before a PR can merge into main.
 #
 # Vite transpiles TypeScript; type checking and regression tests are separate
-# gates. Lint still has an existing backlog outside these checks.
+# gates alongside repository-wide linting.
 
 on:
   pull_request:
@@ -36,6 +36,9 @@ jobs:
       # The committed npm lockfile is the canonical dependency graph.
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Lint app, functions, and tests
+        run: npm run lint -- --max-warnings=0
 
       - name: TypeScript check
         run: npx tsc --noEmit -p tsconfig.app.json

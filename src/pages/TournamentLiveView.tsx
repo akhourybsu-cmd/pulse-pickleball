@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { getErrorMessage } from "@/lib/getErrorMessage";
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { Card } from '@/components/ui/card';
@@ -66,7 +67,60 @@ const TournamentLiveView = () => {
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchEventData = async () => {
+  const calculateStandings = useCallback((matches: Match[]): Standing[] => {
+    const completedMatches = matches.filter(m => m.status === 'completed');
+    const teamStats: Record<string, Standing> = {};
+
+    completedMatches.forEach(match => {
+      if (!match.team1_score || !match.team2_score) return;
+
+      const team1Won = match.team1_score > match.team2_score;
+
+      // Team 1
+      if (!teamStats[match.team1.team_name]) {
+        teamStats[match.team1.team_name] = {
+          team_name: match.team1.team_name,
+          wins: 0,
+          losses: 0,
+          points_for: 0,
+          points_against: 0,
+          point_diff: 0
+        };
+      }
+      teamStats[match.team1.team_name].wins += team1Won ? 1 : 0;
+      teamStats[match.team1.team_name].losses += team1Won ? 0 : 1;
+      teamStats[match.team1.team_name].points_for += match.team1_score;
+      teamStats[match.team1.team_name].points_against += match.team2_score;
+
+      // Team 2
+      if (!teamStats[match.team2.team_name]) {
+        teamStats[match.team2.team_name] = {
+          team_name: match.team2.team_name,
+          wins: 0,
+          losses: 0,
+          points_for: 0,
+          points_against: 0,
+          point_diff: 0
+        };
+      }
+      teamStats[match.team2.team_name].wins += team1Won ? 0 : 1;
+      teamStats[match.team2.team_name].losses += team1Won ? 1 : 0;
+      teamStats[match.team2.team_name].points_for += match.team2_score;
+      teamStats[match.team2.team_name].points_against += match.team1_score;
+    });
+
+    const standings = Object.values(teamStats).map(team => ({
+      ...team,
+      point_diff: team.points_for - team.points_against
+    }));
+
+    return standings.sort((a, b) => {
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      return b.point_diff - a.point_diff;
+    });
+  }, []);
+
+  const fetchEventData = useCallback(async () => {
     if (!eventId) return;
 
     try {
@@ -134,76 +188,23 @@ const TournamentLiveView = () => {
 
       setLoading(false);
       setLastUpdated(new Date());
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Error fetching tournament data:', err);
-      setError(err.message);
+      setError(getErrorMessage(err));
       setLoading(false);
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [calculateStandings, eventId]);
   
   const handleManualRefresh = () => {
     setRefreshing(true);
     fetchEventData();
   };
 
-  const calculateStandings = (matches: Match[]): Standing[] => {
-    const completedMatches = matches.filter(m => m.status === 'completed');
-    const teamStats: Record<string, Standing> = {};
-
-    completedMatches.forEach(match => {
-      if (!match.team1_score || !match.team2_score) return;
-
-      const team1Won = match.team1_score > match.team2_score;
-
-      // Team 1
-      if (!teamStats[match.team1.team_name]) {
-        teamStats[match.team1.team_name] = {
-          team_name: match.team1.team_name,
-          wins: 0,
-          losses: 0,
-          points_for: 0,
-          points_against: 0,
-          point_diff: 0
-        };
-      }
-      teamStats[match.team1.team_name].wins += team1Won ? 1 : 0;
-      teamStats[match.team1.team_name].losses += team1Won ? 0 : 1;
-      teamStats[match.team1.team_name].points_for += match.team1_score;
-      teamStats[match.team1.team_name].points_against += match.team2_score;
-
-      // Team 2
-      if (!teamStats[match.team2.team_name]) {
-        teamStats[match.team2.team_name] = {
-          team_name: match.team2.team_name,
-          wins: 0,
-          losses: 0,
-          points_for: 0,
-          points_against: 0,
-          point_diff: 0
-        };
-      }
-      teamStats[match.team2.team_name].wins += team1Won ? 0 : 1;
-      teamStats[match.team2.team_name].losses += team1Won ? 1 : 0;
-      teamStats[match.team2.team_name].points_for += match.team2_score;
-      teamStats[match.team2.team_name].points_against += match.team1_score;
-    });
-
-    const standings = Object.values(teamStats).map(team => ({
-      ...team,
-      point_diff: team.points_for - team.points_against
-    }));
-
-    return standings.sort((a, b) => {
-      if (b.wins !== a.wins) return b.wins - a.wins;
-      return b.point_diff - a.point_diff;
-    });
-  };
-
   useEffect(() => {
     fetchEventData();
-  }, [eventId]);
+  }, [eventId, fetchEventData]);
 
   useTournamentRealtime(
     eventId || '',

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
@@ -71,31 +71,7 @@ const AdminMatches = () => {
   const [venueFilter, setVenueFilter] = useState("all");
   const [editingMatchId, setEditingMatchId] = useState<string | null>(null);
 
-  useEffect(() => {
-    checkAdminAndFetch();
-  }, []);
-
-  useEffect(() => {
-    applyFilters();
-  }, [matches, searchTerm, dateFilter, verifiedFilter, typeFilter, venueFilter]);
-
-  const checkAdminAndFetch = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      navigate("/auth");
-      return;
-    }
-
-    if (!(await isPlatformAdmin(user.id))) {
-      toast.error("Unauthorized access");
-      navigate("/dashboard");
-      return;
-    }
-
-    await fetchMatches();
-  };
-
-  const fetchMatches = async () => {
+  const fetchMatches = useCallback(async () => {
     setLoading(true);
 
     const { data: matchesData, error } = await supabase
@@ -112,6 +88,7 @@ const AdminMatches = () => {
         round_number,
         event_court_number,
         match_type,
+        rating_eligible,
         verified_by,
         created_by,
         voided,
@@ -135,7 +112,7 @@ const AdminMatches = () => {
     // player_id — guest participants (player_id NULL, guest_player_id
     // set) resolved to zero profiles, so all-guest matches (round robins
     // with guests) rendered "no players" on the directory cards.
-    const matchIds = (matchesData || []).map((m: any) => m.id);
+    const matchIds = (matchesData || []).map((m) => m.id);
     const namesByMatch = new Map<string, string[]>();
     if (matchIds.length > 0) {
       const { data: allParticipants, error: participantsError } = await supabase
@@ -153,7 +130,7 @@ const AdminMatches = () => {
         console.error("Error fetching match participants:", participantsError);
       }
 
-      for (const p of (allParticipants || []) as any[]) {
+      for (const p of (allParticipants || [])) {
         const name = resolveParticipantName(p);
         const arr = namesByMatch.get(p.match_id) ?? [];
         arr.push(name);
@@ -161,7 +138,7 @@ const AdminMatches = () => {
       }
     }
 
-    const matchRows: MatchRow[] = (matchesData || []).map((match: any) => {
+    const matchRows: MatchRow[] = (matchesData || []).map((match) => {
         const playerNames = namesByMatch.get(match.id) ?? [];
 
         let courtName = "Unknown Location";
@@ -195,9 +172,29 @@ const AdminMatches = () => {
 
     setMatches(matchRows);
     setLoading(false);
-  };
+  }, []);
 
-  const applyFilters = () => {
+  const checkAdminAndFetch = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      navigate("/auth");
+      return;
+    }
+
+    if (!(await isPlatformAdmin(user.id))) {
+      toast.error("Unauthorized access");
+      navigate("/dashboard");
+      return;
+    }
+
+    await fetchMatches();
+  }, [fetchMatches, navigate]);
+
+  useEffect(() => {
+    checkAdminAndFetch();
+  }, [checkAdminAndFetch]);
+
+  const applyFilters = useCallback(() => {
     let filtered = [...matches];
 
     // Date filter
@@ -251,7 +248,11 @@ const AdminMatches = () => {
     setFilteredMatches(filtered);
     // New result set — start the render window over at the top.
     setShown(MATCH_PAGE);
-  };
+  }, [dateFilter, matches, searchTerm, typeFilter, venueFilter, verifiedFilter]);
+
+  useEffect(() => {
+    applyFilters();
+  }, [matches, searchTerm, dateFilter, verifiedFilter, typeFilter, venueFilter, applyFilters]);
 
   const exportToCSV = () => {
     const headers = ["Date", "Event", "Location", "Teams", "Score", "Type", "Verified", "Created By", "Match ID"];

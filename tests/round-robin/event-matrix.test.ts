@@ -130,7 +130,7 @@ it.each(scenarios)('event $number: $name', async scenario => {
   }
   async function state() {
     const evt = (await db.query<Event>('SELECT * FROM round_robin_events WHERE id=$1', [eventId])).rows[0];
-    const raw = (await db.query<Record<string, unknown>>('SELECT * FROM round_robin_schedule WHERE event_id=$1 AND voided_at IS NULL AND superseded_by_schedule_id IS NULL ORDER BY round_no,court_no,id', [eventId])).rows;
+    const raw = (await db.query('SELECT * FROM round_robin_schedule WHERE event_id=$1 AND voided_at IS NULL AND superseded_by_schedule_id IS NULL ORDER BY round_no,court_no,id', [eventId])).rows;
     const matches = raw.map(r => ({ ...r, ...Object.fromEntries(slots.map(s => [s, r[`${s}_player_id`] ? `p:${r[`${s}_player_id`]}` : r[`${s}_guest_id`] ? `g:${r[`${s}_guest_id`]}` : null])) })) as unknown as Row[];
     const roster = (await db.query<Roster>('SELECT * FROM round_robin_players WHERE event_id=$1 ORDER BY id', [eventId])).rows;
     return { evt, matches, roster };

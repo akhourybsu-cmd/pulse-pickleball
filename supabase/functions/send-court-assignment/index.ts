@@ -121,10 +121,10 @@ serve(async (req) => {
       JSON.stringify({ success: true, notified: players?.length || 0 }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error in send-court-assignment:", error);
     return new Response(
-      JSON.stringify({ error: error.message || "Failed to send court assignment" }),
+      JSON.stringify({ error: error instanceof Error && error.message || "Failed to send court assignment" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

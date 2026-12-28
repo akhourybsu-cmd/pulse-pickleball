@@ -3,7 +3,7 @@ import { MemoryRouter, Routes, Route, useNavigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Community from "@/pages/player/Community";
 import "@/index.css";
-function Destination() {
+export function Destination() {
   const navigate = useNavigate();
   return (
     <div className="p-6">

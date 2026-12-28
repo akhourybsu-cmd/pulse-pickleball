@@ -1,5 +1,5 @@
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { Plus, Loader2, Shuffle, Edit, Trash2, CheckCircle2, Award, ListOrdered, ArrowLeft, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,7 +34,7 @@ interface Division {
   format: string;
   scoring_ruleset_id: string | null;
   max_teams: number | null;
-  status: string;
+  status: "draft" | "active" | "completed";
   pool_count: number | null;
   advancers_per_pool: number | null;
   tournaments_events: {
@@ -56,33 +56,11 @@ export default function TournamentDivisionDetail() {
   const [generating, setGenerating] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [teamCount, setTeamCount] = useState(0);
-  const [matches, setMatches] = useState<any[]>([]);
-  const [selectedMatch, setSelectedMatch] = useState<any>(null);
+  const [matches, setMatches] = useState<Array<React.ComponentProps<typeof BracketView>["matches"][number] & React.ComponentProps<typeof ScoreEntryDialog>["match"]>>([]);
+  const [selectedMatch, setSelectedMatch] = useState<React.ComponentProps<typeof ScoreEntryDialog>["match"]>(null);
   const [isScoreEntryOpen, setIsScoreEntryOpen] = useState(false);
 
-  useEffect(() => {
-    if (divisionId) {
-      fetchDivision();
-      fetchMatches();
-    }
-  }, [divisionId, refreshKey]);
-
-  const fetchMatches = async () => {
-    const { data } = await supabase
-      .from("tournaments_matches")
-      .select(`
-        *,
-        team1:tournaments_teams!tournaments_matches_team1_id_fkey(team_name, seed_number),
-        team2:tournaments_teams!tournaments_matches_team2_id_fkey(team_name, seed_number)
-      `)
-      .eq("division_id", divisionId)
-      .order("round_number")
-      .order("match_number");
-
-    if (data) setMatches(data);
-  };
-
-  const fetchDivision = async () => {
+  const fetchDivision = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("tournaments_divisions")
@@ -111,9 +89,32 @@ export default function TournamentDivisionDetail() {
       setTeamCount(count || 0);
     }
     setLoading(false);
-  };
+  }, [divisionId, navigate, toast]);
 
-  const handleUpdateDivision = async (updates: any) => {
+  const fetchMatches = useCallback(async () => {
+    const { data } = await supabase
+      .from("tournaments_matches")
+      .select(`
+        *,
+        team1:tournaments_teams!tournaments_matches_team1_id_fkey(team_name, seed_number),
+        team2:tournaments_teams!tournaments_matches_team2_id_fkey(team_name, seed_number),
+        tournaments_divisions(tournaments_scoring_rulesets(games_to, win_by_2, best_of))
+      `)
+      .eq("division_id", divisionId)
+      .order("round_number")
+      .order("match_number");
+
+    if (data) setMatches(data);
+  }, [divisionId]);
+
+  useEffect(() => {
+    if (divisionId) {
+      fetchDivision();
+      fetchMatches();
+    }
+  }, [divisionId, fetchDivision, fetchMatches, refreshKey]);
+
+  const handleUpdateDivision = async (updates: Partial<Division>) => {
     const { error } = await supabase
       .from("tournaments_divisions")
       .update(updates)
@@ -543,7 +544,12 @@ export default function TournamentDivisionDetail() {
                     : "single_elimination"
                 }
                 onMatchClick={(match) => {
-                  setSelectedMatch(match);
+                  const selected = matches.find((entry) => entry.id === match.id);
+                  if (!selected?.team1 || !selected.team2) {
+                    toast({ title: "Both teams must be assigned before scoring." });
+                    return;
+                  }
+                  setSelectedMatch(selected);
                   setIsScoreEntryOpen(true);
                 }}
               />

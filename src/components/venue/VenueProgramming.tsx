@@ -3,7 +3,8 @@ import { CalendarDays } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { VenueDaySession } from '@/hooks/useVenueDay';
 import { programFilterState } from '@/lib/venues/programExperience';
-import { EVENT_ICONS, VenueEventCard } from './VenueEventCard';
+import { VenueEventCard } from './VenueEventCard';
+import { EVENT_ICONS } from '@/components/venue/eventIcons';
 interface VenueProgrammingProps {
   initialFilter?: string;
   hideFilters?: boolean;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -40,11 +40,7 @@ export function TournamentHealthCard({ eventId, divisionsCount }: TournamentHeal
     estimatedCompletion: "",
   });
 
-  useEffect(() => {
-    fetchHealthData();
-  }, [eventId]);
-
-  const fetchHealthData = async () => {
+  const fetchHealthData = useCallback(async () => {
     setLoading(true);
     const newIssues: HealthIssue[] = [];
 
@@ -188,7 +184,11 @@ export function TournamentHealthCard({ eventId, divisionsCount }: TournamentHeal
 
     setIssues(newIssues);
     setLoading(false);
-  };
+  }, [eventId]);
+
+  useEffect(() => {
+    fetchHealthData();
+  }, [eventId, fetchHealthData]);
 
   if (loading) {
     return (

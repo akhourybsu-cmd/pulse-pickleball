@@ -6,8 +6,9 @@ import { bookingDurationOptions } from '@/lib/venues/experience';
 import type { CourtColumn } from '@/lib/venues/availability';
 
 const state = vi.hoisted(() => ({
-  details: {} as any, quote: {} as any, mobile: true, selection: null as any,
-  buttons: [] as any[], queries: [] as any[], selects: [] as any[],
+  details: {} as { data?: { paid?: boolean; mode?: string }; isPending?: boolean; isFetching?: boolean; isError?: boolean }, quote: {} as { data?: Record<string, unknown>; isPending?: boolean; isFetching?: boolean; isError?: boolean }, mobile: true, selection: null as { courtId: string; from: number; to: number } | null,
+  buttons: [] as { children?: React.ReactNode; disabled?: boolean; click?: () => unknown }[],
+  queries: [] as { queryKey: unknown[]; enabled?: boolean }[], selects: [] as { disabled?: boolean }[],
   api: vi.fn(), insert: vi.fn(), openStripe: vi.fn(),
 }));
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: { id: 'viewer' } }) }));
@@ -15,27 +16,27 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => state.mobile }));
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>();
-  return { ...actual, useState: (initial: any) => state.selection && initial === null ? [state.selection, vi.fn()] : actual.useState(initial) };
+  return { ...actual, useState: (initial: unknown) => state.selection && initial === null ? [state.selection, vi.fn()] : actual.useState(initial) };
 });
-vi.mock('@/components/venue/DayStrip', () => ({ DayStrip: ({ trailing }: any) => <div>{trailing}</div> }));
+vi.mock('@/components/venue/DayStrip', () => ({ DayStrip: ({ trailing }: { trailing?: React.ReactNode }) => <div>{trailing}</div> }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { auth: { getUser: vi.fn() }, from: () => ({ insert: state.insert }) } }));
 vi.mock('@/lib/payments', () => ({ paymentApi: state.api, openStripe: state.openStripe, formatMoney: (cents: number) => `$${(cents / 100).toFixed(2)}` }));
-vi.mock('@tanstack/react-query', () => ({ useQuery: (options: any) => { state.queries.push(options); return options.queryKey[0] === 'court-quote' ? state.quote : state.details; } }));
+vi.mock('@tanstack/react-query', () => ({ useQuery: (options: { queryKey: unknown[]; enabled?: boolean }) => { state.queries.push(options); return options.queryKey[0] === 'court-quote' ? state.quote : state.details; } }));
 vi.mock('@/components/ui/dialog', () => ({
-  Dialog: ({ children, open }: any) => open ? <div>{children}</div> : null,
-  DialogContent: ({ children, ...props }: any) => <div role="dialog" {...props}>{children}</div>,
-  DialogHeader: ({ children }: any) => <div>{children}</div>,
-  DialogTitle: ({ children }: any) => <h2>{children}</h2>,
-  DialogDescription: ({ children }: any) => <p>{children}</p>,
-  DialogFooter: ({ children }: any) => <div>{children}</div>,
+  Dialog: ({ children, open }: React.PropsWithChildren<{ open: boolean }>) => open ? <div>{children}</div> : null,
+  DialogContent: ({ children, ...props }: React.ComponentProps<"div">) => <div role="dialog" {...props}>{children}</div>,
+  DialogHeader: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  DialogTitle: ({ children }: React.PropsWithChildren) => <h2>{children}</h2>,
+  DialogDescription: ({ children }: React.PropsWithChildren) => <p>{children}</p>,
+  DialogFooter: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
 }));
 vi.mock('@/components/ui/select', () => ({
-  Select: ({ children }: any) => <div>{children}</div>,
-  SelectTrigger: (props: any) => { state.selects.push(props); return <button disabled={props.disabled} aria-label="Duration" />; },
-  SelectValue: () => null, SelectContent: ({ children }: any) => <div>{children}</div>,
-  SelectItem: ({ children, value }: any) => <span data-duration={value}>{children}</span>,
+  Select: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  SelectTrigger: (props: { disabled?: boolean }) => { state.selects.push(props); return <button disabled={props.disabled} aria-label="Duration" />; },
+  SelectValue: () => null, SelectContent: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  SelectItem: ({ children, value }: React.PropsWithChildren<{ value: string }>) => <span data-duration={value}>{children}</span>,
 }));
-vi.mock('@/components/ui/button', () => ({ Button: ({ children, onClick, ...props }: any) => {
+vi.mock('@/components/ui/button', () => ({ Button: ({ children, onClick, ...props }: React.PropsWithChildren<{ onClick?: () => unknown; disabled?: boolean; asChild?: boolean }>) => {
   state.buttons.push({ children, click: onClick, ...props });
   return <button {...props}>{children}</button>;
 } }));

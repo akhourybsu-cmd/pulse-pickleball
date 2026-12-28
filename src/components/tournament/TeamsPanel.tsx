@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,11 +34,7 @@ export function TeamsPanel({ divisionId, refreshKey, divisionStatus }: TeamsPane
   const [editingTeam, setEditingTeam] = useState<Team | null>(null);
   const [isEditTeamDialogOpen, setIsEditTeamDialogOpen] = useState(false);
 
-  useEffect(() => {
-    fetchTeams();
-  }, [divisionId, refreshKey]);
-
-  const fetchTeams = async () => {
+  const fetchTeams = useCallback(async () => {
     setLoading(true);
     const { data, error } = await supabase
       .from("tournaments_teams")
@@ -60,7 +56,11 @@ export function TeamsPanel({ divisionId, refreshKey, divisionStatus }: TeamsPane
       setTeams(data || []);
     }
     setLoading(false);
-  };
+  }, [divisionId, toast]);
+
+  useEffect(() => {
+    fetchTeams();
+  }, [divisionId, fetchTeams, refreshKey]);
 
   const handleDeleteTeam = async (teamId: string, teamName: string) => {
     const { error } = await supabase

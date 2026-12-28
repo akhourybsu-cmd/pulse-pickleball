@@ -4,13 +4,13 @@ import { MemoryRouter, Routes, Route, useLocation, useNavigate } from "react-rou
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "sonner";
-import { PulseActivityBar } from "@/components/ui/pulse-activity";
+import { PulseActivityBar } from "@/components/ui/PulseActivityBar";
 import { ScrollManager } from "@/components/ScrollManager";
 import AdminLeagueDetail from "@/pages/admin/AdminLeagueDetail";
 import PlayerLeagueDetail from "@/pages/player/PlayerLeagueDetail";
 import PlayerLeagues from "@/pages/player/PlayerLeagues";
 import JoinLeagueByCode from "@/pages/player/JoinLeagueByCode";
-import { QaAuth } from "./simulation-client";
+import { QaAuth } from "./QaAuth";
 import { ThemeProvider, useTheme } from "next-themes";
 import "@/index.css";
 const weekly = new URLSearchParams(window.location.search).has("weekly");
@@ -18,7 +18,7 @@ const organizerTab = weekly ? "sessions" : "ladder";
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
-function Preview({
+export function Preview({
   state,
 }: {
   state: { league: string; users: { id: string; name: string }[] };

@@ -1,4 +1,3 @@
-import React from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
@@ -62,7 +61,7 @@ it("restores same-tab storage after a cold start and removes only account state 
   const storage = {
     "pulse.account-session.v1:a:sections": '["playstyle"]',
     unrelated: "keep",
-  } as Record<string, any>;
+  } as Record<string, unknown>;
   Object.defineProperties(storage, {
     getItem: { value: (key: string) => storage[key] ?? null },
     removeItem: { value: (key: string) => delete storage[key] },

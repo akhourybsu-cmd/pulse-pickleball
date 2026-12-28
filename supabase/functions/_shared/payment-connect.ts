@@ -1,3 +1,4 @@
+import type Stripe from "https://esm.sh/stripe@18.5.0";
 import { appOrigin, checked, options, owner, type Runtime } from './payment-runtime.ts';
 
 export function newVenueAccountParameters(venue: { id: string; name: string }, user: { id: string; email?: string }) {
@@ -33,7 +34,13 @@ export async function createOrRecoverVenueAccount(r: Runtime, venue: { id: strin
   });
 }
 
-export function accountSnapshot(account: any) {
+export function accountSnapshot(account: {
+  charges_enabled?: boolean;
+  payouts_enabled?: boolean;
+  details_submitted?: boolean;
+  capabilities?: { card_payments?: string };
+  requirements?: Partial<Stripe.Account.Requirements>;
+}) {
   return {
     charges_enabled: account.charges_enabled === true,
     payouts_enabled: account.payouts_enabled === true,
@@ -46,12 +53,12 @@ export function accountSnapshot(account: any) {
     updated_at: new Date().toISOString(),
   };
 }
-export function assertIndependentAccount(account: any, platform: string) {
+export function assertIndependentAccount(account: Pick<Stripe.Account, "id"> & { deleted?: boolean | void; controller?: { stripe_dashboard?: { type?: string }; losses?: { payments?: string }; fees?: { payer?: string } } }, platform: string) {
   if (!account || account.deleted || account.id === platform || !/^acct_[A-Za-z0-9]+$/.test(account.id)) throw new Error('Choose the venue’s own Stripe business account, not the PULSE account.');
   // Preserve the venue-controlled account model; do not silently assume liability.
   if (account.controller?.stripe_dashboard?.type !== 'full' || account.controller?.losses?.payments !== 'stripe' || account.controller?.fees?.payer !== 'account') throw new Error('This account needs a financial setup review. Venue payments require a venue-controlled Stripe account.');
 }
-export async function refreshVenueAccount(r: Runtime, mapping: any) {
+export async function refreshVenueAccount(r: Runtime, mapping: { account_id: string; venue_id: string; disconnected_at?: string | null }) {
   if (mapping.disconnected_at) throw new Error('Reconnect this venue’s Stripe account before accepting new payments.');
   const account = await r.stripe.accounts.retrieve(mapping.account_id);
   assertIndependentAccount(account, r.platform);

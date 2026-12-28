@@ -15,7 +15,7 @@ export async function createRoundRobinDatabase() {
     CREATE TABLE round_robin_events(id uuid PRIMARY KEY,organizer_id uuid,status text DEFAULT 'draft',current_round integer DEFAULT 1,
       num_courts integer DEFAULT 4,num_rounds integer DEFAULT 1,games_per_player integer DEFAULT 4,schedule_version integer DEFAULT 0,
       voided boolean DEFAULT false,format text DEFAULT 'open',group_id uuid,rating_eligible boolean DEFAULT false,updated_at timestamptz,rating_exclusion_reason text);
-    CREATE FUNCTION can_manage_round_robin(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS(SELECT 1 FROM round_robin_events WHERE id=$1 AND organizer_id=$2) $$;
+    CREATE FUNCTION can_manage_round_robin(uuid,uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT EXISTS(SELECT 1 FROM public.round_robin_events WHERE id=$1 AND organizer_id=$2) $$;
     CREATE TABLE group_members(group_id uuid,user_id uuid,role text,status text);
     CREATE TABLE profiles(id uuid PRIMARY KEY,gender text);
     CREATE TABLE guest_players(id uuid PRIMARY KEY,gender text,linked_user_id uuid,created_by uuid,group_id uuid);

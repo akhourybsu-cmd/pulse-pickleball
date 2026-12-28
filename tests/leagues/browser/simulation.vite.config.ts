@@ -5,7 +5,7 @@ import { leagueSimulationDatabase, leagueActor } from "../../helpers/leagueSimul
 import { leagueSimulationClient } from "../../helpers/leagueSimulationClient";
 import { seedLeagueBrowserSimulation } from "../../helpers/leagueBrowserSimulation";
 
-const client = path.resolve(__dirname, "simulation-client.tsx");
+const client = path.resolve(__dirname, "simulation-client.ts");
 export default defineConfig({
   cacheDir: ".qa-cache/league-simulation-vite",
   optimizeDeps: { entries: ["tests/leagues/browser/simulation.html"] },
@@ -67,7 +67,7 @@ export default defineConfig({
                     }
                   : { data: output.body, error: null };
             } else {
-              let query: any = api.from(action.table);
+              let query: object = api.from(action.table);
               const methods = new Set([
                 "select",
                 "eq",
@@ -89,7 +89,9 @@ export default defineConfig({
               ]);
               for (const [method, args] of action.steps) {
                 if (!methods.has(method)) throw new Error("Unsupported query");
-                query = query[method](...args);
+                const step = Reflect.get(query, method);
+                if (typeof step !== "function") throw new Error("Invalid query step");
+                query = Reflect.apply(step, query, args);
               }
               result = await query;
             }

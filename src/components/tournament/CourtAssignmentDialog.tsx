@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -59,14 +59,26 @@ export function CourtAssignmentDialog({
     },
   });
 
-  useEffect(() => {
-    if (open && matchId) {
-      loadMatchAndCourts();
-      form.reset();
-    }
-  }, [open, matchId]);
+  const loadCourts = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("tournaments_courts")
+      .select("*")
+      .eq("event_id", eventId)
+      .eq("available", true)
+      .order("court_number");
 
-  const loadMatchAndCourts = async () => {
+    if (error) {
+      toast({
+        title: "Error loading courts",
+        description: error.message,
+        variant: "destructive",
+      });
+    } else {
+      setCourts(data || []);
+    }
+  }, [eventId, toast]);
+
+  const loadMatchAndCourts = useCallback(async () => {
     if (!matchId) return;
 
     // Load the current match to get its round number and division
@@ -102,26 +114,14 @@ export function CourtAssignmentDialog({
     setUsedCourtIds(usedCourts);
 
     loadCourts();
-  };
+  }, [loadCourts, matchId, toast]);
 
-  const loadCourts = async () => {
-    const { data, error } = await supabase
-      .from("tournaments_courts")
-      .select("*")
-      .eq("event_id", eventId)
-      .eq("available", true)
-      .order("court_number");
-
-    if (error) {
-      toast({
-        title: "Error loading courts",
-        description: error.message,
-        variant: "destructive",
-      });
-    } else {
-      setCourts(data || []);
+  useEffect(() => {
+    if (open && matchId) {
+      loadMatchAndCourts();
+      form.reset();
     }
-  };
+  }, [open, matchId, loadMatchAndCourts, form]);
 
   const onSubmit = async (data: AssignmentFormData) => {
     if (!matchId || !currentMatch) return;

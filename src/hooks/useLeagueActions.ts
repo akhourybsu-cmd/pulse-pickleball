@@ -27,6 +27,7 @@ export function useLeagueActions(leagueId: string | undefined, enabled: boolean,
         profiles: Object.fromEntries(profiles.map(p => [p.id, p])), total: requests.length + disputes.length + scores.length + seasonMembers.length };
     },
   });
-  useEffect(() => { if (enabled && dataVersion && user) void query.refetch(); }, [enabled, dataVersion, user?.id, query.refetch]);
+  const { refetch } = query;
+  useEffect(() => { if (enabled && dataVersion && user?.id) void refetch(); }, [enabled, dataVersion, user?.id, refetch]);
   return query;
 }

@@ -31,6 +31,7 @@ export function useLeagueSubRequests(leagueId: string, seasonId: string | null, 
         profiles: Object.fromEntries(profiles.map(p => [p.id, p])) };
     },
   });
-  useEffect(() => { if (dataVersion && seasonId && user) void query.refetch(); }, [dataVersion, seasonId, user?.id, query.refetch]);
+  const { refetch } = query;
+  useEffect(() => { if (dataVersion && seasonId && user?.id) void refetch(); }, [dataVersion, seasonId, user?.id, refetch]);
   return query;
 }

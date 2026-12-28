@@ -3,30 +3,30 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { VenueAddonCheckout } from '@/components/venue/VenueAddonCheckout';
 
 const state = vi.hoisted(() => ({
-  slots: [] as any[], slot: 0, config: {} as any,
-  buttons: [] as { label: string; disabled?: boolean; click?: () => any }[], checkbox: {} as any,
+  slots: [] as unknown[], slot: 0, config: {} as Record<string, unknown>,
+  buttons: [] as { label: string; disabled?: boolean; click?: () => unknown }[], checkbox: {} as { checked?: boolean; disabled?: boolean },
   api: vi.fn(), openStripe: vi.fn(), error: vi.fn(),
 }));
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>();
-  return { ...actual, useState: () => { const index = state.slot++; return [state.slots[index], (next: any) => { state.slots[index] = typeof next === 'function' ? next(state.slots[index]) : next; }]; } };
+  return { ...actual, useState: () => { const index = state.slot++; return [state.slots[index], (next: unknown) => { state.slots[index] = typeof next === 'function' ? next(state.slots[index]) : next; }]; } };
 });
 vi.mock('@tanstack/react-query', () => ({ useQuery: () => state.config }));
-vi.mock('react-router-dom', () => ({ Link: ({ to, children }: any) => <a href={to}>{children}</a> }));
+vi.mock('react-router-dom', () => ({ Link: ({ to, children }: React.ComponentProps<"a"> & { to: string }) => <a href={to}>{children}</a> }));
 vi.mock('@/lib/payments', () => ({ paymentApi: state.api, openStripe: state.openStripe }));
 vi.mock('sonner', () => ({ toast: { error: state.error } }));
-vi.mock('@/components/ui/checkbox', () => ({ Checkbox: (props: any) => { state.checkbox = props; return <input type="checkbox" checked={props.checked} disabled={props.disabled} readOnly />; } }));
-vi.mock('@/components/ui/button', () => ({ Button: ({ children, onClick, disabled, asChild, ...props }: any) => {
+vi.mock('@/components/ui/checkbox', () => ({ Checkbox: (props: { checked?: boolean; disabled?: boolean }) => { state.checkbox = props; return <input type="checkbox" checked={props.checked} disabled={props.disabled} readOnly />; } }));
+vi.mock('@/components/ui/button', () => ({ Button: ({ children, onClick, disabled, asChild, ...props }: React.PropsWithChildren<{ onClick?: () => unknown; disabled?: boolean; asChild?: boolean }>) => {
   const label = (Array.isArray(children) ? children : [children]).filter(child => typeof child === 'string').join('').trim();
   state.buttons.push({ label, disabled, click: onClick });
   return asChild ? children : <button {...props} disabled={disabled}>{children}</button>;
 } }));
 vi.mock('@/components/ui/dialog', () => ({
-  Dialog: ({ children, open }: any) => open ? <div>{children}</div> : null,
-  DialogContent: ({ children }: any) => <div role="dialog">{children}</div>,
-  DialogHeader: ({ children }: any) => <div>{children}</div>,
-  DialogTitle: ({ children }: any) => <h2>{children}</h2>,
-  DialogDescription: ({ children }: any) => <p>{children}</p>,
+  Dialog: ({ children, open }: React.PropsWithChildren<{ open: boolean }>) => open ? <div>{children}</div> : null,
+  DialogContent: ({ children }: React.PropsWithChildren) => <div role="dialog">{children}</div>,
+  DialogHeader: ({ children }: React.PropsWithChildren) => <div>{children}</div>,
+  DialogTitle: ({ children }: React.PropsWithChildren) => <h2>{children}</h2>,
+  DialogDescription: ({ children }: React.PropsWithChildren) => <p>{children}</p>,
 }));
 const render = (props: Partial<Parameters<typeof VenueAddonCheckout>[0]> = {}) => {
   state.slot = 0; state.buttons = [];
@@ -44,7 +44,7 @@ describe('venue upgrade checkout', () => {
     for (const copy of ['For ELEVENO', '$10.00', 'USD / month', 'Sold by PULSE Pickleball', 'Venue rental income is separate', 'automatic renewal until I cancel']) expect(html).toContain(copy);
   });
   it('guards same-tick duplicate clicks and disables agreement/navigation while opening', async () => {
-    let finish!: (result: any) => void;
+    let finish!: (result: unknown) => void;
     state.api.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     const click = checkout(); const pending = click(); click();
     expect(state.api).toHaveBeenCalledTimes(1);

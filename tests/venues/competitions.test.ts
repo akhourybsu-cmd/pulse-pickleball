@@ -31,11 +31,11 @@ const owner = id(1),
   court = id(13),
   secondCourt = id(14);
 let db: PGlite;
-async function asUser(user: string, sql: string, args: unknown[] = []) {
+async function asUser<T = Record<string, unknown>>(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec("RESET ROLE");
     await db.exec("SELECT set_config('request.jwt.claim.sub','',false)");
@@ -218,7 +218,7 @@ it("copies scheduled details, real courts and only confirmed players, idempotent
   const rr = await setup(e);
   expect(await setup(e, staff)).toBe(rr);
   const row = (
-    await db.query<any>("SELECT * FROM round_robin_events WHERE id=$1", [rr])
+    await db.query<Record<string, unknown>>("SELECT * FROM round_robin_events WHERE id=$1", [rr])
   ).rows[0];
   expect(row).toMatchObject({
     name: "Friday round robin",
@@ -237,9 +237,9 @@ it("copies scheduled details, real courts and only confirmed players, idempotent
     (await db.query("SELECT player_id FROM round_robin_players")).rows
   ).toEqual([{ player_id: player }]);
   const w = (
-    await asUser(staff, "SELECT get_venue_competitions($1) w", [group])
+    await asUser<{ w: { round_robins: { round_robin_id: string; roster_withdrawals: number; confirmed: number; courts: { name: string }[] }[]; leagues: unknown[] } }>(staff, "SELECT get_venue_competitions($1) w", [group])
   )[0].w;
-  expect(w.round_robins[0].courts.map((c: any) => c.name)).toEqual([
+  expect(w.round_robins[0].courts.map((c) => c.name)).toEqual([
     "Court 2",
     "Court 5",
   ]);
@@ -326,7 +326,7 @@ it("requires four players and completed checkouts before closing registration, t
   await prepare(e);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT registration_paused FROM group_events WHERE id=$1",
         [e]
       )
@@ -356,7 +356,7 @@ it("requires four players and completed checkouts before closing registration, t
     (await db.query("SELECT * FROM round_robin_players WHERE active")).rows
   ).toHaveLength(4);
   const w = (
-    await asUser(owner, "SELECT get_venue_competitions($1) w", [group])
+    await asUser<{ w: { round_robins: { round_robin_id: string; roster_withdrawals: number; confirmed: number; courts: { name: string }[] }[]; leagues: unknown[] } }>(owner, "SELECT get_venue_competitions($1) w", [group])
   )[0].w;
   expect(w.round_robins[0].roster_withdrawals).toBe(1);
   await expect(
@@ -415,7 +415,7 @@ it("cancels the linked competition with the venue event and releases courts with
     asUser(owner, "SELECT void_round_robin_event($1)", [rr])
   ).rejects.toThrow("Cancel the venue event");
   const row = (
-    await db.query<any>("SELECT updated_at FROM group_events WHERE id=$1", [e])
+    await db.query<Record<string, unknown>>("SELECT updated_at FROM group_events WHERE id=$1", [e])
   ).rows[0];
   await asUser(owner, "SELECT cancel_venue_program($1,$2,'Venue closed')", [
     e,
@@ -423,7 +423,7 @@ it("cancels the linked competition with the venue event and releases courts with
   ]);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT status,voided FROM round_robin_events WHERE id=$1",
         [rr]
       )
@@ -445,7 +445,7 @@ it("keeps time changes and court counts in sync before play and prevents a secon
   const e = await program(),
     rr = await setup(e);
   const row = (
-    await db.query<any>("SELECT updated_at FROM group_events WHERE id=$1", [e])
+    await db.query<Record<string, unknown>>("SELECT updated_at FROM group_events WHERE id=$1", [e])
   ).rows[0];
   await asUser(owner, "SELECT update_venue_program($1,$2,$3,$4)", [
     e,
@@ -459,7 +459,7 @@ it("keeps time changes and court counts in sync before play and prevents a secon
   ]);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT name,num_courts FROM round_robin_events WHERE id=$1",
         [rr]
       )
@@ -510,7 +510,7 @@ it("creates a real venue league once, honors existing quota, and shares manageme
       .allowed
   ).toBe(false);
   const w = (
-    await asUser(owner, "SELECT get_venue_competitions($1) w", [group])
+    await asUser<{ w: { round_robins: { round_robin_id: string; roster_withdrawals: number; confirmed: number; courts: { name: string }[] }[]; leagues: unknown[] } }>(owner, "SELECT get_venue_competitions($1) w", [group])
   )[0].w;
   expect(w.leagues).toHaveLength(1);
   expect(w.leagues[0]).toMatchObject({
@@ -541,7 +541,7 @@ it("cannot attach someone else’s league or move it across venue communities", 
 });
 it("applies the required MFA policy to both new tables and denies anonymous RPC calls", async () => {
   const policies = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT tablename,permissive FROM pg_policies WHERE policyname='pulse_required_mfa' AND tablename IN ('venue_round_robin_links','venue_league_links')"
     )
   ).rows;
@@ -565,7 +565,7 @@ it("records front desk arrivals without rebuilding a linked round robin roster",
     staff,
   ]);
   const r = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT id FROM group_event_rsvps WHERE event_id=$1 AND user_id=$2",
       [e, player]
     )
@@ -645,11 +645,11 @@ it("includes real desk guests and linked players in preparation and removes canc
     ).rows
   ).toHaveLength(4);
   expect(
-    (await db.query<any>("SELECT display_name FROM guest_players")).rows[0]
+    (await db.query<Record<string, unknown>>("SELECT display_name FROM guest_players")).rows[0]
       .display_name
   ).toBe("Jamie S.");
   expect(
-    (await asUser(owner, "SELECT get_venue_competitions($1) w", [group]))[0].w
+    (await asUser<{ w: { round_robins: { round_robin_id: string; roster_withdrawals: number; confirmed: number; courts: { name: string }[] }[]; leagues: unknown[] } }>(owner, "SELECT get_venue_competitions($1) w", [group]))[0].w
       .round_robins[0].confirmed
   ).toBe(4);
   await asUser(
@@ -673,7 +673,7 @@ it("includes real desk guests and linked players in preparation and removes canc
   await prepare(e);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT roster_locked_at FROM venue_round_robin_links WHERE event_id=$1",
         [e]
       )

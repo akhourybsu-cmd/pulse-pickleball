@@ -1,5 +1,5 @@
 import { useParentNavigation } from "@/hooks/useReturnNavigation";
-import { createContext, useContext } from "react";
+import { VenueAdminContext } from "./venueAdminContext";
 import {
   Navigate,
   Outlet,
@@ -22,9 +22,6 @@ import { VenueLoadState } from "./VenueLoadState";
 import { VenueAdminShell } from "@/components/community/admin/VenueAdminShell";
 import { resolveVenueAdminTab } from "@/lib/venues/navigation";
 import { venueAdminHref, venueAdminItems } from "@/lib/venues/adminNavigation";
-
-const VenueAdminContext = createContext(false);
-export const useVenueAdminLayout = () => useContext(VenueAdminContext);
 
 /** Mounted once across all venue management routes, including league and match play. */
 export default function VenueAdminLayout() {

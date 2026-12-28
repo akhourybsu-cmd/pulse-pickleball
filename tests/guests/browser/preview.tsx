@@ -11,11 +11,11 @@ import { PlayerPickerSheet, type PickerPlayer } from '@/components/round-robin/P
 import { RoundRobinButton as Button } from '@/components/round-robin/RoundRobinButton';
 import { signIn } from './stub';
 import '../../../src/index.css';
-function Picker() {
+export function Picker() {
   const [players, setPlayers] = useState<PickerPlayer[]>([]);
   return <main className="p-6 space-y-4"><h1>Local round-robin guest picker check</h1><PlayerPickerSheet mode={params.has("single") ? "single" : "multi"} allowGuest groupId={params.has("group") ? "group-one" : undefined} selectedPlayers={players} onPlayersChange={setPlayers} trigger={<Button>Add players</Button>} /><p>Selected: {players.map(p => p.display_name).join(', ') || 'None'}</p></main>;
 }
-function Auth() {
+export function Auth() {
   const [params] = useSearchParams(); const navigate = useNavigate();
   return <main className="p-6 space-y-4"><h1>Local sign-in simulation</h1><p>Return to {params.get('redirect')}</p><Button onClick={() => { signIn(); navigate(params.get('redirect')!); }}>Complete test sign-in</Button></main>;
 }

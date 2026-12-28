@@ -1,4 +1,4 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.58.0'
+import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2.58.0'
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 
 const corsHeaders = {
@@ -6,10 +6,29 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-interface BadgeCheck {
-  code: string;
+interface BadgeProgress {
   earned: boolean;
-  progress?: any;
+  progress?: Record<string, number>;
+}
+
+interface BadgeCheck extends BadgeProgress {
+  code: string;
+}
+
+interface BadgeMatch {
+  team: number;
+  rating_change: number;
+  rating_before: number;
+  rating_after: number;
+  matches: {
+    id: string;
+    match_date: string;
+    created_at: string;
+    team1_score: number;
+    team2_score: number;
+    status: string;
+    court_id: string | null;
+  };
 }
 
 serve(async (req) => {
@@ -60,7 +79,8 @@ serve(async (req) => {
       `)
       .eq('player_id', player_id)
       .eq('matches.status', 'approved')
-      .order('matches.match_date', { ascending: true });
+      .order('matches.match_date', { ascending: true })
+      .returns<BadgeMatch[]>();
 
     if (!playerMatches || playerMatches.length === 0) {
       console.log('No matches found for player');
@@ -121,9 +141,9 @@ serve(async (req) => {
 async function checkBadge(
   badgeCode: string,
   playerId: string,
-  matches: any[],
-  supabase: any
-): Promise<{ earned: boolean; progress?: any }> {
+  matches: BadgeMatch[],
+  supabase: SupabaseClient
+): Promise<BadgeProgress> {
   
   switch (badgeCode) {
     case 'daily_grinder_1':
@@ -151,9 +171,9 @@ async function checkBadge(
       return await checkFastConfirmer(playerId, supabase);
     
     case 'early_bird':
-      return await checkEarlyBird(matches, playerId, supabase);
+      return await checkEarlyBird(matches, supabase);
     case 'night_owl':
-      return await checkNightOwl(matches, playerId, supabase);
+      return await checkNightOwl(matches, supabase);
     
     case 'over_three_club':
       return checkRatingStreak(matches, 3.00, 30);
@@ -194,12 +214,12 @@ async function checkBadge(
       return checkDaySweeper(matches);
     
     case 'upset_alert':
-      return await checkUpset(playerId, matches, supabase, 0.35);
+      return await checkUpset(matches, supabase, 0.35);
     case 'giant_killer':
-      return await checkUpset(playerId, matches, supabase, 0.25);
+      return await checkUpset(matches, supabase, 0.25);
     
     case 'dragon_slayer':
-      return await checkDragonSlayer(playerId, matches, supabase);
+      return await checkDragonSlayer(matches, supabase);
     
     case 'dynamic_duo':
       return await checkDynamicDuo(playerId, matches, supabase);
@@ -208,7 +228,7 @@ async function checkBadge(
       return await checkPowerPair(playerId, matches, supabase);
     
     case 'rivalry_settled':
-      return await checkRivalrySettled(playerId, matches, supabase);
+      return await checkRivalrySettled(matches, supabase);
     
     case 'mentor':
       return await checkMentor(playerId, matches, supabase);
@@ -218,7 +238,7 @@ async function checkBadge(
   }
 }
 
-function checkDailyGrinder(matches: any[], days: number): { earned: boolean; progress?: any } {
+function checkDailyGrinder(matches: BadgeMatch[], days: number): BadgeProgress {
   if (matches.length === 0) return { earned: false };
   
   const uniqueDates = [...new Set(matches.map(m => m.matches.match_date))].sort();
@@ -241,7 +261,7 @@ function checkDailyGrinder(matches: any[], days: number): { earned: boolean; pro
   return { earned: maxStreak >= days, progress: { maxStreak } };
 }
 
-function checkWeeklyWarrior(matches: any[]): { earned: boolean; progress?: any } {
+function checkWeeklyWarrior(matches: BadgeMatch[]): BadgeProgress {
   if (matches.length === 0) return { earned: false };
   
   const weeks = new Set(
@@ -273,7 +293,7 @@ function checkWeeklyWarrior(matches: any[]): { earned: boolean; progress?: any }
   return { earned: maxConsecutive >= 4, progress: { maxConsecutive } };
 }
 
-function checkIronDay(matches: any[]): { earned: boolean; progress?: any } {
+function checkIronDay(matches: BadgeMatch[]): BadgeProgress {
   const dateGroups = new Map<string, number>();
   
   for (const match of matches) {
@@ -287,10 +307,10 @@ function checkIronDay(matches: any[]): { earned: boolean; progress?: any } {
 
 async function checkPartnerExplorer(
   playerId: string,
-  matches: any[],
-  supabase: any,
+  matches: BadgeMatch[],
+  supabase: SupabaseClient,
   requiredPartners: number
-): Promise<{ earned: boolean; progress?: any }> {
+): Promise<BadgeProgress> {
   const wonMatches = matches.filter(m => m.rating_change > 0);
   const partners = new Set<string>();
   
@@ -312,7 +332,7 @@ async function checkPartnerExplorer(
   };
 }
 
-function checkVenueHopper(matches: any[]): { earned: boolean; progress?: any } {
+function checkVenueHopper(matches: BadgeMatch[]): BadgeProgress {
   const wonMatches = matches.filter(m => m.rating_change > 0);
   const venues = new Set(wonMatches.map(m => m.matches.court_id).filter(Boolean));
   
@@ -322,7 +342,7 @@ function checkVenueHopper(matches: any[]): { earned: boolean; progress?: any } {
   };
 }
 
-async function checkFastConfirmer(playerId: string, supabase: any): Promise<{ earned: boolean; progress?: any }> {
+async function checkFastConfirmer(playerId: string, supabase: SupabaseClient): Promise<BadgeProgress> {
   const { data: approvals } = await supabase
     .from('match_approvals')
     .select('*, matches!inner(created_at)')
@@ -331,7 +351,7 @@ async function checkFastConfirmer(playerId: string, supabase: any): Promise<{ ea
   
   if (!approvals) return { earned: false };
   
-  const fastConfirms = approvals.filter((a: any) => {
+  const fastConfirms = approvals.filter((a) => {
     const created = new Date(a.matches.created_at);
     const approved = new Date(a.approved_at);
     const minutesDiff = (approved.getTime() - created.getTime()) / (1000 * 60);
@@ -344,7 +364,7 @@ async function checkFastConfirmer(playerId: string, supabase: any): Promise<{ ea
   };
 }
 
-async function checkEarlyBird(matches: any[], playerId: string, supabase: any): Promise<{ earned: boolean; progress?: any }> {
+async function checkEarlyBird(matches: BadgeMatch[], supabase: SupabaseClient): Promise<BadgeProgress> {
   let earlyBirdCount = 0;
   
   const uniqueDates = [...new Set(matches.map(m => m.matches.match_date))];
@@ -368,7 +388,7 @@ async function checkEarlyBird(matches: any[], playerId: string, supabase: any): 
   return { earned: earlyBirdCount >= 5, progress: { earlyBirdCount } };
 }
 
-async function checkNightOwl(matches: any[], playerId: string, supabase: any): Promise<{ earned: boolean; progress?: any }> {
+async function checkNightOwl(matches: BadgeMatch[], supabase: SupabaseClient): Promise<BadgeProgress> {
   let nightOwlCount = 0;
   
   const uniqueDates = [...new Set(matches.map(m => m.matches.match_date))];
@@ -392,7 +412,7 @@ async function checkNightOwl(matches: any[], playerId: string, supabase: any): P
   return { earned: nightOwlCount >= 5, progress: { nightOwlCount } };
 }
 
-function checkRatingStreak(matches: any[], minRating: number, days: number): { earned: boolean; progress?: any } {
+function checkRatingStreak(matches: BadgeMatch[], minRating: number, days: number): BadgeProgress {
   if (matches.length === 0) return { earned: false };
   
   const sortedMatches = [...matches].sort((a, b) => 
@@ -421,7 +441,7 @@ function checkRatingStreak(matches: any[], minRating: number, days: number): { e
   return { earned: false, progress: { streakDays } };
 }
 
-function checkRiser(matches: any[], ratingGain: number): { earned: boolean; progress?: any } {
+function checkRiser(matches: BadgeMatch[], ratingGain: number): BadgeProgress {
   if (matches.length === 0) return { earned: false };
   
   const sortedMatches = [...matches].sort((a, b) => 
@@ -447,7 +467,7 @@ function checkRiser(matches: any[], ratingGain: number): { earned: boolean; prog
   };
 }
 
-function checkHotHand(matches: any[]): { earned: boolean; progress?: any } {
+function checkHotHand(matches: BadgeMatch[]): BadgeProgress {
   const dateGroups = new Map<string, number>();
   
   for (const match of matches) {
@@ -460,7 +480,7 @@ function checkHotHand(matches: any[]): { earned: boolean; progress?: any } {
   return { earned: maxDayGain >= 0.20, progress: { maxDayGain } };
 }
 
-function checkSlumpBuster(matches: any[]): { earned: boolean; progress?: any } {
+function checkSlumpBuster(matches: BadgeMatch[]): BadgeProgress {
   const sortedMatches = [...matches].sort((a, b) => 
     new Date(a.matches.match_date).getTime() - new Date(b.matches.match_date).getTime()
   );
@@ -478,7 +498,7 @@ function checkSlumpBuster(matches: any[]): { earned: boolean; progress?: any } {
   return { earned: false };
 }
 
-function checkRockSolid(matches: any[]): { earned: boolean; progress?: any } {
+function checkRockSolid(matches: BadgeMatch[]): BadgeProgress {
   const last30 = matches.slice(-30);
   if (last30.length < 30) return { earned: false };
   
@@ -488,7 +508,7 @@ function checkRockSolid(matches: any[]): { earned: boolean; progress?: any } {
   return { earned: winRate >= 0.60, progress: { winRate } };
 }
 
-function checkShutout(matches: any[]): { earned: boolean; progress?: any } {
+function checkShutout(matches: BadgeMatch[]): BadgeProgress {
   const hasShutout = matches.some(m => {
     const won = m.rating_change > 0;
     const team = m.team;
@@ -500,7 +520,7 @@ function checkShutout(matches: any[]): { earned: boolean; progress?: any } {
   return { earned: hasShutout };
 }
 
-function checkLockdown(matches: any[]): { earned: boolean; progress?: any } {
+function checkLockdown(matches: BadgeMatch[]): BadgeProgress {
   const hasLockdown = matches.some(m => {
     const won = m.rating_change > 0;
     const team = m.team;
@@ -511,7 +531,7 @@ function checkLockdown(matches: any[]): { earned: boolean; progress?: any } {
   return { earned: hasLockdown };
 }
 
-function checkNailBiter(matches: any[]): { earned: boolean; progress?: any } {
+function checkNailBiter(matches: BadgeMatch[]): BadgeProgress {
   const hasNailBiter = matches.some(m => {
     const won = m.rating_change > 0;
     const team = m.team;
@@ -523,7 +543,7 @@ function checkNailBiter(matches: any[]): { earned: boolean; progress?: any } {
   return { earned: hasNailBiter };
 }
 
-function checkMarathon(matches: any[]): { earned: boolean; progress?: any } {
+function checkMarathon(matches: BadgeMatch[]): BadgeProgress {
   const hasMarathon = matches.some(m => {
     const won = m.rating_change > 0;
     const team = m.team;
@@ -534,8 +554,8 @@ function checkMarathon(matches: any[]): { earned: boolean; progress?: any } {
   return { earned: hasMarathon };
 }
 
-function checkDaySweeper(matches: any[]): { earned: boolean; progress?: any } {
-  const dateGroups = new Map<string, any[]>();
+function checkDaySweeper(matches: BadgeMatch[]): BadgeProgress {
+  const dateGroups = new Map<string, BadgeMatch[]>();
   
   for (const match of matches) {
     const date = match.matches.match_date;
@@ -558,11 +578,10 @@ function checkDaySweeper(matches: any[]): { earned: boolean; progress?: any } {
 }
 
 async function checkUpset(
-  playerId: string,
-  matches: any[],
-  supabase: any,
+  matches: BadgeMatch[],
+  supabase: SupabaseClient,
   maxWinProb: number
-): Promise<{ earned: boolean; progress?: any }> {
+): Promise<BadgeProgress> {
   for (const match of matches) {
     if (match.rating_change <= 0) continue;
     
@@ -574,8 +593,8 @@ async function checkUpset(
     if (!allParticipants || allParticipants.length !== 4) continue;
     
     const playerTeam = match.team;
-    const teammates = allParticipants.filter((p: any) => p.team === playerTeam);
-    const opponents = allParticipants.filter((p: any) => p.team !== playerTeam);
+    const teammates = allParticipants.filter((p) => p.team === playerTeam);
+    const opponents = allParticipants.filter((p) => p.team !== playerTeam);
     
     if (teammates.length !== 2 || opponents.length !== 2) continue;
     
@@ -596,10 +615,9 @@ async function checkUpset(
 }
 
 async function checkDragonSlayer(
-  playerId: string,
-  matches: any[],
-  supabase: any
-): Promise<{ earned: boolean; progress?: any }> {
+  matches: BadgeMatch[],
+  supabase: SupabaseClient
+): Promise<BadgeProgress> {
   for (const match of matches) {
     if (match.rating_change <= 0) continue;
     
@@ -611,8 +629,8 @@ async function checkDragonSlayer(
     if (!allParticipants || allParticipants.length !== 4) continue;
     
     const playerTeam = match.team;
-    const teammates = allParticipants.filter((p: any) => p.team === playerTeam);
-    const opponents = allParticipants.filter((p: any) => p.team !== playerTeam);
+    const teammates = allParticipants.filter((p) => p.team === playerTeam);
+    const opponents = allParticipants.filter((p) => p.team !== playerTeam);
     
     const teamAvg = (teammates[0].rating_before + teammates[1].rating_before) / 2;
     const oppAvg = (opponents[0].rating_before + opponents[1].rating_before) / 2;
@@ -627,11 +645,11 @@ async function checkDragonSlayer(
 
 async function checkDynamicDuo(
   playerId: string,
-  matches: any[],
-  supabase: any
-): Promise<{ earned: boolean; progress?: any }> {
+  matches: BadgeMatch[],
+  supabase: SupabaseClient
+): Promise<BadgeProgress> {
   const wonMatches = matches.filter(m => m.rating_change > 0);
-  const partnerWins = new Map<string, any[]>();
+  const partnerWins = new Map<string, BadgeMatch[]>();
   
   for (const match of wonMatches) {
     const { data: partnerId } = await supabase
@@ -661,9 +679,9 @@ async function checkDynamicDuo(
 
 async function checkPowerPair(
   playerId: string,
-  matches: any[],
-  supabase: any
-): Promise<{ earned: boolean; progress?: any }> {
+  matches: BadgeMatch[],
+  supabase: SupabaseClient
+): Promise<BadgeProgress> {
   const partnerGames = new Map<string, { wins: number; total: number }>();
   
   for (const match of matches) {
@@ -694,10 +712,9 @@ async function checkPowerPair(
 }
 
 async function checkRivalrySettled(
-  playerId: string,
-  matches: any[],
-  supabase: any
-): Promise<{ earned: boolean; progress?: any }> {
+  matches: BadgeMatch[],
+  supabase: SupabaseClient
+): Promise<BadgeProgress> {
   const wonMatches = matches.filter(m => m.rating_change > 0);
   const opponentPairWins = new Map<string, number>();
   
@@ -711,8 +728,8 @@ async function checkRivalrySettled(
     if (!allParticipants || allParticipants.length !== 4) continue;
     
     const opponents = allParticipants
-      .filter((p: any) => p.team !== match.team)
-      .map((p: any) => p.player_id)
+      .filter((p) => p.team !== match.team)
+      .map((p) => p.player_id)
       .sort()
       .join('-');
     
@@ -728,9 +745,9 @@ async function checkRivalrySettled(
 
 async function checkMentor(
   playerId: string,
-  matches: any[],
-  supabase: any
-): Promise<{ earned: boolean; progress?: any }> {
+  matches: BadgeMatch[],
+  supabase: SupabaseClient
+): Promise<BadgeProgress> {
   const wonMatches = matches.filter(m => m.rating_change > 0);
   let mentorWins = 0;
   

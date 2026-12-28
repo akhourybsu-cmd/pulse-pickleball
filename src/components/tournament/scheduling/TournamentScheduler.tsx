@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useCallback, useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -64,11 +64,7 @@ export function TournamentScheduler({ eventId, startDate, endDate, numCourts = 4
     return days;
   }, [startDate, endDate]);
 
-  useEffect(() => {
-    fetchData();
-  }, [eventId]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setLoading(true);
     
     // First fetch divisions
@@ -94,7 +90,11 @@ export function TournamentScheduler({ eventId, startDate, endDate, numCourts = 4
     }
     
     setLoading(false);
-  };
+  }, [eventId]);
+
+  useEffect(() => {
+    fetchData();
+  }, [eventId, fetchData]);
 
   // Generate time slots from 7 AM to 9 PM in 30-minute increments
   const timeSlots = useMemo(() => {

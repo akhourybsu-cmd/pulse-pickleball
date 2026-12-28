@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -70,7 +70,7 @@ export function CloseCourtDialog({
   const [error, setError] = useState<string | null>(null);
   const initialized = useRef(false);
   const submitting = useRef(false);
-  const activeCourts = courts.filter(c => c.is_active !== false);
+  const activeCourts = useMemo(() => courts.filter(c => c.is_active !== false), [courts]);
 
   useEffect(() => {
     if (!open) { initialized.current = false; return; }
@@ -84,7 +84,7 @@ export function CloseCourtDialog({
     setToTime(defaults?.to ?? '');
     // Polling/realtime can replace court and Date objects. Initialize once per
     // opening so a background refresh never destroys an in-progress draft.
-  }, [open, court, courts, dayStart, dayEnd, timeZone]);
+  }, [open, court, activeCourts, dayStart, dayEnd, timeZone]);
 
   const validation = closureWindow(dayStart, dayEnd, fromTime, toTime, new Date(), timeZone);
 

@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { createContext, useContext, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuthState } from '@/hooks/useAuthState';
 
@@ -30,13 +30,13 @@ export interface StaffBadge {
   label: string;
 }
 
-interface VenueStaffValue {
+export interface VenueStaffValue {
   byUser: Map<string, VenueRole>;
   venueName: string | null;
   accent: string | null;
 }
 
-const VenueStaffContext = createContext<VenueStaffValue | null>(null);
+export const VenueStaffContext = createContext<VenueStaffValue | null>(null);
 const EMPTY_STAFF_IDS = new Set<string>();
 
 /**
@@ -51,91 +51,12 @@ const ROLE_LABEL: Record<VenueRole, string> = {
   staff: 'Staff',
 };
 
-const ROLE_RANK: Record<VenueRole, number> = {
+export const ROLE_RANK: Record<VenueRole, number> = {
   owner: 4,
   manager: 3,
   organizer: 2,
   staff: 1,
 };
-
-export function VenueStaffProvider({
-  venueId,
-  venueName,
-  accent,
-  children,
-}: {
-  venueId: string | null | undefined;
-  venueName?: string | null;
-  accent?: string | null;
-  children: ReactNode;
-}) {
-  const queryClient = useQueryClient();
-  const { data } = useQuery({
-    queryKey: ['venue-staff', venueId],
-    enabled: !!venueId,
-    staleTime: 5 * 60 * 1000,
-    queryFn: async () => {
-      // The view exposes identity and role only; who invited whom stays
-      // between managers.
-      const { data: rows, error } = await supabase
-        .from('venue_staff_public')
-        .select('user_id, role')
-        .eq('venue_id', venueId!);
-
-      if (error) throw error;
-      return rows ?? [];
-    },
-  });
-
-  // Ownership and staff-role changes should repaint badges and permissions in
-  // every open venue surface. Without this, a transferred owner could remain
-  // labelled Manager (or the former owner as Owner) until the five-minute
-  // query stale time elapsed.
-  useEffect(() => {
-    if (!venueId) return;
-
-    const channel = supabase
-      .channel(`venue-staff-live-${venueId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'venue_staff',
-          filter: `venue_id=eq.${venueId}`,
-        },
-        () => {
-          void queryClient.invalidateQueries({ queryKey: ['venue-staff', venueId] });
-          void queryClient.invalidateQueries({ queryKey: ['my-venue-role', venueId] });
-        },
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [queryClient, venueId]);
-
-  const value = useMemo<VenueStaffValue>(() => {
-    const byUser = new Map<string, VenueRole>();
-
-    for (const row of data ?? []) {
-      const userId = (row as { user_id: string | null }).user_id;
-      const role = (row as { role: string | null }).role as VenueRole | null;
-      if (!userId || !role || !(role in ROLE_RANK)) continue;
-
-      // Someone can hold more than one staff row; show the strongest.
-      const existing = byUser.get(userId);
-      if (!existing || ROLE_RANK[role] > ROLE_RANK[existing]) {
-        byUser.set(userId, role);
-      }
-    }
-
-    return { byUser, venueName: venueName ?? null, accent: accent ?? null };
-  }, [data, venueName, accent]);
-
-  return <VenueStaffContext.Provider value={value}>{children}</VenueStaffContext.Provider>;
-}
 
 /** The badge for a user, or null when they aren't staff — or aren't in a venue. */
 export function useStaffBadge(userId: string | null | undefined): StaffBadge | null {
@@ -160,8 +81,6 @@ export function useVenueStaffAccent(): string | null {
  * individual StaffBadge. Exposing the existing context map here avoids a
  * second request and keeps the definition of "venue staff" in one place.
  */
-// Context hooks intentionally live beside the provider whose private map they read.
-// eslint-disable-next-line react-refresh/only-export-components
 export function useVenueStaffUserIds(): ReadonlySet<string> {
   const byUser = useContext(VenueStaffContext)?.byUser;
   return useMemo(() => byUser ? new Set(byUser.keys()) : EMPTY_STAFF_IDS, [byUser]);
@@ -218,4 +137,24 @@ export function canOperateVenue(role: VenueRole | null): boolean {
 /** Roles allowed to change the venue's identity and courts. */
 export function canManageVenue(role: VenueRole | null): boolean {
   return role === 'owner' || role === 'manager';
+}
+
+/**
+ * A tint for the whole message bubble or post card when the author is staff.
+ *
+ * The badge alone is easy to miss while scrolling a busy feed; a ring around
+ * the thing itself is what makes staff posts findable rather than merely
+ * labelled.
+ */
+export function useStaffEmphasis(userId: string | null | undefined): {
+  isStaff: boolean;
+  ringStyle: React.CSSProperties | undefined;
+} {
+  const badge = useStaffBadge(userId);
+  const accent = useVenueStaffAccent();
+
+  return {
+    isStaff: !!badge,
+    ringStyle: badge && accent ? { borderColor: `${accent}66` } : undefined,
+  };
 }

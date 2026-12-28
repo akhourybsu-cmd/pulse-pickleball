@@ -24,7 +24,7 @@ const court = {
 };
 let saved = "";
 let reviewed = 0;
-function Scorer() {
+export function Scorer() {
   const [draft, set] = useState<ScoreDraft>({});
   return <OrganizerCommandCenter name={name} status="live" voided={false} currentRound={1}
     totalRounds={1} canStart matches={[court]} scores={{ one: draft }} savingScore={null}

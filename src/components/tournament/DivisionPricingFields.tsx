@@ -90,26 +90,3 @@ export function DivisionPricingFields({
     </div>
   );
 }
-
-export function formatPricing(
-  registrationFee: number | null,
-  earlyBirdFee: number | null,
-  earlyBirdDeadline: Date | null,
-  eventDefaultFee: number | null
-): { currentPrice: number; isEarlyBird: boolean; savings: number } {
-  const baseFee = registrationFee ?? eventDefaultFee ?? 0;
-  
-  if (earlyBirdFee && earlyBirdDeadline && new Date() < earlyBirdDeadline) {
-    return {
-      currentPrice: earlyBirdFee,
-      isEarlyBird: true,
-      savings: baseFee - earlyBirdFee,
-    };
-  }
-
-  return {
-    currentPrice: baseFee,
-    isEarlyBird: false,
-    savings: 0,
-  };
-}

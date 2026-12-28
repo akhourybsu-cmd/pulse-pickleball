@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,9 +93,9 @@ export const BulkOperationsDialog = ({
       setScores({});
       onSuccess();
       onOpenChange(false);
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Bulk update error:', error);
-      toast.error(error.message || "Failed to update matches");
+      toast.error(getErrorMessage(error, "Failed to update matches"));
     }
   };
 

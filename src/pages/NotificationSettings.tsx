@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { withAuthDeadline } from "@/lib/authDeadline";
 import { AccountPageHeader } from "@/components/profile/AccountPageHeader";
 import { useAuthState } from "@/hooks/useAuthState";
@@ -314,7 +315,7 @@ function TestNotificationCard({
       }
 
       // Make sure this device's subscription is recorded server-side
-      const j = sub.toJSON() as any;
+      const j = sub.toJSON();
       const { error: upsertErr } = await withAuthDeadline((signal) =>
         supabase
           .from("push_subscriptions")
@@ -345,11 +346,11 @@ function TestNotificationCard({
       );
 
       // supabase-js puts the parsed body on error.context for non-2xx
-      let payload: any = data;
+      let payload: { error?: string; sent?: number } | null = data;
       if (error && !payload) {
         try {
-          const ctx: any = (error as any).context;
-          if (ctx && typeof ctx.json === "function") payload = await ctx.json();
+          const ctx: unknown = error.context;
+          if (ctx instanceof Response) payload = await ctx.json();
         } catch (_) {
           /* ignore */
         }
@@ -380,10 +381,10 @@ function TestNotificationCard({
       } else {
         toast.success("Test notification sent. Check your device.");
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       console.error("test push failed", e);
       toast.error(
-        `Could not send test notification: ${e?.message || "unknown error"}`
+        `Could not send test notification: ${getErrorMessage(e, "unknown error")}`
       );
     } finally {
       sendingLock.current = false;

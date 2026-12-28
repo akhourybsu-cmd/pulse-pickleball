@@ -6,8 +6,8 @@ import { stripeReturnVenue, venuePaymentReadiness, type VenuePaymentSetup } from
 
 vi.mock('../../supabase/functions/_shared/payment-runtime.ts', () => ({
   appOrigin: () => 'https://pulsepb.com',
-  checked: (result: any) => { if (result.error) throw result.error; return result.data; },
-  options: (r: any, account: string, key?: string) => ({ ...(account === r.platform ? {} : { stripeAccount: account }), ...(key ? { idempotencyKey: key } : {}) }),
+  checked: (result: { error?: Error; data: unknown }) => { if (result.error) throw result.error; return result.data; },
+  options: (r: { platform: string }, account: string, key?: string) => ({ ...(account === r.platform ? {} : { stripeAccount: account }), ...(key ? { idempotencyKey: key } : {}) }),
   owner: vi.fn(async () => ({ id: 'venue-a' })),
 }));
 import { accountSnapshot, assertIndependentAccount, completeExisting, connectExisting, createOrRecoverVenueAccount, merchantPortal, newVenueAccountParameters, stateHash } from '../../supabase/functions/_shared/payment-connect';
@@ -80,14 +80,25 @@ describe('per-venue readiness', () => {
   });
 });
 
-const fullAccount = () => ({ id: 'acct_a', charges_enabled: true, payouts_enabled: true, details_submitted: true, capabilities: { card_payments: 'active' }, controller: { stripe_dashboard: { type: 'full' }, losses: { payments: 'stripe' }, fees: { payer: 'account' } } });
-function mockRuntime(claimed: any = { venue_id: 'venue-a' }) {
-  const filters: any[] = [];
-  const chain: any = { then: (resolve: any) => Promise.resolve({ data: null }).then(resolve) };
-  for (const method of ['update', 'eq', 'is', 'gt', 'select']) chain[method] = vi.fn((...args) => { filters.push([method, ...args]); return chain; });
-  chain.maybeSingle = vi.fn(async () => ({ data: claimed }));
-  chain.insert = vi.fn(async () => ({ data: null }));
-  const r: any = { platform: 'acct_platform', livemode: false, store: { from: vi.fn(() => chain), rpc: vi.fn(async () => ({ data: { venue_id: 'venue-a', account_id: 'acct_a' } })) }, stripe: { oauth: { token: vi.fn(async () => ({ livemode: false, scope: 'read_write', stripe_user_id: 'acct_a' })) }, accounts: { retrieve: vi.fn(async () => fullAccount()) } } };
+const fullAccount = () => ({ id: 'acct_a', charges_enabled: true, payouts_enabled: true, details_submitted: true, capabilities: { card_payments: 'active' as const }, controller: { stripe_dashboard: { type: 'full' }, losses: { payments: 'stripe' }, fees: { payer: 'account' } } });
+// Each test supplies only the Stripe and store methods exercised by that path.
+function runtimeFixture<T extends { platform: string }>(fixture: T) {
+  return fixture as T & import('../../supabase/functions/_shared/payment-runtime').Runtime;
+}
+
+function mockRuntime(claimed: { venue_id: string } | null = { venue_id: 'venue-a' }) {
+  const filters: unknown[][] = [];
+  const step = (method: string) => vi.fn((...args: unknown[]) => {
+    filters.push([method, ...args]);
+    return chain;
+  });
+  const chain = {
+    then: (resolve: (result: { data: null }) => unknown) => Promise.resolve({ data: null }).then(resolve),
+    update: step('update'), eq: step('eq'), is: step('is'), gt: step('gt'), select: step('select'),
+    maybeSingle: vi.fn(async () => ({ data: claimed })),
+    insert: vi.fn(async () => ({ data: null })),
+  };
+  const r = runtimeFixture({ platform: 'acct_platform', livemode: false, store: { from: vi.fn(() => chain), rpc: vi.fn(async () => ({ data: { venue_id: 'venue-a', account_id: 'acct_a' } })) }, stripe: { oauth: { token: vi.fn(async () => ({ livemode: false, scope: 'read_write', stripe_user_id: 'acct_a' })) }, accounts: { retrieve: vi.fn(async () => fullAccount()) } } });
   return { r, chain, filters };
 }
 describe('Stripe connection safeguards', () => {
@@ -95,7 +106,7 @@ describe('Stripe connection safeguards', () => {
   it('recovers a matching account before retrying creation and refuses ambiguous financial ownership', async () => {
     const matching = { ...fullAccount(), metadata: { pulse_venue_id: 'venue-a', pulse_owner_id: 'owner-a' } };
     for (const accounts of [[matching], [matching, matching], [{ ...matching, metadata: { ...matching.metadata, pulse_owner_id: 'previous-owner' } }]]) {
-      const r: any = { platform: 'acct_platform', livemode: false, stripe: { accounts: { list: () => ({ async *[Symbol.asyncIterator]() { yield* accounts; } }), create: vi.fn() } } };
+      const r = runtimeFixture({ platform: 'acct_platform', livemode: false, stripe: { accounts: { list: () => ({ async *[Symbol.asyncIterator]() { yield* accounts; } }), create: vi.fn() } } });
       const result = createOrRecoverVenueAccount(r, { id: 'venue-a', name: 'Palace Test' }, { id: 'owner-a' });
       if (accounts.length === 1 && accounts[0] === matching) expect(await result).toBe(matching);
       else await expect(result).rejects.toThrow('financial review');
@@ -103,7 +114,7 @@ describe('Stripe connection safeguards', () => {
     }
   });
   it('uses the corrected versioned creation key only after finding no existing venue account', async () => {
-    const r: any = { platform: 'acct_platform', livemode: false, stripe: { accounts: { list: () => ({ async *[Symbol.asyncIterator]() { yield { ...fullAccount(), metadata: { pulse_venue_id: 'another-venue' } }; } }), create: vi.fn(async () => ({ id: 'acct_new' })) } } };
+    const r = runtimeFixture({ platform: 'acct_platform', livemode: false, stripe: { accounts: { list: () => ({ async *[Symbol.asyncIterator]() { yield { ...fullAccount(), metadata: { pulse_venue_id: 'another-venue' } }; } }), create: vi.fn(async () => ({ id: 'acct_new' })) } } });
     await createOrRecoverVenueAccount(r, { id: 'venue-a', name: 'Palace Test' }, { id: 'owner-a' });
     expect(r.stripe.accounts.create).toHaveBeenCalledWith(expect.objectContaining({ capabilities: { card_payments: { requested: true }, transfers: { requested: true } } }), { idempotencyKey: 'venue-account:v2:false:venue-a:owner-a' });
   });
@@ -114,7 +125,8 @@ describe('Stripe connection safeguards', () => {
     expect(params.metadata).toEqual({ pulse_venue_id: 'venue-a', pulse_owner_id: 'owner-a' });
   });
   it('snapshots capability status and requirement names, not bank or identity values', () => {
-    const snapshot = accountSnapshot({ ...fullAccount(), bank_account: 'sensitive', requirements: { currently_due: ['business_profile.url'], pending_verification: ['individual.verification.document'], current_deadline: 1 } });
+    const account = { ...fullAccount(), bank_account: 'sensitive', requirements: { currently_due: ['business_profile.url'], pending_verification: ['individual.verification.document'], current_deadline: 1 } };
+    const snapshot = accountSnapshot(account);
     expect(snapshot.card_payments_active).toBe(true);
     expect(snapshot.requirements_deadline).toBe('1970-01-01T00:00:01.000Z');
     expect(JSON.stringify(snapshot)).not.toContain('sensitive');
@@ -156,9 +168,9 @@ describe('Stripe connection safeguards', () => {
 
 describe('merchant-scoped billing portals', () => {
   it.each(['acct_platform', 'acct_a', 'acct_b'])('creates and opens the configuration in %s only', async account => {
-    const configurations = { list: vi.fn(async () => ({ data: [] })), create: vi.fn(async () => ({ id: 'bpc_sample' })) };
+    const configurations = { list: vi.fn(async () => ({ data: [] })), create: vi.fn(async (_config: { features: { subscription_cancel: { enabled: boolean } } }, _options: unknown) => ({ id: 'bpc_sample' })) };
     const sessions = { create: vi.fn(async () => ({ url: 'https://billing.stripe.com/p/session' })) };
-    const r: any = { platform: 'acct_platform', livemode: false, stripe: { billingPortal: { configurations, sessions } } };
+    const r = runtimeFixture({ platform: 'acct_platform', livemode: false, stripe: { billingPortal: { configurations, sessions } } });
     await merchantPortal(r, account, 'cus_account_scoped');
     const scope = account === r.platform ? {} : { stripeAccount: account };
     expect(configurations.list).toHaveBeenCalledWith({ active: true, limit: 100 }, scope);
@@ -172,7 +184,7 @@ describe('settled refunds', () => {
   it('records a recovery attempt before a failed Stripe lookup so unreachable accounts cannot starve the queue', async () => {
     const retrieve = vi.fn(async () => { throw new Error('Stripe unavailable'); });
     const rpc = vi.fn(async () => ({ data: 1 }));
-    const r: any = { platform: 'acct_platform', livemode: false, stripe: { paymentIntents: { retrieve } }, store: { rpc } };
+    const r = runtimeFixture({ platform: 'acct_platform', livemode: false, stripe: { paymentIntents: { retrieve } }, store: { rpc } });
     await expect(reconcileRefundPayment(r, 'acct_venue', 'pi_original')).rejects.toThrow('Stripe unavailable');
     expect(rpc.mock.invocationCallOrder[0]).toBeLessThan(retrieve.mock.invocationCallOrder[0]);
     expect(rpc).toHaveBeenCalledTimes(1);
@@ -180,8 +192,9 @@ describe('settled refunds', () => {
   it('counts only succeeded refunds and retrieves every page in the original venue account', async () => {
     const list = vi.fn(() => ({ async *[Symbol.asyncIterator]() { let i=0; for (const [status, amount] of [['succeeded', 200], ['pending', 600], ['failed', 500], ['canceled', 100], ['succeeded', 300]]) yield { id: `re_${++i}`, charge: 'ch_a', currency: 'usd', status, amount }; } }));
     const retrieve = vi.fn(async () => ({ id: 'ch_a', amount: 1000, currency: 'usd', payment_intent: 'pi_a', livemode: true, disputed: false }));
-    const r: any = { platform: 'acct_platform', livemode: true, stripe: { charges: { retrieve }, refunds: { list } }, store: { rpc: vi.fn(async (name: string) => ({ data: name === 'payment_begin_refund_sync' ? 7 : true })) } };
-    await recordSettledCharge(r, 'acct_a', { id: 'ch_a', amount: 1000, payment_intent: 'pi_a', disputed: false, amount_refunded: 1000 });
+    const r = runtimeFixture({ platform: 'acct_platform', livemode: true, stripe: { charges: { retrieve }, refunds: { list } }, store: { rpc: vi.fn(async (name: string) => ({ data: name === 'payment_begin_refund_sync' ? 7 : true })) } });
+    const charge = { id: 'ch_a', amount: 1000, payment_intent: 'pi_a', disputed: false, amount_refunded: 1000 };
+    await recordSettledCharge(r, 'acct_a', charge);
     expect(list).toHaveBeenCalledWith({ charge: 'ch_a', limit: 100 }, { stripeAccount: 'acct_a' });
     expect(r.store.rpc).toHaveBeenCalledWith('payment_apply_refund_snapshot', { p_account: 'acct_a', p_live: true, p_intent: 'pi_a', p_version: 7, p_amount: 1000, p_attempts: expect.arrayContaining([expect.objectContaining({ status: 'failed', amount: 500 }),expect.objectContaining({ status: 'pending', amount: 600 })]), p_disputed: false });
     expect(r.store.rpc.mock.invocationCallOrder[0]).toBeLessThan(retrieve.mock.invocationCallOrder[0]);
@@ -189,11 +202,11 @@ describe('settled refunds', () => {
     expect(await settledRefundAmount(r, 'acct_a', { id: 'ch_a', amount: 1000 })).toBe(500);
   });
   it('rejects impossible totals instead of marking a booking refunded', async () => {
-    const r: any = { platform: 'acct_platform', stripe: { refunds: { list: () => ({ async *[Symbol.asyncIterator]() { yield { status: 'succeeded', amount: 1500 }; } }) } } };
+    const r = runtimeFixture({ platform: 'acct_platform', stripe: { refunds: { list: () => ({ async *[Symbol.asyncIterator]() { yield { status: 'succeeded', amount: 1500 }; } }) } } });
     await expect(settledRefundAmount(r, 'acct_a', { id: 'ch_a', amount: 1000 })).rejects.toThrow('review');
   });
   it('does not acknowledge a superseded refund read, so signed delivery can retry', async () => {
-    const r: any = { platform: 'acct_platform', livemode: false, stripe: { charges: { retrieve: async () => ({ id:'ch_a', payment_intent:'pi_a', amount:1000, currency:'usd', livemode:false }) }, refunds: { list: () => ({ async *[Symbol.asyncIterator]() {} }) } }, store: { rpc: vi.fn(async (name: string) => ({ data: name === 'payment_begin_refund_sync' ? 1 : false })) } };
+    const r = runtimeFixture({ platform: 'acct_platform', livemode: false, stripe: { charges: { retrieve: async () => ({ id:'ch_a', payment_intent:'pi_a', amount:1000, currency:'usd', livemode:false }) }, refunds: { list: () => ({ async *[Symbol.asyncIterator]() {} }) } }, store: { rpc: vi.fn(async (name: string) => ({ data: name === 'payment_begin_refund_sync' ? 1 : false })) } });
     await expect(recordSettledCharge(r, 'acct_a', { id:'ch_a', payment_intent:'pi_a' })).rejects.toThrow('newer refund check');
   });
 });

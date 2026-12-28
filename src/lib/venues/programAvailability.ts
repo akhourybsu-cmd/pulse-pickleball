@@ -18,8 +18,8 @@ export async function fetchProgramAvailability(
 ): Promise<CourtOccupancy[]> {
   const results = await Promise.all(
     windows.flatMap(({ start, end }) =>
-      ["venue_calendar_sessions", "venue_checkout_holds"].map((name) =>
-        (supabase as any).rpc(name, {
+      (["venue_calendar_sessions", "venue_checkout_holds"] as const).map((name) =>
+        supabase.rpc(name, {
           p_venue: venueId,
           p_from: start.toISOString(),
           p_to: end.toISOString(),
@@ -34,7 +34,7 @@ export async function fetchProgramAvailability(
         "Court availability could not be confirmed. Please retry.",
       );
   }
-  return (results.flatMap((result) => result.data) as CourtOccupancy[]).filter(
+  return results.flatMap<CourtOccupancy>((result) => result.data).filter(
     (s) =>
       !!s.venue_court_id &&
       (!excludeEventId ||

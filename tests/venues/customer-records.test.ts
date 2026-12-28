@@ -12,7 +12,7 @@ const owner = id(1),
   other = id(5),
   group = id(6);
 let db: PGlite;
-async function call(
+async function call<T = Record<string, unknown>>(
   user: string,
   sql: string,
   args: unknown[] = [],
@@ -21,7 +21,7 @@ async function call(
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec(`SET ROLE ${role}`);
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -90,7 +90,7 @@ describe("venue-owned player records and documents", () => {
       "Prefers a morning session.",
     ]);
     const profile = (
-      await call(owner, "SELECT venue_customer_profile($1) data", [c.id])
+      await call<{ data: { player: { email: string }; notes: { body: string }[]; waiver: unknown } }>(owner, "SELECT venue_customer_profile($1) data", [c.id])
     )[0].data;
     expect(profile.player.email).toBe("jamie@example.test");
     expect(profile.notes[0].body).toBe("Prefers a morning session.");
@@ -146,7 +146,7 @@ describe("venue-owned player records and documents", () => {
       await call(staff, "SELECT venue_visit_link($1) token", [c.id])
     )[0].token;
     const view = (
-      await call(
+      await call<{ data: { player_name: string } }>(
         "",
         "SELECT venue_visit_document_view($1) data",
         [token],
@@ -177,7 +177,7 @@ describe("venue-owned player records and documents", () => {
       "anon"
     );
     expect(
-      (await db.query<any>("SELECT * FROM venue_document_acceptances")).rows[0]
+      (await db.query<Record<string, unknown>>("SELECT * FROM venue_document_acceptances")).rows[0]
         .signer_name
     ).toBe("Jamie Rivera");
     const next = (
@@ -191,7 +191,7 @@ describe("venue-owned player records and documents", () => {
     expect(next.version).toBe(2);
     expect(
       (
-        await db.query<any>("SELECT venue_missing_documents($1) missing", [
+        await db.query<Record<string, unknown>>("SELECT venue_missing_documents($1) missing", [
           c.id,
         ])
       ).rows[0].missing
@@ -245,7 +245,7 @@ describe("venue-owned player records and documents", () => {
     await call(owner, "SELECT venue_customer_sync($1)", [venue]);
     await call(owner, "SELECT venue_customer_sync($1)", [venue]);
     expect(
-      (await db.query<any>("SELECT user_id FROM venue_customers")).rows
+      (await db.query<Record<string, unknown>>("SELECT user_id FROM venue_customers")).rows
     ).toEqual([{ user_id: staff }]);
   });
 });

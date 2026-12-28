@@ -27,9 +27,9 @@ export function RoundRobinPostCard({ rr }: RoundRobinPostCardProps) {
   // user straight to the event page.
   const supportsSelfJoin =
     !isClosed &&
-    (rr as any).registration_mode === "open_registration" &&
-    !!(rr as any).registration_deadline &&
-    new Date((rr as any).registration_deadline) > new Date();
+    rr.registration_mode === "open_registration" &&
+    !!rr.registration_deadline &&
+    new Date(rr.registration_deadline) > new Date();
 
   const handleClick = () => {
     if (supportsSelfJoin) {

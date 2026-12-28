@@ -15,11 +15,11 @@ const owner = id(1),
   waitRsvp = id(10),
   nextRsvp = id(11);
 let db: PGlite;
-async function as(user: string, sql: string, args: unknown[] = []) {
+async function as<T = Record<string, unknown>>(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -86,14 +86,14 @@ async function release() {
 }
 it("offers the next player a reserved place without confirming them automatically", async () => {
   await release();
-  const rows = (await db.query<any>("SELECT * FROM venue_waitlist_offers"))
+  const rows = (await db.query<Record<string, unknown>>("SELECT * FROM venue_waitlist_offers"))
     .rows;
   expect(rows).toHaveLength(1);
   expect(rows[0].user_id).toBe(waiting);
   expect(rows[0].status).toBe("offered");
   expect(
     (
-      await db.query<any>("SELECT status FROM group_event_rsvps WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT status FROM group_event_rsvps WHERE id=$1", [
         waitRsvp,
       ])
     ).rows[0].status
@@ -109,7 +109,7 @@ it("offers the next player a reserved place without confirming them automaticall
 it("protects the offered place against another signup and accepts only its recipient", async () => {
   await release();
   const offer = (
-    await as(waiting, "SELECT venue_waitlist_offer($1) data", [event])
+    await as<{ data: { id: string } }>(waiting, "SELECT venue_waitlist_offer($1) data", [event])
   )[0].data;
   expect(
     (
@@ -121,7 +121,7 @@ it("protects the offered place against another signup and accepts only its recip
   ).rejects.toThrow(/no longer available/);
   await as(waiting, "SELECT venue_waitlist_respond($1,true)", [offer.id]);
   expect(
-    (await db.query<any>("SELECT status FROM venue_waitlist_offers")).rows[0]
+    (await db.query<Record<string, unknown>>("SELECT status FROM venue_waitlist_offers")).rows[0]
       .status
   ).toBe("accepted");
 });
@@ -133,7 +133,7 @@ it("moves an expired offer to the next eligible player and never reissues the ex
   await db.query("SELECT venue_process_waitlist($1)", [event]);
   await db.query("SELECT venue_process_waitlist($1)", [event]);
   const rows = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT user_id,status FROM venue_waitlist_offers ORDER BY created_at,id"
     )
   ).rows;
@@ -157,12 +157,12 @@ it("honors venue notification preferences while retaining the offer in the app",
 it("offers the next player immediately after a decline and cancels offers when registration pauses", async () => {
   await release();
   const offer = (
-    await as(waiting, "SELECT venue_waitlist_offer($1) data", [event])
+    await as<{ data: { id: string } }>(waiting, "SELECT venue_waitlist_offer($1) data", [event])
   )[0].data;
   await as(waiting, "SELECT venue_waitlist_respond($1,false)", [offer.id]);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT user_id FROM venue_waitlist_offers WHERE status='offered'"
       )
     ).rows[0].user_id
@@ -174,7 +174,7 @@ it("offers the next player immediately after a decline and cancels offers when r
   );
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT count(*)::integer n FROM venue_waitlist_offers WHERE status='offered'"
       )
     ).rows[0].n

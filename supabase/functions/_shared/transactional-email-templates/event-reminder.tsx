@@ -1,7 +1,7 @@
 /// <reference types="npm:@types/react@18.3.1" />
 import * as React from 'npm:react@18.3.1'
-import type { TemplateEntry } from './registry.ts'
-import { EmailLayout, CTA, DetailBlock, Text, styles } from './_layout.tsx'
+import { EmailLayout, CTA, DetailBlock, Text } from './_layout.tsx'
+import { styles } from './styles.ts'
 
 interface Props {
   playerName?: string
@@ -12,7 +12,7 @@ interface Props {
   eventUrl?: string
 }
 
-const Email = ({
+export const EventReminderEmail = ({
   playerName = 'Player',
   eventName = 'your event',
   startsIn = 'soon',
@@ -37,18 +37,3 @@ const Email = ({
     <CTA href={eventUrl} label="View Event" />
   </EmailLayout>
 )
-
-export const template = {
-  component: Email,
-  subject: (d: Props) =>
-    `Reminder: ${d.eventName ?? 'your event'} starts ${d.startsIn ?? 'soon'}`,
-  displayName: 'Event Reminder',
-  previewData: {
-    playerName: 'Alex',
-    eventName: 'Friday Night Round Robin',
-    startsIn: 'in 1 hour',
-    eventDate: 'Fri, Jul 11 · 6:30 PM',
-    eventLocation: 'Pickleball Palace · Tampa, FL',
-    eventUrl: 'https://pulsepb.com',
-  },
-} satisfies TemplateEntry

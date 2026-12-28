@@ -1,7 +1,7 @@
 /// <reference types="npm:@types/react@18.3.1" />
 import * as React from 'npm:react@18.3.1'
-import type { TemplateEntry } from './registry.ts'
-import { EmailLayout, CTA, DetailBlock, Text, styles } from './_layout.tsx'
+import { EmailLayout, CTA, DetailBlock, Text } from './_layout.tsx'
+import { styles } from './styles.ts'
 
 interface Props {
   recipientName?: string
@@ -15,7 +15,7 @@ interface Props {
   verifyUrl?: string
 }
 
-const Email = ({
+export const MatchVerificationRequestEmail = ({
   recipientName = 'there',
   submittedByName = 'A player',
   matchSummary,
@@ -47,27 +47,9 @@ const Email = ({
       ]}
     />
     <CTA href={verifyUrl} label="Review & Verify" />
-    <Text style={styles.muted}>
+    <Text style={styles.small}>
       If the score looks wrong, you can contest it from the same screen. Matches
       left unverified may auto-confirm after a waiting period.
     </Text>
   </EmailLayout>
 )
-
-export const template = {
-  component: Email,
-  subject: ({ submittedByName }: Props = {}) =>
-    `${submittedByName ?? 'A player'} entered a match — verify the result`,
-  displayName: 'Match Verification Request',
-  previewData: {
-    recipientName: 'Jordan',
-    submittedByName: 'Alex Chen',
-    matchSummary: '4.0 Mixed Doubles · Court 3',
-    score: '11–9, 8–11, 11–7',
-    partner: 'Sam Rivera',
-    opponents: 'Taylor Brooks & Morgan Lee',
-    playedAt: 'Saturday, June 20 · 2:15 PM',
-    location: 'Pickleball Palace',
-    verifyUrl: 'https://pulsepb.com',
-  },
-} satisfies TemplateEntry

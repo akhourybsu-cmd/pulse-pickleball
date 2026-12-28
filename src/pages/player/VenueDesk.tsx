@@ -63,7 +63,8 @@ export default function VenueDesk({
     embedded ? setLocalParams(new URLSearchParams(next)) : setRouteParams(next);
   const tab = params.get("tab") || "sales";
   const customer = params.get("player") || "";
-  const [day, setDay] = useState(params.get("day") || today),
+  const requestedDay = params.get("day") || today;
+  const [day, setDay] = useState(requestedDay),
     [search, setSearch] = useState(""),
     [product, setProduct] = useState(""),
     [quantity, setQuantity] = useState(1),
@@ -78,8 +79,8 @@ export default function VenueDesk({
     [closing, setClosing] = useState(false);
   const [request, setRequest] = useState(() => crypto.randomUUID());
   useEffect(() => {
-    setDay(params.get("day") || today);
-  }, [today]);
+    setDay(requestedDay);
+  }, [requestedDay]);
   useEffect(() => {
     setRequest(crypto.randomUUID());
     setCheckout("");
@@ -883,7 +884,7 @@ function DeskAction({
   onSubmit: (data: FormData) => void;
   children: React.ReactNode;
 }) {
-  const request = useMemo(() => crypto.randomUUID(), [open]);
+  const request = useMemo(() => open ? crypto.randomUUID() : "", [open]);
   return (
     <Dialog open={open} onOpenChange={(v) => !v && close()}>
       <DialogContent>
@@ -932,7 +933,7 @@ function ProductEditor({
   useEffect(() => {
     setKind(p?.kind || "membership");
     setIssue("");
-  }, [value]);
+  }, [value, p?.kind]);
   return (
     <Dialog open={!!value} onOpenChange={(v) => !v && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">

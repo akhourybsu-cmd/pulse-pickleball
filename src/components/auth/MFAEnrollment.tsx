@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -64,9 +65,9 @@ export const MFAEnrollment = ({ open, onOpenChange, onEnrollmentComplete }: MFAE
       setFactorId(data.id);
       setStep("verify");
       toast.success("Scan the QR code with your authenticator app");
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error("MFA enrollment error:", error);
-      toast.error(error.message || "Failed to set up MFA");
+      toast.error(getErrorMessage(error, "Failed to set up MFA"));
     } finally {
       setLoading(false);
     }
@@ -102,9 +103,9 @@ export const MFAEnrollment = ({ open, onOpenChange, onEnrollmentComplete }: MFAE
       } else {
         throw new Error("Verification failed");
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
       logger.error("MFA verification error:", error);
-      toast.error(error.message || "Invalid verification code. Please try again.");
+      toast.error(getErrorMessage(error, "Invalid verification code. Please try again."));
       setVerifyCode(""); // Clear the code on error
     } finally {
       setLoading(false);

@@ -111,7 +111,7 @@ serve(async (req) => {
     return new Response(JSON.stringify({ success: true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error sending calendar confirmation:", error);
     return new Response(JSON.stringify({ error: "Failed to send confirmation email" }), {
       status: 500,

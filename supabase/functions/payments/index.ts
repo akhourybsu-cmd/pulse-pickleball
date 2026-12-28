@@ -305,7 +305,7 @@ serve(async (req) => {
           p_policy: policy,
           p_email: email,
           p_timezone: timezone,
-          p_rates: (body.rates || []).map((rate: any) => ({
+          p_rates: (body.rates || []).map((rate: { id: unknown; price: unknown }) => ({
             id: uuid(rate.id),
             cents: moneyInput(rate.price),
           })),
@@ -375,7 +375,7 @@ serve(async (req) => {
             .limit(100)
         ) || [];
       const ids = [
-        ...new Set(requests.map((request: any) => request.buyer_id)),
+        ...new Set(requests.map((request) => request.buyer_id)),
       ];
       const profiles = ids.length
         ? checked(
@@ -386,8 +386,8 @@ serve(async (req) => {
           ) || []
         : [];
       return reply({
-        requests: requests.map((request: any) => {
-          const profile = profiles.find((p: any) => p.id === request.buyer_id);
+        requests: requests.map((request) => {
+          const profile = profiles.find((p) => p.id === request.buyer_id);
           return {
             ...request,
             player_name:
@@ -876,14 +876,14 @@ serve(async (req) => {
       return reply({
         merchants: [
           { account_id: r.platform, merchant_name: "PULSE Pickleball" },
-          ...customers.filter((c: any) => c.account_id !== r.platform),
+          ...customers.filter((c) => c.account_id !== r.platform),
         ],
         ...config,
       });
     }
     if (body.action === "save_card" || body.action === "billing_portal") {
       const account = body.account_id || r.platform;
-      let mapping = checked(
+      const mapping = checked(
         await store
           .from("payment_customers")
           .select("*")
@@ -935,8 +935,8 @@ serve(async (req) => {
   } catch (error) {
     // Never log request bodies, keys, payment-method details or hosted session URLs.
     const stripeError =
-      typeof (error as any)?.type === "string" &&
-      (error as any).type.startsWith("Stripe");
+      typeof error === "object" && error !== null && "type" in error &&
+      typeof error.type === "string" && error.type.startsWith("Stripe");
     const message = stripeError
       ? "Stripe could not complete the request. Check your purchase status before retrying."
       : error instanceof Error

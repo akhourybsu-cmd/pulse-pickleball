@@ -95,7 +95,7 @@ export function useBrowseTournaments(filters: BrowseTournamentFilters) {
         if (fetchError) throw fetchError;
 
         // Transform and filter data
-        let transformedData: BrowseTournament[] = (data || []).map((event: any) => ({
+        let transformedData: BrowseTournament[] = (data || []).map((event) => ({
           id: event.id,
           name: event.name,
           description: event.description,

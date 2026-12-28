@@ -43,7 +43,7 @@ it("upgrades existing coaches without losing contacts, lesson links, public acce
   });
   try {
     const saved = (
-      await db.query<any>("SELECT * FROM venue_coaches WHERE id=$1", [coach])
+      await db.query<Record<string, unknown>>("SELECT * FROM venue_coaches WHERE id=$1", [coach])
     ).rows[0];
     expect(saved).toMatchObject({
       id: coach,
@@ -63,7 +63,7 @@ it("upgrades existing coaches without losing contacts, lesson links, public acce
     ).toHaveLength(1);
     await db.exec("SET ROLE anon");
     expect(
-      (await db.query<any>("SELECT name,hourly_rate FROM venue_coaches_public"))
+      (await db.query<Record<string, unknown>>("SELECT name,hourly_rate FROM venue_coaches_public"))
         .rows[0].name
     ).toBe("Existing coach");
     await expect(db.query("SELECT email FROM venue_coaches")).rejects.toThrow(
@@ -75,7 +75,7 @@ it("upgrades existing coaches without losing contacts, lesson links, public acce
     ]);
     await db.exec("SET ROLE authenticated");
     const updated = (
-      await db.query<any>("SELECT * FROM venue_coach_save($1,$2,$3,$4)", [
+      await db.query<Record<string, unknown>>("SELECT * FROM venue_coach_save($1,$2,$3,$4)", [
         venue,
         coach,
         saved.updated_at,
@@ -101,7 +101,7 @@ it("upgrades existing coaches without losing contacts, lesson links, public acce
       [coach]
     );
     const legacyChange = (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT hourly_cents,active FROM venue_coaches WHERE id=$1",
         [coach]
       )

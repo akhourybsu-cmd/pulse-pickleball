@@ -13,7 +13,7 @@ const uuid = (v: unknown): v is string =>
   /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v);
 export interface EmailHandlerDeps {
   authorize(req: Request, venue: string): Promise<{ actor: string } | Response>;
-  rpc(name: string, args: Record<string, unknown>): Promise<any>;
+  rpc(name: string, args: Record<string, unknown>): Promise<unknown>;
   process(jobId: string): Promise<unknown>;
 }
 const setupMessages = new Set([
@@ -42,7 +42,7 @@ export function createVenueEmailHandler(deps: EmailHandlerDeps) {
       const raw = await req.text();
       if (raw.length > 16000)
         return json({ error: "The settings are too large." }, 413);
-      let b: any;
+      let b: Record<string, unknown>;
       try {
         b = JSON.parse(raw);
       } catch {
@@ -50,7 +50,7 @@ export function createVenueEmailHandler(deps: EmailHandlerDeps) {
       }
       if (
         !uuid(b?.venueId) ||
-        !["save", "test", "disconnect"].includes(b?.action) ||
+        typeof b.action !== "string" || !["save", "test", "disconnect"].includes(b.action) ||
         (b.expected !== null && !uuid(b.expected))
       )
         return json(
@@ -87,6 +87,7 @@ export function createVenueEmailHandler(deps: EmailHandlerDeps) {
           ...args,
           p_request: b.requestId,
         });
+        if (typeof job !== "string" || !job) throw new Error("Missing email job");
         // Enqueue is durable. If immediate dispatch fails, the scheduled worker resumes it.
         try {
           await deps.process(job);

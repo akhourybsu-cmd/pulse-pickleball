@@ -4,9 +4,7 @@
 //
 // FCM v1 auth is OAuth2: we sign a short-lived JWT with the service account's
 // private key and exchange it for an access token (cached per invocation).
-import { createClient } from "npm:@supabase/supabase-js@2";
-
-type Admin = ReturnType<typeof createClient>;
+import type { SupabaseClient as Admin } from "npm:@supabase/supabase-js@2";
 
 export interface FcmPayload {
   title: string;

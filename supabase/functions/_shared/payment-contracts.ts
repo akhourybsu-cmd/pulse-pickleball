@@ -1,3 +1,4 @@
+import type { PaymentOrderRow } from "./payment-types.ts";
 // Pure helpers shared with the payment security tests. Never accept a client price as authoritative.
 export const MODULE_AMOUNT_CENTS = 1000;
 export const MODULE_BILLING_CADENCE = "monthly" as const;
@@ -75,7 +76,20 @@ export function paymentLaunchIssues(env: (name: string) => string | undefined): 
   if (config.mode === 'test' && !(env('PULSE_PAYMENT_TEST_USER_IDS') || '').trim()) issues.push('PULSE must choose approved sandbox testers.');
   return issues;
 }
-export function assertCheckoutMatches(order: any, session: any) {
+export function assertCheckoutMatches(
+  order: Pick<PaymentOrderRow, "id" | "livemode" | "amount_cents" | "currency" |
+    "customer_id" | "billing_cadence" | "checkout_session_id">,
+  session: {
+    id: string;
+    metadata: Record<string, string> | null;
+    client_reference_id: string | null;
+    livemode: boolean;
+    amount_total: number | null;
+    currency: string | null;
+    customer: string | { id: string } | null;
+    mode: string;
+  },
+) {
   if (
     session.metadata?.pulse_order_id !== order.id ||
     session.client_reference_id !== order.id ||

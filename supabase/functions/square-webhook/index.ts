@@ -35,7 +35,7 @@ Deno.serve(async (req: Request) => {
           .eq("livemode", config.live),
       ) || [];
     if (!connections.length) return new Response("No matching venue");
-    const ids = connections.map((c: any) => c.id);
+    const ids = connections.map((c) => c.id);
     if (event.type === "oauth.authorization.revoked") {
       checked(
         await store

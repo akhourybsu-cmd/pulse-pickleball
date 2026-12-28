@@ -1,7 +1,7 @@
 /// <reference types="npm:@types/react@18.3.1" />
 import * as React from 'npm:react@18.3.1'
-import type { TemplateEntry } from './registry.ts'
-import { EmailLayout, CTA, DetailBlock, Text, styles } from './_layout.tsx'
+import { EmailLayout, CTA, DetailBlock, Text } from './_layout.tsx'
+import { styles } from './styles.ts'
 
 interface Props {
   recipientName?: string
@@ -11,7 +11,7 @@ interface Props {
   matchUrl?: string
 }
 
-const Email = ({
+export const ContestedMatchAlertEmail = ({
   recipientName = 'Admin',
   contesterName = 'A player',
   matchSummary = 'a recent match',
@@ -37,16 +37,3 @@ const Email = ({
     <CTA href={matchUrl} label="Review Match" />
   </EmailLayout>
 )
-
-export const template = {
-  component: Email,
-  subject: 'A match score has been contested',
-  displayName: 'Contested Match Alert',
-  previewData: {
-    recipientName: 'Admin',
-    contesterName: 'Alex Chen',
-    matchSummary: 'Court 4 · 4.0 Mixed Doubles · Round 2',
-    reason: 'Score disagrees with what was played',
-    matchUrl: 'https://pulsepb.com',
-  },
-} satisfies TemplateEntry

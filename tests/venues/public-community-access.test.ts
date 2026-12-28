@@ -6,16 +6,29 @@ import { checkVenueAddress, venueAddressStatusQuery } from '../../scripts/check-
 
 let db: PGlite;
 const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+type CommunityRow = {
+  page: { id: string; name: string; courts: { name: string }[]; venue: unknown };
+  event: unknown;
+  result: { items: { id: string; state: string }[]; has_more: boolean };
+};
+type AddressJob = { venue_id: string; token: string; slug: string };
+type AddressRow = {
+  job: AddressJob;
+  lease: AddressJob;
+  setup: { verified: boolean; public_ready: boolean; connection: { id: string; status: string; check_token?: string; provider_details: { host: string } } };
+  check: { available: boolean };
+  request: unknown;
+};
 async function guest(sql: string, params: unknown[] = []) {
   await db.exec('SET ROLE anon');
-  try { return (await db.query(sql, params)).rows; } finally { await db.exec('RESET ROLE'); }
+  try { return (await db.query<CommunityRow>(sql, params)).rows; } finally { await db.exec('RESET ROLE'); }
 }
-const preview = async (n: number) => (await guest('SELECT get_public_community($1,NULL) AS page', [id(n)]))[0].page as any;
+const preview = async (n: number) => (await guest('SELECT get_public_community($1,NULL) AS page', [id(n)]))[0].page;
 
 async function manager(n: number, sql: string, params: unknown[] = [], role = 'authenticated') {
-  await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [id(n)]);
+  await db.query<Record<string, unknown>>("SELECT set_config('request.jwt.claim.sub',$1,false)", [id(n)]);
   await db.exec(`SET ROLE ${role}`);
-  try { return (await db.query(sql, params)).rows as any[]; }
+  try { return (await db.query<AddressRow>(sql, params)).rows; }
   finally { await db.exec('RESET ROLE'); await db.exec("SELECT set_config('request.jwt.claim.sub','',false)"); }
 }
 
@@ -124,7 +137,7 @@ describe('anonymous community projection', () => {
   });
   it('excludes unlisted, private, unpublished and sample pages from search', async () => {
     const rows = await guest('SELECT list_public_communities() AS page');
-    expect(rows.map((row: any) => row.page.id)).toEqual([id(1), id(7)]);
+    expect(rows.map((row) => row.page.id)).toEqual([id(1), id(7)]);
     expect(await guest("SELECT list_public_communities('Community 2') AS page")).toEqual([]);
     expect((await guest("SELECT list_public_communities('COMMUNITY 1') AS page"))).toHaveLength(1);
     expect(await guest("SELECT list_public_communities('%') AS page")).toEqual([]);
@@ -222,7 +235,7 @@ describe('venue integration permissions and lifecycle', () => {
     expect(owner.connection.provider_details).toBeUndefined();
     expect(owner.connection.check_token).toBeUndefined();
     expect((await manager(99,'SELECT get_venue_address_setup($1) AS setup',[id(1)]))[0].setup.connection.provider_details.host).toBe('HOST_ACTIVE');
-    expect((await db.query('SELECT * FROM platform_admin_audit')).rows).toHaveLength(1);
+    expect((await db.query<Record<string, unknown>>('SELECT * FROM platform_admin_audit')).rows).toHaveLength(1);
     await expect(manager(99,"SELECT finish_venue_address_check($1,$2,$3,'connected','{}')",[id(1),id(99),claim.token],'service_role')).rejects.toThrow(/newer one/);
   });
   it('retains tombstones so deleted venue addresses cannot be reassigned', async () => {
@@ -236,7 +249,7 @@ describe('venue integration permissions and lifecycle', () => {
 
 describe('automatic venue address queue', () => {
   const claim = async () => (await manager(99,'SELECT claim_venue_address_jobs(10) AS job',[],'service_role')).map(row=>row.job);
-  const finish = (job:any,status:string,details:unknown) => manager(99,'SELECT finish_venue_address_job($1,$2,$3,$4)',[job.venue_id,job.token,status,JSON.stringify(details)],'service_role');
+  const finish = (job: AddressJob,status:string,details:unknown) => manager(99,'SELECT finish_venue_address_job($1,$2,$3,$4)',[job.venue_id,job.token,status,JSON.stringify(details)],'service_role');
   const ready = {host:'HOST_ACTIVE',ownership:'OWNERSHIP_ACTIVE',certificate:'CERT_ACTIVE',dns:[],issues:[]};
   beforeEach(async () => {
     await db.exec('DELETE FROM venue_address_connections');
@@ -267,19 +280,19 @@ describe('automatic venue address queue', () => {
     await expect(finish(old,'connected',ready)).rejects.toThrow(/lease expired/);
     await finish(current,'connected',ready);
     await expect(finish(current,'connected',ready)).rejects.toThrow(/lease expired/);
-    const row=(await db.query('SELECT *,check_after>now()+interval \'23 hours\' AS daily FROM venue_address_connections WHERE venue_id=$1',[id(1)])).rows[0] as any;
+    const row=(await db.query<Record<string, unknown>>('SELECT *,check_after>now()+interval \'23 hours\' AS daily FROM venue_address_connections WHERE venue_id=$1',[id(1)])).rows[0];
     expect(row.daily).toBe(true); expect(row.check_token).toBeNull();
-    const audits=(await db.query("SELECT * FROM platform_admin_audit WHERE action='venue.address.automated'")).rows as any[];
+    const audits=(await db.query<Record<string, unknown>>("SELECT * FROM platform_admin_audit WHERE action='venue.address.automated'")).rows;
     expect(audits.at(-1).actor_id).toBeNull();
   });
   it('backs off failures, permits an admin retry, and does not mark DNS propagation as connected', async () => {
     const job=(await claim()).find(job=>job.venue_id===id(1));
     await finish(job,'error',{issues:['Provider unavailable']});
-    let row=(await db.query("SELECT failure_count,check_after>now()+interval '9 minutes' AS delayed FROM venue_address_connections WHERE venue_id=$1",[id(1)])).rows[0] as any;
+    let row=(await db.query<Record<string, unknown>>("SELECT failure_count,check_after>now()+interval '9 minutes' AS delayed FROM venue_address_connections WHERE venue_id=$1",[id(1)])).rows[0];
     expect(row).toMatchObject({failure_count:1,delayed:true});
     await manager(99,'SELECT queue_venue_address_check($1)',[id(1)]);
     const next=(await claim())[0]; await finish(next,'provisioning',{...ready,dns:[{type:'A'}]});
-    row=(await db.query('SELECT status,failure_count FROM venue_address_connections WHERE venue_id=$1',[id(1)])).rows[0] as any;
+    row=(await db.query<Record<string, unknown>>('SELECT status,failure_count FROM venue_address_connections WHERE venue_id=$1',[id(1)])).rows[0];
     expect(row).toEqual({status:'provisioning',failure_count:0});
   });
   it('rechecks venue eligibility before accepting an in-flight result', async () => {
@@ -305,22 +318,22 @@ describe('community discovery',()=>{
   await db.exec('BEGIN');
   try {
    for(let n=100;n<132;n++) await db.query("INSERT INTO groups(id,name,city,state,member_count) VALUES($1,$2,$3,$4,$5)",[id(n),'Directory crew '+n,n===130?'Attleboro':n===129?'Boston':'Austin',n>=129?'MA':'TX',1000-n]);
-   const discover=async(q='',offset=0)=>(await guest('SELECT discover_communities($1,$2,$3,$4) result',[q,'Attleboro','Massachusetts',offset]))[0].result as any;
+   const discover=async(q='',offset=0)=>(await guest('SELECT discover_communities($1,$2,$3,$4) result',[q,'Attleboro','Massachusetts',offset]))[0].result;
    const first=await discover('Directory');const second=await discover('Directory',24);
    expect(first.items[0]).toMatchObject({id:id(130),city:'Attleboro',state:'MA'});
    expect(first.items[1].state).toBe('MA');expect(first.has_more).toBe(true);expect(second.has_more).toBe(false);
    expect(new Set([...first.items,...second.items].map(x=>x.id)).size).toBe(32);
-   expect((await discover('crew 131')).items.map((x:any)=>x.id)).toEqual([id(131)]);
+   expect((await discover('crew 131')).items.map((x)=>x.id)).toEqual([id(131)]);
    expect((await discover('%')).items).toEqual([]);
-   expect((await discover('Attleboro MA')).items.map((x:any)=>x.id)).toEqual([id(130)]);
+   expect((await discover('Attleboro MA')).items.map((x)=>x.id)).toEqual([id(130)]);
    expect(JSON.stringify(first)).not.toMatch(/invite_code|SECRET|owner_id|settings/);
   } finally {await db.exec('ROLLBACK');}
  });
  it('respects discoverability while preserving direct public venue links',async()=>{
   await db.exec('BEGIN');try{
    await db.query('UPDATE venues SET is_searchable=false WHERE id=$1',[id(1)]);
-   const result=(await guest('SELECT discover_communities() result'))[0].result as any;
-   expect(result.items.map((x:any)=>x.id)).toEqual([id(7)]);
+   const result=(await guest('SELECT discover_communities() result'))[0].result;
+   expect(result.items.map((x)=>x.id)).toEqual([id(7)]);
    expect(await preview(1)).not.toBeNull();
   }finally{await db.exec('ROLLBACK');}
  });
@@ -334,7 +347,7 @@ describe('venue website live confirmation', () => {
   const connect=async(n=1)=>{
     await db.query("UPDATE venue_address_connections SET status='connected',provider_details=$2 WHERE venue_id=$1",[id(n),JSON.stringify(ready)]);
   };
-  const notes=async()=> (await db.query<any>('SELECT * FROM user_notifications')).rows;
+  const notes=async()=> (await db.query<Record<string, unknown>>('SELECT * FROM user_notifications')).rows;
   beforeEach(async()=>{
     await db.exec('DELETE FROM venue_address_connections; DELETE FROM user_notifications; DELETE FROM notification_preferences; DELETE FROM venue_staff;');
     await db.query("UPDATE venues SET is_active=true,is_published=true,verification_approved_at=now(),verification_approved_by=$2 WHERE id=$1",[id(1),id(99)]);
@@ -383,9 +396,9 @@ describe('venue website live confirmation', () => {
   });
   it('reads only safe readiness fields and notification counts in deployment diagnostics',async()=>{
     await connect();
-    const result=await checkVenueAddress({SUPABASE_PROJECT_REF:'rqfqwavhtfwwtmfjnxkx',SUPABASE_ACCESS_TOKEN:'sbp_fixture',VENUE_ID:id(1)},async(_url:any,options:any)=>{
-      const body=JSON.parse(options.body); expect(body.read_only).toBe(true);
-      return {ok:true,json:async()=> (await db.query(body.query)).rows};
+    const result=await checkVenueAddress({SUPABASE_PROJECT_REF:'rqfqwavhtfwwtmfjnxkx',SUPABASE_ACCESS_TOKEN:'sbp_fixture',VENUE_ID:id(1)},async(_url,options)=>{
+      const body=JSON.parse(String(options.body)); expect(body.read_only).toBe(true);
+      return Response.json((await db.query(body.query)).rows);
     });
     expect(result).toMatchObject({status:'connected',live_confirmation_count:1,public_ready:true,public_url:'https://live-venue.pulsepb.com'});
     expect(JSON.stringify(result)).not.toMatch(/check_token|requested_by|user_id|SECRET/);

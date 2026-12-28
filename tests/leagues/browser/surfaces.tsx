@@ -21,7 +21,7 @@ import type { League } from "@/lib/leagues/types";
 import { league } from "./surfaces-stub";
 import "@/index.css";
 
-function Home() {
+export function Home() {
   const navigate = useNavigate();
   return (
     <main className="mx-auto max-w-2xl space-y-5 p-4">
@@ -53,7 +53,7 @@ function Home() {
     </main>
   );
 }
-function Preview() {
+export function Preview() {
   const location = useLocation();
   return (
     <>

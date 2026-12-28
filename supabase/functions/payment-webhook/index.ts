@@ -57,7 +57,11 @@ serve(async (req) => {
         .maybeSingle()
     );
     if (seen) return new Response("Already processed");
-    const payload = event.data.object as any;
+    const payload: {
+      id: string;
+      metadata?: Record<string, string> | null;
+      charge?: string | { id: string } | null;
+    } = event.data.object;
     if (event.type.startsWith("checkout.session.")) {
       const orderId = payload.metadata?.pulse_order_id;
       if (orderId) {

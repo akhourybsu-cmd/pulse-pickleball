@@ -1,5 +1,5 @@
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
@@ -31,33 +31,7 @@ export default function AdminBiometrics() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
 
-  useEffect(() => {
-    checkAdminAccess();
-  }, []);
-
-  const checkAdminAccess = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      
-      if (!user) {
-        navigate('/auth');
-        return;
-      }
-
-      if (!(await isPlatformAdmin(user.id))) {
-        navigate('/player/dashboard');
-        return;
-      }
-
-      setIsAdmin(true);
-      await fetchAnalytics();
-    } catch (error) {
-      console.error('Error checking admin access:', error);
-      navigate('/player/dashboard');
-    }
-  };
-
-  const fetchAnalytics = async () => {
+  const fetchAnalytics = useCallback(async () => {
     try {
       setLoading(true);
 
@@ -134,7 +108,33 @@ export default function AdminBiometrics() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  const checkAdminAccess = useCallback(async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+
+      if (!user) {
+        navigate('/auth');
+        return;
+      }
+
+      if (!(await isPlatformAdmin(user.id))) {
+        navigate('/player/dashboard');
+        return;
+      }
+
+      setIsAdmin(true);
+      await fetchAnalytics();
+    } catch (error) {
+      console.error('Error checking admin access:', error);
+      navigate('/player/dashboard');
+    }
+  }, [fetchAnalytics, navigate]);
+
+  useEffect(() => {
+    checkAdminAccess();
+  }, [checkAdminAccess]);
 
   if (!isAdmin) {
     return null;

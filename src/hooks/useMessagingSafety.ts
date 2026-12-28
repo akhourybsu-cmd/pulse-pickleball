@@ -61,7 +61,7 @@ export function useBlockedUsers() {
       const map = new Map((profiles || []).map((p) => [p.id, p]));
       return rows.map((r) => ({
         ...r,
-        profile: (map.get(r.blocked_id) as any) || null,
+        profile: map.get(r.blocked_id) || null,
       }));
     },
   });
@@ -220,7 +220,7 @@ export async function reportUser(opts: {
     toast.error("Sign in required");
     return false;
   }
-  const { error } = await (supabase as any).from("message_reports").insert({
+  const { error } = await supabase.from("message_reports").insert({
     reporter_id: user.id,
     reported_user_id: opts.reportedUserId,
     reason: opts.reason,

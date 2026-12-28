@@ -2,12 +2,12 @@ import { beforeEach, it, expect, vi } from "vitest";
 const mock = vi.hoisted(() => ({
   request: vi.fn(),
   rpc: vi.fn(),
-  record: {} as any,
-  connection: {} as any,
-  remote: {} as any,
+  record: {} as import("../../supabase/functions/_shared/payment-types").PaymentOrderRow,
+  connection: {} as Record<string, unknown>,
+  remote: {} as { id: string; reference_id: string; location_id: string; total_money: { amount: number; currency: string }; state: string; tenders: { payment_id: string }[] },
 }));
 vi.mock("../../supabase/functions/_shared/payment-runtime.ts", () => ({
-  checked: (r: any) => {
+  checked: (r: { error?: Error; data: unknown }) => {
     if (r.error) throw new Error(r.error.message);
     return r.data;
   },
@@ -26,7 +26,7 @@ vi.mock("../../supabase/functions/_shared/payment-runtime.ts", () => ({
 vi.mock(
   "../../supabase/functions/_shared/square-api.ts",
   async (importOriginal) => ({
-    ...(await importOriginal<any>()),
+    ...(await importOriginal<typeof import("../../supabase/functions/_shared/square-api")>()),
     squareRequest: mock.request,
   }),
 );
@@ -35,14 +35,14 @@ import {
   startSquareCheckout,
   refundSquareOrder,
 } from "../../supabase/functions/_shared/square-payments";
-const store: any = {
+const store = {
   rpc: mock.rpc,
   from: (table: string) => {
-    let updates: any;
-    const q: any = {
+    let updates: Record<string, unknown> | undefined;
+    const q = {
       select: () => q,
       eq: () => q,
-      update: (value: any) => {
+      update: (value: Record<string, unknown>) => {
         updates = value;
         return q;
       },
@@ -52,18 +52,29 @@ const store: any = {
             ? { receipt_token: "receipt" }
             : { ...mock.record },
       }),
-      then: (resolve: any) => {
+      then: (resolve: (result: { data: unknown }) => unknown) => {
         if (updates) Object.assign(mock.record, updates);
         return Promise.resolve({ data: null }).then(resolve);
       },
     };
     return q;
   },
-};
+} as unknown as Parameters<typeof reconcileSquareOrder>[0];
 beforeEach(() => {
   vi.clearAllMocks();
   mock.record = {
     id: "order",
+    customer_id: null,
+    buyer_id: null,
+    payment_intent_id: null,
+    processor_checkout_url: null,
+    program_event_id: null,
+    start_time: null,
+    end_time: null,
+    created_at: new Date().toISOString(),
+    refund_state: null,
+    merchant_name: "Example venue",
+    policy_snapshot: "Venue cancellation policy",
     provider: "square",
     kind: "venue_sale",
     billing_cadence: "one_time",
@@ -100,7 +111,7 @@ beforeEach(() => {
     state: "OPEN",
     tenders: [],
   };
-  mock.rpc.mockImplementation(async (name: string, args: any) => {
+  mock.rpc.mockImplementation(async (name: string, args: { p_status: string; p_intent: string }) => {
     if (name === "venue_processor_credentials")
       return {
         data: {
@@ -118,10 +129,10 @@ beforeEach(() => {
   });
   mock.request.mockImplementation(
     async (
-      _config: any,
-      _token: any,
+      _config: unknown,
+      _token: string,
       path: string,
-      body: any,
+      _body: unknown,
       method: string,
     ) => {
       if (path === "/v2/orders/remote") return { order: { ...mock.remote } };
@@ -169,6 +180,20 @@ it("does not mark an open checkout paid from a return URL or stored link", async
   expect(mock.rpc.mock.calls.some((c) => c[0] === "payment_apply_result")).toBe(
     false,
   );
+});
+it("blocks checkout and reconciliation before any provider call when the connection is missing", async () => {
+  const order = { ...mock.record, processor_connection_id: null };
+  await expect(startSquareCheckout(store, order)).rejects.toThrow("missing its Square connection");
+  await expect(reconcileSquareOrder(store, order)).rejects.toThrow("missing its Square connection");
+  expect(mock.rpc).not.toHaveBeenCalled();
+  expect(mock.request).not.toHaveBeenCalled();
+});
+it("retains the inventory hold without deleting a link when its ID is missing", async () => {
+  const order = { ...mock.record, checkout_session_id: null };
+  await expect(reconcileSquareOrder(store, order, true)).rejects.toThrow("checkout link missing");
+  expect(mock.request.mock.calls.some((call) => call[4] === "DELETE")).toBe(false);
+  expect(mock.rpc.mock.calls.some((call) => call[0] === "payment_apply_result")).toBe(false);
+  expect(mock.record.status).toBe("pending");
 });
 it("requires provider-confirmed cancellation before expiring an inventory hold", async () => {
   const result = await reconcileSquareOrder(store, { ...mock.record }, true);
@@ -245,8 +270,8 @@ it("keeps pending and failed refunds separate from settled money and detects dis
   mock.remote.tenders = [{ payment_id: "payment" }];
   mock.remote.state = "COMPLETED";
   const original = mock.request.getMockImplementation()!;
-  mock.request.mockImplementation(async (...args: any[]) => {
-    const path = args[2];
+  mock.request.mockImplementation(async (...args: unknown[]) => {
+    const path = String(args[2]);
     if (path === "/v2/payments/payment")
       return {
         payment: {
@@ -292,7 +317,7 @@ it("keeps pending and failed refunds separate from settled money and detects dis
     (c) => c[0] === "payment_apply_refund_snapshot",
   )![1];
   expect(
-    snapshot.p_attempts.map((r: any) => ({
+    snapshot.p_attempts.map((r: { amount: number; status: string }) => ({
       amount: r.amount,
       status: r.status,
     })),
@@ -307,7 +332,7 @@ it("does not apply a refund belonging to another payment", async () => {
   mock.remote.tenders = [{ payment_id: "payment" }];
   mock.remote.state = "COMPLETED";
   const original = mock.request.getMockImplementation()!;
-  mock.request.mockImplementation(async (...args: any[]) => {
+  mock.request.mockImplementation(async (...args: unknown[]) => {
     if (args[2] === "/v2/payments/payment")
       return {
         payment: {

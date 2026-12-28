@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import {
@@ -263,12 +263,12 @@ export function AuditLogTab({
     return () => { canceled = true; };
   }, [league.id, dataVersion, retryVersion]);
 
-  const actorName = (id: string): string => {
+  const actorName = useCallback((id: string): string => {
     const p = actors[id];
     return leaguePlayerName(p);
-  };
-  const entryActorName = (entry: LeagueAuditEntry) => entry.new_value?.via === 'auto_advance'
-    ? 'League automation' : actorName(entry.actor_user_id);
+  }, [actors]);
+  const entryActorName = useCallback((entry: LeagueAuditEntry) => entry.new_value?.via === 'auto_advance'
+    ? 'League automation' : actorName(entry.actor_user_id), [actorName]);
 
   // Discover the prefixes present in this log so the filter dropdown
   // only shows groups that actually appear.
@@ -295,7 +295,7 @@ export function AuditLogTab({
         || entryActorName(e).toLowerCase().includes(q));
     }
     return list;
-  }, [entries, prefixFilter, query, actors]);
+  }, [entries, prefixFilter, query, entryActorName]);
 
   // Group into time buckets so admins can scan.
   const grouped = useMemo(() => {

@@ -5,12 +5,8 @@ import { corsHeaders } from 'npm:@supabase/supabase-js@2/cors'
 import { TEMPLATES } from '../_shared/transactional-email-templates/registry.ts'
 import { isServiceRoleRequest } from '../_shared/service-role-auth.ts'
 
-// Transactional-email identity for the current verified Resend configuration.
-const SITE_NAME = "pulse-pickleball"
 // Retained in queue payloads as delivery metadata for auditing.
 const SENDER_DOMAIN = "pulsepb.com"
-// FROM_DOMAIN records the root domain used for the branded sender identity.
-const FROM_DOMAIN = "pulsepb.com"
 
 // Generate a cryptographically random 32-byte hex token
 function generateToken(): string {
@@ -62,7 +58,7 @@ Deno.serve(async (req) => {
   let recipientUserId: string | undefined
   let idempotencyKey: string
   let messageId: string
-  let templateData: Record<string, any> = {}
+  let templateData: Record<string, unknown> = {}
   try {
     const body = await req.json()
     templateName = body.templateName || body.template_name

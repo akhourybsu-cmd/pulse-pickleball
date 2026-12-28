@@ -3,16 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import VenueRequests from '@/pages/player/VenueRequests';
 
 const state = vi.hoisted(() => ({
-  query: {} as any, params: new URLSearchParams(), setParams: vi.fn(), keys: [] as unknown[][],
-  buttons: [] as { label: string; disabled?: boolean; click?: () => any }[], form: null as any,
+  query: {} as Record<string, unknown>, params: new URLSearchParams(), setParams: vi.fn(), keys: [] as unknown[][],
+  buttons: [] as { label: string; disabled?: boolean; click?: () => unknown }[], form: null as { onCancel(): void } | null,
 }));
-vi.mock('@tanstack/react-query', () => ({ useQuery: (options: any) => { state.keys.push(options.queryKey); return state.query; }, useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
+vi.mock('@tanstack/react-query', () => ({ useQuery: (options: { queryKey: unknown[]; enabled?: boolean }) => { state.keys.push(options.queryKey); return state.query; }, useQueryClient: () => ({ invalidateQueries: vi.fn() }) }));
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: { id: 'owner' } }) }));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
-vi.mock('react-router-dom', () => ({ useSearchParams: () => [state.params, state.setParams], Link: ({ to, children }: any) => <a href={to}>{children}</a> }));
-vi.mock('@/components/venue/VenueApplicationForm', () => ({ VenueApplicationForm: (props: any) => { state.form = props; return <div>Ownership evidence form</div>; } }));
-vi.mock('@/components/ui/button', () => ({ Button: ({ children, onClick, disabled, asChild }: any) => {
+vi.mock('react-router-dom', () => ({ useSearchParams: () => [state.params, state.setParams], Link: ({ to, children }: React.ComponentProps<"a"> & { to: string }) => <a href={to}>{children}</a> }));
+vi.mock('@/components/venue/VenueApplicationForm', () => ({ VenueApplicationForm: (props: { onCancel(): void }) => { state.form = props; return <div>Ownership evidence form</div>; } }));
+vi.mock('@/components/ui/button', () => ({ Button: ({ children, onClick, disabled, asChild }: React.PropsWithChildren<{ onClick?: () => unknown; disabled?: boolean; asChild?: boolean }>) => {
   const label = (Array.isArray(children) ? children : [children]).filter(child => typeof child === 'string').join('').trim();
   state.buttons.push({ label, disabled, click: onClick });
   return asChild ? children : <button disabled={disabled}>{children}</button>;

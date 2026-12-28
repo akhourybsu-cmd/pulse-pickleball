@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,11 +30,7 @@ export function SeedingManager({ divisionId, divisionName }: SeedingManagerProps
   const [teams, setTeams] = useState<Team[]>([]);
   const [hasChanges, setHasChanges] = useState(false);
 
-  useEffect(() => {
-    fetchTeams();
-  }, [divisionId]);
-
-  const fetchTeams = async () => {
+  const fetchTeams = useCallback(async () => {
     setLoading(true);
     
     // Fetch teams
@@ -70,7 +66,11 @@ export function SeedingManager({ divisionId, divisionName }: SeedingManagerProps
 
     setTeams(teamsWithRatings);
     setLoading(false);
-  };
+  }, [divisionId, toast]);
+
+  useEffect(() => {
+    fetchTeams();
+  }, [divisionId, fetchTeams]);
 
   const handleAutoSeed = (method: string) => {
     let sortedTeams = [...teams];

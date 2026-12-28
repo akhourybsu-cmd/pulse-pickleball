@@ -45,25 +45,25 @@ const rpc = async (
 ) => {
   const result = await leagueSimulationClient(db, user).rpc(name, args);
   if (result.error) throw new Error(`${name}: ${result.error.message}`);
-  return result.data as any;
+  return result.data;
 };
 const setWeek = (week: number) =>
   vi.setSystemTime(new Date(firstDay + (week - 1) * 7 * 86400000));
 const batchRow = async (week: number, batch: number) =>
   (
-    await db.query<any>(
+    await db.query<{ id: string; status: string; result_snapshot_id: string; start_snapshot_id: string }>(
       "SELECT * FROM ladder_batches WHERE season_id=$1 AND week_number=$2 AND batch_number=$3",
       [season, week, batch]
     )
   ).rows[0];
 const games = async (batch: string) =>
   (
-    await db.query<any>(
+    await db.query<LeagueMatch & { ladder_game_number: number; ladder_batch_group_id: string }>(
       "SELECT m.* FROM league_matches m JOIN ladder_batch_groups g ON g.id=m.ladder_batch_group_id WHERE g.batch_id=$1 ORDER BY g.group_index,m.ladder_game_number",
       [batch]
     )
   ).rows;
-const playerSlots = (game: any) =>
+const playerSlots = (game: LeagueMatch) =>
   [
     game.player_a_id,
     game.player_b_id,
@@ -121,7 +121,7 @@ afterAll(async () => {
 
 it("runs all five weeks through the real player RPCs, manager RPCs, edge handlers, RLS and triggers", async () => {
   expect(
-    String((await db.query("SELECT CURRENT_DATE::text AS day")).rows[0].day)
+    String((await db.query<{ day: string }>("SELECT CURRENT_DATE::text AS day")).rows[0].day)
   ).toBe("2027-01-04");
   league = await rpc(owner, "create_league", {
     p_name: "Isolated five-week ladder",
@@ -132,7 +132,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
     [league]
   );
   season = (
-    await as(owner)<any>(
+    await as(owner)<{ id: string }>(
       "INSERT INTO league_seasons(league_id,name,status,start_date,end_date,registration_deadline) VALUES($1,'Five weeks','active','2027-01-04','2027-02-02','2027-01-04') RETURNING id",
       [league]
     )
@@ -142,7 +142,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
     [league, season, manager]
   );
   const code = (
-    await db.query<any>("SELECT invite_code FROM leagues WHERE id=$1", [league])
+    await db.query<{ invite_code: string }>("SELECT invite_code FROM leagues WHERE id=$1", [league])
   ).rows[0].invite_code;
   for (const user of players)
     await rpc(user, "join_league_by_code", {
@@ -268,7 +268,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
     ).rows
   ).toHaveLength(0);
   const requestNotifications = (
-    await db.query<any>(
+    await db.query<{ link: string; recipient: string }>(
       "SELECT * FROM notifications WHERE kind='league_sub_request'"
     )
   ).rows;
@@ -334,7 +334,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
       const current = await batchRow(week, batch);
       expect(current).toBeDefined();
       const groupRows = (
-        await db.query<any>(
+        await db.query<{ id: string; court_number: number; player_ids: string[] }>(
           "SELECT * FROM ladder_batch_groups WHERE batch_id=$1 ORDER BY group_index",
           [current.id]
         )
@@ -414,7 +414,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
         expect(appearances.get(subs[2])).toBe(3);
         expect(appearances.has(subs[0])).toBe(false);
         const swaps = (
-          await db.query<any>(
+          await db.query<{ match_id: string; in_player_id: string; out_player_id: string }>(
             "SELECT * FROM league_match_substitutions WHERE match_id=ANY($1)",
             [draw.map((m) => m.id)]
           )
@@ -461,7 +461,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
         if (week < 5) {
           expect(
             (
-              await db.query<any>(
+              await db.query<Record<string, unknown>>(
                 "SELECT status FROM league_matches WHERE id=$1",
                 [match.id]
               )
@@ -493,7 +493,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
               });
               expect(
                 (
-                  await db.query<any>(
+                  await db.query<Record<string, unknown>>(
                     "SELECT status FROM league_matches WHERE id=$1",
                     [match.id]
                   )
@@ -536,13 +536,13 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
         verified.every((m) => m.status === "verified" && m.linked_match_id)
       ).toBe(true);
       const before = (
-        await db.query<any>(
+        await db.query<{ player_ids: string[] }>(
           "SELECT player_ids FROM ladder_snapshots WHERE id=$1",
           [current.start_snapshot_id]
         )
       ).rows[0].player_ids as string[];
       const swaps = (
-        await db.query<any>(
+        await db.query<{ match_id: string; in_player_id: string; out_player_id: string }>(
           "SELECT * FROM league_match_substitutions WHERE match_id=ANY($1)",
           [draw.map((m) => m.id)]
         )
@@ -582,7 +582,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
           (await advance(players[0], { season_id: season })).body.skipped
         ).toBe("tiebreak_required");
         const ties = (
-          await db.query<any>(
+          await db.query<{ group_id: string; tied_player_ids: string[] }>(
             "SELECT * FROM ladder_tiebreaks WHERE batch_id=$1",
             [current.id]
           )
@@ -625,7 +625,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
       const processed = await batchRow(week, batch);
       expect(processed.status).toBe("finalized");
       const after = (
-        await db.query<any>(
+        await db.query<{ player_ids: string[] }>(
           "SELECT player_ids FROM ladder_snapshots WHERE id=$1",
           [processed.result_snapshot_id]
         )
@@ -688,7 +688,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
   );
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT status,auto_advance FROM ladder_settings WHERE season_id=$1",
         [season]
       )
@@ -701,7 +701,7 @@ it("runs all five weeks through the real player RPCs, manager RPCs, edge handler
     (await db.query("SELECT id FROM ladder_batches WHERE week_number>5")).rows
   ).toHaveLength(0);
   const automatedAudit = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT * FROM league_audit_log WHERE new_value->>'via'='auto_advance'"
     )
   ).rows;

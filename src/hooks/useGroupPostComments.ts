@@ -1,3 +1,4 @@
+import type { GroupPost } from "./useGroupPosts";
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { getErrorMessage } from '@/lib/getErrorMessage';
@@ -40,7 +41,7 @@ async function fetchComments(postId: string): Promise<PostComment[]> {
         .from('profiles_public')
         .select('id, display_name, full_name, avatar_url')
         .in('id', userIds)
-    : { data: [] as any[] };
+    : { data: [] as PostComment["profile"][] };
 
   const profilesMap = new Map((profilesData || []).map((p) => [p.id, p]));
 
@@ -149,10 +150,10 @@ export function useGroupPostComments(postId: string | undefined) {
         return [...prev, optimistic];
       });
       // Optimistically bump the parent post's comment_count
-      const postsQueries = queryClient.getQueriesData<any[]>({ queryKey: ['group-posts'] });
+      const postsQueries = queryClient.getQueriesData<GroupPost[]>({ queryKey: ['group-posts'] });
       postsQueries.forEach(([key, data]) => {
         if (!Array.isArray(data)) return;
-        queryClient.setQueryData(key, data.map((p: any) =>
+        queryClient.setQueryData(key, data.map((p) =>
           p.id === postId ? { ...p, comment_count: (p.comment_count || 0) + 1 } : p,
         ));
       });
@@ -177,10 +178,10 @@ export function useGroupPostComments(postId: string | undefined) {
           .filter((c) => c.id !== `temp-${clientId}`)
           .map((c) => ({ ...c, replies: (c.replies || []).filter((r) => r.id !== `temp-${clientId}`) })),
       );
-      const postsQueries = queryClient.getQueriesData<any[]>({ queryKey: ['group-posts'] });
+      const postsQueries = queryClient.getQueriesData<GroupPost[]>({ queryKey: ['group-posts'] });
       postsQueries.forEach(([key, data]) => {
         if (!Array.isArray(data)) return;
-        queryClient.setQueryData(key, data.map((p: any) =>
+        queryClient.setQueryData(key, data.map((p) =>
           p.id === postId ? { ...p, comment_count: Math.max(0, (p.comment_count || 0) - 1) } : p,
         ));
       });
@@ -201,10 +202,10 @@ export function useGroupPostComments(postId: string | undefined) {
           .filter((c) => c.id !== commentId)
           .map((c) => ({ ...c, replies: (c.replies || []).filter((r) => r.id !== commentId) })),
       );
-      const postsQueries = queryClient.getQueriesData<any[]>({ queryKey: ['group-posts'] });
+      const postsQueries = queryClient.getQueriesData<GroupPost[]>({ queryKey: ['group-posts'] });
       postsQueries.forEach(([key, data]) => {
         if (!Array.isArray(data)) return;
-        queryClient.setQueryData(key, data.map((p: any) =>
+        queryClient.setQueryData(key, data.map((p) =>
           p.id === postId ? { ...p, comment_count: Math.max(0, (p.comment_count || 0) - 1) } : p,
         ));
       });

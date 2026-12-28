@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams, Link } from "react-router-dom";
 import { Edit, Trash2, Plus, ChevronRight, ExternalLink, Palette, CalendarDays, Mail } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -64,35 +64,7 @@ export default function TournamentEventDetail() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isCreateDivisionOpen, setIsCreateDivisionOpen] = useState(false);
 
-  useEffect(() => {
-    if (eventId) {
-      fetchEvent();
-      fetchDivisions();
-    }
-  }, [eventId]);
-
-  const fetchEvent = async () => {
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("tournaments_events")
-      .select("*")
-      .eq("id", eventId)
-      .single();
-
-    if (error) {
-      toast({
-        title: "Error loading event",
-        description: error.message,
-        variant: "destructive",
-      });
-      navigate("/tournament-admin");
-    } else {
-      setEvent(data);
-    }
-    setLoading(false);
-  };
-
-  const fetchDivisions = async () => {
+  const fetchDivisions = useCallback(async () => {
     const { data, error } = await supabase
       .from("tournaments_divisions")
       .select(`
@@ -116,7 +88,35 @@ export default function TournamentEventDetail() {
     } else {
       setDivisions(data || []);
     }
-  };
+  }, [eventId, toast]);
+
+  const fetchEvent = useCallback(async () => {
+    setLoading(true);
+    const { data, error } = await supabase
+      .from("tournaments_events")
+      .select("*")
+      .eq("id", eventId)
+      .single();
+
+    if (error) {
+      toast({
+        title: "Error loading event",
+        description: error.message,
+        variant: "destructive",
+      });
+      navigate("/tournament-admin");
+    } else {
+      setEvent(data);
+    }
+    setLoading(false);
+  }, [eventId, navigate, toast]);
+
+  useEffect(() => {
+    if (eventId) {
+      fetchEvent();
+      fetchDivisions();
+    }
+  }, [eventId, fetchDivisions, fetchEvent]);
 
   const handleUpdateEvent = async (updates: Partial<TournamentEvent>) => {
     const { error } = await supabase

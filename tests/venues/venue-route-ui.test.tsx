@@ -3,22 +3,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import GroupRoute from '@/pages/player/GroupRoute';
 
 const state = vi.hoisted(() => ({
-  group: {} as any, modules: {} as any, params: new URLSearchParams(), setParams: vi.fn(),
-  buttons: [] as { label: string; click?: () => any }[], role: null as string | null,
+  group: {} as { group?: Record<string, unknown>; membership?: { status: string }; isError?: boolean; loading?: boolean; refetch?: () => unknown }, modules: {} as Record<string, unknown>, params: new URLSearchParams(), setParams: vi.fn(),
+  buttons: [] as { label: React.ReactNode; click?: () => unknown }[], role: null as string | null,
   navigate: vi.fn(), returnState: null as unknown,
 }));
 vi.mock('react', async importOriginal => {
   const actual = await importOriginal<typeof import('react')>(); let index = 0;
   return { ...actual, lazy: () => { const label = ['Free community shell', 'Facility shell', 'Public overview'][index++]; return () => actual.createElement('p', null, label); } };
 });
-vi.mock('react-router-dom', () => ({ Link: ({ children, to, ...props }: any) => <a href={to} {...props}>{children}</a>, useSearchParams: () => [state.params, state.setParams], useParams: () => ({ groupId: 'group' }), useLocation: () => ({ pathname: '/player/community/group/group', search: '?' + state.params, hash: '', state: state.returnState }), useNavigate: () => state.navigate }));
+vi.mock('react-router-dom', () => ({ Link: ({ children, to, ...props }: React.ComponentProps<"a"> & { to: string }) => <a href={to} {...props}>{children}</a>, useSearchParams: () => [state.params, state.setParams], useParams: () => ({ groupId: 'group' }), useLocation: () => ({ pathname: '/player/community/group/group', search: '?' + state.params, hash: '', state: state.returnState }), useNavigate: () => state.navigate }));
 vi.mock('@/hooks/useMarkCommunityRead', () => ({ useMarkCommunityRead: vi.fn() }));
 vi.mock('@/hooks/useGroupDetail', () => ({ useGroupDetail: () => state.group }));
 vi.mock('@/hooks/useVenueModules', () => ({ useVenueModules: () => state.modules }));
 vi.mock('@/lib/venues/featureFlag', () => ({ isVenueCommunitiesEnabled: () => true }));
-vi.mock('@/components/venue/VenueStaffContext', () => ({ VenueStaffProvider: ({ children }: any) => children, useMyVenueRole: () => ({role: state.role, loading: false}) }));
+vi.mock('@/components/venue/VenueStaffContext', () => ({ VenueStaffProvider: ({ children }: React.PropsWithChildren) => children, useMyVenueRole: () => ({role: state.role, loading: false}) }));
 vi.mock('@/components/venue/VenueLoadState', () => ({ VenueLoadState: () => <p>Venue data unavailable</p> }));
-vi.mock('@/components/ui/button', () => ({ Button: ({ children, onClick }: any) => { state.buttons.push({ label: children, click: onClick }); return <button>{children}</button>; } }));
+vi.mock('@/components/ui/button', () => ({ Button: ({ children, onClick }: React.PropsWithChildren<{ onClick?: () => unknown; disabled?: boolean; asChild?: boolean }>) => { state.buttons.push({ label: children, click: onClick }); return <button>{children}</button>; } }));
 const render = () => renderToStaticMarkup(<GroupRoute />);
 beforeEach(() => {
   vi.clearAllMocks(); state.buttons = []; state.params = new URLSearchParams('tab=members'); state.role = null; state.returnState = null;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
@@ -57,7 +57,7 @@ export default function TournamentCustomize() {
   // Determine which system we're in based on the route
   const isNewPortal = location.pathname.startsWith('/tournaments/');
   const actualEventId = id || eventId; // Use id from new portal or eventId from admin
-  const getBackRoute = () => isNewPortal ? `/tournaments/${actualEventId}` : '/tournament-admin';
+  const getBackRoute = useCallback(() => isNewPortal ? `/tournaments/${actualEventId}` : '/tournament-admin', [actualEventId, isNewPortal]);
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [eventName, setEventName] = useState("");
@@ -103,13 +103,7 @@ export default function TournamentCustomize() {
     getUser();
   }, []);
 
-  useEffect(() => {
-    if (userId) {
-      fetchData();
-    }
-  }, [userId, actualEventId]);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     if (!actualEventId) return;
 
     // Check if user is admin or event creator
@@ -159,21 +153,27 @@ export default function TournamentCustomize() {
       setPoliciesText(customData.policies_text || "");
       setOrganizerContactName(customData.organizer_contact_name || "");
       setOrganizerContactEmail(customData.organizer_contact_email || "");
-      setOrganizerPhone((customData as any).organizer_phone || "");
-      setOrganizerPreferredContact((customData as any).organizer_preferred_contact || "email");
-      setOrganizerMessage((customData as any).organizer_message || "");
+      setOrganizerPhone(customData.organizer_phone || "");
+      setOrganizerPreferredContact(customData.organizer_preferred_contact || "email");
+      setOrganizerMessage(customData.organizer_message || "");
       setOrganizerSocialLinks(Array.isArray(customData.organizer_social_links) ? customData.organizer_social_links as unknown as SocialLink[] : []);
       setThemeAccent(customData.theme_accent || "lime");
       setVenueDetails(Array.isArray(customData.venue_details) ? customData.venue_details as unknown as VenueDetail[] : []);
-      setRefundPolicy((customData as any).refund_policy || "");
-      setWeatherPolicy((customData as any).weather_policy || "");
-      setConductPolicy((customData as any).conduct_policy || "");
-      setLiabilityPolicy((customData as any).liability_policy || "");
-      setExtraNotes((customData as any).extra_notes || "");
+      setRefundPolicy(customData.refund_policy || "");
+      setWeatherPolicy(customData.weather_policy || "");
+      setConductPolicy(customData.conduct_policy || "");
+      setLiabilityPolicy(customData.liability_policy || "");
+      setExtraNotes(customData.extra_notes || "");
     }
 
     setLoading(false);
-  };
+  }, [actualEventId, getBackRoute, navigate, userId]);
+
+  useEffect(() => {
+    if (userId) {
+      fetchData();
+    }
+  }, [userId, actualEventId, fetchData]);
 
   const uploadFile = async (file: File, path: string) => {
     const fileExt = file.name.split('.').pop();
@@ -195,7 +195,7 @@ export default function TournamentCustomize() {
     return publicUrl;
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, setter: (url: string) => void) => {
+  const handleFileUpload = async (e: { target: HTMLInputElement }, setter: (url: string) => void) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -1232,7 +1232,7 @@ Your participation helps us give back. Let's rally together for a great cause!`
                                   const input = document.createElement('input');
                                   input.type = 'file';
                                   input.accept = 'image/*';
-                                  input.onchange = (e: any) => handleFileUpload(e, setVenuePhotoUrl);
+                                  input.onchange = () => handleFileUpload({ target: input }, setVenuePhotoUrl);
                                   input.click();
                                 }}
                                 disabled={uploading}

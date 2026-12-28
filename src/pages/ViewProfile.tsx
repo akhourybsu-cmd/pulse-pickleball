@@ -263,7 +263,7 @@ const ViewProfile = () => {
           .limit(10);
 
         if (matchParticipants && matchParticipants.length > 0) {
-          const matchIds = matchParticipants.map((mp: any) => mp.match_id);
+          const matchIds = matchParticipants.map((mp) => mp.match_id);
           const { data: allParts } = await supabase
             .from("match_participants")
             .select(`
@@ -272,13 +272,13 @@ const ViewProfile = () => {
             `)
             .in("match_id", matchIds);
 
-          const partsByMatch = (allParts || []).reduce((acc: Record<string, any[]>, p: any) => {
+          const partsByMatch = (allParts || []).reduce((acc: Record<string, typeof allParts>, p) => {
             if (!acc[p.match_id]) acc[p.match_id] = [];
             acc[p.match_id].push(p);
             return acc;
           }, {});
 
-          recentMatches = matchParticipants.map((mp: any) =>
+          recentMatches = matchParticipants.map((mp) =>
             toRecentMatch({
               id: mp.matches.id,
               match_date: mp.matches.match_date,
@@ -290,7 +290,7 @@ const ViewProfile = () => {
               court_name: mp.matches.other_location || mp.matches.courts?.name || null,
               my_team: mp.team as 1 | 2,
               rating_change: mp.rating_change ?? null,
-              parts: (partsByMatch[mp.match_id] || []).map((p: any) => ({
+              parts: (partsByMatch[mp.match_id] || []).map((p) => ({
                 player_id: p.player_id,
                 team: p.team,
                 profile: p.profiles,

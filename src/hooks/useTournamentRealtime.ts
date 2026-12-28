@@ -1,17 +1,22 @@
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
+import type { Tables } from "@/integrations/supabase/types";
 import { useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
+type MatchChange = RealtimePostgresChangesPayload<Tables<"tournaments_matches">>;
+type DivisionChange = RealtimePostgresChangesPayload<Tables<"tournaments_divisions">>;
+
 export const useTournamentRealtime = (
   eventId: string,
-  onMatchUpdate: (payload: any) => void,
-  onDivisionUpdate?: (payload: any) => void,
+  onMatchUpdate: (payload: MatchChange) => void,
+  onDivisionUpdate?: (payload: DivisionChange) => void,
   divisionIds?: string[]
 ) => {
   // Memoize the filter callback to handle division filtering
-  const handleMatchUpdate = useCallback((payload: any) => {
+  const handleMatchUpdate = useCallback((payload: MatchChange) => {
     // If divisionIds provided, filter to only those divisions
     if (divisionIds && divisionIds.length > 0) {
-      const matchDivisionId = payload.new?.division_id || payload.old?.division_id;
+      const matchDivisionId = "division_id" in payload.new ? payload.new.division_id : "division_id" in payload.old ? payload.old.division_id : undefined;
       if (matchDivisionId && !divisionIds.includes(matchDivisionId)) {
         return; // Ignore matches from other divisions
       }
@@ -21,8 +26,8 @@ export const useTournamentRealtime = (
 
   useEffect(() => {
     // Build match channel with optional filter
-    const matchChannelConfig: any = {
-      event: '*',
+    const matchChannelConfig = {
+      event: '*' as const,
       schema: 'public',
       table: 'tournaments_matches',
     };
@@ -38,7 +43,7 @@ export const useTournamentRealtime = (
     const divisionChannel = onDivisionUpdate ? supabase
       .channel(`tournament-${eventId}-divisions`)
       .on('postgres_changes', {
-        event: '*',
+        event: '*' as const,
         schema: 'public',
         table: 'tournaments_divisions'
       }, onDivisionUpdate)

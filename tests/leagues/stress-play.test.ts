@@ -50,11 +50,11 @@ async function rpc(user: string, name: string, args: Record<string, unknown>) {
   return timed(name, async () => {
     const result = await leagueSimulationClient(db, user).rpc(name, args);
     if (result.error) throw new Error(result.error.message);
-    return result.data as any;
+    return result.data;
   });
 }
 // PostgREST serializes timestamps; use the same boundary for presentation math.
-const rows = async <T = any>(
+const rows = async <T = Record<string, unknown>>(
   sql: string,
   params: unknown[] = []
 ): Promise<T[]> =>
@@ -71,11 +71,11 @@ const slots = (game: LeagueMatch) =>
     game.player_c_id,
     game.player_d_id,
   ] as string[];
-const score = (game: LeagueMatch, user = manager) =>
+const score = (game: LeagueMatch & { ladder_game_number?: number }, user = manager) =>
   rpc(user, "submit_league_match_score", {
     p_match_id: game.id,
     p_team_a_score: 11,
-    p_team_b_score: [3, 6, 8][(game as any).ladder_game_number - 1] ?? 7,
+    p_team_b_score: [3, 6, 8][(game.ladder_game_number ?? 0) - 1] ?? 7,
   });
 async function seed(
   count = 8,
@@ -215,7 +215,7 @@ describe("league play stress scenarios", () => {
       let batch = await start(fixture);
       for (let stage = 0; stage < 10; stage++) {
         const draw = await games(batch);
-        const groups = await rows(
+        const groups = await rows<{ wave: number; court_number: number }>(
           "SELECT * FROM ladder_batch_groups WHERE batch_id=$1",
           [batch]
         );
@@ -240,12 +240,12 @@ describe("league play stress scenarios", () => {
           await rpc(game.player_c_id!, "confirm_league_match_score", {
             p_match_id: game.id,
             p_team_a_score: 11,
-            p_team_b_score: [3, 6, 8][game.ladder_game_number - 1],
+            p_team_b_score: [3, 6, 8][(game.ladder_game_number ?? 0) - 1],
           });
         }
         await process(batch);
         const snapshot = (
-          await rows(
+          await rows<{ player_ids: string[] }>(
             "SELECT s.player_ids FROM ladder_batches b JOIN ladder_snapshots s ON s.id=b.result_snapshot_id WHERE b.id=$1",
             [batch]
           )
@@ -314,7 +314,7 @@ describe("league play stress scenarios", () => {
       )
     );
     expect(starts.every((result) => result.status === 200)).toBe(true);
-    const batches = await rows("SELECT id FROM ladder_batches");
+    const batches = await rows<{ id: string }>("SELECT id FROM ladder_batches");
     expect(batches).toHaveLength(1);
     const batch = batches[0].id;
     for (const game of await games(batch)) {
@@ -324,7 +324,7 @@ describe("league play stress scenarios", () => {
           rpc(game.player_c_id!, "confirm_league_match_score", {
             p_match_id: game.id,
             p_team_a_score: 11,
-            p_team_b_score: [3, 6, 8][game.ladder_game_number - 1],
+            p_team_b_score: [3, 6, 8][(game.ladder_game_number ?? 0) - 1],
           })
         )
       );
@@ -344,7 +344,7 @@ describe("league play stress scenarios", () => {
       )
     );
     expect(generated.every((result) => result.status < 500)).toBe(true);
-    expect(await rows("SELECT id FROM ladder_batches")).toHaveLength(2);
+    expect(await rows<{ id: string }>("SELECT id FROM ladder_batches")).toHaveLength(2);
     expect(await rows("SELECT id FROM league_matches")).toHaveLength(12);
   }, 60_000);
 
@@ -435,7 +435,7 @@ describe("league play stress scenarios", () => {
     expect(
       (await advance(players[0], { season_id: fixture.season })).body.skipped
     ).toBe("tiebreak_required");
-    for (const tie of await rows(
+    for (const tie of await rows<{ group_id: string; tied_player_ids: string[] }>(
       "SELECT * FROM ladder_tiebreaks WHERE batch_id=$1",
       [batch]
     )) {
@@ -497,7 +497,7 @@ describe("league play stress scenarios", () => {
         })
       ).status
     ).toBe(400);
-    expect(await rows("SELECT id FROM ladder_batches")).toHaveLength(0);
+    expect(await rows<{ id: string }>("SELECT id FROM ladder_batches")).toHaveLength(0);
     expect(await rows("SELECT id FROM ladder_snapshots")).toHaveLength(0);
     const batch = await start(fixture);
     expect((await finalize(manager, { batch_id: batch })).body.error).toBe(
@@ -517,7 +517,7 @@ describe("league play stress scenarios", () => {
     expect(
       (await advance(outsider, { season_id: fixture.season })).body.skipped
     ).toBe("auto_advance_off");
-    expect(await rows("SELECT id FROM ladder_batches")).toHaveLength(1);
+    expect(await rows<{ id: string }>("SELECT id FROM ladder_batches")).toHaveLength(1);
   });
 
   it("runs team scoring, dispute resolution, forfeits, and completion with coherent standings", async () => {

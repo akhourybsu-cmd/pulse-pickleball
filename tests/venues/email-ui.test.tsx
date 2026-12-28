@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { it, expect, vi } from "vitest";
 import { VenueEmailSetup } from "@/components/venue/VenueEmailIntegration";
 import type { VenueEmailWorkspace } from "@/lib/venues/email";
+import { supabase as preview } from "./guest-browser/stub";
 import VenueEmailUnsubscribe from "@/pages/VenueEmailUnsubscribe";
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 const w: VenueEmailWorkspace = {
@@ -28,6 +29,13 @@ const render = (workspace: VenueEmailWorkspace) =>
       />
     </MemoryRouter>,
   );
+it("renders the venue integrations preview before any email deliveries exist", async () => {
+  const { data } = await preview.rpc("venue_email_workspace");
+  expect(data).toMatchObject({ deliveries: [], campaigns: [], connection: null });
+  expect(render(data)).toContain("Pickleball Palace");
+  const result = await preview.functions.invoke("venue-email");
+  expect(result.error).toBeInstanceOf(Error);
+});
 it("offers four real options and inherits venue branding with a sandboxed preview", () => {
   const html = render(w);
   for (const name of [

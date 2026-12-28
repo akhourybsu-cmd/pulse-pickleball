@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -97,6 +97,14 @@ export function EditDivisionDialog({
   const [loading, setLoading] = useState(false);
   const [hasMatches, setHasMatches] = useState(false);
 
+  const checkMatches = useCallback(async () => {
+    const { count } = await supabase
+      .from("tournaments_matches")
+      .select("*", { count: "exact", head: true })
+      .eq("division_id", division.id);
+    setHasMatches((count || 0) > 0);
+  }, [division.id]);
+
   useEffect(() => {
     if (open) {
       // Reset all fields
@@ -126,15 +134,7 @@ export function EditDivisionDialog({
       fetchRulesets();
       checkMatches();
     }
-  }, [open, division]);
-
-  const checkMatches = async () => {
-    const { count } = await supabase
-      .from("tournaments_matches")
-      .select("*", { count: "exact", head: true })
-      .eq("division_id", division.id);
-    setHasMatches((count || 0) > 0);
-  };
+  }, [open, division, checkMatches]);
 
   const fetchRulesets = async () => {
     const { data } = await supabase
@@ -162,7 +162,7 @@ export function EditDivisionDialog({
       description: description.trim() || null,
       max_teams: maxTeams ? parseInt(maxTeams) : null,
       scoring_ruleset_id: scoringRulesetId || null,
-      status: status as any,
+      status: status as Division["status"],
       format: format,
       // Eligibility
       skill_level_min: skillLevelMin && skillLevelMin !== "any" ? parseFloat(skillLevelMin) : null,

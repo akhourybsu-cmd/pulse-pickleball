@@ -1,6 +1,6 @@
 import { WorkspaceHeading } from "@/components/layout/WorkspaceHeading";
 import { CourtArtwork } from "@/components/layout/CourtArtwork";
-import { VenueAdminPageContext } from "@/components/venue/VenueAdminPageHeader";
+import { VenueAdminPageContext } from "@/components/venue/venueAdminContext";
 import {
   useEffect,
   useLayoutEffect,

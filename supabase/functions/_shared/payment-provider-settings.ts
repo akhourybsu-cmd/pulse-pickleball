@@ -18,7 +18,10 @@ import {
 export async function providerSettings(
   store: ReturnType<typeof db>,
   user: { id: string },
-  body: any,
+  body: {
+    action: string; venue_id: string; provider?: string; code?: string;
+    state?: string; connection_id?: string; location_id?: string; confirm?: boolean;
+  },
 ) {
   if (!String(body.action).startsWith("provider_")) return undefined;
   const venue = uuid(body.venue_id);
@@ -74,7 +77,7 @@ export async function providerSettings(
         stripe.card_payments_active &&
         !stripe.disconnected_at &&
         !stripe.disabled_reason,
-      requests: (requests || []).map((r: any) => r.provider),
+      requests: (requests || []).map((r) => r.provider),
     };
   }
   checked(
@@ -84,7 +87,7 @@ export async function providerSettings(
     }),
   );
   if (body.action === "provider_request") {
-    if (!["clover", "paypal", "authorize_net", "adyen"].includes(body.provider))
+    if (!body.provider || !["clover", "paypal", "authorize_net", "adyen"].includes(body.provider))
       throw new Error("Choose a listed payment provider.");
     checked(
       await store
@@ -217,7 +220,7 @@ export async function providerSettings(
     return { locations: await squareLocations(store, id) };
   if (body.action === "provider_location") {
     const locations = await squareLocations(store, id);
-    const location = locations.find((l: any) => l.id === body.location_id);
+    const location = locations.find((l) => l.id === body.location_id);
     if (!location)
       throw new Error(
         "Choose an active USD card-processing location for this business.",
@@ -248,7 +251,7 @@ export async function providerSettings(
     const ctx = await squareConnection(store, id);
     const locations = await squareLocations(store, id);
     const location = locations.find(
-      (l: any) => l.id === ctx.connection.location_id,
+      (l) => l.id === ctx.connection.location_id,
     );
     if (!location)
       throw new Error(

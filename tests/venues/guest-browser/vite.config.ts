@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import path from 'node:path';
-const stub = path.resolve(__dirname, 'stub.tsx');
+const stub = path.resolve(__dirname, 'stub.ts');
 export default defineConfig({
   plugins: [react()], cacheDir: '.qa-cache',
   optimizeDeps: { entries: ['tests/venues/guest-browser/index.html'] },

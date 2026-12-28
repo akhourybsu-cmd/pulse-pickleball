@@ -76,7 +76,7 @@ export function EditTeamDialog({ open, onOpenChange, team, onSuccess }: EditTeam
         player2_id: team.player2_id || undefined,
       });
     }
-  }, [open, team]);
+  }, [form, open, team]);
 
   const loadPlayers = async () => {
     const { data, error } = await supabase

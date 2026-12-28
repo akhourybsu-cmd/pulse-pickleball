@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PublicCommunity from '@/pages/public/PublicCommunity';
 import { GuestAccountPrompt } from '@/components/community/GuestAccountPrompt';
 
-const state = vi.hoisted(() => ({ query: {} as any, programs: {} as any }));
+const state = vi.hoisted(() => ({ query: {} as { data?: Record<string, unknown> & { venue: Record<string, unknown> | null }; isError?: boolean; isLoading?: boolean; refetch?: () => unknown }, programs: {} as Record<string, unknown> }));
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ isAuthenticated: false }) }));
 vi.mock('@/hooks/usePublicCommunity', () => ({ usePublicCommunity: () => state.query, usePublicCommunityPrograms: () => state.programs }));
 const render = (path = '/venues/palace') => renderToStaticMarkup(<MemoryRouter initialEntries={[path]}><PublicCommunity /></MemoryRouter>);

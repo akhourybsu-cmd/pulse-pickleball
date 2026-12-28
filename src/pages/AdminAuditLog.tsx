@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
@@ -30,7 +30,7 @@ interface AuditLog {
   action: string;
   resource_type: string;
   resource_id: string | null;
-  details: any;
+  details: import("@/integrations/supabase/types").Json;
   created_at: string;
   ip_address: string | null;
   user_agent: string | null;
@@ -51,35 +51,7 @@ export default function AdminAuditLog() {
   const [resourceFilter, setResourceFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("7d");
 
-  useEffect(() => {
-    checkAdminAndFetch();
-  }, []);
-
-  useEffect(() => {
-    applyFilters();
-  }, [logs, searchQuery, actionFilter, resourceFilter, dateFilter]);
-
-  const checkAdminAndFetch = async () => {
-    const { data: { user } } = await supabase.auth.getUser();
-    
-    if (!user) {
-      toast.error("Please sign in to access admin features");
-      navigate("/auth");
-      return;
-    }
-
-    if (!(await isPlatformAdmin(user.id))) {
-      toast.error("Access denied: Admin privileges required");
-      navigate("/player/dashboard");
-      return;
-    }
-
-    setIsAdmin(true);
-    await fetchLogs();
-    setLoading(false);
-  };
-
-  const fetchLogs = async () => {
+  const fetchLogs = useCallback(async () => {
     const { data: logsData, error } = await supabase
       .from('admin_audit_log')
       .select('*')
@@ -117,10 +89,34 @@ export default function AdminAuditLog() {
       }
     }));
 
-    setLogs(enrichedLogs as any);
-  };
+    setLogs(enrichedLogs);
+  }, []);
 
-  const applyFilters = () => {
+  const checkAdminAndFetch = useCallback(async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (!user) {
+      toast.error("Please sign in to access admin features");
+      navigate("/auth");
+      return;
+    }
+
+    if (!(await isPlatformAdmin(user.id))) {
+      toast.error("Access denied: Admin privileges required");
+      navigate("/player/dashboard");
+      return;
+    }
+
+    setIsAdmin(true);
+    await fetchLogs();
+    setLoading(false);
+  }, [fetchLogs, navigate]);
+
+  useEffect(() => {
+    checkAdminAndFetch();
+  }, [checkAdminAndFetch]);
+
+  const applyFilters = useCallback(() => {
     let filtered = [...logs];
 
     // Date filter
@@ -163,9 +159,13 @@ export default function AdminAuditLog() {
     }
 
     setFilteredLogs(filtered);
-  };
+  }, [actionFilter, dateFilter, logs, resourceFilter, searchQuery]);
 
-  const getActionColor = (action: string): string => {
+  useEffect(() => {
+    applyFilters();
+  }, [logs, searchQuery, actionFilter, resourceFilter, dateFilter, applyFilters]);
+
+  const getActionColor = (action: string) => {
     if (action.includes('delete') || action.includes('void')) return 'destructive';
     if (action.includes('create') || action.includes('award')) return 'default';
     if (action.includes('update') || action.includes('edit')) return 'secondary';
@@ -272,7 +272,7 @@ export default function AdminAuditLog() {
                 <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
                   <div className="flex-1 space-y-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <Badge variant={getActionColor(log.action) as any}>
+                      <Badge variant={getActionColor(log.action)}>
                         {log.action}
                       </Badge>
                       <Badge variant="outline">

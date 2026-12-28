@@ -1,3 +1,4 @@
+import { getErrorMessage } from "@/lib/getErrorMessage";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -81,11 +82,11 @@ export default function ResetPassword() {
         navigate("/auth");
       }, 1500);
 
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("Password reset error:", error);
       toast({
         title: "Error",
-        description: error.message || "Failed to reset password",
+        description: getErrorMessage(error, "Failed to reset password"),
         variant: "destructive"
       });
     } finally {

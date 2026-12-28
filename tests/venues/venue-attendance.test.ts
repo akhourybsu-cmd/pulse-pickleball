@@ -17,11 +17,11 @@ const owner = id(1),
   waitRsvp = id(10),
   court = id(11);
 let db: PGlite;
-async function asUser(user: string, sql: string, args: unknown[] = []) {
+async function asUser<T = Record<string, unknown>>(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return await db.query<any>(sql, args);
+    return await db.query<T>(sql, args);
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)"
@@ -108,7 +108,7 @@ describe("venue attendance authority and consistency", () => {
   it("lets front desk staff record attendance without event or finance management", async () => {
     await mark();
     const rows = (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT checked_in_at,checked_in_by,attendance_version FROM group_event_rsvps WHERE id=$1",
         [rsvp]
       )
@@ -162,7 +162,7 @@ describe("venue attendance authority and consistency", () => {
     await mark("expected", 1);
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT attendance_version,checked_in_at FROM group_event_rsvps WHERE id=$1",
           [rsvp]
         )
@@ -198,7 +198,7 @@ describe("venue attendance authority and consistency", () => {
     await mark("checked_in", 1);
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT no_show_at,checked_in_at FROM group_event_rsvps WHERE id=$1",
           [rsvp]
         )
@@ -223,7 +223,7 @@ describe("venue attendance authority and consistency", () => {
     );
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT attendance_version FROM group_event_rsvps WHERE id=$1",
           [rsvp]
         )
@@ -233,7 +233,7 @@ describe("venue attendance authority and consistency", () => {
   it("clears attendance on cancellation and retains an audit record", async () => {
     await mark();
     const updated = (
-      await db.query<any>("SELECT updated_at FROM group_events WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT updated_at FROM group_events WHERE id=$1", [
         event,
       ])
     ).rows[0].updated_at;
@@ -243,14 +243,14 @@ describe("venue attendance authority and consistency", () => {
       "Weather closure",
     ]);
     const row = (
-      await db.query<any>("SELECT * FROM group_event_rsvps WHERE id=$1", [rsvp])
+      await db.query<Record<string, unknown>>("SELECT * FROM group_event_rsvps WHERE id=$1", [rsvp])
     ).rows[0];
     expect(row.checked_in_at).toBeNull();
     expect(row.no_show_at).toBeNull();
     expect(row.status).toBe("not_going");
     expect(
       (
-        await db.query<any>(
+        await db.query<Record<string, unknown>>(
           "SELECT status FROM venue_attendance_audit WHERE status='canceled'"
         )
       ).rows
@@ -263,9 +263,9 @@ describe("venue attendance authority and consistency", () => {
       rsvp,
     ]);
     const data = (
-      await asUser(owner, "SELECT get_venue_event_attendees($1) value", [event])
+      await asUser<{ value: { id: string }[] }>(owner, "SELECT get_venue_event_attendees($1) value", [event])
     ).rows[0].value;
-    expect(data.find((x: any) => x.id === rsvp)).toMatchObject({
+    expect(data.find((x) => x.id === rsvp)).toMatchObject({
       name: "Alex S.",
       attendance_version: 1,
       no_show_at: null,
@@ -277,7 +277,7 @@ describe("venue attendance authority and consistency", () => {
       [event]
     );
     const data = (
-      await asUser(
+      await asUser<{ value: { events: { courts: unknown[]; waitlisted: number; attendees: Record<string, unknown>[] }[] } }>(
         staff,
         "SELECT get_venue_attendance_day($1,'2026-11-01') value",
         [group]
@@ -304,7 +304,7 @@ describe("venue attendance authority and consistency", () => {
 });
 
 it("keeps the audit table within the release-wide MFA policy and browser-grant invariants", async () => {
-  const [state] = (await db.query<any>(`SELECT c.relrowsecurity AND EXISTS (
+  const [state] = (await db.query<Record<string, unknown>>(`SELECT c.relrowsecurity AND EXISTS (
     SELECT 1 FROM pg_policy p WHERE p.polrelid=c.oid AND p.polname='pulse_required_mfa'
       AND NOT p.polpermissive AND p.polcmd='*'
       AND pg_get_expr(p.polqual,p.polrelid) LIKE '%pulse_has_required_mfa%'

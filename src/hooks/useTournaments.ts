@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -64,7 +64,7 @@ export function useTournament(id: string | undefined) {
   const [divisions, setDivisions] = useState<TournamentDivision[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchTournament = async () => {
+  const fetchTournament = useCallback(async () => {
     if (!id) {
       setLoading(false);
       return;
@@ -97,11 +97,11 @@ export function useTournament(id: string | undefined) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     fetchTournament();
-  }, [id]);
+  }, [fetchTournament, id]);
 
   const createDivision = async (division: { event_id: string; name: string; skill_level?: string | null; format?: string | null }) => {
     try {

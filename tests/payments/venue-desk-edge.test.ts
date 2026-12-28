@@ -2,15 +2,15 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { authorizePaymentRecovery } from "../../supabase/functions/_shared/payment-recovery-auth";
 import { stripeRequestOptions } from "../../supabase/functions/_shared/payment-stripe-options";
 const checkout = vi.hoisted(() => ({
-  start: vi.fn(async (_r: any, order: any, buyer: any) => ({ order, buyer })),
+  start: vi.fn(async (_r: unknown, order: unknown, buyer: { id: string; email?: string }) => ({ order, buyer })),
   account: vi.fn(async () => ({ account_id: "acct_venue" })),
 }));
 vi.mock("../../supabase/functions/_shared/payment-runtime.ts", () => ({
-  checked: (r: any) => {
+  checked: (r: { error?: Error; data: unknown }) => {
     if (r.error) throw new Error(r.error.message);
     return r.data;
   },
-  options: (r: any, a: string, k?: string) =>
+  options: (r: { platform: string }, a: string, k?: string) =>
     stripeRequestOptions(r.platform, a, k),
 }));
 vi.mock("../../supabase/functions/_shared/payment-connect.ts", () => ({
@@ -18,7 +18,7 @@ vi.mock("../../supabase/functions/_shared/payment-connect.ts", () => ({
 }));
 vi.mock("../../supabase/functions/_shared/payment-checkout.ts", () => ({
   startCheckout: checkout.start,
-  reconcileOrder: vi.fn(async (_r: any, o: any) => o),
+  reconcileOrder: vi.fn(async (_r: unknown, o: unknown) => o),
 }));
 vi.mock("../../supabase/functions/_shared/payment-refunds.ts", () => ({
   reconcileRefundPayment: vi.fn(),
@@ -27,7 +27,7 @@ import { venueDeskPayment } from "../../supabase/functions/_shared/payment-venue
 const id = (n: number) =>
   `60000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 function setup() {
-  const data: Record<string, any> = {
+  const data = {
     venues: { id: id(1), owner_id: id(2) },
     venue_staff: [{ role: "staff", is_active: true, status: "active" }],
     venue_customers: { id: id(3), venue_id: id(1) },
@@ -49,26 +49,26 @@ function setup() {
     },
     venue_sales: { id: id(5), venue_id: id(1), product_kind: "membership" },
   };
-  const writes: any[] = [];
+  const writes: { table: string; value: Record<string, unknown> }[] = [];
   const rpc = vi.fn(async (name: string) => ({
     data: name === "venue_has_module" ? true : data.payment_orders,
     error: null,
   }));
-  const r: any = {
+  const r = {
     platform: "acct_platform",
     livemode: true,
     store: {
       rpc,
       from: (table: string) => {
-        const q: any = {
+        const q = {
           select: () => q,
           eq: () => q,
           single: async () => ({ data: data[table] }),
-          update: (value: any) => {
+          update: (value: Record<string, unknown>) => {
             writes.push({ table, value });
             return q;
           },
-          then: (resolve: any) =>
+          then: (resolve: (result: { data: unknown }) => unknown) =>
             Promise.resolve({ data: data[table] }).then(resolve),
         };
         return q;
@@ -96,7 +96,7 @@ function setup() {
       },
     },
   };
-  return { r, data, writes, rpc };
+  return { r: r as typeof r & Parameters<typeof venueDeskPayment>[0], data, writes, rpc };
 }
 beforeEach(() => vi.clearAllMocks());
 it("reserves the quoted sale as the staff actor and never uses staff identity as the buyer", async () => {
@@ -124,12 +124,12 @@ it("reserves the quoted sale as the staff actor and never uses staff identity as
       p_request: id(7),
     })
   );
-  expect(result.buyer).toEqual({ id: "" });
+  expect(result).toMatchObject({ buyer: { id: "" } });
   data.payment_orders.buyer_id = id(9);
-  expect((await venueDeskPayment(r, { id: id(8) }, body)).buyer).toEqual({
+  expect(await venueDeskPayment(r, { id: id(8) }, body)).toMatchObject({ buyer: {
     id: id(9),
     email: "player@example.test",
-  });
+  } });
   expect(checkout.start.mock.calls[0][1]).toBe(data.payment_orders);
 });
 it("rejects missing staff access and unaccepted quotes before reserving or creating checkout", async () => {

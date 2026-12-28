@@ -19,7 +19,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Logo } from '@/components/Logo';
-import { FriendsPresenceProvider } from '@/contexts/FriendsPresenceContext';
+import { FriendsPresenceProvider } from '@/contexts/FriendsPresenceProvider';
 import { useAuthState } from '@/hooks/useAuthState';
 // VenueModeBanner removed during the player-only beta. Component file
 // stays put for easy revival when the venue surface is re-enabled.

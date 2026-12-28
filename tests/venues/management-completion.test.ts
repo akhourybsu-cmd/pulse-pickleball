@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { beforeAll, afterAll, it, expect } from "vitest";
 import { venueSuiteDatabase } from "../helpers/venueSuiteDatabase";
 import type { PGlite } from "@electric-sql/pglite";
@@ -13,11 +12,11 @@ const owner = id(1),
   customer = id(7),
   visit = id(8);
 let db: PGlite;
-async function as(user: string, sql: string, args: unknown[] = []) {
+async function as<T = Record<string, unknown>>(user: string, sql: string, args: unknown[] = []) {
   await db.query("SELECT set_config('request.jwt.claim.sub',$1,false)", [user]);
   await db.exec("SET ROLE authenticated");
   try {
-    return (await db.query<any>(sql, args)).rows;
+    return (await db.query<T>(sql, args)).rows;
   } finally {
     await db.exec(
       "RESET ROLE; SELECT set_config('request.jwt.claim.sub','',false)",
@@ -75,10 +74,10 @@ it("keeps waiver reminder tracking private and covered by the session MFA releas
   ]);
 });
 it("shows private rentals alongside programs in the same check-in response", async () => {
-  const day = (await db.query<any>("SELECT (current_date+1)::text AS day"))
+  const day = (await db.query<Record<string, unknown>>("SELECT (current_date+1)::text AS day"))
     .rows[0].day;
   const result = (
-    await as(owner, "SELECT get_venue_attendance_day($1,$2) data", [group, day])
+    await as<{ data: { events: { id: string; attendees: unknown[] }[] } }>(owner, "SELECT get_venue_attendance_day($1,$2) data", [group, day])
   )[0].data;
   expect(result.events).toHaveLength(1);
   expect(result.events[0]).toMatchObject({
@@ -101,13 +100,13 @@ it("clearly distinguishes missing signatures, current signatures and replacement
       [venue],
     )
   )[0];
-  let data = (
-    await as(owner, "SELECT venue_customer_directory($1,$2,0) data", [
+  const directory = (
+    await as<{ data: { players: { waiver: unknown }[] } }>(owner, "SELECT venue_customer_directory($1,$2,0) data", [
       venue,
       "  Testing Test  ",
     ])
   )[0].data;
-  expect(data.players[0].waiver).toMatchObject({
+  expect(directory.players[0].waiver).toMatchObject({
     status: "not_signed",
     missing: 1,
   });
@@ -115,38 +114,38 @@ it("clearly distinguishes missing signatures, current signatures and replacement
     "INSERT INTO venue_document_acceptances(venue_id,customer_id,document_id,signer_name,user_id) VALUES($1,$2,$3,'Testing Test',$4)",
     [venue, customer, doc.id, player],
   );
-  data = (
-    await as(owner, "SELECT venue_customer_profile($1) data", [customer])
+  const signed = (
+    await as<{ data: { waiver: unknown } }>(owner, "SELECT venue_customer_profile($1) data", [customer])
   )[0].data;
-  expect(data.waiver).toMatchObject({ status: "signed", missing: 0 });
+  expect(signed.waiver).toMatchObject({ status: "signed", missing: 0 });
   await as(
     owner,
     "SELECT venue_document_publish($1,'Updated waiver','Venue supplied replacement waiver wording.',true,$2)",
     [venue, doc.id],
   );
-  data = (
-    await as(owner, "SELECT venue_customer_profile($1) data", [customer])
+  const updated = (
+    await as<{ data: { waiver: unknown } }>(owner, "SELECT venue_customer_profile($1) data", [customer])
   )[0].data;
-  expect(data.waiver).toMatchObject({ status: "update_required", missing: 1 });
+  expect(updated.waiver).toMatchObject({ status: "update_required", missing: 1 });
 });
 it("deduplicates prearrival waiver notifications and stops after signing", async () => {
   expect(
     (
-      await db.query<any>("SELECT venue_remind_missing_waivers($1) n", [
+      await db.query<Record<string, unknown>>("SELECT venue_remind_missing_waivers($1) n", [
         customer,
       ])
     ).rows[0].n,
   ).toBe(1);
   expect(
     (
-      await db.query<any>("SELECT venue_remind_missing_waivers($1) n", [
+      await db.query<Record<string, unknown>>("SELECT venue_remind_missing_waivers($1) n", [
         customer,
       ])
     ).rows[0].n,
   ).toBe(0);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT venue_remind_missing_waivers($1,'arrival') n",
         [customer],
       )
@@ -158,7 +157,7 @@ it("deduplicates prearrival waiver notifications and stops after signing", async
   );
   expect(
     (
-      await db.query<any>("SELECT venue_remind_missing_waivers($1) n", [
+      await db.query<Record<string, unknown>>("SELECT venue_remind_missing_waivers($1) n", [
         customer,
       ])
     ).rows[0].n,
@@ -174,21 +173,21 @@ it("restricts private party details and permits the renter to add registered pla
   ).rejects.toMatchObject({ code: "42501" });
   await as(player, "SELECT venue_rental_party_add($1,$2)", [visit, outsider]);
   const party = (
-    await as(outsider, "SELECT venue_rental_party($1) data", [visit])
+    await as<{ data: { can_manage: boolean; members: { id: string; is_you: boolean; name: string; lead: boolean }[] } }>(outsider, "SELECT venue_rental_party($1) data", [visit])
   )[0].data;
   const bookings = (
-    await as(outsider, "SELECT venue_my_private_bookings() data")
+    await as<{ data: { private_booking_id: string }[] }>(outsider, "SELECT venue_my_private_bookings() data")
   )[0].data;
   expect(
-    bookings.find((b: any) => b.private_booking_id === visit),
+    bookings.find((b) => b.private_booking_id === visit),
   ).toMatchObject({ can_cancel: false, title: "Private rental" });
   expect(party.can_manage).toBe(false);
   expect(party.members).toHaveLength(2);
-  expect(party.members.find((x: any) => x.is_you).name).toBe("Alex S.");
+  expect(party.members.find((x) => x.is_you).name).toBe("Alex S.");
   await expect(
     as(outsider, "SELECT venue_rental_party_add($1,$2)", [visit, owner]),
   ).rejects.toMatchObject({ code: "42501" });
-  const member = party.members.find((x: any) => x.is_you);
+  const member = party.members.find((x) => x.is_you);
   await as(player, "SELECT venue_rental_party_remove($1,$2)", [
     visit,
     member.id,
@@ -228,13 +227,13 @@ it("keeps private rental rows hidden but preserves a redacted occupied court blo
     ),
   ).rejects.toMatchObject({ code: "42501" });
   const calendar = (
-    await as(
+    await as<{ data: { id: string }[] }>(
       outsider,
       "SELECT venue_calendar_sessions($1,current_date+2,current_date+3) data",
       [venue],
     )
   )[0].data;
-  expect(calendar.find((x: any) => x.id === reservation)).toMatchObject({
+  expect(calendar.find((x) => x.id === reservation)).toMatchObject({
     title: "Private booking",
     description: null,
     created_by: null,
@@ -251,23 +250,23 @@ it("keeps private rental rows hidden but preserves a redacted occupied court blo
     ]),
   ).toEqual([{ title: "Private birthday" }]);
   const rentals = (
-    await as(outsider, "SELECT venue_my_rental_parties($1) data", [venue])
+    await as<{ data: { title: string }[] }>(outsider, "SELECT venue_my_rental_parties($1) data", [venue])
   )[0].data;
-  expect(rentals.some((x: any) => x.title === "Private birthday")).toBe(true);
-  const day = (await db.query<any>("SELECT (current_date+2)::text AS day"))
+  expect(rentals.some((x) => x.title === "Private birthday")).toBe(true);
+  const day = (await db.query<Record<string, unknown>>("SELECT (current_date+2)::text AS day"))
     .rows[0].day;
   const arrivals = (
-    await as(owner, "SELECT get_venue_attendance_day($1,$2) data", [group, day])
+    await as<{ data: { events: { id: string; attendees: unknown[] }[] } }>(owner, "SELECT get_venue_attendance_day($1,$2) data", [group, day])
   )[0].data;
   expect(
-    arrivals.events.find((e: any) => e.id === reservation).attendees,
+    arrivals.events.find((e) => e.id === reservation).attendees,
   ).toHaveLength(2);
   await db.query(
     "UPDATE group_events SET start_time=start_time+interval '1 hour',end_time=end_time+interval '1 hour' WHERE id=$1",
     [reservation],
   );
   const times = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT count(DISTINCT start_time)::integer n FROM venue_visits WHERE reservation_id=$1",
       [reservation],
     )
@@ -276,7 +275,7 @@ it("keeps private rental rows hidden but preserves a redacted occupied court blo
   await db.query("DELETE FROM group_events WHERE id=$1", [reservation]);
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT count(*)::integer n FROM venue_visits WHERE title='Private birthday' AND status<>'canceled'",
       )
     ).rows[0].n,
@@ -285,11 +284,11 @@ it("keeps private rental rows hidden but preserves a redacted occupied court blo
 it("requires every rental party member to sign their own waiver before check-in", async () => {
   await as(player, "SELECT venue_rental_party_add($1,$2)", [visit, outsider]);
   const party = (
-    await as(player, "SELECT venue_rental_party($1) data", [visit])
+    await as<{ data: { can_manage: boolean; members: { id: string; is_you: boolean; name: string; lead: boolean }[] } }>(player, "SELECT venue_rental_party($1) data", [visit])
   )[0].data;
-  const member = party.members.find((m: any) => !m.lead);
+  const member = party.members.find((m) => !m.lead);
   const row = (
-    await db.query<any>("SELECT * FROM venue_visits WHERE id=$1", [member.id])
+    await db.query<Record<string, unknown>>("SELECT * FROM venue_visits WHERE id=$1", [member.id])
   ).rows[0];
   await expect(
     as(owner, "SELECT venue_visit_status($1,'checked_in',$2)", [
@@ -307,7 +306,7 @@ it("requires every rental party member to sign their own waiver before check-in"
   ]);
   expect(
     (
-      await db.query<any>("SELECT status FROM venue_visits WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT status FROM venue_visits WHERE id=$1", [
         row.id,
       ])
     ).rows[0].status,
@@ -338,7 +337,7 @@ it("saves coach details and previews coach time off independently of court avail
   )[0];
   expect(coach).toMatchObject({ user_id: outsider, specialties: ["Doubles"] });
   let preview = (
-    await as(
+    await as<{ data: { available: boolean; reason: string; courts: { available: boolean }[] } }>(
       owner,
       "SELECT venue_lesson_availability($1,$2,current_date+interval '3 days 10 hours',current_date+interval '3 days 11 hours') data",
       [venue, coach.id],
@@ -349,7 +348,7 @@ it("saves coach details and previews coach time off independently of court avail
     courts: [{ id: court, available: true }],
   });
   const dates = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT (current_date+interval '3 days 10 hours')::timestamptz AS start_time,(current_date+interval '3 days 11 hours')::timestamptz AS end_time",
     )
   ).rows[0];
@@ -368,7 +367,7 @@ it("saves coach details and previews coach time off independently of court avail
     }),
   ]);
   preview = (
-    await as(
+    await as<{ data: { available: boolean; reason: string; courts: { available: boolean }[] } }>(
       owner,
       "SELECT venue_lesson_availability($1,$2,current_date+interval '3 days 10 hours',current_date+interval '3 days 11 hours') data",
       [venue, coach.id],
@@ -385,7 +384,7 @@ it("saves coach details and previews coach time off independently of court avail
     ),
   ).rejects.toMatchObject({ code: "42501" });
   const own = (
-    await as(
+    await as<{ data: { coaches: unknown[] } }>(
       outsider,
       "SELECT venue_my_coach_schedule($1,current_date,current_date+7) data",
       [venue],
@@ -393,7 +392,7 @@ it("saves coach details and previews coach time off independently of court avail
   )[0].data;
   expect(own.coaches).toHaveLength(1);
   const other = (
-    await as(
+    await as<{ data: { coaches: unknown[] } }>(
       player,
       "SELECT venue_my_coach_schedule($1,current_date,current_date+7) data",
       [venue],
@@ -403,7 +402,7 @@ it("saves coach details and previews coach time off independently of court avail
 });
 it("checks cross-venue coaching conflicts and both old and new lesson calendars", async () => {
   const coach = (
-    await db.query<any>("SELECT * FROM venue_coaches WHERE venue_id=$1", [
+    await db.query<Record<string, unknown>>("SELECT * FROM venue_coaches WHERE venue_id=$1", [
       venue,
     ])
   ).rows[0];
@@ -427,7 +426,7 @@ it("checks cross-venue coaching conflicts and both old and new lesson calendars"
     [id(53), secondVenue, secondCoach, secondCourt],
   );
   const preview = (
-    await as(
+    await as<{ data: { available: boolean; reason: string; courts: { available: boolean }[] } }>(
       owner,
       "SELECT venue_lesson_availability($1,$2,current_date+interval '4 days 10 hours',current_date+interval '4 days 11 hours') data",
       [venue, coach.id],
@@ -442,12 +441,12 @@ it("checks cross-venue coaching conflicts and both old and new lesson calendars"
     ),
   ).rejects.toMatchObject({ code: "23P01" });
   const dates = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT (current_date+interval '4 days 10 hours')::timestamptz AS start_time,(current_date+interval '4 days 11 hours')::timestamptz AS end_time",
     )
   ).rows[0];
   await expect(
-    as(owner, "SELECT venue_appointment_save($1,NULL,NULL,$2,$3)", [
+    as<Record<string, unknown> & { request_document: Record<string, unknown> }>(owner, "SELECT venue_appointment_save($1,NULL,NULL,$2,$3)", [
       venue,
       JSON.stringify({
         kind: "lesson",
@@ -467,7 +466,7 @@ it("checks cross-venue coaching conflicts and both old and new lesson calendars"
     [venue, coach.id, court],
   );
   const busyCourt = (
-    await as(
+    await as<{ data: { available: boolean; reason: string; courts: { available: boolean }[] } }>(
       owner,
       "SELECT venue_lesson_availability($1,NULL,current_date+interval '4 days 11 hours',current_date+interval '4 days 12 hours') data",
       [venue],
@@ -478,12 +477,12 @@ it("checks cross-venue coaching conflicts and both old and new lesson calendars"
 
 it("groups a private appointment party into one kiosk activity and cancels the full party with its booking", async () => {
   const dates = (
-    await db.query<any>(
+    await db.query<Record<string, unknown>>(
       "SELECT (current_date+interval '5 days 10 hours')::timestamptz start_time,(current_date+interval '5 days 11 hours')::timestamptz end_time",
     )
   ).rows[0];
   const a = (
-    await as(
+    await as<Record<string, unknown> & { request_document: Record<string, unknown> }>(
       owner,
       "SELECT * FROM venue_appointment_save($1,NULL,NULL,$2,$3)",
       [
@@ -507,20 +506,20 @@ it("groups a private appointment party into one kiosk activity and cancels the f
     [a.id, id(61)],
   );
   await as(player, "SELECT venue_rental_party_add($1,$2)", [a.id, outsider]);
-  const day = (await db.query<any>("SELECT (current_date+5)::text AS day"))
+  const day = (await db.query<Record<string, unknown>>("SELECT (current_date+5)::text AS day"))
     .rows[0].day;
   const arrivals = (
-    await as(owner, "SELECT get_venue_attendance_day($1,$2) data", [group, day])
+    await as<{ data: { events: { id: string; attendees: unknown[] }[] } }>(owner, "SELECT get_venue_attendance_day($1,$2) data", [group, day])
   )[0].data;
-  expect(arrivals.events.find((e: any) => e.id === a.id)).toMatchObject({
+  expect(arrivals.events.find((e) => e.id === a.id)).toMatchObject({
     activity_kind: "rental",
     event_format: "private_event",
   });
   expect(
-    arrivals.events.find((e: any) => e.id === a.id).attendees,
+    arrivals.events.find((e) => e.id === a.id).attendees,
   ).toHaveLength(2);
   const current = (
-    await db.query<any>("SELECT version FROM venue_appointments WHERE id=$1", [
+    await db.query<Record<string, unknown>>("SELECT version FROM venue_appointments WHERE id=$1", [
       a.id,
     ])
   ).rows[0];
@@ -531,7 +530,7 @@ it("groups a private appointment party into one kiosk activity and cancels the f
   );
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT count(*)::integer n FROM venue_visits WHERE appointment_id=$1 AND status<>'canceled'",
         [a.id],
       )
@@ -567,17 +566,17 @@ it("closes rental attendance with optimistic checks and an audit trail, leaving 
   ).toBe(1);
   expect(
     (
-      await db.query<any>("SELECT status FROM venue_visits WHERE id=$1", [
+      await db.query<Record<string, unknown>>("SELECT status FROM venue_visits WHERE id=$1", [
         unpaid,
       ])
     ).rows[0].status,
   ).toBe("pending_payment");
   expect(
     (
-      await db.query<any>(
+      await db.query<Record<string, unknown>>(
         "SELECT status FROM venue_visit_audit WHERE visit_id=$1",
         [ended],
       )
-    ).rows.some((r: any) => r.status === "no_show"),
+    ).rows.some((r) => r.status === "no_show"),
   ).toBe(true);
 });

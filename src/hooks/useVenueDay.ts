@@ -104,7 +104,7 @@ export function useVenueDay(
           .select("id, name, court_number, is_active, is_premium, surface_type")
           .eq("venue_id", venueId!)
           .order("court_number", { ascending: true }),
-        (supabase as any).rpc("venue_calendar_sessions", {
+        supabase.rpc("venue_calendar_sessions", {
           p_venue: venueId!,
           p_from: from,
           p_to: to,
@@ -130,7 +130,7 @@ export function useVenueDay(
           ? { ...session, title: parent.title, description: parent.description }
           : session;
       });
-      const holdsResult = await (supabase as any).rpc("venue_checkout_holds", {
+      const holdsResult = await supabase.rpc("venue_checkout_holds", {
         p_venue: venueId!,
         p_from: from,
         p_to: to,
