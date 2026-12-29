@@ -1,5 +1,7 @@
 // Application migrations newer than the generated schema. Keep reads typed without
 // inventing write access to private sandbox settings.
+import type { PlatformAccess } from "@/lib/permissions";
+import type { UsageReport } from "@/lib/admin/usage";
 import type { Database } from "./types";
 import type { BookingSource } from "@/lib/venues/bookings";
 import type { Reservation } from "@/lib/venues/availability";
@@ -26,6 +28,8 @@ export type VenueSchema = Database & {
         Returns: boolean;
       };
       record_launch_failure: { Args: { p_kind: FailureKind; p_area: string; p_version: string }; Returns: undefined };
+      platform_admin_access: { Args: { p_user_id: string }; Returns: PlatformAccess };
+      admin_usage: { Args: { p_days: number }; Returns: UsageReport };
       admin_launch_health: { Args: { p_summary: boolean }; Returns: HealthSummary };
       admin_review_message_report: { Args: { p_report: string }; Returns: boolean };
       venue_my_private_bookings: { Args: Record<never, never>; Returns: BookingSource[] };

@@ -1,3 +1,4 @@
+import { isVerifiedOwner } from '../_shared/platform-admin.ts';
 import { requireCallerMfa } from '../_shared/mfa.ts';
 // admin-test-push: fire a native (FCM) test push to an admin's own devices, or
 // to a target user, and return diagnostics (device-token count + FCM sent count).
@@ -41,8 +42,7 @@ Deno.serve(async (req) => {
     const callerId = userData.user.id;
 
     // 2) Admin-only
-    const { data: isAdmin } = await admin.rpc("has_role", { _user_id: callerId, _role: "admin" });
-    if (isAdmin !== true) return json({ error: "forbidden", message: "Admin privileges required" }, 403);
+    if (!await isVerifiedOwner(req, callerId)) return json({ error: "forbidden", message: "Admin privileges required" }, 403);
 
     // 3) Resolve target (defaults to the caller's own account)
     let targetUserId = callerId;

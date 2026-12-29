@@ -37,7 +37,7 @@ if (params.has("marketing")) {
 const assessment = params.has("completed")
   ? { self_assessed_level: 4.25, self_assessed_band: "Intermediate" }
   : null;
-export const isPlatformAdmin = async () => !params.has("member");
+export const getPlatformAccess = async () => params.has("member") ? "denied" : "granted";
 export const isSkillAssessmentEnabled = () => !params.has("no-assessment");
 export const useAuthState = () => ({
   user: { id: profile.id, email: "fixture@example.test" },

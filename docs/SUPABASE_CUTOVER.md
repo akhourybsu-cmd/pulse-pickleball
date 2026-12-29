@@ -141,7 +141,6 @@ that provider; Lovable is not a credential source.
 | Extra league slot | `STRIPE_LEAGUE_SLOT_PRICE_ID` | Deferred by the user; required before enabling that purchase |
 | Web push | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_CONTACT` | Configured; authenticated delivery test remains |
 | Native push | `FCM_SERVICE_ACCOUNT_JSON` | Optional until native push is launched |
-| Simulation tools | `SIM_ADMIN_SECRET` | Optional; test/admin tooling only |
 | Google login | Supabase Google provider credentials | Configured, published, and staging sign-in verified |
 | Apple login | Supabase Apple provider credentials | Required before setting `VITE_AUTH_APPLE=true` |
 

@@ -1,3 +1,4 @@
+import { isVerifiedOwner } from '../_shared/platform-admin.ts';
 import { requireCallerMfa } from '../_shared/mfa.ts';
 // =====================================================================
 // simulate-ladder-season
@@ -324,8 +325,7 @@ Deno.serve(async (req) => {
   const mfaDenial = await requireCallerMfa(req); if (mfaDenial) return mfaDenial;
   const { data: { user } } = await admin.auth.getUser(bearer)
   if (!user) return json({ error: 'Unauthorized' }, 401)
-  const { data: roleRow } = await admin.from('user_roles').select('role').eq('user_id', user.id).eq('role', 'admin').maybeSingle()
-  if (!roleRow) return json({ error: 'Admin access required' }, 403)
+  if (!await isVerifiedOwner(req, user.id)) return json({ error: 'Admin access required' }, 403)
 
   let body: { mode?: string; config?: Partial<SimConfig> }
   try {

@@ -5,6 +5,8 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import type { PlatformAccess } from "@/lib/permissions";
 import { useAuthState } from "@/hooks/useAuthState";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -60,7 +62,8 @@ export default function AdminSession() {
   const [selectedSessionForQR, setSelectedSessionForQR] = useState<Session | null>(null);
   const [clearing, setClearing] = useState(false);
   const qrRef = useRef<HTMLDivElement>(null);
-  const currentUserEmail = user?.email;
+  // Only expose the destructive control while the enclosing AdminGuard has a grant.
+  const owner = useQueryClient().getQueryState<PlatformAccess>(['platform-admin-access', user?.id]);
 
   useEffect(() => {
     fetchCourts();
@@ -293,7 +296,7 @@ export default function AdminSession() {
               Create and manage court sessions. Only one active session per court allowed.
             </p>
           </div>
-          {currentUserEmail === 'akhourybsu@gmail.com' && (
+          {owner?.status === 'success' && owner.data === 'granted' && (
             <Button 
               variant="destructive" 
               onClick={handleClearHistory}

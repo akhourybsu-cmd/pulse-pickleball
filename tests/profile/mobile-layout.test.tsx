@@ -11,7 +11,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {} }));
 vi.mock('@/hooks/useAuthState', () => ({ useAuthState: () => ({ user: null }) }));
 const assessment = vi.hoisted(() => ({ row: null as { self_assessed_level: number; self_assessed_band: string } | null }));
 vi.mock('@/hooks/useSkillProfileSummary', () => ({ useSkillProfileSummary: () => ({ row: assessment.row, loaded: true, error: false, retry: vi.fn() }) }));
-vi.mock('@/lib/permissions', () => ({ isPlatformAdmin: vi.fn() }));
+vi.mock('@/lib/permissions', () => ({ getPlatformAccess: vi.fn() }));
 vi.mock('@/lib/skill/featureFlag', () => ({ isSkillAssessmentEnabled: () => true }));
 
 describe('mobile Profile layout guards', () => {
