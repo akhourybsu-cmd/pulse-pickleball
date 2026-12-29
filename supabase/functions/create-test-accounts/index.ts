@@ -1,3 +1,4 @@
+import { isVerifiedOwner } from '../_shared/platform-admin.ts';
 import { requireCallerMfa } from '../_shared/mfa.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
@@ -24,7 +25,7 @@ Deno.serve(async (req) => {
     )
 
     // Check if user is admin
-    const authHeader = req.headers.get('Authorization')!
+    const authHeader = req.headers.get('Authorization') ?? ''
     const token = authHeader.replace('Bearer ', '')
     const mfaDenial = await requireCallerMfa(req); if (mfaDenial) return mfaDenial;
     const { data: { user } } = await supabaseAdmin.auth.getUser(token)
@@ -36,14 +37,7 @@ Deno.serve(async (req) => {
       })
     }
 
-    const { data: roleData } = await supabaseAdmin
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id)
-      .eq('role', 'admin')
-      .maybeSingle()
-
-    if (!roleData) {
+    if (!await isVerifiedOwner(req, user.id)) {
       return new Response(JSON.stringify({ error: 'Admin access required' }), {
         status: 403,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }

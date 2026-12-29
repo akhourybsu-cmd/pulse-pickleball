@@ -1,3 +1,4 @@
+import { isVerifiedOwner } from '../_shared/platform-admin.ts';
 import { requireCallerMfa } from '../_shared/mfa.ts';
 import * as React from 'npm:react@18.3.1'
 import { renderAsync } from 'npm:@react-email/components@0.0.22'
@@ -42,11 +43,7 @@ Deno.serve(async (req) => {
     })
   }
 
-  const { data: isAdmin, error: roleError } = await admin.rpc('has_role', {
-    _user_id: authData.user.id,
-    _role: 'admin',
-  })
-  if (roleError || isAdmin !== true) {
+  if (!await isVerifiedOwner(req, authData.user.id)) {
     return new Response(JSON.stringify({ error: 'Forbidden' }), {
       status: 403,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

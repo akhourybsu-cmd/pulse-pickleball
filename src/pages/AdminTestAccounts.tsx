@@ -225,7 +225,7 @@ export default function AdminTestAccounts() {
         <Alert>
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
-            <strong>Admin Only:</strong> Test accounts are only visible to administrators (akhourybsu@gmail.com). 
+            <strong>Admin Only:</strong> Test accounts are only visible to the verified platform owner.
             Matches involving test accounts won't appear in regular users' match history.
           </AlertDescription>
         </Alert>

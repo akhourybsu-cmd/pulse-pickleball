@@ -46,6 +46,22 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "2.7.0",
+    date: "2026-12-29",
+    type: "feature",
+    title: "Platform security and activity",
+    categories: [
+      {
+        name: "Owner dashboard",
+        icon: Shield,
+        changes: [
+          "Platform admin tools now require the owner’s verified account and two-step verification. League and venue controls stay with their organizers.",
+          "The owner can compare sign-ups, repeat engagement and feature use using aggregate counts. Reports exclude private message text and assessment answers.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.6.1",
     date: "2026-12-29",
     type: "patch",

@@ -6,7 +6,7 @@ import { playerProfileUrl, shareLink } from "@/lib/share";
 import { useState, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { isPlatformAdmin } from "@/lib/permissions";
+import { getPlatformAccess } from "@/lib/permissions";
 import { toast } from "sonner";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { Button } from "@/components/ui/button";
@@ -215,13 +215,13 @@ export default function PlayerProfile() {
   const admin = useQuery({
     queryKey: ["profile-admin", userId],
     enabled: !!userId,
-    queryFn: () => withAuthDeadline(() => isPlatformAdmin(userId!)),
-    staleTime: 5 * 60_000,
+    queryFn: () => withAuthDeadline(signal => getPlatformAccess(userId!, signal)),
+    staleTime: 0, gcTime: 0,
     retry: false,
   });
   const profile = summary.data;
   const loading = summary.isLoading;
-  const isAdmin = admin.data ?? false;
+  const showAdminLink = !admin.isError && (admin.data === 'granted' || admin.data === 'setup');
   const refreshing = summary.isFetching;
   const accountLinks = isSkillAssessmentEnabled()
     ? [SKILL_ASSESSMENT_LINK, ...ACCOUNT_LINKS]
@@ -463,10 +463,8 @@ export default function PlayerProfile() {
               )}
             </div>
 
-            {/* Admin row — only when isPlatformAdmin. Migrated from
-            HomeFooterUtilities. Demoted styling so it doesn't compete
-            with the player-first content above. */}
-            {isAdmin && (
+            {/* The pinned owner can also reach two-step setup here. */}
+            {showAdminLink && (
               <div>
                 <SectionHeader label="Admin" />
                 <div className="rounded-xl border border-border/60 bg-muted/30 p-3 space-y-2">

@@ -388,23 +388,20 @@ export async function checkPermission(context: PermissionContext): Promise<Permi
 // PLATFORM-ADMIN PERMISSIONS
 // =============================================================================
 
-/**
- * Check if a user has the platform-level `admin` role in `user_roles`.
- *
- * Use this everywhere page-level admin checks currently inline the same query.
- * Note: route-level protection is enforced via <AdminGuard> in App.tsx — this
- * helper exists for in-component conditionals (e.g. showing an admin-only
- * button on a shared page) and as a defense-in-depth backup.
- */
+export type PlatformAccess = 'granted' | 'setup' | 'denied';
+
+export async function getPlatformAccess(userId: string, signal?: AbortSignal): Promise<PlatformAccess> {
+  const query = supabase.rpc('platform_admin_access', { p_user_id: userId });
+  const { data, error } = await (signal ? query.abortSignal(signal) : query);
+  if (error || !data) throw new Error('Could not verify platform access');
+  return data;
+}
+
+/** Only a verified owner session can enable admin actions on a shared page. */
 export async function isPlatformAdmin(userId: string | null, signal?: AbortSignal): Promise<boolean> {
   if (!userId) return false;
-  const query = supabase
-    .from('user_roles')
-    .select('role')
-    .eq('user_id', userId)
-    .eq('role', 'admin');
-  const { data } = await (signal ? query.abortSignal(signal) : query).maybeSingle();
-  return !!data;
+  try { return await getPlatformAccess(userId, signal) === 'granted'; }
+  catch { return false; }
 }
 
 /**

@@ -1,3 +1,4 @@
+import { isVerifiedOwner } from '../_shared/platform-admin.ts';
 import { requireCallerMfa } from '../_shared/mfa.ts';
 // =====================================================================
 // simulate-league — one-click, admin-only league simulation.
@@ -122,48 +123,15 @@ Deno.serve(async (req) => {
       { auth: { autoRefreshToken: false, persistSession: false } },
     )
 
-    // ---- auth + admin gate (mirrors create-test-accounts) ----
-    // Also supports a service-role bypass so trusted server-side tooling can
-    // drive the simulation on behalf of a named admin.
-    const authHeader = req.headers.get('Authorization') ?? ''
-    const bearerToken = authHeader.replace('Bearer ', '').trim()
-    const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-    const simAdminSecret = Deno.env.get('SIM_ADMIN_SECRET') ?? ''
-    const bypassSecret = req.headers.get('x-sim-admin-secret') ?? ''
-    let user: { id: string } | null = null
+    const bearerToken = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '').trim()
+    if (!bearerToken) return json({ error: 'Unauthorized' }, 401)
+    const mfaDenial = await requireCallerMfa(req); if (mfaDenial) return mfaDenial;
+    const { data: { user } } = await admin.auth.getUser(bearerToken)
+    if (!user) return json({ error: 'Unauthorized' }, 401)
+    if (!await isVerifiedOwner(req, user.id)) return json({ error: 'Admin access required' }, 403)
 
-    // Peek at the body once so we can also read an optional
-    // caller_user_id for the bypass paths.
     let body: Record<string, unknown> = {}
-    try { body = await req.json() } catch { /* no body is fine */ }
-
-    const isBypass =
-      (bearerToken && bearerToken === serviceKey && body.caller_user_id) ||
-      (simAdminSecret && bypassSecret === simAdminSecret && body.caller_user_id)
-
-    if (isBypass) {
-      const callerId = String(body.caller_user_id)
-      const { data: authUser } =
-        await admin.auth.admin.getUserById(callerId)
-      if (!authUser?.user) return json({ error: 'caller_user_id not found' }, 400)
-      user = { id: authUser.user.id }
-    } else {
-      if (!bearerToken) return json({ error: 'Unauthorized' }, 401)
-      const mfaDenial = await requireCallerMfa(req); if (mfaDenial) return mfaDenial;
-      const { data: { user: u } } = await admin.auth.getUser(bearerToken)
-      if (!u) return json({ error: 'Unauthorized' }, 401)
-      user = { id: u.id }
-    }
-
-    const { data: roleData } = await admin
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', user.id)
-      .eq('role', 'admin')
-      .maybeSingle()
-    if (!roleData) return json({ error: 'Admin access required' }, 403)
-
-    // ---- params (body was already parsed above) ----
+    try { body = await req.json() } catch { /* defaults */ }
     const weeks = Math.min(Math.max(Number(body.weeks) || 8, 2), 15)
     const playerCount = (() => {
       const n = Number(body.playerCount) || 32

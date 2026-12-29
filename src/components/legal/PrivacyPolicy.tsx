@@ -16,7 +16,7 @@ export const PrivacyPolicy = () => {
               <div className="flex items-center gap-2 flex-wrap">
                 <CardTitle>Privacy Policy</CardTitle>
               </div>
-              <p className="text-sm text-muted-foreground mt-1">Updated December 28, 2026</p>
+              <p className="text-sm text-muted-foreground mt-1">Updated December 29, 2026</p>
             </div>
           </div>
         </CardHeader>
@@ -34,6 +34,7 @@ export const PrivacyPolicy = () => {
             <p>With your permission, PULSE uses a random browser code and a campaign label to count visits, starts, completions, confirmed new accounts and report saves. These counts exclude names, emails, answers and skill levels. We check account and save status on our server. We don’t send this information to ad networks.</p>
             <p>Uncheck the box to stop future measurement and clear the browser code. This won’t remove earlier counts. Codes expire after seven days. Expired server records are removed during daily cleanup. We respect Global Privacy Control and Do Not Track.</p>
             <MeasurementChoice privacy />
+            <p>The platform owner can see aggregate counts of accounts, recent sign-ins and feature use from records PULSE already keeps to run the service. These reports count actions such as posting scores and sending messages. They exclude names, email addresses, message text and assessment answers.</p>
             <p>Separately, we count app display, sign-up, email request and report save failures by day to resolve service problems. The latest signal includes a broad app section and version. These counters contain no browser code or error text.</p>
           </section>
 
