@@ -36,8 +36,12 @@ vi.mock('@/components/ui/alert-dialog', () => ({
   AlertDialogCancel: () => null,
   AlertDialogAction: ({ children, onClick }: React.PropsWithChildren<{ onClick: () => void }>) => <button onClick={onClick}>{children}</button>,
 }));
-vi.mock('@/components/ui/dialog', () => ({ Dialog: () => null, DialogContent: () => null, DialogDescription: () => null,
-  DialogFooter: () => null, DialogHeader: () => null, DialogTitle: () => null }));
+vi.mock('@/components/ui/dialog', () => {
+  const wrap = ({ children }: React.PropsWithChildren) => <>{children}</>;
+  return { Dialog: ({ open, children }: React.PropsWithChildren<{ open: boolean }>) => open ? <>{children}</> : null,
+    DialogContent: wrap, DialogHeader: wrap, DialogTitle: wrap, DialogDescription: wrap, DialogFooter: wrap };
+});
+import { reportUser } from '@/hooks/useMessagingSafety';
 import DirectMessageChat from '@/pages/player/DirectMessageChat';
 let view: ReactTestRenderer;
 const render = async () => { await act(async () => { if (view) view.update(<DirectMessageChat />); else view = create(<DirectMessageChat />); }); };
@@ -47,6 +51,7 @@ beforeEach(() => {
   mocks.messages = [];
   mocks.loadError = false; mocks.participant = true; mocks.privacyError = false; vi.clearAllMocks();
   vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+  vi.mocked(reportUser).mockReset().mockResolvedValue(true);
   mocks.write.mockReset().mockResolvedValue({ error: null });
   mocks.from.mockImplementation(() => {
     let updating = false;
@@ -100,4 +105,51 @@ it('keeps the same bubble while the server confirms a sent message', async () =>
   mocks.messages = [{ ...message, id: 'server-message', _status: 'sent' }];
   await render();
   expect(bubble()).toBe(optimisticBubble);
+});
+
+const reportNote = () => view.root.findByProps({ placeholder: 'Additional details (optional)' });
+const select = (label: string) => act(async () => {
+  const item = view.root.findAllByType('button').find(node =>
+    node.children.some(text => typeof text === 'string' && text.trim() === label));
+  await item!.props.onClick();
+});
+const addNote = () => act(async () => reportNote().props.onChange({ target: { value: '  Details: court 4  ' } }));
+
+it('keeps report details independent of category and sends only once on rapid taps', async () => {
+  await render();
+  await select('Report user');
+  await addNote();
+  await select('Other');
+  await select('Spam');
+  const send = button('Submit report').props.onClick;
+  await act(async () => { await Promise.all([send(), send()]); });
+  expect(reportUser).toHaveBeenCalledTimes(1);
+  expect(reportUser).toHaveBeenCalledWith({ reportedUserId: 'chat-a', conversationId: 'chat-a', reason: 'Spam', details: 'Details: court 4' });
+  expect(button('Submit report')).toBeUndefined();
+});
+
+it('keeps a failed report for retry, clears it on cancel, and isolates delayed responses across conversations', async () => {
+  await render();
+  await select('Report user');
+  await select('Spam');
+  await addNote();
+  vi.mocked(reportUser).mockResolvedValueOnce(false);
+  await select('Submit report');
+  expect(reportNote().props.value).toContain('court 4');
+  await select('Cancel');
+  await select('Report user');
+  expect(reportNote().props.value).toBe('');
+  expect(button('Submit report').props.disabled).toBe(true);
+  await select('Other');
+  let finish!: (success: boolean) => void;
+  vi.mocked(reportUser).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  await act(async () => { void button('Submit report').props.onClick(); });
+  expect(button('Cancel').props.disabled).toBe(true);
+  mocks.conversation = 'chat-b';
+  await render();
+  await select('Report user');
+  await addNote();
+  await act(async () => finish(true));
+  expect(reportNote().props.value).toContain('court 4');
+  expect(button('Submit report').props.disabled).toBe(true);
 });

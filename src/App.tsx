@@ -1,3 +1,5 @@
+import { listenForInstallation } from "@/lib/appInstallation";
+import { trackStep } from "@/lib/launchHealth";
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isVenueCommunitiesEnabled } from "@/lib/venues/featureFlag";
 import { Toaster } from "@/components/ui/toaster";
@@ -107,32 +109,6 @@ const PageLoader = () => (
 // bundle. Splitting them keeps public routes and the first app paint from
 // parsing the full player shell, notification center, and transition stack.
 const PlayerAppShell = lazy(() => import("@/components/layout/PlayerAppShell"));
-const PWAInstallPrompt = lazy(() =>
-  import("@/components/PWAInstallPrompt").then((module) => ({
-    default: module.PWAInstallPrompt,
-  }))
-);
-
-/** Load the install-prompt UI only after initial navigation has settled. */
-function DeferredPWAInstallPrompt() {
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    if (window.matchMedia("(min-width: 1024px)").matches) return;
-    if (localStorage.getItem("pulse_pwa_dismissed_permanent") === "true")
-      return;
-    if (localStorage.getItem("pulse_pwa_installed") === "true") return;
-
-    const timer = window.setTimeout(() => setReady(true), 2500);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  return ready ? (
-    <Suspense fallback={null}>
-      <PWAInstallPrompt />
-    </Suspense>
-  ) : null;
-}
 
 // Lazy load all page components
 const Index = lazy(() => import("./pages/Index"));
@@ -330,7 +306,12 @@ const communityRoutes = (
 );
 
 const AppContent = () => {
-  const { isAuthenticated } = useAuthState();
+  useEffect(listenForInstallation, []);
+  const { isAuthenticated, user } = useAuthState();
+  useEffect(() => {
+    trackStep('landed');
+    if (isAuthenticated && user?.created_at) trackStep('verified');
+  }, [isAuthenticated, user?.created_at]);
   const navigate = useNavigate();
   // Ordinary refreshes have no auth payload to exchange, so render routes on
   // the first pass. Previously every page showed a full-screen loader for an
@@ -463,7 +444,6 @@ const AppContent = () => {
   return (
     <RouteMotionProvider>
       <ScrollManager />
-      <DeferredPWAInstallPrompt />
       <Suspense fallback={<PageLoader />}>
         <Routes>
           {/* Design harness for the venue surfaces. Not registered in a

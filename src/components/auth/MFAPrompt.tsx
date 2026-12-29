@@ -49,7 +49,8 @@ export const MFAPrompt = () => {
   const handleSetupLater = () => {
     // Set dismissal for 3 days
     const dismissUntil = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-    localStorage.setItem("mfa-prompt-dismissed-until", dismissUntil.toISOString());
+    try { localStorage.setItem("mfa-prompt-dismissed-until", dismissUntil.toISOString()); }
+    catch { /* Dismiss for the current view. */ }
     handleDismiss();
   };
 

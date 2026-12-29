@@ -7,7 +7,11 @@ const details = JSON.parse(
 // Crawlers generally read the initial HTML without running React. Preserve
 // Vite's exact script tags and the same public metadata for every invitation.
 export function assessmentPreviewHtml(html) {
-  const { title, description, path, image, imageAlt } = details;
+  return publicPreviewHtml(html, details);
+}
+
+export function publicPreviewHtml(html, page) {
+  const { title, description, path, image = "/pulse-og.png", imageAlt = "PULSE Pickleball — For the love of the game" } = page;
   const url = "https://pulsepb.com" + path;
   const tags = new Map([
     ["description", description],
@@ -31,7 +35,7 @@ export function assessmentPreviewHtml(html) {
       return start + escape(value) + '"';
     });
   if (tags.size || !preview.includes(`<title>${escape(title)}</title>`)) {
-    throw new Error("Missing assessment preview metadata: " + [...tags.keys()].join(", "));
+    throw new Error("Missing public preview metadata: " + [...tags.keys()].join(", "));
   }
   return preview;
 }

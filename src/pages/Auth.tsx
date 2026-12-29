@@ -1,3 +1,6 @@
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { MeasurementChoice } from '@/components/MeasurementChoice';
+import { reportFailure } from "@/lib/launchHealth";
 import { useState, useEffect, useRef } from "react";
 import { confirmMfaSession, getMfaStatus } from '@/lib/mfa';
 import { withAuthDeadline } from '@/lib/authDeadline';
@@ -14,6 +17,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { MFAChallenge } from "@/components/auth/MFAChallenge";
 import { EmailMFAChallenge } from "@/components/auth/EmailMFAChallenge";
+import { SignupConfirmation } from "@/components/auth/SignupConfirmation";
 import { BiometricLogin } from "@/components/auth/BiometricLogin";
 import { Logo } from "@/components/Logo";
 import {
@@ -91,7 +95,9 @@ const Auth = () => {
   const callbackUrl = isAuthCallbackReturnPath(redirectPath)
     ? `${window.location.origin}/auth?${new URLSearchParams({ redirect: redirectPath })}`
     : undefined;
-  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  // The browser can reload the inbox instructions without putting an email in the URL.
+  const awaitingConfirmation = searchParams.get('check') === 'inbox';
+  const [confirmationAddress, setConfirmationAddress] = useState('');
 
   // Already-logged-in detection. If a returning user lands on /auth (via
   // bookmark, deep link, or stale tab), bounce them to their dashboard
@@ -104,12 +110,10 @@ const Auth = () => {
   const [sessionCheckError, setSessionCheckError] = useState(false);
   const [sessionCheckAttempt, setSessionCheckAttempt] = useState(0);
 
-  const [isLogin, setIsLogin] = useState(() => searchParams.get('mode') !== 'signup');
+  const [isLogin, setIsLogin] = useState(() => awaitingConfirmation || searchParams.get('mode') !== 'signup');
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const assessmentSignup = assessmentReturn && !isLogin && !isForgotPassword;
-  const formLink = assessmentReturn
-    ? "text-foreground underline underline-offset-4 decoration-foreground/50 hover:decoration-foreground"
-    : "text-primary hover:underline";
+  const formLink = "font-semibold text-foreground underline underline-offset-4 decoration-foreground/60 hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring";
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState(() => searchParams.get('email') ?? "");
   const [confirmEmail, setConfirmEmail] = useState(() => searchParams.get('email') ?? "");
@@ -129,8 +133,23 @@ const Auth = () => {
       return saved === null ? true : saved === 'true';
     } catch { return true; }
   });
+  const [provider, setProvider] = useState<'google' | 'apple' | null>(null);
   const [tosAccepted, setTosAccepted] = useState(false);
   const navigate = useNavigate();
+
+  function changeMode(login: boolean, inbox = false) {
+    setIsLogin(login);
+    setIsForgotPassword(false);
+    setTosAccepted(false);
+    setShowBiometric(false);
+    setPassword('');
+    setConfirmPassword('');
+    if (!inbox) setConfirmationAddress('');
+    const query = new URLSearchParams({ mode: login ? 'login' : 'signup', redirect: redirectPath });
+    if (inbox) query.set('check', 'inbox');
+    navigate('/auth?' + query, { replace: true });
+    window.scrollTo(0, 0);
+  }
 
   // Session check — runs once on mount. If the user is already signed in,
   // we mark alreadyAuthed=true and show a brief redirect screen instead of
@@ -286,21 +305,17 @@ const Auth = () => {
           toast.success("Account created! Welcome to PULSE!");
           navigate(redirectPath, { replace: true });
         } else if (authData.user) {
-          setAwaitingConfirmation(true);
-          if (assessmentReturn) {
-            setIsLogin(true);
-            setPassword('');
-            setConfirmPassword('');
-            navigate(`/auth?${new URLSearchParams({ mode: 'login', redirect: redirectPath })}`, { replace: true });
-            window.scrollTo(0, 0);
-          }
+          setConfirmationAddress(address);
+          setEmail(address);
+          setConfirmEmail('');
+          changeMode(true, true);
           toast.success("Check your email to finish signing in.");
         } else {
           throw new Error('We could not confirm signup. Check your inbox or sign in to continue.');
         }
       }
     } catch (error) {
-      console.error("Auth error:", error);
+      if (!isLogin) void reportFailure('signup');
       toast.error(error instanceof Error ? error.message : "Authentication failed");
     } finally {
       setLoading(false);
@@ -312,6 +327,7 @@ const Auth = () => {
 
   const handlePasswordReset = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
 
     try {
@@ -323,16 +339,17 @@ const Auth = () => {
         return;
       }
 
-      await sendAuthEmail({
+      await withAuthDeadline(() => sendAuthEmail({
         type: "recovery",
         email,
         redirectTo: `${window.location.origin}/reset-password`,
-      });
+      }), 25_000);
 
-      toast.success("Password reset email sent! Check your inbox.");
+      toast.success("If your account is eligible, look for a reset link in your inbox.");
       setIsForgotPassword(false);
       setEmail("");
     } catch (error) {
+      void reportFailure('reset');
       const errorMessage = error instanceof Error ? error.message : "An error occurred";
       toast.error(errorMessage);
     } finally {
@@ -399,7 +416,7 @@ const Auth = () => {
 
   useEffect(() => {
     let cancelled = false;
-    if (!isLogin || !email.includes('@')) {
+    if (awaitingConfirmation || !isLogin || !email.includes('@')) {
       setShowBiometric(false);
       return;
     }
@@ -414,7 +431,7 @@ const Auth = () => {
       }
     }, 500);
     return () => { cancelled = true; clearTimeout(debounce); };
-  }, [email, isLogin, showPasswordLogin]);
+  }, [awaitingConfirmation, email, isLogin, showPasswordLogin]);
   // Short-circuit while we check the session, or while we're bouncing
   // an already-authed user. Avoids the sign-in form flashing on screen
   // for returning users.
@@ -453,13 +470,15 @@ const Auth = () => {
         <Card>
           <CardHeader>
             <CardTitle>
-              {isForgotPassword ? "Reset Password" : assessmentReturn ? awaitingConfirmation ? "Check your inbox" : isLogin ? "Sign in to save your analysis" : "Keep your skill analysis" : isLogin ? "Welcome Back" : "Create Account"}
+              {isForgotPassword ? "Reset Password" : awaitingConfirmation ? "Check your inbox" : assessmentReturn ? isLogin ? "Sign in to save your analysis" : "Keep your skill analysis" : isLogin ? "Welcome Back" : "Create Account"}
             </CardTitle>
             <CardDescription>
               {isForgotPassword
                 ? "Enter your email to receive a password reset link"
+                : awaitingConfirmation
+                ? "Already confirmed or have an account? Sign in below."
                 : assessmentReturn
-                ? awaitingConfirmation ? "Open the confirmation link in this browser. If you already have a PULSE account, sign in below." : "Save your results privately and track your progress over time."
+                ? "Save your results privately and track your progress over time."
                 : sharedReturn
                 ? 'Create a free PULSE account or sign in to join in. We’ll bring you back to the page you were exploring.'
                 : isLogin
@@ -468,9 +487,13 @@ const Auth = () => {
             </CardDescription>
           </CardHeader>
           <CardContent>
+            {awaitingConfirmation && !isForgotPassword && <SignupConfirmation
+              address={confirmationAddress} signInEmail={email} callbackUrl={callbackUrl} disabled={loading}
+              onCorrect={() => { setEmail(confirmationAddress || email); changeMode(false); }}
+            />}
             {sharedReturn && <div className="mb-5 space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
-              {awaitingConfirmation && <p role="status">Check your email to finish creating your account. We’ll bring you back here after you sign in. If the link opens in another browser, you may need to sign in there to continue.</p>}
-              <Link className="inline-block min-h-9 text-primary underline underline-offset-4" to={redirectPath}>{roundRobinReturn ? "Back to event" : "Back to shared page"}</Link>
+              {awaitingConfirmation && <p role="status">Sign in here to return to the page you were exploring.</p>}
+              <Link className="inline-block min-h-11 text-foreground underline underline-offset-4" to={redirectPath}>{roundRobinReturn ? "Back to event" : "Back to shared page"}</Link>
             </div>}
             {assessmentReturn && <div className="mb-4 rounded-xl border bg-muted/30 px-4 pb-1 pt-3 text-sm leading-relaxed">
               <p>{awaitingConfirmation ? 'If the link opens somewhere else, return here and sign in to save your answers.' : 'Finish signing in on this browser to bring your guest answers with you.'}</p>
@@ -499,6 +522,7 @@ const Auth = () => {
                 <div className="text-center text-sm">
                   <button
                     type="button"
+                    disabled={loading}
                     onClick={() => {
                       setIsForgotPassword(false);
                       setEmail("");
@@ -547,7 +571,7 @@ const Auth = () => {
                           type="button"
                           variant="outline"
                           className="w-full"
-                          onClick={() => handleOAuth("google")}
+                          onClick={() => setProvider("google")}
                           disabled={loading}
                         >
                           <GoogleIcon />
@@ -559,7 +583,7 @@ const Auth = () => {
                           type="button"
                           variant="outline"
                           className="w-full"
-                          onClick={() => handleOAuth("apple")}
+                          onClick={() => setProvider("apple")}
                           disabled={loading}
                         >
                           <AppleIcon />
@@ -567,6 +591,24 @@ const Auth = () => {
                         </Button>
                       )}
                     </div>
+                    <Dialog open={!!provider} onOpenChange={open => { if (!open) setProvider(null); }}>
+                      <DialogContent>
+                        <DialogHeader>
+                          <DialogTitle>Continue with {provider === 'apple' ? 'Apple' : 'Google'}</DialogTitle>
+                          <DialogDescription className="leading-relaxed">
+                            This may create a new PULSE account. I’m at least 13, have guardian permission if under 18,
+                            and agree to the <a href="/terms" target="_blank" rel="noopener noreferrer" className={formLink}>Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer" className={formLink}>Privacy Policy</a>.
+                          </DialogDescription>
+                        </DialogHeader>
+                        <DialogFooter>
+                          <Button variant="ghost" onClick={() => setProvider(null)}>Cancel</Button>
+                          <Button disabled={loading} onClick={() => {
+                            if (provider) void handleOAuth(provider);
+                            setProvider(null);
+                          }}>Agree and continue</Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
                     <div className="relative my-4">
                       <div className="absolute inset-0 flex items-center">
                         <span className="w-full border-t" />
@@ -665,7 +707,7 @@ const Auth = () => {
                       disabled={loading}
                     />
                     {confirmEmail && email.trim() !== confirmEmail.trim() && (
-                      <p className="text-xs text-red-500">Email addresses must match</p>
+                      <p className="text-xs font-medium text-red-800 dark:text-red-300">Email addresses must match</p>
                     )}
                   </div>
                 )}
@@ -679,7 +721,7 @@ const Auth = () => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    placeholder="••••••••"
+                    placeholder={isLogin ? "Enter password" : "Create password"}
                     minLength={6}
                     disabled={loading}
                   />
@@ -695,13 +737,13 @@ const Auth = () => {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
-                      placeholder="••••••••"
+                      placeholder="Re-enter password"
                       minLength={6}
                       className={confirmPassword && password !== confirmPassword ? "border-red-500" : ""}
                       disabled={loading}
                     />
                     {confirmPassword && password !== confirmPassword && (
-                      <p className="text-xs text-red-500">Passwords must match</p>
+                      <p className="text-xs font-medium text-red-800 dark:text-red-300">Passwords must match</p>
                     )}
                   </div>
                 )}
@@ -719,7 +761,7 @@ const Auth = () => {
                       htmlFor="tosAccepted" 
                       className="text-sm font-normal leading-relaxed cursor-pointer"
                     >
-                      I agree to the{" "}
+                      I’m at least 13, have guardian permission if under 18, and agree to the{" "}
                       <a
                         href="/terms"
                         target="_blank"
@@ -762,7 +804,7 @@ const Auth = () => {
                       <button
                         type="button"
                         onClick={() => setIsForgotPassword(true)}
-                        className={formLink}
+                        className={formLink + " min-h-11"}
                       >
                         Forgot password?
                       </button>
@@ -770,6 +812,7 @@ const Auth = () => {
                   </>
                 )}
 
+                {!isLogin && <div className="sm:col-span-2"><MeasurementChoice /></div>}
                 <Button type="submit" className={assessmentReturn ? "min-h-12 w-full rounded-full sm:col-span-2" : "w-full"} disabled={loading}>
                   {loading ? "Please wait..." : assessmentReturn ? isLogin ? "Sign in & save analysis" : "Create free account" : isLogin ? "Sign In" : "Sign Up"}
                 </Button>
@@ -778,8 +821,8 @@ const Auth = () => {
                   <button
                     type="button"
                     disabled={loading}
-                    onClick={() => { setAwaitingConfirmation(false); setIsLogin(!isLogin); }}
-                    className={formLink}
+                    onClick={() => changeMode(!isLogin)}
+                    className={formLink + " min-h-11"}
                   >
                     {isLogin
                       ? "Don't have an account? Sign up"

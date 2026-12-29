@@ -1,0 +1,22 @@
+{
+  "players": {
+    "title": "PULSE for Players — Track matches, earn your rating, find events",
+    "description": "Track scores and your PULSE rating, join round robins and leagues, and stay connected with your pickleball group.",
+    "path": "/players"
+  },
+  "faq": {
+    "title": "FAQ — How PULSE works",
+    "description": "Answers about Pulse ratings, recording matches, joining round robins, hosting events, and connecting with your pickleball community on PULSE.",
+    "path": "/faq"
+  },
+  "pickleball-guide": {
+    "title": "Pickleball Fundamentals & PULSE Score Guide",
+    "description": "Learn the rules, 16 pickleball skills, practice observations and the difference between a PULSE self-assessment and a match rating.",
+    "path": "/pickleball-guide"
+  },
+  "demo": {
+    "title": "Live Demo — Tour the PULSE player dashboard",
+    "description": "Take a guided tour of PULSE — see the player dashboard, match recording, stats, and community features in action before you sign up.",
+    "path": "/demo"
+  }
+}

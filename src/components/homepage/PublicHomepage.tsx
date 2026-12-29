@@ -1,3 +1,4 @@
+import { MeasurementChoice } from '@/components/MeasurementChoice';
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { PageSEO } from "@/components/seo/PageSEO";
@@ -29,7 +30,9 @@ export const PublicHomepage = () => {
     <a className="mkt-skip-link" href="#main-content">Skip to content</a>
     <HomepageNav isLoggedIn={false} userMode="player" />
     <main id="main-content" tabIndex={-1}>
-      <HeroSection /><PlayerFeaturesSection /><AssessmentSection /><CommunitySection /><FeatureSpotlights /><HowItWorksSection /><FAQSection /><SplitCTASection />
+      <HeroSection />
+      <div className="mkt-container mt-3"><MeasurementChoice /></div>
+      <PlayerFeaturesSection /><AssessmentSection /><CommunitySection /><FeatureSpotlights /><HowItWorksSection /><FAQSection /><SplitCTASection />
     </main>
     <HomepageFooter />
   </div>;

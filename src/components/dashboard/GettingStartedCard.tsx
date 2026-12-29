@@ -30,9 +30,10 @@ export function GettingStartedCard({
   // than a useState initializer — means it reflects the real value once the
   // user id resolves (auth loads async, so the key is null on first mount),
   // with no reappear-after-dismiss and no one-frame flash.
-  const persistedDismissed =
-    !!storageKey && typeof window !== "undefined" &&
-    window.localStorage.getItem(storageKey) === "1";
+  let persistedDismissed = false;
+  try {
+    persistedDismissed = !!storageKey && window.localStorage.getItem(storageKey) === "1";
+  } catch { /* The checklist also works in memory. */ }
   const [justDismissed, setJustDismissed] = useState(false);
 
   const items = useMemo(() => {
@@ -52,7 +53,8 @@ export function GettingStartedCard({
   if (!userId || !profile || allDone || persistedDismissed || justDismissed) return null;
 
   const dismiss = () => {
-    if (storageKey) window.localStorage.setItem(storageKey, "1");
+    try { if (storageKey) window.localStorage.setItem(storageKey, "1"); }
+    catch { /* Dismiss for the current view. */ }
     setJustDismissed(true);
   };
 

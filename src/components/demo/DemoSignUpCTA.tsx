@@ -38,7 +38,7 @@ export const DemoSignUpCTA = ({ variant = "card" }: DemoSignUpCTAProps) => {
         <Button 
           size="lg" 
           asChild
-          className="shadow-lg hover:shadow-xl transition-shadow"
+          className="h-auto max-w-full whitespace-normal px-4 py-3 shadow-lg hover:shadow-xl transition-shadow"
         >
           <Link to={SIGNUP_URL}>
             <Sparkles className="w-5 h-5 mr-2" />

@@ -8,6 +8,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { isPlatformAdmin } from "@/lib/permissions";
 import { toast } from "sonner";
+import { InstallAppButton } from "@/components/InstallAppButton";
 import { Button } from "@/components/ui/button";
 import {
   Activity,
@@ -456,6 +457,7 @@ export default function PlayerProfile() {
             </div>
             <div>
               <SectionHeader label="Account controls" />
+              <InstallAppButton />
               {renderLinkGroup(
                 ACCOUNT_LINKS.filter((link) => link.to === "/delete-account")
               )}

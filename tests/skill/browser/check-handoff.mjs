@@ -16,13 +16,18 @@ const callback = async (page, type, id) => {
   return url.searchParams.get('redirect');
 };
 
-async function guest(width) {
+async function fixture(width) {
   const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
   const page = await context.newPage();
   page.setDefaultTimeout(12_000);
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
   await page.goto(origin + '/tests/skill/browser/index.html');
+  return page;
+}
+
+async function guest(width) {
+  const page = await fixture(width);
   await button(page, 'Seed guest questions').click();
   await button(page, 'See my results').click();
   await button(page, 'Create free account & save').waitFor();
@@ -32,6 +37,11 @@ async function guest(width) {
 async function signup(page, immediate = false) {
   if (immediate) await page.evaluate(() => sessionStorage.setItem('preview-immediate-signup', 'yes'));
   await button(page, 'Create free account & save').click();
+  await fillSignup(page);
+  await button(page, 'Create free account').click();
+}
+
+async function fillSignup(page) {
   await page.locator('#firstName').fill('Test');
   await page.locator('#lastName').fill('Player');
   await page.locator('#state').click();
@@ -39,10 +49,40 @@ async function signup(page, immediate = false) {
   for (const id of ['email', 'confirmEmail']) await page.locator('#' + id).fill('local@example.test');
   for (const id of ['password', 'confirmPassword']) await page.locator('#' + id).fill('local-fixture');
   await page.locator('#tosAccepted').check();
-  await button(page, 'Create free account').click();
 }
 
 try {
+  const direct = await fixture(375);
+  await direct.getByRole('link', { name: 'Homepage', exact: true }).click();
+  await direct.getByRole('link', { name: 'Create your free account' }).first().click();
+  await direct.clock.install();
+  await fillSignup(direct);
+  await button(direct, 'Sign Up').click();
+  await direct.getByText('Check your inbox', { exact: true }).waitFor();
+  assert.equal(await direct.locator('#password').inputValue(), '');
+  assert.equal(await direct.locator('#confirmPassword').count(), 0);
+  assert.equal(await button(direct, 'Sign Up').count(), 0);
+  assert.equal(await direct.getByRole('button', { name: /Resend in/ }).isDisabled(), true);
+  await direct.clock.fastForward(62_000);
+  await button(direct, 'Resend email').click();
+  await direct.getByText(/If confirmation is still needed/).waitFor();
+  assert.equal(await direct.evaluate(() => sessionStorage.getItem('preview-resends')), '1');
+  assert.equal(await direct.locator('#password').getAttribute('placeholder'), 'Enter password');
+  await direct.reload();
+  await direct.getByText('Check your inbox', { exact: true }).waitFor();
+  await direct.clock.fastForward(62_000);
+  assert.equal(await button(direct, 'Resend email').isDisabled(), true);
+  await direct.locator('#email').fill('local@example.test');
+  await button(direct, 'Resend email').click();
+  await direct.getByText(/If confirmation is still needed/).waitFor();
+  assert.equal(await direct.evaluate(() => sessionStorage.getItem('preview-resends')), '2');
+  await button(direct, 'Change email').click();
+  await button(direct, 'Sign Up').waitFor();
+  assert.equal(await direct.locator('#confirmEmail').inputValue(), '');
+  assert.equal(await direct.locator('#password').inputValue(), '');
+  await direct.context().close();
+  console.log('Direct signup, confirmation, resend cooldown and email correction passed.');
+
   const page = await guest(320);
   const report = await draft(page);
   await page.evaluate(() => {
@@ -99,6 +139,10 @@ try {
   await page.reload();
   await button(page, 'Sign in & save analysis').waitFor();
   await button(page, 'Continue with Google').click();
+  await page.getByRole('dialog').getByText(/guardian permission/).waitFor();
+  await button(page, 'Cancel').click();
+  await button(page, 'Continue with Google').click();
+  await button(page, 'Agree and continue').click();
   await callback(page, 'oauth', report.id);
   assert.deepEqual((await draft(page)).responses, report.responses);
   await button(page, 'Fail next save').click();

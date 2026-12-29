@@ -1,3 +1,4 @@
+import { useLaunchHealth } from '@/hooks/useLaunchHealth';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, Building2, ShieldCheck, Clock3 } from 'lucide-react';
@@ -10,10 +11,21 @@ export default function AdminDashboard() {
   const { user } = useAuthState();
   const query = useQuery({ queryKey: ['platform-admin', user?.id, 'overview'], queryFn: getPlatformOverview, enabled: !!user?.id, refetchInterval: 30_000 });
   const overview = query.data;
+  const health = useLaunchHealth(true);
+  const reports = health.data?.openReports ?? 0;
+  const errors = Object.values(health.data?.failures ?? {}).reduce((total, value) => total + value, 0);
+  const mailIssues = Object.entries(health.data?.email ?? {}).reduce((total, [name, value]) => name === 'sent' ? total : total + value, 0);
   return <AdminLayout subtitle="Approve legitimate venues, manage platform feature access, and support the PULSE community. Venue owners remain in charge of their operations.">
     <div className="space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <section className="rounded-2xl border bg-card p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold">Needs your attention</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Ownership review comes before verification and upgrades.</p></div><Button variant="outline" className="min-h-11" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh</Button></div>
+        {(health.isError || reports + errors + mailIssues > 0) && (
+          <Link to="/admin/system-health" className="mt-4 block rounded-xl border border-primary/40 bg-primary/10 p-4 text-sm">
+            <span className="font-semibold underline underline-offset-4">Review system health</span>
+            <span className="mt-1 block" role="status">{health.isError ? 'Status unavailable. Open system health to retry.'
+              : `Open chat reports · ${reports}. Today (UTC) · ${errors} app errors and ${mailIssues} email issues.`}</span>
+          </Link>
+        )}
         {query.isPending ? <p role="status" className="mt-5 text-sm">Loading platform overview…</p> : query.isError ? <p role="alert" className="mt-5 text-sm text-destructive">The overview is unavailable. Check your connection and admin access, then retry. If this is a new release, its database migration must be applied first.</p> : <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[{ href: '/admin/venue-requests', count: overview?.pending_requests, label: 'Awaiting approval', icon: ShieldCheck },
             { href: '/admin/venue-requests?view=needs_info', count: overview?.needs_info, label: 'Waiting on applicant', icon: Clock3 },

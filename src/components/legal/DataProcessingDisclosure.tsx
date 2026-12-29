@@ -13,7 +13,7 @@ export const DataProcessingDisclosure = () => {
             </div>
             <div>
               <CardTitle>Data Processing Disclosure</CardTitle>
-              <p className="text-sm text-muted-foreground mt-1">Last updated: January 3, 2026</p>
+              <p className="text-sm text-muted-foreground mt-1">Updated December 28, 2026</p>
             </div>
           </div>
         </CardHeader>
@@ -125,15 +125,6 @@ export const DataProcessingDisclosure = () => {
                     </ul>
                   </div>
 
-                  <div className="bg-muted/50 rounded-lg p-4">
-                    <h4 className="font-medium text-foreground mb-2">Infrastructure</h4>
-                    <ul className="text-sm space-y-1">
-                      <li>• SOC 2 Type II compliant hosting providers</li>
-                      <li>• Automated security scanning and updates</li>
-                      <li>• Regular penetration testing</li>
-                      <li>• DDoS protection and rate limiting</li>
-                    </ul>
-                  </div>
                 </div>
               </AccordionContent>
             </AccordionItem>
@@ -164,8 +155,8 @@ export const DataProcessingDisclosure = () => {
                     <span className="text-sm">90 days</span>
                   </div>
                   <div className="flex justify-between items-center py-2 border-b border-border/50">
-                    <span className="font-medium text-foreground">Analytics Data</span>
-                    <span className="text-sm">Anonymized, retained indefinitely</span>
+                    <span className="font-medium text-foreground">Optional campaign visits</span>
+                    <span className="text-sm">7 days, then daily cleanup</span>
                   </div>
                   <div className="flex justify-between items-center py-2">
                     <span className="font-medium text-foreground">Backup Data</span>

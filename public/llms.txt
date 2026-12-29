@@ -1,8 +1,6 @@
 # PULSE
 
-> PULSE is the home for pickleball players and venues — track matches, earn a rating, find events, run round robins and tournaments, and connect with your local community.
-
-PULSE pairs a player-facing identity (matches, ratings, friends, events) with venue operations (courts, bookings, tournaments, communities). The platform is web + Capacitor mobile, with public marketing pages and authenticated player and venue workspaces.
+> PULSE helps pickleball players record scores, follow their match-based rating, run round robins and leagues, and connect with friends.
 
 ## Pages
 
@@ -12,7 +10,3 @@ PULSE pairs a player-facing identity (matches, ratings, friends, events) with ve
 - [For Players](/players): Rating system, match tracking, events, and community features.
 - [FAQ](/faq): How PULSE works — ratings, matches, round robins, communities, venues.
 - [Live Demo](/demo): Interactive walkthrough of the player dashboard.
-
-## Optional
-
-- [Public Venue Pages](/v/example): Each venue has a public landing page with schedule, events, coaching, and booking.

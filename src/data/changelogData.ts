@@ -46,6 +46,28 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "2.6.0",
+    date: "2026-12-28",
+    type: "feature",
+    title: "From your free assessment to your first match",
+    categories: [
+      {
+        name: "Getting started",
+        icon: Smartphone,
+        changes: [
+          "Check your inbox after signing up, resend the email or correct the address without starting over.",
+          "Finish your assessment without installation prompts. You can add PULSE to your home screen from Profile.",
+          "Choose whether to share campaign progress in Privacy settings. This is off by default.",
+        ],
+      },
+      {
+        name: "Chat reports",
+        icon: Shield,
+        changes: ["Change the reason for a report without losing your note. Cancel to clear the draft."],
+      },
+    ],
+  },
+  {
     version: "2.5.0",
     date: "2026-08-04",
     type: "feature",

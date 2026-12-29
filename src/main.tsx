@@ -1,3 +1,4 @@
+import { isSkillAssessmentEnabled } from "./lib/skill/featureFlag";
 import "./index.css";
 import { validateBackend } from "./lib/backendPolicy.mjs";
 import { venueHostDestination } from "./lib/communityAccess";
@@ -44,10 +45,26 @@ try {
   );
   const venueDestination = venueHostDestination(new URL(window.location.href));
   if (venueDestination) window.location.replace(venueDestination);
-  else
+  else {
+    if (window.location.pathname === "/" && window.matchMedia?.("(max-width: 650px)").matches) {
+      const photo = document.createElement("link");
+      photo.rel = "preload";
+      photo.as = "image";
+      photo.href = "/images/marketing/pickleball-court-mobile.jpg";
+      document.head.append(photo);
+    }
+    // Resolve the selected public route alongside bootstrap. Vite starts its
+    // stylesheet and static dependencies now, instead of after React mounts.
+    // The normal lazy route still owns rendering and error recovery.
+    const path = window.location.pathname;
+    if (path === "/") void import("./pages/Index").catch(() => undefined);
+    if ((path === "/skill-assessment" || path === "/skill-assessment/") && isSkillAssessmentEnabled()) {
+      void import("./pages/GuestSkillAssessment").catch(() => undefined);
+    }
     void import("./bootstrap").catch(async (error) => {
       if (!(await recoverStaleAsset(error))) showStartupRecovery();
     });
+  }
 } catch {
   showStartupRecovery();
 }

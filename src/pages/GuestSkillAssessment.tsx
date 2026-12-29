@@ -10,9 +10,7 @@ import { Logo } from '@/components/Logo';
 import '@/components/skill/assessment-brand.css';
 import { PageSEO } from '@/components/seo/PageSEO';
 import { AssessmentArtwork } from '@/components/skill/AssessmentArtwork';
-import { AssessmentWizard } from '@/components/skill/AssessmentWizard';
 import { SkillIntro } from '@/components/skill/SkillIntro';
-import { SkillFingerprint } from '@/components/skill/SkillFingerprint';
 import { useGuestSkillAssessment } from '@/hooks/useGuestSkillAssessment';
 import { useAuthState } from '@/hooks/useAuthState';
 import { supabase } from '@/integrations/supabase/client';
@@ -22,6 +20,8 @@ import { trackAssessmentFunnel } from '@/lib/skill/assessmentFunnel';
 import type { ScoringSnapshot } from '@/lib/skill/scoring';
 import { claimGuestReport, GuestClaimError, type ClaimFailure } from '@/lib/skill/claimGuestReport';
 
+const AssessmentWizard = lazy(() => import('@/components/skill/AssessmentWizard').then(m => ({ default: m.AssessmentWizard })));
+const SkillFingerprint = lazy(() => import('@/components/skill/SkillFingerprint').then(m => ({ default: m.SkillFingerprint })));
 const AssessmentShareDialog = lazy(() => import('@/components/skill/AssessmentShareDialog'));
 const savedPath = '/player/self-assessment?mode=view';
 const savedLogin = `/auth?mode=login&redirect=${encodeURIComponent(savedPath)}`;
@@ -75,8 +75,8 @@ export default function GuestSkillAssessment() {
   const autoTried = useRef<string | null>(null);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const heading = useRef<HTMLHeadingElement | HTMLAnchorElement>(null);
-  useEffect(() => { heading.current?.focus(); }, [a.phase]);
+  // A lazy question or report may mount after the phase transition.
+  const focusHeading = useCallback((node: HTMLHeadingElement | HTMLAnchorElement | null) => node?.focus(), []);
   useEffect(() => {
     const saveId = params.get('save');
     // Acknowledge arrival only after the public destination has mounted with
@@ -218,17 +218,17 @@ export default function GuestSkillAssessment() {
           </AlertDialogContent>
         </AlertDialog>
         {a.draft?.completedAt && <Button variant="ghost" className="w-full" onClick={a.showResult}>Back to my analysis</Button>}
-      </> : a.phase === 'in_progress' ? <>
-        <h1 ref={node => { heading.current = node; }} tabIndex={-1} className="sr-only">Doubles skill assessment</h1>
+      </> : a.phase === 'in_progress' ? <Suspense fallback={<p role="status">Loading your questions…</p>}>
+        <h1 ref={focusHeading} tabIndex={-1} className="sr-only">Doubles skill assessment</h1>
         <AssessmentWizard a={a} onExit={a.showIntro} storageNotice={storageNotice} />
-      </> : <>
+      </Suspense> : <Suspense fallback={<p role="status">Preparing your analysis…</p>}>
         {(saving || saveError || saved) && <div className="skill-save-status" role="status">
           {saving ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving your analysis…</>
             : saved ? <><CheckCircle2 size={18} /> Saved to your account <Link to={savedPath} replace state={location.state}>Open report</Link></>
             : <>Save needs attention <a href="#save-analysis">Review &amp; retry</a></>}
         </div>}
         <SkillFingerprint key={a.draft?.id} onShare={() => setShareId(a.draft?.id ?? null)} readAnswers={async () => a.responses}
-          reportAction={<a ref={node => { heading.current = node; }} className="skill-quiet-link text-sm underline underline-offset-4 py-3" href="#save-analysis">{saved ? 'Saved' : 'Save analysis'}</a>}
+          reportAction={<a ref={focusHeading} className="skill-quiet-link text-sm underline underline-offset-4 py-3" href="#save-analysis">{saved ? 'Saved' : 'Save analysis'}</a>}
           snapshot={saved ?? a.runningSnapshot} completedAt={a.draft?.completedAt ? new Date(a.draft.completedAt).toISOString() : null} />
         {shareId && shareId === a.draft?.id && <Suspense fallback={<p role="status">Preparing your card…</p>}>
           <AssessmentShareDialog key={shareId} snapshot={saved ?? a.runningSnapshot} playerName=""
@@ -268,7 +268,7 @@ export default function GuestSkillAssessment() {
           if (params.has('saved')) setParams({}, { replace: true });
           a.showIntro();
         }}><ArrowLeft className="h-4 w-4" /> Assessment introduction</Button>
-      </>}
+      </Suspense>}
       {a.draft && !saved && !atRisk && <p className="mt-5 text-center text-xs text-muted-foreground">Saved in this browser until {new Date(a.draft.expiresAt).toLocaleDateString()}.</p>}
     </main>}
   </div>;

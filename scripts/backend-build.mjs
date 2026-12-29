@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
-import { assessmentPreviewHtml } from "./assessment-preview.mjs";
+import { assessmentPreviewHtml, publicPreviewHtml } from "./assessment-preview.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -40,6 +40,7 @@ export function validateCommittedBackend(root) {
 export function backendBuildPlugin({ root, mode, config }) {
   let outDir;
   let assessmentEnabled;
+  let bootstrap;
   let manifest;
   let revision;
   try {
@@ -65,10 +66,27 @@ export function backendBuildPlugin({ root, mode, config }) {
       outDir = path.resolve(root, resolved.build.outDir);
       assessmentEnabled = /^(on|true|1)$/i.test(resolved.env.VITE_SKILL_ASSESSMENT ?? "");
     },
+    generateBundle(_, bundle) {
+      // Fetch in parallel with the entry, but keep execution behind the
+      // existing backend check.
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type !== "chunk") continue;
+        if (chunk.moduleIds.some(id => id.endsWith("/src/bootstrap.tsx"))) bootstrap = chunk.fileName;
+      }
+    },
     closeBundle() {
       // Read the final bytes after Vite's HTML/CSS post-processing has finished.
-      const html = readFileSync(path.join(outDir, "index.html"), "utf8");
-      writeFileSync(path.join(outDir, "assessment-preview.html"), assessmentEnabled ? assessmentPreviewHtml(html) : html);
+      const preload = (html, file) => file ? html.replace("</head>",
+        `<link rel="modulepreload" crossorigin href="/${file}" />\n  </head>`) : html;
+      const indexPath = path.join(outDir, "index.html");
+      const html = preload(readFileSync(indexPath, "utf8"), bootstrap);
+      writeFileSync(indexPath, html);
+      writeFileSync(path.join(outDir, "assessment-preview.html"),
+        assessmentEnabled ? assessmentPreviewHtml(html) : html);
+      const pages = JSON.parse(readFileSync(path.join(root, "src/lib/publicPages.json"), "utf8"));
+      for (const [slug, page] of Object.entries(pages)) {
+        writeFileSync(path.join(outDir, slug + "-preview.html"), publicPreviewHtml(html, page));
+      }
       const walk = (directory, prefix = "") =>
         readdirSync(directory, { withFileTypes: true }).flatMap((item) => {
           const name = `${prefix}${item.name}`;

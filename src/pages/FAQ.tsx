@@ -1,3 +1,4 @@
+import publicPages from "@/lib/publicPages.json";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { Link, NavLink } from "react-router-dom";
 import { PlayerPageHeader } from "@/components/layout/PlayerPageHeader";
@@ -118,10 +119,7 @@ const FAQ = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      <PageSEO
-        title="FAQ — How PULSE works"
-        description="Answers about Pulse ratings, recording matches, joining round robins, hosting events, and connecting with your pickleball community on PULSE."
-        path="/faq"
+      <PageSEO {...publicPages["faq"]}
         jsonLd={FAQ_JSON_LD}
       />
       <header className="sticky top-0 z-50 bg-[var(--pulse-ink)] text-white">

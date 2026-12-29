@@ -4,21 +4,21 @@ const steps = [
   {
     icon: UserPlus,
     title: "Create your player profile",
-    description: "Sign up in under a minute",
+    description: "Confirm your email to get started",
   },
   {
     icon: Gamepad2,
     title: "Play & record matches",
-    description: "Log games with one tap",
+    description: "Select your teams and score",
   },
   {
     icon: TrendingUp,
-    title: "Build your Pulse rating",
-    description: "Watch your rating grow",
+    title: "Build your PULSE rating",
+    description: "Follow changes after verified play",
   },
   {
     icon: Calendar,
-    title: "Join games, events, and tournaments",
+    title: "Play a league or round robin",
     description: "Find your next match",
   },
 ];

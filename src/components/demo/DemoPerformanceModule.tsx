@@ -28,8 +28,8 @@ export const DemoPerformanceModule = () => {
                 <div 
                   className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
                     match.result === "W" 
-                      ? "bg-green-500/20 text-green-600 dark:text-green-400" 
-                      : "bg-red-500/20 text-red-600 dark:text-red-400"
+                      ? "bg-green-500/20 text-green-800 dark:text-green-300"
+                      : "bg-red-500/20 text-red-800 dark:text-red-300"
                   }`}
                 >
                   {match.result}
@@ -44,8 +44,8 @@ export const DemoPerformanceModule = () => {
               <div className="text-right flex-shrink-0 ml-2">
                 <p className={`text-xs font-medium ${
                   match.ratingChange > 0 
-                    ? "text-green-600 dark:text-green-400" 
-                    : "text-red-600 dark:text-red-400"
+                    ? "text-green-800 dark:text-green-300"
+                    : "text-red-800 dark:text-red-300"
                 }`}>
                   {match.ratingChange > 0 ? "+" : ""}{match.ratingChange.toFixed(2)}
                 </p>
@@ -62,9 +62,9 @@ export const DemoPerformanceModule = () => {
           <CardTitle className="text-base">Performance Trends</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {/* Recent Form */}
-            <div className="text-center p-3 bg-muted/30 rounded-lg">
+            <div className="col-span-2 sm:col-span-1 text-center p-3 bg-muted/30 rounded-lg">
               <p className="text-xs text-muted-foreground mb-1">Last 5</p>
               <div className="flex justify-center gap-1">
                 {recentMatches.map((m, i) => (
@@ -72,8 +72,8 @@ export const DemoPerformanceModule = () => {
                     key={i}
                     className={`w-5 h-5 rounded text-[10px] font-bold flex items-center justify-center ${
                       m.result === "W"
-                        ? "bg-green-500/20 text-green-600 dark:text-green-400"
-                        : "bg-red-500/20 text-red-600 dark:text-red-400"
+                        ? "bg-green-500/20 text-green-800 dark:text-green-300"
+                        : "bg-red-500/20 text-red-800 dark:text-red-300"
                     }`}
                   >
                     {m.result}
@@ -85,7 +85,7 @@ export const DemoPerformanceModule = () => {
             {/* Win Rate (Last 5) */}
             <div className="text-center p-3 bg-muted/30 rounded-lg">
               <p className="text-xs text-muted-foreground mb-1">Win Rate</p>
-              <p className="text-lg font-bold text-primary">{recentWinRate}%</p>
+              <p className="text-lg font-bold text-amber-900 dark:text-amber-300">{recentWinRate}%</p>
             </div>
             
             {/* Avg Rating Change */}
@@ -98,7 +98,7 @@ export const DemoPerformanceModule = () => {
                   <TrendingDown className="w-3.5 h-3.5 text-red-500" />
                 )}
                 <span className={`text-lg font-bold ${
-                  avgRatingChange > 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
+                  avgRatingChange > 0 ? "text-green-800 dark:text-green-300" : "text-red-800 dark:text-red-300"
                 }`}>
                   {avgRatingChange > 0 ? "+" : ""}{avgRatingChange.toFixed(3)}
                 </span>

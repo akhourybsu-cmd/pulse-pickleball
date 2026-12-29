@@ -16,7 +16,7 @@ export const DemoSpacesPreview = () => {
           onClick={handleClick}
           className="flex items-center gap-2 px-4 py-2.5 bg-primary/10 border border-primary/20 rounded-full text-sm font-medium whitespace-nowrap hover:bg-primary/15 transition-colors"
         >
-          <Home className="w-4 h-4 text-primary" />
+          <Home className="w-4 h-4 text-amber-900 dark:text-amber-300" />
           <span>{demoHomeCourt.name}</span>
         </button>
         
