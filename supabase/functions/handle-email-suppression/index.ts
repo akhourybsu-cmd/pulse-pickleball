@@ -1,7 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { Resend } from 'npm:resend'
 
-type SuppressionReason = 'bounce' | 'complaint' | 'suppression'
+import { deliveryOutcome } from '../_shared/email-events.ts'
 
 interface ResendWebhookEvent {
   type: string
@@ -19,20 +19,6 @@ function jsonResponse(data: Record<string, unknown>, status = 200): Response {
     status,
     headers: { 'Content-Type': 'application/json' },
   })
-}
-
-function getReason(eventType: string): SuppressionReason | null {
-  switch (eventType) {
-    case 'email.bounced':
-      return 'bounce'
-    case 'email.complained':
-      return 'complaint'
-    case 'email.suppressed':
-    case 'suppression.added':
-      return 'suppression'
-    default:
-      return null
-  }
 }
 
 function getRecipients(event: ResendWebhookEvent): string[] {
@@ -78,19 +64,19 @@ Deno.serve(async (req) => {
       },
       webhookSecret,
     }) as unknown as ResendWebhookEvent
-  } catch (error) {
-    console.error('Invalid Resend webhook signature', { error })
+  } catch {
+    console.error('Invalid Resend webhook signature')
     return jsonResponse({ error: 'Invalid signature' }, 401)
   }
 
-  const reason = getReason(event.type)
-  if (!reason) {
+  const outcome = deliveryOutcome(event.type)
+  if (!outcome) {
     return jsonResponse({ success: true, ignored: true })
   }
 
   const recipients = getRecipients(event)
   if (recipients.length === 0) {
-    console.error('Resend suppression event did not include a recipient', {
+    console.error('Resend event did not include a recipient', {
       eventType: event.type,
     })
     return jsonResponse({ error: 'Invalid payload' }, 400)
@@ -105,67 +91,28 @@ Deno.serve(async (req) => {
   const metadata = {
     provider: 'resend',
     event_type: event.type,
+    event_id: req.headers.get('svix-id'),
     event_created_at: event.created_at ?? null,
   }
 
   for (const email of recipients) {
-    const { error: suppressError } = await supabase
-      .from('suppressed_emails')
-      .upsert(
-        { email, reason, metadata },
-        { onConflict: 'email' },
-      )
-
-    if (suppressError) {
-      console.error('Failed to record suppressed email', { suppressError })
-      return jsonResponse({ error: 'Failed to write suppression' }, 500)
+    if (outcome.reason) {
+      const { error } = await supabase.from('suppressed_emails')
+        .upsert({ email, reason: outcome.reason, metadata }, { onConflict: 'email' })
+      if (error) return jsonResponse({ error: 'Failed to write suppression' }, 500)
     }
 
-    const { error: insertError } = await supabase
-      .from('email_send_log')
-      .insert({
-        message_id: messageId,
-        template_name: 'system',
-        recipient_email: email,
-        status: mapReasonToStatus(reason),
-        error_message: mapReasonToMessage(reason),
-        metadata,
-      })
-
-    if (insertError) {
-      // Non-fatal: the suppression itself was already recorded.
-      console.warn('Failed to append suppression email log', { insertError })
-    }
+    const { error } = await supabase.from('email_send_log').insert({
+      message_id: messageId,
+      template_name: 'system',
+      recipient_email: email,
+      status: outcome.status,
+      error_message: outcome.message,
+      metadata,
+    })
+    // A retried signed event can arrive after a previous successful insert.
+    if (error && error.code !== '23505') return jsonResponse({ error: 'Failed to record event' }, 500)
   }
 
-  console.log('Resend suppression processed', {
-    eventType: event.type,
-    recipientCount: recipients.length,
-    hasMessageId: Boolean(messageId),
-  })
   return jsonResponse({ success: true })
 })
-
-function mapReasonToStatus(
-  reason: SuppressionReason,
-): 'bounced' | 'complained' | 'suppressed' {
-  switch (reason) {
-    case 'bounce':
-      return 'bounced'
-    case 'complaint':
-      return 'complained'
-    default:
-      return 'suppressed'
-  }
-}
-
-function mapReasonToMessage(reason: SuppressionReason): string {
-  switch (reason) {
-    case 'bounce':
-      return 'Permanent bounce — email address is invalid or rejected'
-    case 'complaint':
-      return 'Spam complaint — recipient marked email as spam'
-    default:
-      return 'Message suppressed by Resend'
-  }
-}

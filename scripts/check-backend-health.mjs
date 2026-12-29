@@ -19,6 +19,11 @@ try {
     typeof settings.external !== "object"
   )
     throw new Error("Unexpected production auth settings response.");
+  if (settings.external?.google !== true || settings.external.email !== true ||
+      settings.disable_signup || settings.mailer_autoconfirm !== false) {
+    throw new Error("Check production Google sign-in, email confirmation and signup settings.");
+  }
+  console.log("Google, email sign-in, signup and required confirmation verified.");
   console.log(
     `Production public key and auth endpoint verified: ${config.projectId}.`
   );

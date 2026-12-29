@@ -30,6 +30,7 @@ on:
       - "scripts/deploy-supabase-migrations.mjs"
       - "scripts/deploy-supabase-migrations.test.mjs"
       - "scripts/configure-venue-hosting*"
+      - "scripts/check-account-config.mjs"
       - ".github/workflows/supabase-deploy.yml"
   workflow_dispatch:
     inputs:
@@ -77,6 +78,9 @@ jobs:
 
       - name: Test migration runner
         run: node --test scripts/deploy-supabase-migrations.test.mjs scripts/configure-venue-hosting.test.mjs
+
+      - name: Check hosted account settings (read only)
+        run: node scripts/check-account-config.mjs
 
       - name: Determine deployment surfaces
         id: changes

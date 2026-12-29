@@ -1,6 +1,23 @@
 import { sendViaResend } from '../_shared/resend.ts'
-import { createClient } from 'npm:@supabase/supabase-js@2'
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { isServiceRoleRequest } from '../_shared/service-role-auth.ts'
+
+type QueueItem = {
+  msg_id: number
+  read_ct: number
+  enqueued_at: string
+  message: {
+    message_id?: string
+    label?: string
+    queued_at?: string
+    unsubscribe_token?: string
+    to: string
+    from: string
+    subject: string
+    html: string
+    text?: string
+  }
+}
 
 const MAX_RETRIES = 5
 const DEFAULT_BATCH_SIZE = 10
@@ -37,9 +54,9 @@ function getRetryAfterSeconds(error: unknown): number {
 
 // Move a message to the dead letter queue and log the reason.
 async function moveToDlq(
-  supabase: ReturnType<typeof createClient>,
+  supabase: SupabaseClient,
   queue: string,
-  msg: { msg_id: number; message: Record<string, unknown> },
+  msg: QueueItem,
   reason: string
 ): Promise<void> {
   const payload = msg.message
@@ -127,7 +144,7 @@ Deno.serve(async (req) => {
 
   // 2. Process auth_emails first (priority), then transactional_emails
   for (const queue of ['auth_emails', 'transactional_emails']) {
-    const { data: messages, error: readError } = await supabase.rpc('read_email_batch', {
+    const { data: batch, error: readError } = await supabase.rpc('read_email_batch', {
       queue_name: queue,
       batch_size: batchSize,
       vt: 30,
@@ -138,7 +155,8 @@ Deno.serve(async (req) => {
       continue
     }
 
-    if (!messages?.length) continue
+    if (!Array.isArray(batch) || !batch.length) continue
+    const messages: QueueItem[] = batch
 
     // Retry budget is based on real send failures, not pgmq read_ct.
     // read_ct increments for every message in a claimed batch, including
@@ -239,7 +257,8 @@ Deno.serve(async (req) => {
       }
 
       try {
-        await sendViaResend({
+        const result = await sendViaResend({
+          idempotencyKey: payload.message_id ? `queue/${payload.message_id}` : undefined,
           to: payload.to,
           from: payload.from,
           subject: payload.subject,
@@ -257,6 +276,7 @@ Deno.serve(async (req) => {
           template_name: payload.label || queue,
           recipient_email: payload.to,
           status: 'sent',
+          metadata: { provider: 'resend', provider_id: result.id },
         })
 
         // Delete from queue

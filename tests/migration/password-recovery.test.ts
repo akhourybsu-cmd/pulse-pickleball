@@ -1,19 +1,32 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { preparePasswordRecovery } from "../../src/lib/passwordRecovery";
 
 const base = "https://staging.example.test/reset-password";
 const session = { user: { id: "recovery-account" } };
+const status = { method: "none", verified: true, userId: "recovery-account", sessionId: "recovery-session" } as const;
+beforeEach(() => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  });
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
 function fixture(initialUrl = base) {
   let url = initialUrl;
   const auth = {
+    verifyOtp: vi.fn().mockResolvedValue({ data: { session }, error: null }),
     initialize: vi.fn().mockResolvedValue({ error: null }),
     setSession: vi.fn().mockResolvedValue({ data: { session }, error: null }),
     getSession: vi.fn().mockResolvedValue({ data: { session }, error: null }),
   };
+  const getStatus = vi.fn().mockResolvedValue(status);
   const replaceUrl = vi.fn((path: string) => { url = new URL(path, base).href; });
   return {
-    auth, replaceUrl, setUrl: (next: string) => { url = next; },
-    run: () => preparePasswordRecovery(auth as unknown as Parameters<typeof preparePasswordRecovery>[0], () => url, replaceUrl),
+    auth, getStatus, replaceUrl, setUrl: (next: string) => { url = next; },
+    run: (token?: string) => preparePasswordRecovery(auth as unknown as Parameters<typeof preparePasswordRecovery>[0], () => url, replaceUrl, getStatus, token),
   };
 }
 
@@ -72,17 +85,55 @@ describe("password recovery callback", () => {
   });
 
   it("rejects SDK initialization errors", async () => {
-    const test = fixture();
+    const test = fixture(base + "?code=failed");
     test.auth.initialize.mockResolvedValue({ error: new Error("Expired") });
     await expect(test.run()).rejects.toThrow();
     expect(test.auth.getSession).not.toHaveBeenCalled();
   });
 
   it("allows a refresh after a successful reset-link session was established", async () => {
-    await expect(fixture().run()).resolves.toBeUndefined();
+    await fixture().run("hash");
+    await expect(fixture().run()).resolves.toMatchObject({ status });
+  });
+
+  it("never promotes an ordinary active session to password recovery", async () => {
+    const test = fixture();
+    await expect(test.run()).rejects.toThrow();
+    expect(test.getStatus).not.toHaveBeenCalled();
+  });
+
+  it("binds verification to this session, including after tab reload", async () => {
+    const test = fixture();
+    await test.run("one-time");
+    expect(test.auth.verifyOtp).toHaveBeenCalledWith({ type: "recovery", token_hash: "one-time" });
+    expect(test.auth.verifyOtp).toHaveBeenCalledOnce();
+    test.getStatus.mockResolvedValue({ ...status, sessionId: "other" });
+    await expect(test.run()).rejects.toThrow();
+  });
+
+  it("does not renew the 15 minute window on reload", async () => {
+    vi.useFakeTimers();
+    await fixture().run("hash");
+    vi.advanceTimersByTime(14 * 60_000);
+    await fixture().run();
+    vi.advanceTimersByTime(61_000);
+    await expect(fixture().run()).rejects.toThrow();
+  });
+
+  it("rejects a changed account while opening the link", async () => {
+    const test = fixture();
+    test.getStatus.mockResolvedValue({ ...status, userId: "other" });
+    await expect(test.run("one-time")).rejects.toThrow();
+  });
+
+  it("a failed link clears even a previously verified tab", async () => {
+    await fixture().run("hash");
+    await expect(fixture(base + "?error_code=otp_expired").run()).rejects.toThrow();
+    await expect(fixture().run()).rejects.toThrow();
   });
 
   it("rejects a reset page with no authenticated session", async () => {
+    await fixture().run("hash");
     const test = fixture();
     test.auth.getSession.mockResolvedValue({ data: { session: null }, error: null });
     await expect(test.run()).rejects.toThrow();

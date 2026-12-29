@@ -1,3 +1,4 @@
+export const canReturnFromOAuth = () => true;
 // Isolated preview storage. No backend, auth tokens, network calls or live data.
 import { QUESTION_BANK_V4 } from '../../../src/lib/skill/questionBankV4';
 import { selectNextV2 } from '../../../src/lib/skill/adaptiveV2';

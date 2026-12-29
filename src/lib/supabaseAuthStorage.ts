@@ -26,7 +26,7 @@ type AuthStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
  */
 export function createSafeAuthStorage(
   stores = { local: () => localStorage, session: () => sessionStorage },
-): AuthStorage {
+): AuthStorage & { hasDurableItem(key: string): boolean } {
   const memory = new Map<string, string>();
   let memoryOnly = false;
   const preferred = () => stores.local().getItem('pulse_persist_session') === 'false' ? stores.session() : stores.local();
@@ -37,6 +37,10 @@ export function createSafeAuthStorage(
     }
   };
   return {
+    hasDurableItem(key) {
+      if (memoryOnly) return false;
+      try { return !!preferred().getItem(key); } catch { return false; }
+    },
     getItem(key) {
       if (!memoryOnly) {
         try { return preferred().getItem(key); } catch { memoryOnly = true; }

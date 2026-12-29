@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { arrivedWithCode } from './authArrival';
 import { isAuthEntryPath } from './authRedirect';
 import { withAuthDeadline } from './authDeadline';
 
@@ -15,7 +16,7 @@ export function hasPendingAuthCallback(href: string): boolean {
   const hash = new URLSearchParams(url.hash.slice(1));
   const get = (key: string) => hash.get(key) || url.searchParams.get(key);
   if (get('type') === 'recovery' || url.pathname === '/reset-password') return false;
-  return !!(get('error') || get('error_description') || get('error_code') || get('access_token') || get('refresh_token') ||
+  return !!(arrivedWithCode(url.pathname) || get('error') || get('error_description') || get('error_code') || get('access_token') || get('refresh_token') ||
     (get('code') && (isAuthEntryPath(url.pathname) || url.searchParams.has('state') ||
       url.pathname.startsWith('/profile') || url.pathname.startsWith('/player/profile'))));
 }
@@ -37,6 +38,8 @@ export async function completeAuthCallback(
   const get = (key: string) => hash.get(key) || url.searchParams.get(key);
   try {
     await withAuthDeadline(async signal => {
+      if (get('error_code') === 'otp_expired') throw new Error('This email link expired or was already used. Sign in or request a new email.');
+      if (get('error') === 'access_denied') throw new Error('Sign-in was cancelled or denied. Try again or use your email and password.');
       if (get('error') || get('error_code') || get('error_description')) throw invalidLink();
       const accessToken = get('access_token');
       const refreshToken = get('refresh_token');

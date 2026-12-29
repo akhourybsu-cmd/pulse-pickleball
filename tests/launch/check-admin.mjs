@@ -30,7 +30,7 @@ const fixture = await build({
               rows.pop();
               return {data:true};
             }
-            return {abortSignal:async()=>({data:{openReports:1,latest:{area:'home',version:'2.6.0',kind:'render'},email:{failed:1, sent:3},failures:{render:1}, campaigns:[{ source:'instagram', campaign:'pilot-a', landed:5, started:4, completed:3, verified:2, saved:1 }]}})};
+            return {abortSignal:async()=>({data:{openReports:1,latest:{area:'home',version:'2.6.0',kind:'render'},email:{failed:1, sent:3, delivered:2, delayed:1},authEmail:{recovery:{accepted:3,delivered:2,failed:1}},failures:{render:1}, campaigns:[{ source:'instagram', campaign:'pilot-a', landed:5, started:4, completed:3, verified:2, saved:1 }]}})};
           }
         };
       ` }));
@@ -63,6 +63,7 @@ try {
     await page.addStyleTag({ path: 'dist/assets/' + css });
     await page.addScriptTag({ content: fixture.outputFiles[0].text });
     await page.getByText('instagram · pilot-a').waitFor();
+    await page.getByRole('heading',{ name:'Password reset' }).waitFor();
     await page.getByText(/Spam ·/).click();
     await page.getByText('A duplicate invitation').waitFor();
     await page.getByText('How to tag an assessment link').click();

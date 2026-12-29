@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Link2, Unlink, CheckCircle2 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, canReturnFromOAuth } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 
 type Provider = "google" | "apple";
@@ -44,11 +44,12 @@ export function LinkedAccounts() {
     try {
       const { data, error } = await withAuthDeadline(() => supabase.auth.linkIdentity({
         provider: p,
-        options: { redirectTo: `${window.location.origin}/player/profile/security` },
+        options: { redirectTo: `${window.location.origin}/player/profile/security`, skipBrowserRedirect: true },
       }));
       if (error) throw error;
-      // Browser redirects to provider; no further action needed
-      if (!data?.url) await query.refetch();
+      if (!data?.url) { await query.refetch(); return; }
+      if (!canReturnFromOAuth()) throw new Error('Allow site storage in your browser before linking an account.');
+      window.location.assign(data.url);
     } catch (e: unknown) {
       toast({
         title: `Could not link ${p}`,
@@ -96,12 +97,14 @@ export function LinkedAccounts() {
       <CardHeader>
         <CardTitle>Linked Sign-In Accounts</CardTitle>
         <CardDescription>
-          Link Google or Apple so you can sign in faster next time.
+          Manage the sign-in methods connected to your PULSE profile.
         </CardDescription>
       </CardHeader>
       <CardContent data-account-content className="space-y-4">
         {query.isError && <p role="alert" className="text-sm">Couldn’t load your sign-in methods. <Button variant="link" onClick={() => void query.refetch()}>Try again</Button></p>}
-        {PROVIDERS.map((p, idx) => {
+        {PROVIDERS.filter(p => isLinked(p.id) || (p.id === 'google'
+          ? import.meta.env.VITE_AUTH_GOOGLE !== 'false'
+          : import.meta.env.VITE_AUTH_APPLE !== 'false')).map((p, idx) => {
           const linked = isLinked(p.id);
           return (
             <div key={p.id}>
