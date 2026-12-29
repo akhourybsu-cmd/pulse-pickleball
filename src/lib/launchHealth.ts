@@ -11,6 +11,7 @@ export type FailureKind = 'render' | 'signup' | 'resend' | 'reset' | 'save';
 export interface HealthSummary {
   campaigns: Array<{ source: string; campaign: string } & Record<LaunchStep, number>>;
   email: Record<string, number>;
+  authEmail?: Record<string, { accepted: number; delivered: number; failed: number }>;
   openReports: number;
   latest: { area: string; version: string; kind: FailureKind } | null;
   failures: Partial<Record<FailureKind, number>>;
@@ -112,7 +113,7 @@ export async function reportFailure(kind: FailureKind) {
   try {
     const path = window.location?.pathname;
     const area = path === '/' ? 'home' : path === '/skill-assessment' ? 'assessment'
-      : path === '/auth' || path === '/reset-password' ? 'account' : 'app';
+      : path === '/auth' || path === '/reset-password' || path === '/auth/confirm' ? 'account' : 'app';
     await supabase.rpc('record_launch_failure', { p_kind: kind, p_area: area, p_version: APP_VERSION });
   } catch { /* Diagnostics must never interrupt recovery. */ }
 }

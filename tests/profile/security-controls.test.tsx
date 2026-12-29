@@ -25,7 +25,7 @@ vi.mock("@/hooks/use-toast", () => ({ toast: mocks.toast }));
 vi.mock("sonner", () => ({
   toast: { error: mocks.toast, success: mocks.toast },
 }));
-vi.mock("@/lib/authEmail", () => ({ sendAuthEmail: mocks.send }));
+vi.mock("@/lib/authEmail", () => ({ requestPasswordReset: mocks.send, resetRequestError: () => "Try again" }));
 import { LinkedAccounts } from "@/components/profile/LinkedAccounts";
 import { PasswordSettings } from "@/components/profile/PasswordSettings";
 let renderer: ReactTestRenderer, client: QueryClient;
@@ -88,7 +88,7 @@ it("returns OAuth linking to security and releases controls when no redirect occ
   });
   expect(mocks.link).toHaveBeenCalledWith({
     provider: "google",
-    options: { redirectTo: "https://pulsepb.com/player/profile/security" },
+    options: { redirectTo: "https://pulsepb.com/player/profile/security", skipBrowserRedirect: true },
   });
   expect(buttons().every((b) => !b.props.disabled)).toBe(true);
 });
@@ -143,4 +143,6 @@ it("sends at most one reset email per click burst and recovers from a failed req
   await flush();
   expect(mocks.send).toHaveBeenCalledTimes(2);
   expect(JSON.stringify(renderer.toJSON())).toContain("Check your inbox");
+  expect(buttons()[0].props.disabled).toBe(true);
+  expect(mocks.send).toHaveBeenLastCalledWith("fixture@example.test");
 });

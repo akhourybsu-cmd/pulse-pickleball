@@ -86,9 +86,12 @@ try {
   }
   const { page: auth } = await fixture();
   const resets = [], failures = [];
-  await auth.route('**/functions/v1/auth-email', async route => {
-    if (route.request().method() === 'POST') resets.push(route.request().postDataJSON());
-    await route.fulfill({ status: resets.length === 1 ? 500 : 200, json: { success: resets.length === 2 } });
+  await auth.route('**/auth/v1/recover*', async route => {
+    if (route.request().method() === 'POST') {
+      const body = route.request().postDataJSON();
+      resets.push({ email: body.email, challenge: body.code_challenge_method, redirectTo: new URL(route.request().url()).searchParams.get('redirect_to') });
+    }
+    await route.fulfill({ status: resets.length === 1 ? 500 : 200, json: resets.length === 1 ? { message:'error' } : {} });
   });
   await auth.route('**/rest/v1/rpc/record_launch_failure', async route => {
     if (route.request().method() === 'POST') failures.push(route.request().postDataJSON());
@@ -99,10 +102,16 @@ try {
   await auth.locator('#email').fill('test@example.test');
   const sendLink = auth.getByRole('button', { name: 'Send Reset Link' });
   await sendLink.click();
+  await auth.getByText(/couldn’t confirm the request/).waitFor();
   await sendLink.click();
+  await auth.getByText('Check your inbox', { exact:true }).waitFor();
+  assert.equal(await auth.getByRole('button', {name:/Resend in/}).isDisabled(), true);
+  await auth.getByRole('button', { name:'Change email' }).click();
+  assert.equal(await auth.locator('#email').inputValue(), 'test@example.test');
+  await auth.getByRole('button', { name:'Back to sign in' }).click();
   await auth.getByRole('button', { name: 'Sign In', exact:true }).waitFor();
   assert.equal(resets.length, 2);
-  assert.deepEqual(resets[1], { type: 'recovery', email: 'test@example.test', redirectTo: base + '/reset-password' });
+  assert.deepEqual(resets[1], { challenge: 's256', email: 'test@example.test', redirectTo: base + '/reset-password?confirm=1' });
   assert.equal(failures.length, 1);
   assert.deepEqual(failures[0], { p_kind:'reset', p_area:'account', p_version:failures[0].p_version });
   assert.match(failures[0].p_version, /^\d+\.\d+\.\d+$/);

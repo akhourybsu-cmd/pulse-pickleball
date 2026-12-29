@@ -1,3 +1,4 @@
+import { captureAuthArrival } from "./lib/authArrival";
 import { isSkillAssessmentEnabled } from "./lib/skill/featureFlag";
 import "./index.css";
 import { validateBackend } from "./lib/backendPolicy.mjs";
@@ -46,6 +47,7 @@ try {
   const venueDestination = venueHostDestination(new URL(window.location.href));
   if (venueDestination) window.location.replace(venueDestination);
   else {
+    captureAuthArrival(new URL(window.location.href), path => window.history.replaceState(window.history.state, "", path));
     if (window.location.pathname === "/" && window.matchMedia?.("(max-width: 650px)").matches) {
       const photo = document.createElement("link");
       photo.rel = "preload";

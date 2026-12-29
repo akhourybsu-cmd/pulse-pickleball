@@ -15,7 +15,9 @@ describe('auth storage during guest-to-account handoff', () => {
     const blocked = () => { throw new Error('storage blocked'); };
     const store = createSafeAuthStorage({ local: blocked, session: blocked });
     expect(store.getItem('auth')).toBeNull();
-    store.setItem('auth', 'memory-only'); expect(store.getItem('auth')).toBe('memory-only');
+    store.setItem('auth', 'memory-only');
+    expect(store.hasDurableItem('auth')).toBe(false);
+    expect(store.getItem('auth')).toBe('memory-only');
     store.removeItem('auth'); expect(store.getItem('auth')).toBeNull();
     expect(createSafeAuthStorage({ local: blocked, session: blocked }).getItem('auth')).toBeNull();
   });
@@ -25,6 +27,7 @@ describe('auth storage during guest-to-account handoff', () => {
     store.setItem('auth', 'persisted'); expect(local.getItem('auth')).toBe('persisted');
     local.setItem('pulse_persist_session', 'false');
     store.setItem('auth', 'session-only');
+    expect(store.hasDurableItem('auth')).toBe(true);
     expect(session.getItem('auth')).toBe('session-only'); expect(local.getItem('auth')).toBeNull();
     store.removeItem('auth'); expect(store.getItem('auth')).toBeNull();
     expect(local.getItem('pulse_persist_session')).toBe('false');

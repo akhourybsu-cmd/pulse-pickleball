@@ -5,8 +5,9 @@ import { useState, useEffect, useRef } from "react";
 import { confirmMfaSession, getMfaStatus } from '@/lib/mfa';
 import { withAuthDeadline } from '@/lib/authDeadline';
 import { useNavigate, Link, useSearchParams, useLocation } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
-import { sendAuthEmail } from "@/lib/authEmail";
+import { supabase, canReturnFromOAuth } from "@/integrations/supabase/client";
+import { emailReturnUrl } from "@/lib/authEmail";
+import { RequestPasswordReset } from "@/components/auth/RequestPasswordReset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -94,9 +95,10 @@ const Auth = () => {
   const sharedReturn = isSharedPageReturnPath(redirectPath);
   const callbackUrl = isAuthCallbackReturnPath(redirectPath)
     ? `${window.location.origin}/auth?${new URLSearchParams({ redirect: redirectPath })}`
-    : undefined;
+    : `${window.location.origin}/auth`;
   // The browser can reload the inbox instructions without putting an email in the URL.
-  const awaitingConfirmation = searchParams.get('check') === 'inbox';
+  const needsConfirmation = searchParams.get('check') === 'unconfirmed';
+  const awaitingConfirmation = searchParams.get('check') === 'inbox' || needsConfirmation;
   const [confirmationAddress, setConfirmationAddress] = useState('');
 
   // Already-logged-in detection. If a returning user lands on /auth (via
@@ -111,7 +113,9 @@ const Auth = () => {
   const [sessionCheckAttempt, setSessionCheckAttempt] = useState(0);
 
   const [isLogin, setIsLogin] = useState(() => awaitingConfirmation || searchParams.get('mode') !== 'signup');
-  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [isForgotPassword, setIsForgotPassword] = useState(() => searchParams.get('mode') === 'recovery');
+  const [providerError, setProviderError] = useState('');
+  const leaving = useRef(false);
   const assessmentSignup = assessmentReturn && !isLogin && !isForgotPassword;
   const formLink = "font-semibold text-foreground underline underline-offset-4 decoration-foreground/60 hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring";
   const [loading, setLoading] = useState(false);
@@ -137,16 +141,17 @@ const Auth = () => {
   const [tosAccepted, setTosAccepted] = useState(false);
   const navigate = useNavigate();
 
-  function changeMode(login: boolean, inbox = false) {
+  function changeMode(login: boolean, inbox?: 'inbox' | 'unconfirmed') {
     setIsLogin(login);
     setIsForgotPassword(false);
+    setProviderError('');
     setTosAccepted(false);
     setShowBiometric(false);
     setPassword('');
     setConfirmPassword('');
     if (!inbox) setConfirmationAddress('');
     const query = new URLSearchParams({ mode: login ? 'login' : 'signup', redirect: redirectPath });
-    if (inbox) query.set('check', 'inbox');
+    if (inbox) query.set('check', inbox);
     navigate('/auth?' + query, { replace: true });
     window.scrollTo(0, 0);
   }
@@ -226,6 +231,10 @@ const Auth = () => {
 
       if (!isLogin) {
         // Signup validations
+        if (password.length < 8) {
+          toast.error("Use at least 8 characters for a new password.");
+          return;
+        }
         if (validationResult.data.email !== confirmEmail.trim()) {
           toast.error("Email addresses must match");
           setLoading(false);
@@ -262,6 +271,11 @@ const Auth = () => {
           password,
         }), 25_000);
 
+        if (authError?.code === 'email_not_confirmed') {
+          setConfirmationAddress(validationResult.data.email);
+          changeMode(true, 'unconfirmed');
+          return;
+        }
         if (authError) throw authError;
 
         const security = await getMfaStatus();
@@ -288,7 +302,7 @@ const Auth = () => {
           email: address,
           password,
           options: {
-            ...(callbackUrl ? { emailRedirectTo: callbackUrl } : {}),
+            emailRedirectTo: emailReturnUrl(callbackUrl),
             data: {
               first_name: first,
               last_name: last,
@@ -308,7 +322,7 @@ const Auth = () => {
           setConfirmationAddress(address);
           setEmail(address);
           setConfirmEmail('');
-          changeMode(true, true);
+          changeMode(true, 'inbox');
           toast.success("Check your email to finish signing in.");
         } else {
           throw new Error('We could not confirm signup. Check your inbox or sign in to continue.');
@@ -322,38 +336,6 @@ const Auth = () => {
       // Keep ownership through MFA. Success/cancel explicitly releases it.
       // A failed sign-in can be retried without a background redirect.
       authFlowActive.current = awaitingMfa;
-    }
-  };
-
-  const handlePasswordReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (loading) return;
-    setLoading(true);
-
-    try {
-      const emailValidation = z.string().email("Invalid email address").safeParse(email);
-      
-      if (!emailValidation.success) {
-        toast.error("Please enter a valid email address");
-        setLoading(false);
-        return;
-      }
-
-      await withAuthDeadline(() => sendAuthEmail({
-        type: "recovery",
-        email,
-        redirectTo: `${window.location.origin}/reset-password`,
-      }), 25_000);
-
-      toast.success("If your account is eligible, look for a reset link in your inbox.");
-      setIsForgotPassword(false);
-      setEmail("");
-    } catch (error) {
-      void reportFailure('reset');
-      const errorMessage = error instanceof Error ? error.message : "An error occurred";
-      toast.error(errorMessage);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -387,36 +369,47 @@ const Auth = () => {
     navigate(redirectPath, { replace: true });
   };
 
-  const handleOAuth = async (provider: "google" | "apple") => {
-    if (loading || authFlowActive.current) return;
-    setLoading(true);
-    try {
-      try { localStorage.setItem('pulse_persist_session', staySignedIn.toString()); } catch { /* Optional preference. */ }
-      // Stash the intended deep link — OAuth strips React Router location.state
-      // when the browser bounces back from the provider.
-      if (!stashPostAuthRedirect(redirectPath) && assessmentReturn) throw new Error('Allow browser storage before signing in so your assessment can return here.');
-      // Assessment and shared-page links carry their destination through the provider.
-      const { error } = await withAuthDeadline(() => supabase.auth.signInWithOAuth({
-        provider,
-        options: {
-          redirectTo: callbackUrl ?? window.location.origin,
-        },
-      }), 25_000);
-      if (error) {
-        toast.error(error.message || `Could not sign in with ${provider}`);
+  useEffect(() => {
+    // Browser Back from the Google account chooser may restore the frozen form.
+    const resume = () => {
+      if (leaving.current) {
+        leaving.current = false;
         clearPostAuthRedirect(redirectPath);
         setLoading(false);
       }
+    };
+    window.addEventListener('pageshow', resume);
+    return () => window.removeEventListener('pageshow', resume);
+  }, [redirectPath]);
+
+  const handleOAuth = async (provider: "google" | "apple") => {
+    if (loading || authFlowActive.current || leaving.current) return;
+    leaving.current = true;
+    setLoading(true);
+    setProviderError('');
+    const storageMessage = 'Allow site storage and try again in your browser, or sign in with email and password.';
+    try {
+      try { localStorage.setItem('pulse_persist_session', staySignedIn.toString()); } catch { throw new Error(storageMessage); }
+      if (!stashPostAuthRedirect(redirectPath)) throw new Error(storageMessage);
+      const { data, error } = await withAuthDeadline(() => supabase.auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: callbackUrl, skipBrowserRedirect: true },
+      }));
+      if (error || !data?.url) throw new Error('Couldn’t start sign-in. Check your connection and try again.');
+      if (!canReturnFromOAuth()) throw new Error(storageMessage);
+      window.location.assign(data.url);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "OAuth sign-in failed");
+      setProviderError(err instanceof Error && err.message === storageMessage ? storageMessage :
+        'Couldn’t start sign-in. Check your connection and try again.');
       clearPostAuthRedirect(redirectPath);
+      leaving.current = false;
       setLoading(false);
     }
   };
 
   useEffect(() => {
     let cancelled = false;
-    if (awaitingConfirmation || !isLogin || !email.includes('@')) {
+    if (awaitingConfirmation || isForgotPassword || !isLogin || !email.includes('@')) {
       setShowBiometric(false);
       return;
     }
@@ -431,7 +424,7 @@ const Auth = () => {
       }
     }, 500);
     return () => { cancelled = true; clearTimeout(debounce); };
-  }, [awaitingConfirmation, email, isLogin, showPasswordLogin]);
+  }, [awaitingConfirmation, email, isForgotPassword, isLogin, showPasswordLogin]);
   // Short-circuit while we check the session, or while we're bouncing
   // an already-authed user. Avoids the sign-in form flashing on screen
   // for returning users.
@@ -470,11 +463,11 @@ const Auth = () => {
         <Card>
           <CardHeader>
             <CardTitle>
-              {isForgotPassword ? "Reset Password" : awaitingConfirmation ? "Check your inbox" : assessmentReturn ? isLogin ? "Sign in to save your analysis" : "Keep your skill analysis" : isLogin ? "Welcome Back" : "Create Account"}
+              {isForgotPassword ? "Reset Password" : needsConfirmation ? "Confirm your email" : awaitingConfirmation ? "Check your inbox" : assessmentReturn ? isLogin ? "Sign in to save your analysis" : "Keep your skill analysis" : isLogin ? "Welcome Back" : "Create Account"}
             </CardTitle>
             <CardDescription>
               {isForgotPassword
-                ? "Enter your email to receive a password reset link"
+                ? "Use your PULSE account email to choose a new password."
                 : awaitingConfirmation
                 ? "Already confirmed or have an account? Sign in below."
                 : assessmentReturn
@@ -488,7 +481,7 @@ const Auth = () => {
           </CardHeader>
           <CardContent>
             {awaitingConfirmation && !isForgotPassword && <SignupConfirmation
-              address={confirmationAddress} signInEmail={email} callbackUrl={callbackUrl} disabled={loading}
+              initialCooldown={!needsConfirmation} address={confirmationAddress} signInEmail={email} callbackUrl={emailReturnUrl(callbackUrl)} disabled={loading}
               onCorrect={() => { setEmail(confirmationAddress || email); changeMode(false); }}
             />}
             {sharedReturn && <div className="mb-5 space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
@@ -501,38 +494,12 @@ const Auth = () => {
               <Link className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4" to="/skill-assessment" onClick={() => clearPostAuthRedirect(redirectPath)}>Back to my full analysis</Link>
             </div>}
             {isForgotPassword ? (
-              <form onSubmit={handlePasswordReset} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    autoComplete={isLogin ? "username" : "email"}
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    placeholder="your@email.com"
-                  />
-                </div>
-
-                <Button type="submit" className="w-full" disabled={loading}>
-                  {loading ? "Sending..." : "Send Reset Link"}
-                </Button>
-
-                <div className="text-center text-sm">
-                  <button
-                    type="button"
-                    disabled={loading}
-                    onClick={() => {
-                      setIsForgotPassword(false);
-                      setEmail("");
-                    }}
-                    className={formLink}
-                  >
-                    Back to sign in
-                  </button>
-                </div>
-              </form>
+              <RequestPasswordReset initialEmail={email} onBack={address => {
+                setEmail(address);
+                setPassword('');
+                if (searchParams.get('mode') === 'recovery') changeMode(true);
+                else setIsForgotPassword(false);
+              }} />
             ) : showBiometric && isLogin ? (
               <div className="space-y-4">
                 <div className="space-y-2">
@@ -591,6 +558,7 @@ const Auth = () => {
                         </Button>
                       )}
                     </div>
+                    {providerError && <p role="alert" className="text-sm font-medium text-red-800 dark:text-red-300">{providerError}</p>}
                     <Dialog open={!!provider} onOpenChange={open => { if (!open) setProvider(null); }}>
                       <DialogContent>
                         <DialogHeader>
@@ -721,8 +689,9 @@ const Auth = () => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    placeholder={isLogin ? "Enter password" : "Create password"}
-                    minLength={6}
+                    placeholder={isLogin ? "Enter password" : "At least 8 characters"}
+                    minLength={isLogin ? 6 : 8}
+                    maxLength={72}
                     disabled={loading}
                   />
                 </div>
@@ -738,7 +707,8 @@ const Auth = () => {
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
                       placeholder="Re-enter password"
-                      minLength={6}
+                      minLength={8}
+                      maxLength={72}
                       className={confirmPassword && password !== confirmPassword ? "border-red-500" : ""}
                       disabled={loading}
                     />
@@ -803,7 +773,8 @@ const Auth = () => {
                     <div className="text-right text-sm">
                       <button
                         type="button"
-                        onClick={() => setIsForgotPassword(true)}
+                        disabled={loading}
+                        onClick={() => { setIsForgotPassword(true); setPassword(""); setProviderError(""); }}
                         className={formLink + " min-h-11"}
                       >
                         Forgot password?

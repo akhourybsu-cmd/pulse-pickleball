@@ -4,20 +4,19 @@ import { z } from 'zod';
 import { MailCheck } from 'lucide-react';
 import { withAuthDeadline } from '@/lib/authDeadline';
 import { supabase } from '@/integrations/supabase/client';
-
-const cooldown = 60_000;
+import { useResendCooldown } from '@/hooks/useResendCooldown';
 
 interface Props {
+  initialCooldown: boolean;
   address: string;
   signInEmail: string;
-  callbackUrl?: string;
+  callbackUrl: string;
   onCorrect: () => void;
   disabled: boolean;
 }
 
-export function SignupConfirmation({ address, signInEmail, callbackUrl, onCorrect, disabled }: Props) {
-  const [availableAt, setAvailableAt] = useState(() => Date.now() + cooldown);
-  const [remaining, setRemaining] = useState(60);
+export function SignupConfirmation({ initialCooldown, address, signInEmail, callbackUrl, onCorrect, disabled }: Props) {
+  const { remaining, restart } = useResendCooldown(initialCooldown);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState('');
   // After a reload the user can re-enter their address in the sign-in field.
@@ -27,26 +26,15 @@ export function SignupConfirmation({ address, signInEmail, callbackUrl, onCorrec
   const sending = useRef(false);
   const status = useRef<HTMLDivElement>(null);
   useEffect(() => { status.current?.focus({ preventScroll: true }); }, []);
-  useEffect(() => {
-    const tick = () => {
-      const seconds = Math.max(0, Math.ceil((availableAt - Date.now()) / 1000));
-      setRemaining(seconds);
-      if (seconds === 0) window.clearInterval(timer);
-    };
-    const timer = window.setInterval(tick, 1000);
-    tick();
-    return () => window.clearInterval(timer);
-  }, [availableAt]);
-
   async function resend() {
-    if (!ready || sending.current || disabled || availableAt > Date.now()) return;
+    if (!ready || sending.current || disabled || remaining) return;
     sending.current = true;
     setPending(true);
     setNotice('');
     try {
       const { error } = await withAuthDeadline(() => supabase.auth.resend({
         type: 'signup', email: recipient,
-        options: callbackUrl ? { emailRedirectTo: callbackUrl } : undefined,
+        options: { emailRedirectTo: callbackUrl },
       }), 25_000);
       if (error) throw error;
       setNotice('If confirmation is still needed, check your inbox again.');
@@ -56,7 +44,7 @@ export function SignupConfirmation({ address, signInEmail, callbackUrl, onCorrec
     } finally {
       sending.current = false;
       setPending(false);
-      setAvailableAt(Date.now() + cooldown);
+      restart();
     }
   }
 

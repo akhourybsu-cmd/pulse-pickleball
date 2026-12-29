@@ -2,7 +2,7 @@
 export function mfaEmail(code: string, purpose: 'sign_in' | 'enroll') {
   if (!/^\d{6}$/.test(code)) throw new Error('Invalid verification code');
   const heading = purpose === 'enroll' ? 'Protect your PULSE account' : 'Your next step starts here';
-  const message = purpose === 'enroll' ? 'Enter this code in PULSE to turn on email verification for your account.' : 'Enter this code in PULSE to finish signing in. Your assessment will be waiting when you return.';
+  const message = purpose === 'enroll' ? 'Enter this code in PULSE to turn on email verification for your account.' : 'Enter this code in PULSE to verify your identity and continue.';
   return {
     from: 'PULSE <support@pulsepb.com>',
     reply_to: 'support@pulsepb.com',

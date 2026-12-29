@@ -2,12 +2,11 @@ import * as React from 'npm:react@18.3.1'
 import { renderAsync } from 'npm:@react-email/components@0.0.22'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { Webhook } from 'https://esm.sh/standardwebhooks@1.0.0'
-import { sendViaResend } from '../_shared/resend.ts'
-import { buildAuthActionUrl } from '../_shared/auth-email-links.ts'
-import { SignupEmail } from '../_shared/email-templates/signup.tsx'
+import { deliverAuthEmail } from '../_shared/resend.ts'
+import { buildPulseEmailUrl } from '../_shared/auth-email-links.ts'
+import { SignupEmail, RecoveryEmail } from '../_shared/email-templates/account.tsx'
 import { InviteEmail } from '../_shared/email-templates/invite.tsx'
 import { MagicLinkEmail } from '../_shared/email-templates/magic-link.tsx'
-import { RecoveryEmail } from '../_shared/email-templates/recovery.tsx'
 import { EmailChangeEmail } from '../_shared/email-templates/email-change.tsx'
 import { ReauthenticationEmail } from '../_shared/email-templates/reauthentication.tsx'
 
@@ -151,8 +150,8 @@ Deno.serve(async (req) => {
       rawBody,
       Object.fromEntries(req.headers),
     ) as AuthEmailHookPayload
-  } catch (error) {
-    console.error('Auth email hook signature verification failed', { error })
+  } catch {
+    console.error('Auth email hook signature verification failed')
     return jsonResponse({ error: 'Invalid signature' }, 401)
   }
 
@@ -171,8 +170,8 @@ Deno.serve(async (req) => {
   const newEmail = payload.user.new_email || ''
 
   try {
-    for (const delivery of deliveries) {
-      const confirmationUrl = buildAuthActionUrl(supabaseUrl, emailType, delivery.tokenHash, payload.email_data.redirect_to)
+    for (const [index, delivery] of deliveries.entries()) {
+      const confirmationUrl = buildPulseEmailUrl(supabaseUrl, emailType, delivery.tokenHash, payload.email_data.redirect_to)
       const templateProps = {
         siteName: SITE_NAME,
         siteUrl: `https://${ROOT_DOMAIN}`,
@@ -187,36 +186,17 @@ Deno.serve(async (req) => {
       const text = await renderAsync(React.createElement(EmailTemplate, templateProps), {
         plainText: true,
       })
-      const attemptId = crypto.randomUUID()
-
-      try {
-        const result = await sendViaResend({
-          to: delivery.to,
-          from: FROM,
-          subject: EMAIL_SUBJECTS[emailType] || 'PULSE notification',
-          html,
-          text,
-        })
-        const { error: logError } = await admin.from('email_send_log').insert({
-          message_id: result.id || attemptId,
-          template_name: emailType,
-          recipient_email: delivery.to,
-          status: 'sent',
-        })
-        if (logError) console.warn('Failed to log sent auth email', { logError })
-      } catch (sendError) {
-        await admin.from('email_send_log').insert({
-          message_id: attemptId,
-          template_name: emailType,
-          recipient_email: delivery.to,
-          status: 'failed',
-          error_message: String(sendError).slice(0, 500),
-        })
-        throw sendError
-      }
+      await deliverAuthEmail({
+        to: delivery.to,
+        from: FROM,
+        subject: EMAIL_SUBJECTS[emailType],
+        html,
+        text,
+        idempotencyKey: `auth/${req.headers.get('webhook-id')}/${index}`,
+      }, emailType, row => admin.from('email_send_log').insert(row))
     }
-  } catch (error) {
-    console.error('Auth email delivery failed', { emailType, error })
+  } catch {
+    console.error('Auth email delivery failed', { emailType })
     return jsonResponse({ error: 'Email delivery failed' }, 500)
   }
 

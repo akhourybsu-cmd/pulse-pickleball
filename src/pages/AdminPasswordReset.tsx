@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useReturnNavigation } from "@/hooks/useReturnNavigation";
 import { backendConfig } from '@/integrations/supabase/config';
 import { Button } from "@/components/ui/button";
@@ -28,39 +29,23 @@ export default function AdminPasswordReset() {
           <CardHeader>
             <CardTitle>User Management</CardTitle>
             <CardDescription>
-              Password resets and account management require backend access
+              Help a player regain access to PULSE
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
             <Alert>
               <AlertTriangle className="h-4 w-4" />
-              <AlertTitle>Backend Access Required</AlertTitle>
+              <AlertTitle>Start with a password reset link</AlertTitle>
               <AlertDescription>
-                For security reasons, password resets and account deletions must be performed 
-                through the backend panel which has admin API privileges. This ensures proper 
-                audit logging and prevents unauthorized access.
+                Ask the player to choose Forgot password on the sign-in page. They should open the newest PULSE email and follow the prompts on their own device. Keep passwords, verification codes and email links private.
               </AlertDescription>
             </Alert>
-
-            <div className="space-y-4">
-              <h3 className="font-semibold">Available Actions via Backend:</h3>
-              <ul className="list-disc list-inside space-y-2 text-sm text-muted-foreground">
-                <li>Reset user passwords securely</li>
-                <li>Delete user accounts completely</li>
-                <li>View user authentication logs</li>
-                <li>Manage user sessions</li>
-              </ul>
-            </div>
-
-            <div className="bg-muted p-4 rounded-lg space-y-3">
-              <p className="text-sm font-medium">
-                How to perform user management:
-              </p>
-              <ol className="list-decimal list-inside space-y-2 text-sm text-muted-foreground">
-                <li>Open the backend access panel</li>
-                <li>Navigate to Authentication → Users</li>
-                <li>Find the user by email address</li>
-                <li>Use the menu to reset password or delete account</li>
+            <div className="space-y-3 text-sm">
+              <h3 className="font-semibold">If the message is missing</h3>
+              <ol className="list-decimal list-inside space-y-2 text-muted-foreground">
+                <li>Check the account address and spam folder. Players who use Google can also choose Continue with Google.</li>
+                <li>Check the email log in <Link to="/admin/system-health" className="font-semibold underline underline-offset-4">System Health</Link> for failed or delayed messages.</li>
+                <li>For an individual account, authorized staff can check authentication activity in Supabase.</li>
               </ol>
             </div>
 

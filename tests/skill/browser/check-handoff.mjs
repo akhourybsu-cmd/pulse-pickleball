@@ -12,7 +12,9 @@ const route = page => page.evaluate(() => localStorage.getItem('skill-preview-ro
 const callback = async (page, type, id) => {
   const url = new URL(await page.evaluate(key => sessionStorage.getItem(key), 'preview-' + type + '-callback'));
   assert.equal(url.origin + url.pathname, origin + '/auth');
-  assert.deepEqual([...url.searchParams], [['redirect', '/skill-assessment?save=' + id]]);
+  const expected = [['redirect', '/skill-assessment?save=' + id]];
+  if (type === 'email') expected.push(['confirm', '1']);
+  assert.deepEqual([...url.searchParams], expected);
   return url.searchParams.get('redirect');
 };
 

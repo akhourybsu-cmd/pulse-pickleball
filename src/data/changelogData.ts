@@ -46,6 +46,23 @@ export interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    version: "2.6.1",
+    date: "2026-12-29",
+    type: "patch",
+    title: "Getting back into your account",
+    categories: [
+      {
+        name: "Sign-in and recovery",
+        icon: Shield,
+        changes: [
+          "Return to your assessment or invitation after Google sign-in. If the browser blocks sign-in, PULSE explains how to continue.",
+          "Request a fresh confirmation email from sign-in or correct the address on a password reset request.",
+          "Open your email on the device you want to use, then confirm in PULSE. A mail preview can’t use up your new link.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.6.0",
     date: "2026-12-28",
     type: "feature",
