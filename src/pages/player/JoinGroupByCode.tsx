@@ -159,7 +159,8 @@ export function CommunityInvitation({ code }: { code: string }) {
           Ask a member for a new invitation link.
         </p>
         <Button asChild variant="outline">
-          <Link to="/player/community">Your communities</Link>
+          {isAuthenticated ? <Link to="/player/community">Your communities</Link>
+            : <Link to="/players#invite">Open another invite</Link>}
         </Button>
       </section>
     );
@@ -228,7 +229,8 @@ export function CommunityInvitation({ code }: { code: string }) {
           )}
           {pending && (
             <Button asChild variant="outline">
-              <Link to="/player/community">Your communities</Link>
+              {isAuthenticated ? <Link to="/player/community">Your communities</Link>
+            : <Link to="/players#invite">Open another invite</Link>}
             </Button>
           )}
         </section>

@@ -1,7 +1,7 @@
 {
   "players": {
-    "title": "PULSE for Players — Track matches, earn your rating, find events",
-    "description": "Track scores and your PULSE rating, join round robins and leagues, and stay connected with your pickleball group.",
+    "title": "PULSE for Players — Join a game and track your pickleball scores",
+    "description": "Open a pickleball invite or join PULSE free. Plan games with friends, play in round robins and leagues, and follow your scores and rating.",
     "path": "/players"
   },
   "faq": {

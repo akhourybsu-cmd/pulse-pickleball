@@ -9,7 +9,7 @@ import {
   joinLeagueInvitation,
   leagueInvitationError,
 } from "@/lib/leagues/invitations";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Loader2,
@@ -158,13 +158,15 @@ export function LeagueInvitation({ code }: { code: string }) {
               <Button onClick={() => void preview.refetch()} className="min-h-11 w-full">
                 Try again
               </Button>
-              <Button
-                variant="outline"
-                onClick={invitationReturn.goBack}
-                className="min-h-11 w-full"
-              >
-                Browse leagues
-              </Button>
+              {auth.isAuthenticated ? (
+                <Button variant="outline" onClick={invitationReturn.goBack} className="min-h-11 w-full">
+                  {invitationReturn.label}
+                </Button>
+              ) : (
+                <Button asChild variant="outline" className="min-h-11 w-full">
+                  <Link to="/players#invite">Open another invite</Link>
+                </Button>
+              )}
             </>
           )}
 

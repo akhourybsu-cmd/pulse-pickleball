@@ -9,6 +9,7 @@ import { PlayerHero } from "@/components/players-landing/PlayerHero";
 import { FinalConversionSection } from "@/components/players-landing/FinalConversionSection";
 import { DemoSignUpCTA } from "@/components/demo/DemoSignUpCTA";
 import { PublicHomepage } from "@/components/homepage/PublicHomepage";
+import { HomepageFooter } from "@/components/homepage/HomepageFooter";
 import { HomepageNav } from "@/components/homepage/HomepageNav";
 import { productScreens } from "@/components/homepage/productScreens";
 import { MARKETING_DESCRIPTION, MARKETING_TITLE, marketingFAQs, marketingLinks, SIGNUP_URL } from "@/components/homepage/marketingContent";
@@ -35,6 +36,20 @@ describe("public homepage", () => {
     for (const action of [<PlayerHero />, <FinalConversionSection />, <DemoSignUpCTA />, <DemoSignUpCTA variant="inline" />]) {
       expect(render(action)).toContain('href="/auth?mode=signup"');
     }
+  });
+  it("lets new players open an invitation and gives returning players actions they can use", () => {
+    vi.stubEnv('VITE_SKILL_ASSESSMENT', 'on');
+    expect(render(<PublicHomepage />)).toContain('href="/players#invite"');
+    expect(render(<HomepageNav playerPage isLoggedIn={false} />)).toContain('href="/auth?mode=signup"');
+    const html = render(<><HomepageNav isLoggedIn playerPage /><PlayerHero isLoggedIn />
+      <FinalConversionSection isLoggedIn /><HomepageFooter isLoggedIn /></>);
+    for (const route of ['/player/dashboard', '/player/play', '/player/matches/new']) {
+      expect(html).toContain('href="' + route + '"');
+    }
+    expect(html).not.toContain('href="/auth');
+    expect(html).not.toContain('href="/#');
+    expect(html).toContain('href="/player/social"');
+    expect(html).toContain('href="/player/leagues"');
   });
   it("opens account creation in signup mode, not the default sign-in form", () => {
     const html = render(<PublicHomepage />);

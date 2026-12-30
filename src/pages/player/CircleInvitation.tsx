@@ -118,6 +118,9 @@ function Invitation({ token, userId }: { token: string; userId?: string }) {
             : <p role="status">Checking your invitation…</p>}
         {(full || (error && !state)) && <Button variant="outline" className="min-h-11 w-full rounded-full"
           onClick={() => { setState(null); setAttempt(value => value + 1); }}>Try again</Button>}
+        {!userId && unavailable && <Button asChild variant="outline" className="min-h-11 w-full rounded-full">
+          <Link to="/players#invite">Open another invite</Link>
+        </Button>}
         {userId && <Button onClick={back.goBack} variant="ghost" className="min-h-11 w-full rounded-full" disabled={joining}>
           {unavailable || full ? "Go back" : "Not now"}
         </Button>}

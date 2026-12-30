@@ -5,9 +5,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { RoundRobinButton as Button } from "@/components/round-robin/RoundRobinButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { supabase } from "@/integrations/supabase/client";
-import { withAuthDeadline } from "@/lib/authDeadline";
-import { parseRoundRobinInvite, roundRobinPath } from "@/lib/roundRobin/sharing";
+import { resolveInviteCode } from "@/lib/roundRobin/resolveInviteCode";
+import { parseRoundRobinInvite } from "@/lib/roundRobin/sharing";
 
 interface Props {
   open: boolean;
@@ -42,19 +41,16 @@ export function JoinByInviteCodeDialog({ open, onOpenChange, initialCode = "", a
     const current = ++request.current;
     setLoading(true); setError(null);
     try {
-      const normalized = parsed.code;
-      const { data, error: rpcError } = await withAuthDeadline(signal => supabase.rpc("preview_round_robin_by_code", { p_code: normalized }).abortSignal(signal));
+      const path = await resolveInviteCode(parsed.code);
       if (current !== request.current) return;
-      if (rpcError) throw rpcError;
-      const event = data?.[0];
-      if (!event) throw new Error("Invalid invite code");
-      onOpenChange(false);
-      navigate(roundRobinPath(event.event_id, normalized));
-    } catch (failure) {
-      if (current === request.current) {
-        const message = (failure as { message?: string })?.message;
-        setError(message?.includes("Invalid invite code") ? "That code could not be found. Check it or ask the host for a new invitation." : "The event could not load. Please try again.");
+      if (!path) {
+        setError("That code could not be found. Check it or ask the host for a new invitation.");
+        return;
       }
+      onOpenChange(false);
+      navigate(path);
+    } catch {
+      if (current === request.current) setError("The event could not load. Please try again.");
     } finally { if (current === request.current) { pending.current = false; setLoading(false); } }
   };
   useEffect(() => {

@@ -16,19 +16,19 @@ import { MARKETING_DESCRIPTION, MARKETING_TITLE, marketingLinks } from "./market
 
 /** Public presentation only. Index retains session and deep-link redirects. */
 export const PublicHomepage = () => {
-  const { hash } = useLocation();
+  const { hash, key } = useLocation();
   useEffect(() => {
     // Cross-page anchors can arrive before Index's session check finishes.
     // Scroll when the section exists, without moving keyboard focus.
     if (marketingLinks.some(link => link.href === `/${hash}`)) {
       document.getElementById(hash.slice(1))?.scrollIntoView();
     }
-  }, [hash]);
+  }, [hash, key]);
 
   return <div className="mkt-page">
     <PageSEO title={MARKETING_TITLE} description={MARKETING_DESCRIPTION} path="/" />
     <a className="mkt-skip-link" href="#main-content">Skip to content</a>
-    <HomepageNav isLoggedIn={false} userMode="player" />
+    <HomepageNav isLoggedIn={false} />
     <main id="main-content" tabIndex={-1}>
       <HeroSection />
       <div className="mkt-container mt-3"><MeasurementChoice /></div>

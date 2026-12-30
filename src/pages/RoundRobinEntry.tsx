@@ -32,7 +32,7 @@ export default function RoundRobinEntry() {
   const accessEnded = accessKey && lastLive === accessKey && entry.auth.isAuthenticated &&
     entry.isSuccess && !entry.data?.can_open && entry.data?.registration_status !== "waitlisted";
   return <div className="rr-event-page">
-    <RoundRobinTopBar backHref={entry.auth.isAuthenticated ? "/player/round-robins" : "/play"} />
+    <RoundRobinTopBar backHref={entry.auth.isAuthenticated ? "/player/round-robins" : "/players#invite"} />
     <main className="mx-auto max-w-2xl px-4 pb-12 pt-3">
       {accessEnded ? (
         <section className="mx-auto max-w-sm space-y-4 py-10 text-center">
