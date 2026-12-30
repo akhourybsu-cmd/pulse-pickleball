@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, ChevronRight, Camera, MapPin, Swords, X, Sparkles } from "lucide-react";
+import { Check, ChevronRight, UserRoundCheck, Camera, MapPin, Swords, X, Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
  * `tutorial_completed` on purpose — a skipper still gets oriented here.
  */
 interface GettingStartedProfile {
+  name_locked?: boolean;
   avatar_url?: string | null;
   town?: string | null;
   state?: string | null;
@@ -41,6 +42,9 @@ export function GettingStartedCard({
     const hasLocation = !!(profile?.town || profile?.state);
     const hasMatch = (profile?.total_matches ?? 0) > 0;
     return [
+      ...(profile?.name_locked === false ? [
+        { key: "name", label: "Confirm your league name", desc: "Check the spelling before you lock it in", to: "/onboarding/profile", icon: UserRoundCheck, done: false },
+      ] : []),
       { key: "photo", label: "Add a profile photo", desc: "So partners recognize you", to: "/player/profile/edit", icon: Camera, done: hasPhoto },
       { key: "location", label: "Set your location", desc: "Find play and players near you", to: "/player/profile/edit?focus=location", icon: MapPin, done: hasLocation },
       { key: "match", label: "Record your first match", desc: "Start building your match-based PULSE rating", to: "/player/matches/new", icon: Swords, done: hasMatch },
@@ -64,7 +68,7 @@ export function GettingStartedCard({
         type="button"
         onClick={dismiss}
         aria-label="Dismiss getting started"
-        className="absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
+        className="absolute right-1 top-1 flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
       >
         <X className="h-4 w-4" />
       </button>

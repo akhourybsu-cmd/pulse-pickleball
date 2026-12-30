@@ -12,6 +12,7 @@ import { InstallAppButton } from "@/components/InstallAppButton";
 import { Button } from "@/components/ui/button";
 import {
   Activity,
+  Compass,
   User as UserIcon,
   UserRoundCheck,
   Ban,
@@ -131,6 +132,12 @@ const ACCOUNT_LINKS: HubLink[] = [
     icon: Pencil,
     label: "Edit profile",
     description: "Name, avatar, location",
+  },
+  {
+    to: "/onboarding/profile",
+    icon: Compass,
+    label: "PULSE quick start",
+    description: "Review your profile, rating and ways to play",
   },
   {
     to: "/player/profile/notifications",
@@ -294,6 +301,7 @@ export default function PlayerProfile() {
           <Link
             key={link.to}
             to={link.to}
+            state={link.to === "/onboarding/profile" ? { fromProfile: true } : undefined}
             className={cn(
               "group flex min-h-[68px] min-w-0 w-full items-center gap-3.5 px-3.5 py-3 text-left transition-[transform,background-color] hover:bg-primary/10 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary motion-reduce:transform-none",
               link.to === "/delete-account" && "hover:bg-destructive/5"

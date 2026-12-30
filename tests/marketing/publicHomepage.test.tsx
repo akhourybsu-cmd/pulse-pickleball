@@ -48,7 +48,7 @@ describe("public homepage", () => {
     }
     expect(html).not.toContain('href="/auth');
     expect(html).not.toContain('href="/#');
-    expect(html).toContain('href="/player/social"');
+    expect(html).toContain('href="/player/friends"');
     expect(html).toContain('href="/player/leagues"');
   });
   it("opens account creation in signup mode, not the default sign-in form", () => {

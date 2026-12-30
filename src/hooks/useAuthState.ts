@@ -28,6 +28,7 @@ export type AuthProfile = Pick<
   | 'last_name'
   | 'name_locked'
   | 'avatar_url'
+  | 'initial_self_rating'
   | 'current_rating'
   | 'week_start_rating'
   | 'total_matches'
@@ -40,7 +41,7 @@ export type AuthProfile = Pick<
   | 'town'
 >;
 
-const AUTH_PROFILE_COLUMNS = [
+export const AUTH_PROFILE_COLUMNS = [
   'id',
   'player_state',
   'tutorial_completed',
@@ -50,6 +51,7 @@ const AUTH_PROFILE_COLUMNS = [
   'last_name',
   'name_locked',
   'avatar_url',
+  'initial_self_rating',
   'current_rating',
   'week_start_rating',
   'total_matches',
@@ -71,7 +73,11 @@ interface AuthState {
   isActive: boolean;
 }
 
-type AuthStateValue = AuthState & { refresh: () => Promise<void>; sessionError: string | null };
+type AuthStateValue = AuthState & {
+  refresh: () => Promise<void>;
+  sessionError: string | null;
+  acceptSavedProfile: (row: AuthProfile) => boolean;
+};
 
 const AuthStateContext = createContext<AuthStateValue | null>(null);
 
@@ -168,6 +174,23 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
   }, []);
   const mountedRef = useRef(false);
   const requestIdRef = useRef(0);
+  const profileRevision = useRef(0);
+
+  // Only a confirmed update of the signed-in player's own row may replace
+  // the snapshot. An earlier background read must not undo a later save.
+  const acceptSavedProfile = useCallback((profile: AuthProfile) => {
+    const current = stateRef.current;
+    if (!mountedRef.current || !canPreserveAuthView(current, profile.id)) return false;
+    profileRevision.current++;
+    writeCachedProfile(profile.id, profile);
+    setState({
+      ...current,
+      profile,
+      isOnboarding: profile.player_state === 'onboarding' || !profile.tutorial_completed,
+      isActive: profile.player_state === 'active',
+    });
+    return true;
+  }, [setState]);
 
   const loadSession = useCallback(async (session: Session | null, refreshProfile: boolean) => {
     const requestId = ++requestIdRef.current;
@@ -237,15 +260,29 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
       // The profile request itself is authenticated and RLS-protected, so an
       // additional network getUser() validation adds latency without adding a
       // security boundary. Server policies remain authoritative.
-      const { data: profile, error } = await withAuthDeadline(signal => supabase
+      const version = profileRevision.current;
+      const stale = () => !mountedRef.current || requestId !== requestIdRef.current || version !== profileRevision.current;
+      const readProfile = () => withAuthDeadline(signal => supabase
         .from('profiles')
         .select(AUTH_PROFILE_COLUMNS)
         .eq('id', user.id)
         .abortSignal(signal).single());
 
-      if (error) throw error;
-      if (!mountedRef.current || requestId !== requestIdRef.current) return;
-      const authProfile = profile as unknown as AuthProfile;
+      let result = await readProfile();
+      if (stale()) return;
+      // The primary-key lookup can only return zero or one row. Never try
+      // to create a profile after an unrelated network or permission failure.
+      if (result.error?.code === 'PGRST116' && !cachedProfile) {
+        const repair = await withAuthDeadline(signal =>
+          supabase.rpc('ensure_my_player_profile').abortSignal(signal));
+        if (repair.error) throw repair.error;
+        if (stale()) return;
+        result = await readProfile();
+      }
+      if (stale()) return;
+      if (result.error) throw result.error;
+      const authProfile = result.data as unknown as AuthProfile;
+      if (authProfile?.id !== user.id) throw new Error('Player profile unavailable');
       writeCachedProfile(user.id, authProfile);
 
       setState({
@@ -340,7 +377,7 @@ export function AuthStateProvider({ children }: { children: ReactNode }) {
 
   return createElement(
     AuthStateContext.Provider,
-    { value: { ...state, refresh, sessionError } },
+    { value: { ...state, refresh, sessionError, acceptSavedProfile } },
     children,
   );
 }
