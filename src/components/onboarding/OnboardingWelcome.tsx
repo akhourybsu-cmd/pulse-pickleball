@@ -1,86 +1,56 @@
-import { motion } from "framer-motion";
-import { Button } from "@/components/ui/button";
-import { OnboardingChecklist } from "./OnboardingProgress";
+import { ArrowRight, Ticket } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CourtArtwork } from '@/components/layout/CourtArtwork';
+import { resumeStep, steps, usePlayerSetup } from './usePlayerSetup';
+import { SetupError } from './OnboardingLayout';
 
-interface OnboardingWelcomeProps {
-  isOpen: boolean;
-  onStart: () => void;
-  onSkip: () => void;
-  hasCompletedProfile?: boolean;
-}
-
-export const OnboardingWelcome = ({
-  isOpen,
-  onStart,
-  onSkip,
-  hasCompletedProfile = false,
-}: OnboardingWelcomeProps) => {
-  if (!isOpen) return null;
-
-  // Mirrors the 3-step flow. No accidental dismiss — the player chooses Start
-  // or Skip, so the moment is deliberate.
-  const checklistItems = [
-    { label: "Set up your profile", completed: hasCompletedProfile, current: !hasCompletedProfile },
-    { label: "Learn how PULSE works", completed: false, current: hasCompletedProfile },
-    { label: "Start playing", completed: false },
-  ];
-
+export function OnboardingWelcome() {
+  const { profile, busy, error, finish } = usePlayerSetup();
+  if (!profile) return null;
+  const resume = resumeStep(profile.id);
+  const name = profile.first_name?.trim() || profile.display_name?.trim();
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm"
-    >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        transition={{ duration: 0.3, ease: "easeOut" }}
-        className="relative w-full max-w-md bg-card border border-border rounded-2xl shadow-2xl overflow-hidden"
-      >
-        {/* Header */}
-        <div className="pt-10 pb-6 px-6 text-center">
-          <motion.div
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
-            className="text-5xl mb-4"
-          >
-            🏓
-          </motion.div>
-          <h2 className="text-2xl font-bold text-foreground mb-2">
-            Welcome to Pulse!
-          </h2>
-          <p className="text-muted-foreground text-sm">
-            Your pickleball journey starts here.
+    <section className="play-controls player-page !pb-0" aria-label="Welcome to PULSE">
+      <div className="relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#112135] to-[#164463] p-5 text-white [--inset:0px] sm:p-7 lg:p-9 max-sm:[&_.player-court]:w-44 lg:[&_.player-court]:w-[52%]">
+        <CourtArtwork />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#122439] via-[#122439]/[0.75] to-transparent md:via-[#122439]/30" />
+        <div className="max-w-lg">
+          <p className="text-xs font-bold uppercase tracking-[.12em] text-[#ffd36a]">
+            Quick start · {resume ? resume.label : '3 steps'}
           </p>
+          <h1 className="mt-3 break-words text-3xl font-extrabold tracking-tight md:text-4xl">
+            {name ? 'Welcome, ' + name + '!' : 'Welcome to PULSE'}
+          </h1>
+          <p className="mt-2 max-w-sm text-sm leading-relaxed text-white/85 sm:text-base">
+            Check your player profile, learn how ratings work and choose your first game.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link
+              to={resume?.to ?? steps[0].to}
+              className="play-action flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl px-5 sm:w-auto"
+            >
+              {resume ? 'Continue setup' : 'Review my profile'}
+              <ArrowRight aria-hidden size={18} />
+            </Link>
+            <Link
+              to="/players#invite"
+              className="flex min-h-11 items-center gap-1.5 text-sm font-semibold hover:underline"
+            >
+              <Ticket size={17} aria-hidden />
+              Use an invite
+            </Link>
+            <button
+              type="button"
+              className="min-h-11 text-sm font-medium text-white/85 hover:underline"
+              disabled={busy}
+              onClick={() => void finish('')}
+            >
+              {busy ? 'Saving…' : 'Skip setup'}
+            </button>
+          </div>
+          <SetupError message={error} />
         </div>
-
-        {/* Checklist */}
-        <div className="px-6 pb-6">
-          <OnboardingChecklist items={checklistItems} />
-        </div>
-
-        {/* Actions */}
-        <div className="px-6 pb-8 space-y-3">
-          <Button 
-            onClick={onStart} 
-            className="w-full h-12 text-base font-semibold"
-          >
-            Let's Go!
-          </Button>
-          <button
-            onClick={onSkip}
-            className="w-full text-sm text-muted-foreground hover:text-foreground transition-colors py-2"
-          >
-            Skip for now
-          </button>
-        </div>
-
-        {/* Decorative gradient */}
-        <div className="absolute inset-x-0 bottom-0 h-1 bg-gradient-to-r from-primary via-secondary to-primary" />
-      </motion.div>
-    </motion.div>
+      </div>
+    </section>
   );
-};
+}

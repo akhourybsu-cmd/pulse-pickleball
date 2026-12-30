@@ -20,7 +20,8 @@ async function fixture(width, dark, options = {}) {
   });
   page.setDefaultTimeout(15_000);
   page.on('pageerror', e => errors.push(e.message));
-  const calls = { resends: [], email: [], oauth: [], exchanges: 0, updates: 0, logout: 0 };
+  await page.routeWebSocket('**/*', socket=>socket.close());
+  const calls = { uploads: [], writes: [], resends: [], email: [], oauth: [], exchanges: 0, updates: 0, logout: 0 };
   if (dark) await page.addInitScript(() => localStorage.setItem('theme', 'dark'));
   if (options.blocked) await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Blocked', 'SecurityError'); } });
@@ -76,6 +77,34 @@ async function fixture(width, dark, options = {}) {
       return reply({ method: options.mfa ? 'authenticator' : 'none', verified: !options.mfa,
         userId: user.id, sessionId: options.changed ? 'new-session' : 'first-session' });
     }
+    if (path.startsWith('/storage/v1/object/avatars/') && req.method()==='POST') {
+      calls.uploads.push(path);
+      assert.ok(path.startsWith('/storage/v1/object/avatars/'+user.id+'/'));
+      return reply({Key:path.slice('/storage/v1/object/'.length)});
+    }
+    if (path === '/rest/v1/profiles' && options.profile) {
+      if (req.method() === 'PATCH') {
+        const patch = req.postDataJSON();
+        calls.writes.push(patch);
+        assert.equal(url.searchParams.get('id'), 'eq.'+user.id);
+        if (options.failSave) {
+          options.failSave = false;
+          return reply({code:'42501',message:'Fixture write failed'},403);
+        }
+        if (patch.name_locked) assert.equal(url.searchParams.get('name_locked'),'eq.false');
+        if (patch.initial_self_rating) {
+          assert.equal(url.searchParams.get('initial_self_rating'),'is.null');
+          assert.equal(url.searchParams.get('total_matches'),'eq.0');
+          assert.equal(url.searchParams.get('tutorial_completed'),'eq.false');
+          if (options.interveningMatch) {
+            Object.assign(options.profile,{total_matches:1,current_rating:3.24});
+            return reply([]);
+          }
+        }
+        Object.assign(options.profile,patch);
+      }
+      return reply(req.headers().accept?.includes('object') ? options.profile : [options.profile]);
+    }
     if (path === '/rest/v1/profiles') return reply({ id: user.id, player_state: 'active', tutorial_completed: true, display_name: 'Player' });
     return reply([]);
   });
@@ -96,7 +125,194 @@ async function enterPassword(page) {
   await button(page, 'Update password').click();
 }
 
+function newProfile(provider) {
+  return {
+    id: user.id, player_state: 'onboarding', tutorial_completed: false, initial_self_rating: null,
+    full_name: 'Test Player', first_name: provider ? null : 'Test', last_name: provider ? null : 'Player',
+    display_name: null, town: null, state: provider ? null : 'MA', name_locked: !provider, avatar_url: null,
+    current_rating: 3, week_start_rating: 3, total_matches: 0, wins: 0, losses: 0,
+    total_points_for: 0, total_points_against: 0, avg_opponent_rating: 0,
+  };
+}
+
+async function firstVisit(width, dark) {
+  const provider = width === 390;
+  const options = { profile: newProfile(provider), failSave: width === 320 };
+  const { page, calls } = await fixture(width, dark, options);
+  const link = name => page.getByRole('link', { name, exact: true });
+  const heading = name => page.getByRole('heading', { name, exact: true });
+  if (provider) {
+    await page.goto(base + '/auth?mode=signup');
+    await button(page, 'Continue with Google').click();
+    await button(page, 'Agree and continue').click();
+  } else {
+    await page.goto(base + '/auth/confirm#type=signup&token_hash=example');
+    await button(page, 'Confirm email').click();
+  }
+  await link('Review my profile').waitFor();
+  assert.equal(page.url(), base + '/player/dashboard');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  assert.equal(await link('Use an invite').getAttribute('href'), '/players#invite');
+  await layout(page, 'welcome');
+  await link('Review my profile').click();
+  await heading('Your player profile').waitFor();
+  const display = page.getByLabel('Display name', { exact:true });
+  assert.equal(await display.inputValue(), 'Test Player');
+  const state = page.getByRole('combobox', {name:/US state/});
+  await layout(page, 'profile');
+  if (provider) {
+    assert.equal(await state.inputValue(), '');
+    await page.getByLabel('First name', { exact: true }).fill('  First  ');
+    await page.getByLabel('Last name', { exact: true }).fill(' Last ');
+    await state.selectOption('RI');
+    await button(page, 'Save and continue').click();
+    assert.deepEqual(calls.writes, []);
+    const confirmation = page.getByRole('checkbox', {name:/confirm my first/});
+    await confirmation.check();
+    await page.getByLabel('Last name', {exact: true}).fill(' Guest ');
+    assert.equal(await confirmation.isChecked(), false);
+    await confirmation.check();
+  } else {
+    assert.equal(await state.inputValue(), 'MA');
+    assert.equal(await page.getByLabel('First name', { exact:true }).count(), 0);
+  }
+  await display.fill('  Rally  ');
+  await page.getByLabel(/Town \(optional\)/).fill('  Court  ');
+  const save = button(page, 'Save and continue');
+  if (width===320) {
+    await button(page,'Exit setup').click();
+    await button(page,'Keep editing').press('Enter');
+    assert.equal(await display.inputValue(),'  Rally  ');
+  }
+  if (width===1366) {
+    const photo = page.locator('input[type=file]');
+    const choose = async size => {
+      const data = await page.evaluate(size=>{
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = size;
+        return canvas.toDataURL().split(',')[1];
+      },size);
+      await photo.setInputFiles({ name:'local.png', mimeType:'image/png', buffer:Buffer.from(data,'base64') });
+    };
+    await choose(120);
+    await page.getByText(/For a crisp result/).waitFor();
+    await choose(360);
+    await button(page,'Fill frame').click();
+    await button(page,'Fit photo').waitFor();
+    assert.equal(calls.uploads.length,0);
+    options.failSave=true;
+  }
+  if (options.failSave) {
+    await save.click();
+    await page.getByText(/Could not confirm your save/).waitFor();
+    assert.equal(await display.inputValue(), '  Rally  ');
+    assert.equal(options.profile.display_name, null);
+  }
+  await save.click();
+  await heading('Your PULSE rating').waitFor();
+  const saved = {display_name:'Rally', town:'Court'};
+  if (width===1366) {
+    assert.equal(calls.uploads.length,1);
+    saved.avatar_url=options.profile.avatar_url;
+    assert.ok(saved.avatar_url.includes('/object/public/avatars/'+user.id+'/'));
+  }
+  if (provider) Object.assign(saved, {first_name:'First',last_name:'Guest',full_name:'First Guest',name_locked:true,state:'RI'});
+  assert.deepEqual(calls.writes.at(-1), saved);
+  await layout(page, 'rating');
+  if (width===320) {
+    await button(page,'Exit setup').click();
+    await link('Continue setup').waitFor();
+    await page.reload();
+    await link('Continue setup').click();
+    await heading('Your PULSE rating').waitFor();
+    await button(page,'Back').click();
+    assert.equal(await display.inputValue(),'Rally');
+    const count = calls.writes.length;
+    await save.click();
+    await heading('Your PULSE rating').waitFor();
+    assert.equal(calls.writes.length,count);
+  }
+  if (provider) {
+    await page.getByRole('button',{name:/3\.5 I mix/}).click();
+    await button(page,'Use 3.50 and continue').click();
+    await heading('Ready to play?').waitFor();
+    assert.deepEqual(calls.writes.at(-1), {initial_self_rating:3.5, current_rating:3.5, week_start_rating:3.5});
+  } else if (width===1366) {
+    options.interveningMatch = true;
+    await page.getByRole('button',{name:/3\.5 I mix/}).click();
+    await button(page,'Use 3.50 and continue').click();
+    await page.getByText(/Your profile changed/).waitFor();
+    await page.getByText('3.24', {exact:true}).waitFor();
+    assert.equal(options.profile.initial_self_rating,null);
+    await button(page,'Continue').click();
+  } else {
+    await button(page,'Keep 3.00 and continue').click();
+    assert.equal(options.profile.initial_self_rating, null);
+  }
+  await heading('Ready to play?').waitFor();
+  await layout(page, 'play');
+  const finish = provider ? page.getByRole('button',{name:/Use an invite/}) : button(page,'Go to dashboard');
+  if (width===320) {
+    options.failSave = true;
+    await finish.click();
+    await page.getByText(/Could not confirm your save/).waitFor();
+    assert.equal(options.profile.tutorial_completed,false);
+  }
+  const beforeFinish = calls.writes.length;
+  await finish.evaluate(el=>{el.click(); el.click();});
+  await page.waitForURL(base + (provider?'/players#invite':'/player/dashboard'));
+  assert.deepEqual(calls.writes.slice(beforeFinish),[{tutorial_completed:true}]);
+  if (provider) await page.locator('#player-invite').waitFor();
+  else {
+    await page.getByRole('region',{name:'Player overview'}).waitFor();
+    // The desktop case added a photo and recorded a match in another tab.
+    // All checklist items are complete, so the checklist should disappear.
+    assert.equal(await page.getByText('Get started',{exact:true}).count(),width===1366 ? 0 : 1);
+    assert.equal(await link('Continue setup').count(),0);
+  }
+  assert.equal(await page.evaluate(id=>localStorage.getItem('pulse:quick-start:'+id),user.id),null);
+  await page.goto(base + '/player/profile');
+  await page.getByText('PULSE quick start',{exact:true}).click();
+  if (width===320) {
+    await button(page,'Continue without changes').click();
+    await button(page,'Exit setup').click();
+    await page.waitForURL(base+'/player/profile');
+    await page.getByText('PULSE quick start',{exact:true}).click();
+  }
+  await save.click();
+  await heading('Your PULSE rating').waitFor();
+  assert.equal(await page.getByRole('button',{name:/3\.5 I mix/}).count(),0);
+  await button(page,'Continue').click();
+  await page.getByRole('button',{name:/Find players/}).click();
+  await page.waitForURL(base+'/player/friends');
+  assert.equal(calls.writes.length, beforeFinish+1);
+  await page.close();
+  console.log('Account, quick start and safe replay passed', width);
+}
+
+async function skipSetup() {
+  const options = { profile:newProfile(true),failSave:true };
+  const {page,calls} = await fixture(375, false, options);
+  await page.goto(base+'/auth');
+  await page.locator('#email').fill(user.email);
+  await page.locator('#password').fill('local-fixture');
+  await button(page,'Sign In').click();
+  await button(page,'Skip setup').click();
+  await page.getByText(/Could not confirm your save/).waitFor();
+  assert.equal(options.profile.tutorial_completed,false);
+  await button(page,'Skip setup').click();
+  await page.getByText('Confirm your league name').waitFor();
+  await page.reload();
+  await page.getByText('Confirm your league name').waitFor();
+  assert.equal(await button(page,'Skip setup').count(),0);
+  assert.deepEqual(calls.writes,[{tutorial_completed:true},{tutorial_completed:true}]);
+  await page.close();
+  console.log('Failed skip, retry and reloading Home passed');
+}
+
 try {
+  for (const [width, dark] of [[320, false], [390, true], [1366, false]]) await firstVisit(width,dark);
+  await skipSetup();
   for (const [width, dark] of [[320, false], [390, true], [1366, false]]) {
     const options = { retryLogout: width === 390 };
     const { page, calls } = await fixture(width, dark, options);

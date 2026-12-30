@@ -9389,6 +9389,7 @@ export type Database = {
         Returns: Json[]
       }
       edit_group_message: { Args: { p_message_id: string; p_content: string }; Returns: undefined }
+      ensure_my_player_profile: { Args: Record<PropertyKey, never>; Returns: undefined }
       pulse_mfa_status: { Args: Record<PropertyKey, never>; Returns: Json }
       pulse_has_required_mfa: { Args: Record<PropertyKey, never>; Returns: boolean }
       pulse_issue_mfa_email: { Args: { p_user_id: string; p_session_id: string; p_challenge_id: string; p_code_hash: string; p_purpose: string }; Returns: Json }

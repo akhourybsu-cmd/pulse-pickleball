@@ -55,6 +55,22 @@ import { isNativeApp } from "@/lib/platform";
 // string[], so we cast to the tuple shape Zod expects without changing values.
 const US_STATE_NAMES_TUPLE = US_STATE_NAMES as unknown as readonly [string, ...string[]];
 
+function signupProblem(error: unknown) {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : null;
+  switch (code) {
+    case 'weak_password':
+      return 'Choose a stronger password that you don’t use elsewhere. Enter it in both password fields.';
+    case 'email_address_invalid':
+    case 'email_address_not_authorized':
+      return 'We couldn’t send to that address. Check both email fields or use another address.';
+    case 'over_email_send_rate_limit':
+    case 'over_request_rate_limit':
+      return 'Too many attempts. Check your inbox for a confirmation link and wait a few minutes before trying again.';
+    default:
+      return 'We couldn’t confirm signup. Check your inbox for a link, or try again. If you already have an account, sign in below.';
+  }
+}
+
 const authSchema = z.object({
   email: z.string().trim().email("Invalid email address").max(255, "Email too long"),
   password: z.string().min(6, "Password must be at least 6 characters").max(72, "Password too long"),
@@ -115,6 +131,9 @@ const Auth = () => {
 
   const [isLogin, setIsLogin] = useState(() => awaitingConfirmation || searchParams.get('mode') !== 'signup');
   const [isForgotPassword, setIsForgotPassword] = useState(() => searchParams.get('mode') === 'recovery');
+  const [signupError, setSignupError] = useState('');
+  const signupNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (signupError) signupNotice.current?.focus(); }, [signupError]);
   const [providerError, setProviderError] = useState('');
   const leaving = useRef(false);
   const signup = !isLogin && !isForgotPassword && !awaitingConfirmation;
@@ -147,6 +166,7 @@ const Auth = () => {
 
   function changeMode(login: boolean, inbox?: 'inbox' | 'unconfirmed') {
     setIsLogin(login);
+    setSignupError('');
     setChecked({ state: false, email: false, password: false });
     setIsForgotPassword(false);
     setProviderError('');
@@ -215,6 +235,7 @@ const Auth = () => {
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading || authFlowActive.current) return;
+    setSignupError('');
     if (!isLogin) setChecked({ state: true, email: true, password: true });
     const invalid = (field: string, message: string) => {
       document.getElementById(field)?.focus();
@@ -314,8 +335,12 @@ const Auth = () => {
         }
       }
     } catch (error) {
-      if (!isLogin) void reportFailure('signup');
-      toast.error(error instanceof Error ? error.message : "Authentication failed");
+      if (!isLogin) {
+        void reportFailure('signup');
+        setSignupError(signupProblem(error));
+      } else {
+        toast.error(error instanceof Error ? error.message : "Authentication failed");
+      }
     } finally {
       setLoading(false);
       // Keep ownership through MFA. Success/cancel explicitly releases it.
@@ -493,6 +518,8 @@ const Auth = () => {
                   <Label htmlFor="email">Email</Label>
                   <Input
                     id="email"
+                    autoCapitalize="none"
+                    maxLength={255}
                     autoComplete={isLogin ? "username" : "email"}
                     type="email"
                     value={email}
@@ -584,11 +611,13 @@ const Auth = () => {
               <form onSubmit={handleAuth} className={signup ? "grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 sm:gap-y-3 [&_input:not([type=checkbox])]:h-11" : "space-y-4"}>
                 {!isLogin && (
                   <>
-                    <div className="grid min-w-0 grid-cols-2 gap-3">
+                    <div className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-1">
                       <div className="space-y-1">
                         <Label htmlFor="firstName">First Name *</Label>
                         <Input
                           id="firstName"
+                          aria-describedby="league-name-hint"
+                          maxLength={50}
                           autoComplete="given-name"
                           type="text"
                           value={firstName}
@@ -602,6 +631,8 @@ const Auth = () => {
                         <Label htmlFor="lastName">Last Name *</Label>
                         <Input
                           id="lastName"
+                          aria-describedby="league-name-hint"
+                          maxLength={50}
                           autoComplete="family-name"
                           type="text"
                           value={lastName}
@@ -611,8 +642,10 @@ const Auth = () => {
                           disabled={loading}
                         />
                       </div>
+                      <p id="league-name-hint" className="col-span-2 text-xs leading-relaxed text-muted-foreground">
+                        First and last names lock at signup for leagues. You can edit your display name later.
+                      </p>
                     </div>
-
                     <div className="space-y-1">
                       <Label htmlFor="state">US State *</Label>
                       <Select
@@ -621,7 +654,7 @@ const Auth = () => {
                         disabled={loading}
                       >
                         <SelectTrigger id="state" className="h-11" aria-required="true" aria-invalid={checked.state && !selectedState}
-                          aria-describedby={checked.state && !selectedState ? 'state-error' : undefined}>
+                          aria-describedby={checked.state && !selectedState ? 'state-hint state-error' : 'state-hint'}>
                           <SelectValue placeholder="Select your state" />
                         </SelectTrigger>
                         <SelectContent>
@@ -632,6 +665,7 @@ const Auth = () => {
                           ))}
                         </SelectContent>
                       </Select>
+                      <p id="state-hint" className="text-xs text-muted-foreground">Other players can see your state on your profile.</p>
                       {checked.state && !selectedState && (
                         <p id="state-error" className="text-xs font-medium text-red-800 dark:text-red-300">Please select your state</p>
                       )}
@@ -643,6 +677,8 @@ const Auth = () => {
                   <Label htmlFor="email">Email</Label>
                   <Input
                     id="email"
+                    autoCapitalize="none"
+                    maxLength={255}
                     autoComplete={isLogin ? "username" : "email"}
                     type="email"
                     value={email}
@@ -663,6 +699,8 @@ const Auth = () => {
                     <Label htmlFor="confirmEmail">Confirm Email</Label>
                     <Input
                       id="confirmEmail"
+                      autoCapitalize="none"
+                      maxLength={255}
                       onBlur={() => setChecked(previous => ({ ...previous, email: true }))}
                       aria-invalid={emailMismatch}
                       aria-describedby={emailMismatch ? "confirmEmail-error" : undefined}
@@ -788,6 +826,11 @@ const Auth = () => {
                 )}
 
                 {!isLogin && <div className="sm:col-span-2 [&>div]:max-w-none"><MeasurementChoice /></div>}
+                {signup && signupError && (
+                  <p role="alert" tabIndex={-1} ref={signupNotice} className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-900 dark:bg-red-950 dark:text-red-100 sm:col-span-2">
+                    {signupError}
+                  </p>
+                )}
                 <Button type="submit" className="min-h-12 w-full rounded-full sm:col-span-2" disabled={loading}>
                   {loading ? "Please wait..." : assessmentReturn ? isLogin ? "Sign in & save analysis" : "Create free account" : isLogin ? "Sign In" : "Sign Up"}
                 </Button>

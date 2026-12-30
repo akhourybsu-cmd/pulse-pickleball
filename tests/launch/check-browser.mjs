@@ -47,8 +47,16 @@ async function checkPlayerSignup() {
   const { page, calls } = await fixture(null, 375);
   await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { value: 'Instagram 300.0' }));
   const callbacks = [];
+  const submissions = [];
   await page.route('**/auth/v1/signup*', route => {
-    if (route.request().method() === 'POST') callbacks.push(new URL(route.request().url()).searchParams.get('redirect_to'));
+    if (route.request().method() === 'POST') {
+      if (!submissions.length) {
+        submissions.push(route.request().postDataJSON().data);
+        return route.fulfill({ status: 422, json: { error_code: 'weak_password', message: 'Fixture rejection' } });
+      }
+      callbacks.push(new URL(route.request().url()).searchParams.get('redirect_to'));
+      submissions.push(route.request().postDataJSON().data);
+    }
     return route.fulfill({ json: { id: '12345678-1000-4000-8000-123456789012', email: 'local@example.test' } });
   });
   await page.goto(base + '/players?utm_source=instagram&utm_campaign=signup');
@@ -72,12 +80,14 @@ async function checkPlayerSignup() {
   await page.keyboard.press('Escape');
   await page.locator('.mkt-hero').getByRole('link', { name: 'Create your free account' }).click();
   await page.locator('#firstName').waitFor();
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375);
+  if (process.env.ACCOUNT_SCREENSHOTS) await page.screenshot({ path:process.env.ACCOUNT_SCREENSHOTS+'/signup-375.png',fullPage:true });
   assert.equal(calls.length, 0);
   await page.getByRole('button', { name: 'Continue with Google' }).click();
   await page.getByText(/Google may block sign-in/).waitFor();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await page.locator('#firstName').fill('Test');
-  await page.locator('#lastName').fill('Player');
+  await page.locator('#firstName').fill('  Test  ');
+  await page.locator('#lastName').fill(' Player ');
   await page.locator('#email').fill('local@example.test');
   await page.locator('#confirmEmail').fill('different@example.test');
   await page.locator('#password').fill('local-fixture');
@@ -105,8 +115,17 @@ async function checkPlayerSignup() {
   await page.locator('#tosAccepted').check();
   await page.getByRole('checkbox', { name: /Optional/ }).check();
   await signup.click();
+  await page.getByText(/Choose a stronger password/).waitFor();
+  assert.equal(await page.locator('#email').inputValue(), 'local@example.test');
+  assert.equal(await page.locator('#tosAccepted').isChecked(), true);
+  assert.equal(await page.locator('#lastName').inputValue(), ' Player ');
+  await page.locator('#password').fill('another-local-fixture-2');
+  await page.locator('#confirmPassword').fill('another-local-fixture-2');
+  await signup.click();
   await page.getByText('Check your inbox', { exact: true }).waitFor();
   assert.deepEqual(callbacks, [base + '/auth?confirm=1']);
+  const metadata = { first_name: 'Test', last_name: 'Player', full_name: 'Test Player', state: 'Massachusetts' };
+  assert.deepEqual(submissions, [metadata, metadata]);
   assert.equal(await page.locator('#password').inputValue(), '');
   assert.deepEqual(calls, [{ p_visit: calls[0].p_visit, p_step: 'landed', p_campaign: 'signup', p_source: 'instagram' }]);
   await page.close();
@@ -180,6 +199,11 @@ async function checkPlayerInvites() {
   await desktop.waitForURL(base + league);
   await desktop.getByRole('button', { name: 'Create an account' }).click();
   await desktop.locator('#firstName').waitFor();
+  for (const pair of [['email','confirmEmail'],['password','confirmPassword']]) {
+    const [a,b] = await Promise.all(pair.map(id=>desktop.locator('#'+id).boundingBox()));
+    assert.ok(Math.abs(a.y-b.y)<2 && a.x<b.x, 'Keep '+pair.join(' and ')+' together');
+  }
+  if (process.env.ACCOUNT_SCREENSHOTS) await desktop.screenshot({ path:process.env.ACCOUNT_SCREENSHOTS+'/signup-1366.png',fullPage:true });
   assert.equal(new URL(desktop.url()).searchParams.get('redirect'), league);
   await desktop.getByRole('button', { name: /Already have an account/ }).click();
   assert.equal(new URL(desktop.url()).searchParams.get('redirect'), league);

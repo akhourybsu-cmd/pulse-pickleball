@@ -19,7 +19,7 @@ export const marketingLinks = [
 export const memberLinks = [
   { label: "Play", href: "/player/play" },
   { label: "Matches", href: "/player/matches" },
-  { label: "Friends", href: "/player/social" },
+  { label: "Friends", href: "/player/friends" },
   { label: "Communities", href: "/player/community" },
   { label: "Leagues", href: "/player/leagues" },
 ] as const;

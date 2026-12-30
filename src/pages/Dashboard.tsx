@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRight } from "lucide-react";
-import { useNavigate, Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { Link } from "react-router-dom";
 import { useAuthState } from "@/hooks/useAuthState";
 
 import { Footer } from "@/components/Footer";
-import { OnboardingWelcome } from "@/components/onboarding";
+import { OnboardingWelcome } from "@/components/onboarding/OnboardingWelcome";
 import { SectionHeader } from "@/components/layout/SectionHeader";
 
 // Dashboard Components — Phase 2 overhaul slim list.
@@ -26,33 +25,6 @@ import { UpNextLeagueMatchesSection } from "@/components/dashboard/UpNextLeagueM
 import { MyCommunitiesRail } from "@/components/dashboard/MyCommunitiesRail";
 import { MyFriendsRail } from "@/components/dashboard/MyFriendsRail";
 import { EnablePushBanner } from "@/components/dashboard/EnablePushBanner";
-import { ConfirmNameDialog } from "@/components/profile/ConfirmNameDialog";
-// RoleSwitcherCard hidden during the player-only beta. Re-import + render
-// when the venue surface returns.
-// import { RoleSwitcherCard } from "@/components/dashboard/RoleSwitcherCard";
-
-const NAME_CONFIRM_DISMISS_KEY = "pulse:name-confirm-dismissed";
-
-interface Profile {
-  id: string;
-  tutorial_completed: boolean | null;
-  full_name: string;
-  display_name: string | null;
-  first_name: string | null;
-  last_name: string | null;
-  name_locked: boolean;
-  avatar_url: string | null;
-  current_rating: number;
-  week_start_rating: number;
-  total_matches: number;
-  wins: number;
-  losses: number;
-  total_points_for: number;
-  total_points_against: number;
-  avg_opponent_rating: number;
-  state: string | null;
-  town: string | null;
-}
 
 function SectionLink({ to, children }: { to: string; children: string }) {
   return (
@@ -67,7 +39,7 @@ function SectionLink({ to, children }: { to: string; children: string }) {
 }
 
 const Dashboard = () => {
-  const { user, profile: sharedProfile, loading } = useAuthState();
+  const { user, profile, loading } = useAuthState();
   // CSS-only responsive branches still mount their React children. The old
   // `hidden lg:grid` + `lg:hidden` pair therefore ran every dashboard query
   // twice on every refresh. Render exactly one branch so only the visible
@@ -75,18 +47,7 @@ const Dashboard = () => {
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches,
   );
-  const [profileOverrides, setProfileOverrides] = useState<Partial<Profile>>({});
-  const profile = useMemo(
-    () => sharedProfile ? ({ ...sharedProfile, ...profileOverrides } as Profile) : null,
-    [sharedProfile, profileOverrides],
-  );
-  const navigate = useNavigate();
-
-  // Onboarding welcome modal
-  const [showOnboardingWelcome, setShowOnboardingWelcome] = useState(false);
-
-  // One-time "confirm your name" prompt for existing (pre-lock) users.
-  const [showConfirmName, setShowConfirmName] = useState(false);
+  const firstVisit = !!user && !!profile && !profile.tutorial_completed && (profile.total_matches ?? 0) === 0;
 
   useEffect(() => {
     const media = window.matchMedia("(min-width: 1024px)");
@@ -95,21 +56,6 @@ const Dashboard = () => {
     media.addEventListener("change", update);
     return () => media.removeEventListener("change", update);
   }, []);
-
-  useEffect(() => {
-    if (!profile) return;
-
-    // The shared auth provider already owns the profile request. This effect
-    // only derives dashboard presentation state from that cached profile.
-    const showWelcome = !profile.tutorial_completed && (profile.total_matches || 0) === 0;
-    setShowOnboardingWelcome(showWelcome);
-
-    const dismissedThisSession = sessionStorage.getItem(NAME_CONFIRM_DISMISS_KEY) === "1";
-    setShowConfirmName(!showWelcome && !profile.name_locked && !dismissedThisSession);
-  }, [profile]);
-
-  // handleRefreshStats + handleShare moved to Profile (Phase 5) — they belonged
-  // in HomeFooterUtilities which is no longer rendered on Home.
 
   if (loading) {
     return (
@@ -135,53 +81,20 @@ const Dashboard = () => {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-background">
-      {user && (
-        <OnboardingWelcome
-          isOpen={showOnboardingWelcome}
-          onStart={() => {
-            setShowOnboardingWelcome(false);
-            navigate('/onboarding/profile');
-          }}
-          onSkip={async () => {
-            setShowOnboardingWelcome(false);
-            await supabase.from('profiles').update({ tutorial_completed: true }).eq('id', user.id);
-            setProfileOverrides((current) => ({ ...current, tutorial_completed: true }));
-          }}
-          hasCompletedProfile={!!(profile?.display_name || profile?.full_name)}
+      {firstVisit ? <OnboardingWelcome key={user.id} /> : (
+        <ProfileHero
+          userId={user?.id}
+          fullName={profile?.full_name || null}
+          displayName={profile?.display_name || null}
+          avatarUrl={profile?.avatar_url}
+          location={locationStr}
+          currentRating={profile?.current_rating}
+          totalMatches={profile?.total_matches}
+          wins={profile?.wins}
+          losses={profile?.losses}
+          showQuickActions={!isDesktop}
         />
       )}
-
-      {user && profile && (
-        <ConfirmNameDialog
-          open={showConfirmName}
-          userId={user.id}
-          initialFirstName={profile.first_name}
-          initialLastName={profile.last_name}
-          onConfirmed={() => {
-            setShowConfirmName(false);
-            setProfileOverrides((current) => ({ ...current, name_locked: true }));
-          }}
-          onDismiss={() => {
-            setShowConfirmName(false);
-            sessionStorage.setItem(NAME_CONFIRM_DISMISS_KEY, "1");
-          }}
-        />
-      )}
-      
-      {/* Player Identity hero — the actual page hero now that PlayerShell
-          owns the top nav. Staggered fade-up animations live inside the card. */}
-      <ProfileHero
-        userId={user?.id}
-        fullName={profile?.full_name || null}
-        displayName={profile?.display_name || null}
-        avatarUrl={profile?.avatar_url}
-        location={locationStr}
-        currentRating={profile?.current_rating}
-        totalMatches={profile?.total_matches}
-        wins={profile?.wins}
-        losses={profile?.losses}
-        showQuickActions={!isDesktop}
-      />
 
       {/* Main Dashboard Content — single linear flow on mobile, two-column
           on desktop. The previous Performance/Activity tab toggle on mobile
@@ -192,14 +105,14 @@ const Dashboard = () => {
         {/* Getting started — durable first-run orientation (shown until the
             steps are done or dismissed). Above the layout split so it leads on
             both mobile and desktop. Renders null (no phantom spacing) when done. */}
-        <GettingStartedCard userId={user?.id} profile={profile} />
+        {!firstVisit && <GettingStartedCard key={user?.id} userId={user?.id} profile={profile} />}
 
         {/* Render only the active responsive branch. Mounting both and hiding
             one with CSS doubled every child hook and Supabase request. */}
         {isDesktop ? (
         <div className="grid grid-cols-[minmax(0,1fr)_360px] gap-7 xl:grid-cols-[minmax(0,1fr)_400px] xl:gap-9">
           <div className="min-w-0 space-y-6 xl:space-y-7">
-            <EnablePushBanner />
+            {!firstVisit && <EnablePushBanner />}
             {/* Quick Actions — primary action surface (Record Match etc.) */}
             <div>
               <SectionHeader label="Quick actions" />
@@ -283,10 +196,8 @@ const Dashboard = () => {
 
         ) : (
         <div className="space-y-5">
-          {/* Mobile: single linear flow. Activity at top (action items first),
-              then the player-first stack. Quick Actions already render inside
-              ProfileHero above on mobile. */}
-          <EnablePushBanner />
+          {firstVisit && <QuickActionsBar />}
+          {!firstVisit && <EnablePushBanner />}
           <div>
             <SectionHeader label="Activity" />
             <div className="py-1">

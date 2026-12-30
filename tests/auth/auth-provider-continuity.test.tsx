@@ -8,12 +8,15 @@ const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   subscribe: vi.fn(),
   from: vi.fn(),
+  single: vi.fn(),
+  rpc: vi.fn(),
   security: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
     auth: { getSession: mocks.getSession, onAuthStateChange: mocks.subscribe },
     from: mocks.from,
+    rpc: mocks.rpc,
   },
 }));
 vi.mock("@/lib/mfa", () => ({
@@ -54,8 +57,10 @@ function DraftForm() {
     />
   );
 }
+let current: ReturnType<typeof useAuthState>;
 function Snapshot() {
   const auth = useAuthState();
+  current = auth;
   return <output data-user={auth.user?.id} data-loading={auth.loading} />;
 }
 async function mount() {
@@ -128,21 +133,22 @@ beforeEach(() => {
     listener = callback;
     return { data: { subscription: { unsubscribe: vi.fn() } } };
   });
+  mocks.rpc.mockReturnValue({ abortSignal: async () => ({ error: null }) });
+  mocks.single.mockImplementation(async () => ({
+    data: {
+      id: session!.user.id,
+      full_name: session!.user.id,
+      player_state: "active",
+      tutorial_completed: true,
+    },
+    error: null,
+  }));
   mocks.from.mockImplementation(() => {
-    const id = session!.user.id;
     const query = {
       select: () => query,
       eq: () => query,
       abortSignal: () => query,
-      single: async () => ({
-        data: {
-          id,
-          full_name: id,
-          player_state: "active",
-          tutorial_completed: true,
-        },
-        error: null,
-      }),
+      single: mocks.single,
     };
     return query;
   });
@@ -283,5 +289,49 @@ describe("auth provider preserves mounted forms on resume", () => {
     expect(renderer.root.findByType("output").props["data-loading"]).toBe(
       false
     );
+  });
+});
+
+describe("first sign-in and onboarding profile saves", () => {
+  it("repairs an absent row once and loads the verified player's profile", async () => {
+    mocks.single.mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
+    await mount();
+    expect(mocks.rpc).toHaveBeenCalledExactlyOnceWith("ensure_my_player_profile");
+    expect(mocks.single).toHaveBeenCalledTimes(2);
+    expect(draft().props.value).toBe("player-a");
+  });
+
+  it.each(["42501", "PGRST116"])("shows retry without looping on %s", async (code) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      mocks.single.mockResolvedValue({ data: null, error: { code } });
+      await mount();
+      expect(mocks.rpc).toHaveBeenCalledTimes(code === "PGRST116" ? 1 : 0);
+      expect(current.sessionError).toMatch(/retry/);
+      expect(draft()).toBeUndefined();
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("will not apply an earlier profile read over a save or reuse a save on another account", async () => {
+    await mount();
+    const original = current.profile!;
+    let resolveRead: (data: unknown) => void;
+    mocks.single.mockImplementationOnce(() => new Promise(resolve => { resolveRead = resolve; }));
+    let refresh: Promise<void>;
+    await act(async () => { refresh = current.refresh(); });
+    expect(mocks.single).toHaveBeenCalledTimes(2);
+    const saved = { ...original, full_name: "Confirmed" };
+    await act(async () => {
+      expect(current.acceptSavedProfile(saved)).toBe(true);
+      resolveRead({ data: original, error: null });
+      await refresh;
+    });
+    expect(draft().props.value).toEqual("Confirmed");
+    session = account("player-b");
+    await emit("SIGNED_IN");
+    expect(current.acceptSavedProfile(saved)).toBe(false);
+    expect(draft().props.value).toEqual("player-b");
   });
 });

@@ -384,9 +384,8 @@ const ProfileEditor = () => {
     }
   };
 
-  // Existing users lock in their name once, deliberately. This is the only
-  // client path that flips name_locked false -> true; the DB guard freezes
-  // first/last from that point on.
+  // Existing users can confirm their name here or during quick start. The
+  // database locks their first and last names from that point on.
   const confirmName = async () => {
     if (!user?.id || savingLock.current) return;
     const first = formData.first_name?.trim();
