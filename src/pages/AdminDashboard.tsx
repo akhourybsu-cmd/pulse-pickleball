@@ -22,6 +22,9 @@ export default function AdminDashboard() {
         <a href="#admin-queues" className="inline-flex min-h-11 items-center gap-1 underline underline-offset-4">
           Venue reviews{overview && ` · ${overview.pending_requests} pending`}
         </a>
+        <Link to="/admin/assessment-pilot" className="inline-flex min-h-11 items-center gap-1 underline underline-offset-4">
+          Run V4 assessment pilot<ArrowUpRight aria-hidden className="size-4" />
+        </Link>
         <Link to="/admin/audit-log" className="inline-flex min-h-11 items-center gap-1 underline underline-offset-4">
           Security audit<ArrowUpRight aria-hidden className="size-4" />
         </Link>
