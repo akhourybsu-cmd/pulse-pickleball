@@ -46,7 +46,16 @@ try {
   );
   const venueDestination = venueHostDestination(new URL(window.location.href));
   if (venueDestination) window.location.replace(venueDestination);
-  else {
+  else if (/^\/courtside-v4\/?$/.test(window.location.pathname)) {
+    // Standalone, account-free entry. Remove the one-use fragment before any
+    // authentication, navigation recovery, analytics or app bootstrap can run.
+    const ticket = window.location.hash.slice(1);
+    window.history.replaceState(null, "", window.location.pathname);
+    document.title = "Courtside · PULSE V4";
+    void import("./pilotEntry")
+      .then(({ mountField }) => mountField(ticket))
+      .catch(showStartupRecovery);
+  } else {
     captureAuthArrival(new URL(window.location.href), path => window.history.replaceState(window.history.state, "", path));
     if (window.location.pathname === "/" && window.matchMedia?.("(max-width: 650px)").matches) {
       const photo = document.createElement("link");

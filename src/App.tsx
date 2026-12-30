@@ -135,6 +135,7 @@ const MatchTicket = lazy(() => import("./pages/MatchTicket"));
 const QRCheckIn = lazy(() => import("./pages/QRCheckIn"));
 const Kiosk = lazy(() => import("./pages/Kiosk"));
 const AdminManage = lazy(() => import("./pages/AdminManage"));
+const AdminAssessmentPilot = lazy(() => import("./pages/AdminAssessmentPilot"));
 const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const AdminVenueRequests = lazy(() => import("./pages/AdminVenueRequests"));
 const VenueRequests = lazy(() => import("./pages/player/VenueRequests"));
@@ -789,6 +790,14 @@ const AppContent = () => {
             element={
               <AdminGuard>
                 <AdminDashboard />
+              </AdminGuard>
+            }
+          />
+          <Route
+            path="/admin/assessment-pilot"
+            element={
+              <AdminGuard>
+                <AdminAssessmentPilot />
               </AdminGuard>
             }
           />
