@@ -25,7 +25,8 @@ export function RoundRobinTopBar({
   overflow,
   className,
 }: RoundRobinTopBarProps) {
-  const back = useReturnNavigation(backHref ?? "/player/round-robins", backHref?.endsWith("/competitions") ? "Venue competitions" : backHref === "/play" ? "Play" : "Round robins");
+  const publicEntry = backHref === "/players#invite";
+  const back = useReturnNavigation(backHref ?? "/player/round-robins", backHref?.endsWith("/competitions") ? "Venue competitions" : publicEntry ? "Players" : "Round robins");
 
   return (
     <nav aria-label="Round robin navigation"
@@ -47,7 +48,7 @@ export function RoundRobinTopBar({
         </Button>
 
         <div className="flex flex-1 min-w-0 items-center">
-          <Link aria-label="PULSE home" to={backHref === "/play" ? "/" : "/player/dashboard"} state={{ startAtTop: true }} className="inline-flex min-h-11 min-w-0 items-center rounded-lg">
+          <Link aria-label="PULSE home" to={publicEntry ? "/" : "/player/dashboard"} state={{ startAtTop: true }} className="inline-flex min-h-11 min-w-0 items-center rounded-lg">
             <Logo className="h-auto w-full max-w-[116px] text-white" />
           </Link>
         </div>

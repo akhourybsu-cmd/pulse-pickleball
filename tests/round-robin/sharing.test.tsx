@@ -48,6 +48,17 @@ const button = (label: string) => root!.root.findAllByType("button").find(b =>
   b.children.some(child => typeof child === "string" && child.includes(label)))!;
 
 describe("shared round robin entry", () => {
+  it("opens signup with the event and invite intact before registering a new player", async () => {
+    await mount();
+    await act(async () => { button("Create a free account").props.onClick(); });
+    const path = roundRobinPath(eventId, "ABC-1234");
+    const url = new URL(root!.root.findByType("output").children.join(""), "https://pulsepb.com");
+    expect(url.pathname).toBe("/auth");
+    expect(url.searchParams.get("mode")).toBe("signup");
+    expect(url.searchParams.get("redirect")).toBe(path);
+    expect(consumePostAuthRedirect()).toBe(path);
+    expect(mocks.rpc.mock.calls.some(([name]) => name === "join_round_robin_event")).toBe(false);
+  });
   it("opens event details before sign-in and preserves the invitation through repeated auth resolution", async () => {
     await mount();
     expect(root!.root.findByType("h1").children).toContain("Friday Lights");

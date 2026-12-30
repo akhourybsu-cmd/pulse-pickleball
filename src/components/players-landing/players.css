@@ -1,0 +1,52 @@
+.mkt-hero.mkt-player-hero { padding-block: clamp(48px, 6vw, 92px) 80px; }
+.mkt-player-hero h1 { font-size: clamp(42px, 5.9vw, 84px); }
+.mkt-player-hero .mkt-hero-copy { max-width: 59%; }
+.player-invite-wrap { padding-bottom: 26px; background: var(--mkt-ink); color: #f6f4ef; }
+.player-invite {
+  position: relative; display: grid; grid-template-columns: 1fr 1fr auto; gap: 16px 28px;
+  align-items: start; padding: 26px 30px; border-radius: 22px;
+  background: linear-gradient(115deg, #242934, #191d23);
+  border: 1px solid #414755; box-shadow: 0 10px 22px #0002;
+  scroll-margin-top: 84px;
+}
+.player-invite h2 { display: flex; align-items: center; gap: 10px; font-size: 21px; line-height: 1.2; font-weight: 650; letter-spacing: -.025em; }
+.player-invite h2 svg { color: var(--mkt-gold); transform: rotate(-15deg); }
+.player-invite p, .player-invite legend { font-size: 13px; color: #d1d4dc; line-height: 1.55; margin-top: 7px; }
+.player-invite > div { min-width: 0; }
+.player-invite #player-invite {
+  width: 100%; height: 54px; padding-inline: 18px; color: white;
+  border: 1px solid #767d8a; border-radius: 13px; background: #12151a; font-size: 16px;
+}
+.player-invite #player-invite::placeholder { color: #b6bbc5; }
+.player-invite #player-invite:focus, .player-invite label input:focus-visible + span { outline: 2px solid var(--mkt-gold); outline-offset: 3px; }
+.player-invite fieldset { min-width: 0; margin-top: 14px; }
+.player-invite fieldset div { display: flex; gap: 6px; margin-top: 6px; }
+.player-invite fieldset label { flex: 1 0 auto; cursor: pointer; }
+.player-invite label span { display: grid; place-items: center; min-height: 44px; padding-inline: 6px; font-size: 13px; border: 1px solid #767d8a; border-radius: 12px; }
+.player-invite label input:checked + span { color: #ffdc90; border-color: var(--mkt-gold); background: #453721; font-weight: 700; }
+.player-invite #invite-error { color: #ffbcb5; }
+.player-invite .mkt-button { background: #f6f4ef; color: var(--mkt-ink); }
+.player-invite .mkt-button:hover { background: #ffda87; }
+.player-invite .mkt-button:disabled { opacity: .75; cursor: progress; }
+@media (max-width: 1060px) {
+  .player-invite { grid-template-columns: 1fr auto; padding: 20px; column-gap: 12px; }
+  .player-invite > div:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .mkt-player-hero .mkt-hero-copy { max-width: 63%; }
+  .mkt-player-hero h1 { font-size: 6.4vw; }
+}
+@media (max-width: 650px) {
+  .mkt-hero.mkt-player-hero { padding-block: 36px 174px; }
+  .mkt-player-hero .mkt-hero-copy { max-width: none; }
+  .mkt-player-hero h1 { font-size: clamp(32px, 11.65vw, 66px); }
+  .mkt-player-hero .mkt-hero-photo, .mkt-hero.mkt-player-hero::after { bottom: -64px; }
+  .mkt-player-hero .mkt-hero-notes { justify-content: center; }
+  .player-invite { grid-template-columns: minmax(0, 1fr); padding: 18px; }
+  .player-invite .mkt-button, .player-invite #player-invite { min-height: 48px; height: 48px; padding: 10px 12px; }
+  .player-invite label span { font-size: 12px; padding-inline: 3px; }
+}
+@media (max-width: 360px) {
+  .player-invite { padding: 14px; }
+  .player-invite label span { font-size: 11px; }
+}

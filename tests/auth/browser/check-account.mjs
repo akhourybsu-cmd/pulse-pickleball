@@ -177,6 +177,10 @@ try {
       await button(page, 'Confirm email').click();
       await page.waitForURL(base + redirect);
       assert.deepEqual(calls.email, [{type:'signup',token_hash:'example'}]);
+      await page.goto(base + '/players');
+      await page.getByRole('link', { name: 'Find a game', exact: true }).waitFor();
+      assert.equal(await page.locator('a[href^="/auth"]').count(), 0);
+      assert.equal(await page.getByRole('link', { name: 'Record a match' }).getAttribute('href'), '/player/matches/new');
     } else {
       await page.goto(base + '/auth?' + target);
       await button(page, 'Continue with Google').click();

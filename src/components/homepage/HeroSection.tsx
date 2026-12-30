@@ -1,17 +1,21 @@
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowRight, Check } from 'lucide-react';
+import { ArrowDown, ArrowRight, Check, Ticket } from 'lucide-react';
 import { isSkillAssessmentEnabled } from '@/lib/skill/featureFlag';
 import { ScoreDemo } from './ScoreDemo';
 import { SIGNUP_URL } from './marketingContent';
 
-export function HeroSection() {
-  const assessment = isSkillAssessmentEnabled();
-  return <section className="mkt-hero" aria-labelledby="hero-heading">
-    <picture className="mkt-hero-photo">
+export function CourtPhoto() {
+  return <picture className="mkt-hero-photo">
       <source media="(max-width: 650px)" srcSet="/images/marketing/pickleball-court-mobile.jpg" />
       {/* React 18 forwards the lowercase HTML attribute without a DOM warning. */}
       <img src="/images/marketing/pickleball-court.jpg" width={1600} height={1067} alt="A pickleball paddle and yellow ball on a blue court, ready for the next game." {...{ fetchpriority: 'high' }} />
-    </picture>
+    </picture>;
+}
+
+export function HeroSection() {
+  const assessment = isSkillAssessmentEnabled();
+  return <section className="mkt-hero" aria-labelledby="hero-heading">
+    <CourtPhoto />
     <div className="mkt-container mkt-hero-grid">
       <div className="mkt-hero-copy">
         <p className="mkt-eyebrow"><span className="mkt-live-dot" /> YOUR PICKLEBALL LIFE, CONNECTED</p>
@@ -27,6 +31,8 @@ export function HeroSection() {
       </div>
       <ScoreDemo />
     </div>
-    <div className="mkt-container mkt-hero-bottom"><a href="#features" className="mkt-scroll-cue"><ArrowDown aria-hidden="true" /> Scroll to discover PULSE</a></div>
+    <div className="mkt-container mkt-hero-bottom"><a href="#features" className="mkt-scroll-cue"><ArrowDown aria-hidden="true" /> Explore PULSE</a>
+      <Link to="/players#invite" className="mkt-scroll-cue"><Ticket aria-hidden="true" /> Have an invite?</Link>
+    </div>
   </section>;
 }

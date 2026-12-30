@@ -14,6 +14,16 @@ export const marketingLinks = [
   { label: "FAQs", href: "/#questions" },
 ] as const;
 
+// The root redirects signed-in visitors to their dashboard. Give them
+// the actual destinations instead of public section anchors.
+export const memberLinks = [
+  { label: "Play", href: "/player/play" },
+  { label: "Matches", href: "/player/matches" },
+  { label: "Friends", href: "/player/social" },
+  { label: "Communities", href: "/player/community" },
+  { label: "Leagues", href: "/player/leagues" },
+] as const;
+
 export const marketingFAQs = [
   ...(isSkillAssessmentEnabled() ? [{ question: 'Can I see my skill analysis before joining?', answer: 'Yes. Take the visual self-assessment and read the complete analysis without an account. Create a free account when you want to keep it and build your assessment history. Guest answers stay temporarily in the same browser for up to 7 days. The estimate is provisional and separate from your match-based rating.' }] : []),
   { question: "Who is PULSE for?", answer: "PULSE is for pickleball players at any level, from a first-time player finding a crew to the person organizing weekly games. Use it to record matches, connect with people, and participate in or host organized play." },

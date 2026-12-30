@@ -27,9 +27,11 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
   const path = roundRobinPath(eventId, inviteCode);
   if (entry.auth.loading || entry.isPending) return <div role="status" className="p-10 text-center"><Loader2 className="mx-auto mb-3 h-6 w-6 animate-spin" />Loading event…</div>;
   if (entry.isError) return <div role="alert" className="space-y-4 p-6 text-center"><h1 className="text-xl font-semibold">Let’s reconnect to this event</h1><p className="text-sm text-muted-foreground">The event could not load. Please try again.</p><Button onClick={() => void entry.refetch()}>Retry</Button></div>;
-  const signIn = () => {
+  const openAuth = (signup = false) => {
     stashPostAuthRedirect(path);
-    navigate(`/auth?${new URLSearchParams({ redirect: path })}`, { state: { returnTo: path } });
+    const params = new URLSearchParams({ redirect: path });
+    if (signup) params.set("mode", "signup");
+    navigate(`/auth?${params}`, { state: { returnTo: path } });
   };
   if (!event) return <div className="space-y-4 p-6 text-center">
     <Trophy className="mx-auto h-10 w-10 text-primary" />
@@ -47,7 +49,7 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
     </form>
     {joinError && <p role="alert" className="text-sm text-destructive">{joinError}</p>}
     {inviteCode && <p role="alert" className="text-sm text-destructive">That invitation did not open this event. Ask the host for a new link.</p>}
-    {!entry.auth.isAuthenticated && <Button variant="outline" onClick={signIn}>Sign in</Button>}
+    {!entry.auth.isAuthenticated && <Button variant="outline" onClick={() => openAuth()}>Sign in</Button>}
   </div>;
 
   const action = roundRobinJoinAction(event);
@@ -56,7 +58,7 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
   const waitlisted = event.registration_status === "waitlisted";
   const join = async () => {
     if (joiningRef.current) return;
-    if (!entry.auth.isAuthenticated) { signIn(); return; }
+    if (!entry.auth.isAuthenticated) { openAuth(); return; }
     if (event.can_open) { navigate(path); onJoined?.(); return; }
     if (event.venue_registration_path) { navigate(event.venue_registration_path); onJoined?.(); return; }
     joiningRef.current = true;
@@ -120,7 +122,10 @@ export function RoundRobinRegistration({ entry, eventId, inviteCode, onJoined }:
               onCancel={() => setWithdrawing(false)} onLeft={() => setWithdrawing(false)} />}
           </>
         )}
-        {!entry.auth.isAuthenticated && !action.disabled && <p className="text-center text-xs text-muted-foreground">Sign in or create a free PULSE account to continue. We’ll bring you back to this event.</p>}
+        {!entry.auth.isAuthenticated && !action.disabled && <>
+          <Button variant="outline" className="min-h-11 w-full" onClick={() => openAuth(true)}>Create a free account</Button>
+          <p className="text-center text-xs text-muted-foreground">We’ll bring you back to this event after sign-in to finish registration.</p>
+        </>}
         {event.venue_registration_path && !event.can_open && <p className="text-center text-xs text-muted-foreground">Complete registration, payment and any waiver through the venue.</p>}
       </div>
       <div className="grid gap-3 border-t pt-5 min-[390px]:grid-cols-2"><Button variant="outline" className="flex-1 gap-2" onClick={() => void share(false)}><Share2 className="h-4 w-4" />Share Event</Button><Button variant="outline" className="flex-1 gap-2" onClick={() => void share(true)}><Copy className="h-4 w-4" />Copy Link</Button></div>

@@ -7,11 +7,12 @@ import { isSkillAssessmentEnabled } from '@/lib/skill/featureFlag';
 import { productScreens } from './productScreens';
 
 const groupKeys = {
+  players: ['app-home', 'friends', 'round-robin'],
   game: ['app-home', 'assessment', 'profile'],
   people: ['friends', 'chat', 'communities'],
   organizers: ['round-robin', 'league'],
 };
-const groupLabels = { game: 'Your game', people: 'Your people', organizers: 'Organized play' };
+const groupLabels = { players: 'For players', game: 'Your game', people: 'Your people', organizers: 'Organized play' };
 
 export function FeatureTour({ group }: { group: keyof typeof groupKeys }) {
   const reduced = useReducedMotion();

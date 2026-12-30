@@ -7,6 +7,7 @@ import { withAuthDeadline } from '@/lib/authDeadline';
 import { useNavigate, Link, useSearchParams, useLocation } from "react-router-dom";
 import { supabase, canReturnFromOAuth } from "@/integrations/supabase/client";
 import { emailReturnUrl } from "@/lib/authEmail";
+import { PasswordInput } from "@/components/auth/PasswordInput";
 import { RequestPasswordReset } from "@/components/auth/RequestPasswordReset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -116,13 +117,16 @@ const Auth = () => {
   const [isForgotPassword, setIsForgotPassword] = useState(() => searchParams.get('mode') === 'recovery');
   const [providerError, setProviderError] = useState('');
   const leaving = useRef(false);
-  const assessmentSignup = assessmentReturn && !isLogin && !isForgotPassword;
+  const signup = !isLogin && !isForgotPassword && !awaitingConfirmation;
+  const [checked, setChecked] = useState({ state: false, email: false, password: false });
   const formLink = "font-semibold text-foreground underline underline-offset-4 decoration-foreground/60 hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring";
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState(() => searchParams.get('email') ?? "");
   const [confirmEmail, setConfirmEmail] = useState(() => searchParams.get('email') ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const emailMismatch = checked.email && !!confirmEmail && email.trim() !== confirmEmail.trim();
+  const passwordMismatch = checked.password && !!confirmPassword && password !== confirmPassword;
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [selectedState, setSelectedState] = useState<string>("");
@@ -143,6 +147,7 @@ const Auth = () => {
 
   function changeMode(login: boolean, inbox?: 'inbox' | 'unconfirmed') {
     setIsLogin(login);
+    setChecked({ state: false, email: false, password: false });
     setIsForgotPassword(false);
     setProviderError('');
     setTosAccepted(false);
@@ -210,56 +215,36 @@ const Auth = () => {
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading || authFlowActive.current) return;
+    if (!isLogin) setChecked({ state: true, email: true, password: true });
+    const invalid = (field: string, message: string) => {
+      document.getElementById(field)?.focus();
+      toast.error(message);
+    };
+    // Validate based on mode
+    const validationData = isLogin
+      ? { email, password }
+      : { email, password, firstName, lastName, state: selectedState };
+
+    const validationResult = authSchema.safeParse(validationData);
+
+    if (!validationResult.success) {
+      const firstError = validationResult.error.errors[0];
+      return invalid(String(firstError.path[0]), firstError.message);
+    }
+
+    if (!isLogin) {
+      if (!selectedState) return invalid("state", "Please select your state");
+      if (password.length < 8) return invalid("password", "Use at least 8 characters for a new password.");
+      if (validationResult.data.email !== confirmEmail.trim()) return invalid("confirmEmail", "Email addresses must match");
+      if (password !== confirmPassword) return invalid("confirmPassword", "Passwords must match");
+      if (!tosAccepted) return invalid("tosAccepted", "Please accept the Terms of Service and Privacy Policy");
+    }
+
     authFlowActive.current = true;
     setLoading(true);
     let awaitingMfa = false;
 
     try {
-      // Validate based on mode
-      const validationData = isLogin 
-        ? { email, password }
-        : { email, password, firstName, lastName, state: selectedState };
-      
-      const validationResult = authSchema.safeParse(validationData);
-      
-      if (!validationResult.success) {
-        const firstError = validationResult.error.errors[0];
-        toast.error(firstError.message);
-        setLoading(false);
-        return;
-      }
-
-      if (!isLogin) {
-        // Signup validations
-        if (password.length < 8) {
-          toast.error("Use at least 8 characters for a new password.");
-          return;
-        }
-        if (validationResult.data.email !== confirmEmail.trim()) {
-          toast.error("Email addresses must match");
-          setLoading(false);
-          return;
-        }
-
-        if (password !== confirmPassword) {
-          toast.error("Passwords must match");
-          setLoading(false);
-          return;
-        }
-
-        if (!selectedState) {
-          toast.error("Please select your state");
-          setLoading(false);
-          return;
-        }
-
-        if (!tosAccepted) {
-          toast.error("Please accept the Terms of Service and Privacy Policy");
-          setLoading(false);
-          return;
-        }
-      }
-
       // Save "stay signed in" preference
       try { localStorage.setItem('pulse_persist_session', staySignedIn.toString()); } catch { /* Optional preference. */ }
       if (assessmentReturn && !stashPostAuthRedirect(redirectPath)) throw new Error('Allow browser storage before signing in so your assessment can return here.');
@@ -445,18 +430,18 @@ const Auth = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-start md:items-center justify-center bg-secondary p-4 md:py-12 [padding-top:calc(2rem+env(safe-area-inset-top))]">
-      <div className={assessmentSignup ? "w-full max-w-2xl" : "w-full max-w-md"}>
+    <div className="min-h-screen flex items-start md:items-center justify-center bg-secondary px-4 pb-6 [padding-top:calc(1rem+env(safe-area-inset-top))]">
+      <div className={signup ? "w-full max-w-2xl" : "w-full max-w-md"}>
         {/* Logo — wordmark inherits cream from text-secondary-foreground
             so it floats on the dark surface as a brand moment instead of
             sitting in a foreign cream rectangle. */}
-        <div className={assessmentReturn ? "mb-4 text-center text-secondary-foreground" : "text-center mb-6 md:mb-10 text-secondary-foreground"}>
+        <div className="mb-3 text-center text-secondary-foreground">
           <Link
             to="/"
             className="inline-block hover:opacity-80 transition-opacity"
             aria-label="PULSE — home"
           >
-            <Logo className={assessmentReturn ? "h-16 w-auto mx-auto" : "h-28 md:h-36 w-auto mx-auto"} showSubtitle={!assessmentReturn} />
+            <Logo compact className="h-12 w-auto mx-auto" />
           </Link>
         </div>
 
@@ -473,20 +458,22 @@ const Auth = () => {
                 : assessmentReturn
                 ? "Save your results privately and track your progress over time."
                 : sharedReturn
-                ? 'Create a free PULSE account or sign in to join in. We’ll bring you back to the page you were exploring.'
+                ? 'We’ll take you back to your shared page after you sign in.'
                 : isLogin
                 ? "Sign in to track your pickleball matches"
-                : "Join PULSE to start tracking your rating"}
+                : "Join free to play with friends and track your scores."}
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="sm:pt-0">
             {awaitingConfirmation && !isForgotPassword && <SignupConfirmation
               initialCooldown={!needsConfirmation} address={confirmationAddress} signInEmail={email} callbackUrl={emailReturnUrl(callbackUrl)} disabled={loading}
               onCorrect={() => { setEmail(confirmationAddress || email); changeMode(false); }}
             />}
-            {sharedReturn && <div className="mb-5 space-y-2 rounded-xl border bg-muted/30 p-3 text-sm">
+            {sharedReturn && <div className="mb-3 text-sm">
               {awaitingConfirmation && <p role="status">Sign in here to return to the page you were exploring.</p>}
-              <Link className="inline-block min-h-11 text-foreground underline underline-offset-4" to={redirectPath}>{roundRobinReturn ? "Back to event" : "Back to shared page"}</Link>
+              <Link className={formLink + " inline-flex min-h-11 items-center"} to={redirectPath}>
+                {roundRobinReturn ? "Back to event" : "Back to shared page"}
+              </Link>
             </div>}
             {assessmentReturn && <div className="mb-4 rounded-xl border bg-muted/30 px-4 pb-1 pt-3 text-sm leading-relaxed">
               <p>{awaitingConfirmation ? 'If the link opens somewhere else, return here and sign in to save your answers.' : 'Finish signing in on this browser to bring your guest answers with you.'}</p>
@@ -568,6 +555,13 @@ const Auth = () => {
                             and agree to the <a href="/terms" target="_blank" rel="noopener noreferrer" className={formLink}>Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer" className={formLink}>Privacy Policy</a>.
                           </DialogDescription>
                         </DialogHeader>
+                        {provider === 'google' && /Instagram|FBAN|FBAV|TikTok|BytedanceWebview/i.test(navigator.userAgent) && (
+                          <p className="text-sm leading-relaxed">
+                            Google may block sign-in inside a social app. {assessmentReturn
+                              ? 'Use email here to keep your assessment in this browser.'
+                              : 'Use email here, or open this page in your regular browser for Google sign-in.'}
+                          </p>
+                        )}
                         <DialogFooter>
                           <Button variant="ghost" onClick={() => setProvider(null)}>Cancel</Button>
                           <Button disabled={loading} onClick={() => {
@@ -587,11 +581,11 @@ const Auth = () => {
                     </div>
                   </>
                 )}
-              <form onSubmit={handleAuth} className={assessmentSignup ? "grid gap-x-4 gap-y-3 sm:grid-cols-2" : "space-y-4"}>
+              <form onSubmit={handleAuth} className={signup ? "grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 sm:gap-y-3 [&_input:not([type=checkbox])]:h-11" : "space-y-4"}>
                 {!isLogin && (
                   <>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="space-y-2">
+                    <div className="grid min-w-0 grid-cols-2 gap-3">
+                      <div className="space-y-1">
                         <Label htmlFor="firstName">First Name *</Label>
                         <Input
                           id="firstName"
@@ -604,7 +598,7 @@ const Auth = () => {
                           disabled={loading}
                         />
                       </div>
-                      <div className="space-y-2">
+                      <div className="space-y-1">
                         <Label htmlFor="lastName">Last Name *</Label>
                         <Input
                           id="lastName"
@@ -619,14 +613,15 @@ const Auth = () => {
                       </div>
                     </div>
 
-                    <div className="space-y-2">
-                      <Label htmlFor="state">State</Label>
+                    <div className="space-y-1">
+                      <Label htmlFor="state">US State *</Label>
                       <Select
                         value={selectedState}
                         onValueChange={(value) => setSelectedState(value)}
                         disabled={loading}
                       >
-                        <SelectTrigger id="state">
+                        <SelectTrigger id="state" className="h-11" aria-required="true" aria-invalid={checked.state && !selectedState}
+                          aria-describedby={checked.state && !selectedState ? 'state-error' : undefined}>
                           <SelectValue placeholder="Select your state" />
                         </SelectTrigger>
                         <SelectContent>
@@ -637,11 +632,14 @@ const Auth = () => {
                           ))}
                         </SelectContent>
                       </Select>
+                      {checked.state && !selectedState && (
+                        <p id="state-error" className="text-xs font-medium text-red-800 dark:text-red-300">Please select your state</p>
+                      )}
                     </div>
                   </>
                 )}
                 
-                <div className="space-y-2">
+                <div className="space-y-1">
                   <Label htmlFor="email">Email</Label>
                   <Input
                     id="email"
@@ -661,31 +659,34 @@ const Auth = () => {
                 </div>
 
                 {!isLogin && (
-                  <div className="space-y-2">
+                  <div className="space-y-1">
                     <Label htmlFor="confirmEmail">Confirm Email</Label>
                     <Input
                       id="confirmEmail"
+                      onBlur={() => setChecked(previous => ({ ...previous, email: true }))}
+                      aria-invalid={emailMismatch}
+                      aria-describedby={emailMismatch ? "confirmEmail-error" : undefined}
                       autoComplete="email"
                       type="email"
                       value={confirmEmail}
                       onChange={(e) => setConfirmEmail(e.target.value)}
                       required
                       placeholder="your@email.com"
-                      className={confirmEmail && email.trim() !== confirmEmail.trim() ? "border-red-500" : ""}
+                      className={emailMismatch ? "border-red-500" : ""}
                       disabled={loading}
                     />
-                    {confirmEmail && email.trim() !== confirmEmail.trim() && (
-                      <p className="text-xs font-medium text-red-800 dark:text-red-300">Email addresses must match</p>
+                    {emailMismatch && (
+                      <p id="confirmEmail-error" className="text-xs font-medium text-red-800 dark:text-red-300">Email addresses must match</p>
                     )}
                   </div>
                 )}
 
-                <div className="space-y-2">
+                <div className="space-y-1">
                   <Label htmlFor="password">Password</Label>
-                  <Input
+                  <PasswordInput
+                    key={isLogin ? "login" : "signup"}
                     id="password"
                     autoComplete={isLogin ? "current-password" : "new-password"}
-                    type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -697,23 +698,25 @@ const Auth = () => {
                 </div>
 
                 {!isLogin && (
-                  <div className="space-y-2">
+                  <div className="space-y-1">
                     <Label htmlFor="confirmPassword">Confirm Password</Label>
-                    <Input
+                    <PasswordInput
                       id="confirmPassword"
+                      onBlur={() => setChecked(previous => ({ ...previous, password: true }))}
+                      aria-invalid={passwordMismatch}
+                      aria-describedby={passwordMismatch ? "confirmPassword-error" : undefined}
                       autoComplete="new-password"
-                      type="password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
                       placeholder="Re-enter password"
                       minLength={8}
                       maxLength={72}
-                      className={confirmPassword && password !== confirmPassword ? "border-red-500" : ""}
+                      className={passwordMismatch ? "border-red-500" : ""}
                       disabled={loading}
                     />
-                    {confirmPassword && password !== confirmPassword && (
-                      <p className="text-xs font-medium text-red-800 dark:text-red-300">Passwords must match</p>
+                    {passwordMismatch && (
+                      <p id="confirmPassword-error" className="text-xs font-medium text-red-800 dark:text-red-300">Passwords must match</p>
                     )}
                   </div>
                 )}
@@ -721,7 +724,8 @@ const Auth = () => {
                 {!isLogin && (
                   <div className="flex items-start space-x-2 pt-2 sm:col-span-2">
                     <Checkbox 
-                      id="tosAccepted" 
+                      id="tosAccepted"
+                      aria-required="true"
                       checked={tosAccepted}
                       onCheckedChange={(checked) => setTosAccepted(checked as boolean)}
                       disabled={loading}
@@ -783,8 +787,8 @@ const Auth = () => {
                   </>
                 )}
 
-                {!isLogin && <div className="sm:col-span-2"><MeasurementChoice /></div>}
-                <Button type="submit" className={assessmentReturn ? "min-h-12 w-full rounded-full sm:col-span-2" : "w-full"} disabled={loading}>
+                {!isLogin && <div className="sm:col-span-2 [&>div]:max-w-none"><MeasurementChoice /></div>}
+                <Button type="submit" className="min-h-12 w-full rounded-full sm:col-span-2" disabled={loading}>
                   {loading ? "Please wait..." : assessmentReturn ? isLogin ? "Sign in & save analysis" : "Create free account" : isLogin ? "Sign In" : "Sign Up"}
                 </Button>
 

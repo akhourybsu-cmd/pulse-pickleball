@@ -1,63 +1,53 @@
-import { Link } from "react-router-dom";
-import { SIGNUP_URL } from "@/components/homepage/marketingContent";
-import { Button } from "@/components/ui/button";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, Check, Play } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CourtPhoto } from '@/components/homepage/HeroSection';
+import { SIGNUP_URL } from '@/components/homepage/marketingContent';
 
-export const PlayerHero = () => {
-  const scrollToHowItWorks = () => {
-    document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
-  };
-
+export function PlayerHero({ isLoggedIn = false }: { isLoggedIn?: boolean }) {
   return (
-    <section className="relative min-h-[85vh] flex items-center justify-center overflow-hidden">
-      {/* Animated background */}
-      <div className="absolute inset-0 -z-10">
-        <div className="absolute inset-0 bg-gradient-to-br from-background via-background to-muted/30" />
-        <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/20 rounded-full blur-3xl animate-pulse" />
-        <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-accent/20 rounded-full blur-3xl animate-pulse delay-1000" />
-        {/* Animated pulse line */}
-        <div className="absolute top-1/2 left-0 right-0 h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent animate-pulse" />
-      </div>
-
-      <div className="container mx-auto px-4 py-16 md:py-24 text-center">
-        <div className="max-w-4xl mx-auto space-y-8">
-          {/* Headline */}
-          <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-display font-bold tracking-tight">
-            Your pickleball game —{" "}
-            <span className="bg-gradient-to-r from-primary to-primary/70 bg-clip-text text-transparent">
-              measured, tracked, and elevated.
-            </span>
-          </h1>
-
-          {/* Subheadline */}
-          <p className="text-lg sm:text-xl md:text-2xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-            Record a match, follow your PULSE rating and get your group together for the next round robin.
+    <section className="mkt-hero mkt-player-hero" aria-labelledby="player-heading">
+      <CourtPhoto />
+      <div className="mkt-container">
+        <div className="mkt-hero-copy">
+          <p className="mkt-eyebrow">
+            <span className="mkt-live-dot" /> PULSE FOR PICKLEBALL PLAYERS
           </p>
-
-          {/* CTAs */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-            <Button
-              size="lg"
-              asChild
-              className="w-full sm:w-auto h-auto whitespace-normal text-base sm:text-lg px-5 sm:px-8 py-4 bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg hover:shadow-xl transition-all"
+          <h1 id="player-heading">
+            Your next game
+            <br /> <span>starts here.</span>
+          </h1>
+          <p className="mkt-hero-description">
+            Get your doubles crew together, join a round robin and keep track of every score.
+          </p>
+          <div className="mkt-actions">
+            <Link
+              className="mkt-button mkt-button-gold play-action"
+              to={isLoggedIn ? '/player/play' : SIGNUP_URL}
             >
-              <Link to={SIGNUP_URL}>
-                Create Free Player Account
-                <ArrowRight className="ml-2 h-5 w-5" />
+              {isLoggedIn ? 'Find a game' : 'Create your free account'} <ArrowRight aria-hidden="true" />
+            </Link>
+            {isLoggedIn ? (
+              <Link className="mkt-hero-explore" to="/player/dashboard">
+                Open dashboard <ArrowRight aria-hidden="true" />
               </Link>
-            </Button>
-            <Button
-              variant="ghost"
-              size="lg"
-              onClick={scrollToHowItWorks}
-              className="w-full sm:w-auto text-lg text-muted-foreground hover:text-foreground"
-            >
-              See How Pulse Works
-              <ChevronDown className="ml-2 h-5 w-5" />
-            </Button>
+            ) : (
+              <Link className="mkt-hero-explore" to="/demo">
+                <Play aria-hidden="true" /> Try the demo
+              </Link>
+            )}
           </div>
+          {!isLoggedIn && (
+            <ul className="mkt-hero-notes" aria-label="Getting started">
+              <li>
+                <Check aria-hidden="true" /> No credit card
+              </li>
+              <li>
+                <Check aria-hidden="true" /> No download needed
+              </li>
+            </ul>
+          )}
         </div>
       </div>
     </section>
   );
-};
+}
