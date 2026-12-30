@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>PULSE · V4 offline doubles assessment</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f6f1;color:#142735;font:17px/1.52 system-ui,sans-serif}
+header{background:#122736;color:white;border-bottom:3px solid #cc9332}
+header div,main{max-width:730px;padding:19px 20px;margin:auto}header div{display:flex;align-items:center;justify-content:space-between;gap:15px;font-size:13px}
+main{padding-top:clamp(28px,7vh,64px);padding-bottom:64px}h1{font-size:clamp(23px,4vw,34px);letter-spacing:-.03em;line-height:1.21;margin:.4em 0 .7em}h1:focus{outline:none}
+.k{font-size:13px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:#14625d}
+p{margin:.8em 0}.muted,small{color:#405664;font-size:15px}.cue{border-left:4px solid #cc9332;padding:.35em 0 .35em 14px;font-size:19px}
+button{min-height:48px;border:1px solid #9caaaf;border-radius:12px;background:white;color:inherit;font:600 16px system-ui,sans-serif;padding:10px 16px;cursor:pointer}
+button:focus-visible{outline:3px solid #065e8e;outline-offset:3px}button:disabled{opacity:.45;cursor:default}button:active{transform:translateY(1px)}
+.main{background:#122736;color:white;border-color:#122736}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.actions button{flex:1 1 auto}
+.choice{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:22px 0 10px}.choice button{font-size:19px;padding:8px 0}
+.choice button:last-child{grid-column:1/-1;font-size:16px}button[aria-pressed=true]{background:#f4c260;border-color:#865700;box-shadow:0 0 0 1px #865700}
+button.flat{background:none;border:0;text-decoration:underline;font-size:14px;padding:6px}
+hr{border:0;border-top:1px solid #c3cccf;margin:25px 0}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:center;border-bottom:1px solid #ced8da;padding:8px 1px}th{color:#2b4856}
+td{font-weight:bold}tr:nth-child(odd) td{background:#eaece6}td span{font-weight:normal;display:block;font-size:11px;color:#395160}.tag{color:#105b54;font-weight:700}.wide{font-size:15px}
+@media(max-width:420px){.choice{grid-template-columns:repeat(4,minmax(0,1fr))}.choice button:last-child{grid-column:1/-1}main{padding:21px 16px 36px}.actions{margin:12px 0}}
+@media print{body>*{display:none}body:before{content:"Keep the baseline private. Transcribe codes only, then erase."}}
+</style></head>
+<body><header><div><svg role="img" aria-label="PULSE" width="100" height="38" viewBox="170 112 660 248"><path d="M15.559414920368816 0.0V-103.6H56.0098742665549Q69.48779882648785 -103.6 79.15224224643755 -99.28002514668901Q88.81668566638726 -94.96005029337803 94.01315423302599 -86.84960687342833Q99.20962279966471 -78.73916345347862 99.20962279966471 -67.43521374685666Q99.20962279966471 -56.2792640402347 94.01315423302599 -48.15731433361274Q88.81668566638726 -40.03536462699078 79.15224224643755 -35.715389773679796Q69.48779882648785 -31.395414920368815 56.0098742665549 -31.395414920368815H23.686761106454316L30.268233025984912 -38.35184911986588V0.0ZM30.268233025984912 -36.898025146689015 23.686761106454316 -44.20640905280804H55.55594970662196Q69.76035205364626 -44.20640905280804 77.06808466051969 -50.295622799664706Q84.37581726739312 -56.38483654652137 84.37581726739312 -67.43521374685666Q84.37581726739312 -78.63359094719195 77.06808466051969 -84.71129840737635Q69.76035205364626 -90.78900586756076 55.55594970662196 -90.78900586756076H23.686761106454316L30.268233025984912 -98.0973897736798Z M199.362025146689 1.1939245599329422Q178.86222632020116 1.1939245599329422 167.194820620285 -10.508Q155.5274149203688 -22.20992455993294 155.5274149203688 -44.73886169321039V-103.6H170.23623302598492V-45.26182397317687Q170.23623302598492 -28.041471919530597 177.86794048616932 -20.01675188600168Q185.49964794635372 -11.992031852472756 199.4870125733445 -11.992031852472756Q213.47437720033528 -11.992031852472756 221.10608466051968 -20.01675188600168Q228.7377921207041 -28.041471919530597 228.7377921207041 -45.26182397317687V-103.6H243.1966353730092V-44.73886169321039Q243.1966353730092 -22.20992455993294 231.52922967309303 -10.508Q219.86182397317685 1.1939245599329422 199.362025146689 1.1939245599329422Z M307.4834149203688 0.0V-103.6H322.1922330259849V-12.810994132439228H378.4087862531433V0.0Z M459.5779245599329 1.1939245599329422Q447.70498742665546 1.1939245599329422 436.9025691533948 -2.4501257334450965Q426.1001508801341 -6.094176026823135 419.92025146689014 -11.833238893545683L425.3669119865884 -23.381270746018437Q431.2508113998323 -18.23420787929589 440.43831768650455 -14.800651299245597Q449.6258239731768 -11.367094719195306 459.55491198658837 -11.367094719195306Q468.55313830678955 -11.367094719195306 474.1687954735959 -13.475195305951381Q479.78445264040226 -15.583295892707458 482.4500343671416 -19.212459346186083Q485.11561609388093 -22.84162279966471 485.11561609388093 -27.330811399832353Q485.11561609388093 -32.73101257334451 481.6886035205364 -35.995138306789606Q478.2615909471919 -39.259264040234704 472.7165532271584 -41.224326906957245Q467.17151550712487 -43.18938977367979 460.46549036043587 -44.70390863369656Q453.7594652137468 -46.21842749371333 447.04193378038553 -48.181908633696565Q440.32440234702426 -50.145389773679796 434.77936462699074 -53.28136462699078Q429.2343269069572 -56.417339480301756 425.8073143336127 -61.63682062028499Q422.3803017602682 -66.85630176026824 422.3803017602682 -75.12128918692372Q422.3803017602682 -83.17916345347862 426.6312388935456 -89.91158172673931Q430.8821760268231 -96.64399999999999 439.69155658005025 -100.71896227996646Q448.5009371332774 -104.79392455993293 462.13678625314327 -104.79392455993293Q471.1747108130762 -104.79392455993293 480.0531290863369 -102.39140569991616Q488.93154735959763 -99.9888868398994 495.430459346186 -95.57189941324391L490.55278625314327 -83.82984241408214Q483.83683654652134 -88.16786756077116 476.4138239731768 -90.20038642078792Q468.9908113998323 -92.23290528080469 462.03481139983234 -92.23290528080469Q453.35559765297563 -92.23290528080469 447.7514467728415 -89.98831098072087Q442.1472958927074 -87.74371668063705 439.5557141659681 -84.05205951383067Q436.96413243922876 -80.3604023470243 436.96413243922876 -75.72321374685666Q436.96413243922876 -70.3 440.39114501257325 -67.0358742665549Q443.8181575859178 -63.7717485331098 449.3631953059513 -61.869179379715Q454.9082330259849 -59.9666102263202 461.62576445934616 -58.38959765297569Q468.34329589270743 -56.81258507963118 475.04932103939643 -54.900091366303435Q481.75534618608543 -52.987597652975694 487.300383906119 -49.91411651299245Q492.84542162615253 -46.84063537300921 496.272434199497 -41.64416680637049Q499.6994467728415 -36.447698239731764 499.6994467728415 -28.330710813076276Q499.6994467728415 -20.397823973176866 495.37450963956405 -13.665405699916178Q491.0495725062866 -6.93298742665549 482.143179379715 -2.8695314333612743Q473.2367862531433 1.1939245599329422 459.5779245599329 1.1939245599329422Z M555.3034149203687 0.0V-103.6H628.4257736797988V-90.78900586756076H570.0122330259849V-12.810994132439228H630.5207862531432V0.0ZM568.7722833193628 -46.333490360435874V-58.89450963956412H622.0157485331097V-46.333490360435874Z" transform="translate(180.5 232)" fill="white"/><path d="M186 322H475l14 -30l22 56l14 -26H814" stroke="#e5b256" stroke-width="5" fill="none"/></svg><span>DOUBLES &nbsp; / &nbsp; V4<br>Offline pilot</span></div></header>
+<main id="app"><noscript>Open this file in a browser with JavaScript enabled. It runs offline.</noscript></main>
+<script>(() => {
+  // ../../pulse-pickleball/src/lib/skill/model.ts
+  var DOMAINS = [
+    "rally_foundation",
+    "serve_return",
+    "baseline_offense",
+    "soft_game",
+    "transition",
+    "net_offense",
+    "defense",
+    "positioning_teamwork",
+    "strategy"
+  ];
+  var SUBSKILLS = [
+    "serve",
+    "return",
+    "forehand",
+    "backhand",
+    "drive",
+    "third_shot_drop",
+    "dinking",
+    "dink_strategy",
+    "speedups",
+    "counters",
+    "volleys",
+    "resets_defense",
+    "transition_play",
+    "overheads_lobs",
+    "positioning",
+    "strategy"
+  ];
+  var SUBSKILL_LABELS = {
+    serve: "Serve",
+    return: "Return of serve",
+    forehand: "Forehand groundstroke",
+    backhand: "Backhand groundstroke",
+    drive: "Drive",
+    third_shot_drop: "Third-shot drop",
+    dinking: "Dinking",
+    dink_strategy: "Dink strategy & patience",
+    speedups: "Speedups & attacks",
+    counters: "Counters & hands",
+    volleys: "Volleys",
+    resets_defense: "Resets & defensive control",
+    transition_play: "Transition-zone play",
+    overheads_lobs: "Overheads & lobs",
+    positioning: "Positioning & partnership",
+    strategy: "Strategy & competitive execution"
+  };
+  var SUBSKILL_DOMAIN = {
+    serve: "serve_return",
+    return: "serve_return",
+    forehand: "baseline_offense",
+    backhand: "baseline_offense",
+    drive: "baseline_offense",
+    third_shot_drop: "soft_game",
+    dinking: "soft_game",
+    dink_strategy: "soft_game",
+    speedups: "net_offense",
+    counters: "net_offense",
+    volleys: "net_offense",
+    resets_defense: "defense",
+    transition_play: "transition",
+    overheads_lobs: "net_offense",
+    positioning: "positioning_teamwork",
+    strategy: "strategy"
+  };
+  var ESSENTIAL_SUBSKILLS = [
+    "serve",
+    "return",
+    "dinking",
+    "third_shot_drop",
+    "resets_defense",
+    "positioning"
+  ];
+  function isEssentialSubskill(s) {
+    return ESSENTIAL_SUBSKILLS.includes(s);
+  }
+  var DIMENSIONS = ["execution", "consistency", "application", "pressure"];
+  var DIMENSION_WEIGHTS = {
+    execution: 0.3,
+    consistency: 0.3,
+    application: 0.25,
+    pressure: 0.15
+  };
+  var RESPONSE_KEYS = [
+    "not_yet",
+    "drill_only",
+    "occasionally",
+    "sometimes",
+    "usually",
+    "reliably",
+    "not_sure"
+  ];
+  var COUNT_KEYS = [
+    "count_0",
+    "count_1",
+    "count_2",
+    "count_3",
+    "count_4",
+    "count_5",
+    "count_6",
+    "count_7",
+    "count_8",
+    "count_9",
+    "count_10"
+  ];
+  var countLabels = Object.fromEntries(COUNT_KEYS.map((key, n) => [key, `${n} out of 10`]));
+  function validResponse(version, key) {
+    if (version === 4) return key === "not_sure" || COUNT_KEYS.some((k) => k === key);
+    return [1, 2, 3].includes(version) && RESPONSE_KEYS.some((k) => k === key);
+  }
+  var RESPONSE_MASTERY = {
+    ...Object.fromEntries(COUNT_KEYS.map((key, n) => [key, n / 10])),
+    not_yet: 0,
+    drill_only: 0.2,
+    occasionally: 0.4,
+    sometimes: 0.6,
+    usually: 0.8,
+    reliably: 1,
+    not_sure: null
+  };
+  var RESPONSE_LABELS = {
+    ...countLabels,
+    not_yet: "Not yet",
+    drill_only: "Drill only",
+    occasionally: "Occasionally",
+    sometimes: "Sometimes",
+    usually: "Usually",
+    reliably: "Reliably",
+    not_sure: "Not sure"
+  };
+  var RESPONSE_DESCRIPTIONS = {
+    ...countLabels,
+    not_yet: "I cannot currently perform this skill.",
+    drill_only: "I understand it or can perform it in controlled practice.",
+    occasionally: "I perform it in fewer than about 30% of relevant game situations.",
+    sometimes: "I perform it in about 30\u201359% of relevant situations.",
+    usually: "I perform it in about 60\u201379% of relevant situations.",
+    reliably: "I perform it at least about 80% of the time, including under pressure.",
+    not_sure: "I don't have enough experience to answer accurately."
+  };
+  var SELF_ASSESSMENT_CAP = 4.7;
+  var LEVEL_BANDS = [
+    { key: "new", label: "New Player", min: 1, max: 2 },
+    { key: "beginner", label: "Beginner", min: 2, max: 2.5 },
+    { key: "adv_beginner", label: "Advanced Beginner", min: 2.5, max: 3 },
+    { key: "low_intermediate", label: "Low Intermediate", min: 3, max: 3.25 },
+    { key: "intermediate", label: "Intermediate", min: 3.25, max: 3.5 },
+    { key: "high_intermediate", label: "High Intermediate", min: 3.5, max: 4 },
+    { key: "advanced", label: "Advanced", min: 4, max: 4.5 },
+    { key: "expert", label: "Expert", min: 4.5, max: 4.8 }
+  ];
+  function bandForLevel(raw) {
+    const v = clamp(raw, 1, SELF_ASSESSMENT_CAP);
+    for (const b of LEVEL_BANDS) {
+      if (v >= b.min && v < b.max) return b;
+    }
+    return LEVEL_BANDS[LEVEL_BANDS.length - 1];
+  }
+  function displayLevel(raw) {
+    return Math.round(clamp(raw, 1, SELF_ASSESSMENT_CAP) * 10) / 10;
+  }
+  function clamp(v, lo, hi) {
+    return Math.min(hi, Math.max(lo, v));
+  }
+
+  // ../../pulse-pickleball/src/lib/skill/questionBankV3.ts
+  var p = (anchor, situation, success, focus, cue, extra = {}) => ({ anchor, situation, success, focus, cue, ...extra });
+  var measures = {
+    serve: ["execution", "consistency", "application", "pressure"],
+    return: ["execution", "consistency", "execution", "pressure"],
+    forehand: ["execution", "consistency", "application", "pressure"],
+    backhand: ["execution", "consistency", "application", "pressure"],
+    drive: ["execution", "consistency", "application", "application"],
+    third_shot_drop: ["execution", "consistency", "application", "pressure"],
+    dinking: ["consistency", "consistency", "application", "pressure"],
+    dink_strategy: ["application", "application", "application", "pressure"],
+    speedups: ["execution", "application", "application", "pressure"],
+    counters: ["execution", "consistency", "application", "pressure"],
+    volleys: ["execution", "consistency", "application", "pressure"],
+    resets_defense: ["execution", "consistency", "execution", "pressure"],
+    transition_play: ["execution", "consistency", "application", "pressure"],
+    overheads_lobs: ["execution", "application", "application", "pressure"],
+    positioning: ["application", "application", "application", "pressure"],
+    strategy: ["application", "application", "application", "pressure"]
+  };
+  var scenarios = {
+    serve: [
+      p(2, "You start a doubles point with your usual serve.", "Your legal serve lands in the diagonal service box, beyond the kitchen line.", "Legal serve", "Start behind the baseline. The ball clears the net and bounces beyond the kitchen line in the diagonal box."),
+      p(3.5, "Using your usual serve, you aim for the back third of the service box.", "Your legal serve lands in that deep target.", "Serve depth", "The shaded target is the back third of the service box, not the whole half-court.", { comparison: "serve-depth" }),
+      p(4, "The returner stands toward one side of the service box. You choose the open side.", "Your legal serve lands in the side you chose.", "Serve placement", "The returner leaves a visible gap. The target stays inside the diagonal service box."),
+      p(4.5, "On an important point, you use the same serve and deep target as in routine play.", "Your legal serve still lands in the back third of the service box.", "Serve depth under pressure", "The target and serve stay the same; the close-score context changes.", { comparison: "serve-depth" })
+    ],
+    return: [
+      p(2.5, "A routine serve reaches you. You let it bounce before returning.", "Your return clears the net and lands inside the opponents\u2019 court.", "Return control", "Watch the serve bounce before your contact. A return can go to either side."),
+      p(3.5, "You receive a medium-paced serve and aim for a generous deep target.", "Your return lands in the back third of the opponents\u2019 court.", "Return depth", "The target covers the back third of the entire opposite half-court."),
+      p(4, "A serve with noticeable spin changes direction or speed after its bounce.", "You adjust to that bounce and return the ball inside the court.", "Handling spin", "The ball changes direction after bouncing. Adjust to the actual bounce before contact."),
+      p(4.5, "On an important point, a fast serve reaches your backhand.", "Your backhand return lands in the back third of the opponents\u2019 court.", "Backhand return under pressure", "Let the fast serve bounce, then use your backhand to reach the deep target.")
+    ],
+    forehand: [
+      p(2.5, "A routine ball bounces to your forehand near the baseline.", "Your forehand clears the net and lands inside the court.", "Forehand control", "The paddle contacts a bounced ball on the forehand side. Use the handedness toggle to match your paddle side."),
+      p(3.5, "In a rally, you get three playable, medium-paced forehands near the baseline.", "All three of your forehands land inside the court.", "Forehand sequence", "Count your three contacts, with an opponent\u2019s reply between each one.", { contacts: 3 }),
+      p(4, "You are balanced near the baseline and see open space crosscourt.", "Your forehand lands in the crosscourt space you chose.", "Forehand placement", "The target marks open space away from the opponents."),
+      p(4.5, "A deep ball pushes you back on an important point.", "Your forehand reply lands in the back third of the opposite court.", "Deep forehand under pressure", "Move back to the deep bounce, then send the forehand to a generous deep target.")
+    ],
+    backhand: [
+      p(2.5, "A routine ball bounces to your backhand near the baseline.", "Your backhand clears the net and lands inside the court.", "Backhand control", "The paddle reaches across the body to the backhand side. One or two hands are both valid."),
+      p(3.5, "In a rally, you get three playable, medium-paced backhands near the baseline.", "All three of your backhands land inside the court.", "Backhand sequence", "Count three backhand contacts, with an opponent\u2019s reply between each one.", { contacts: 3 }),
+      p(4, "You are balanced on a bounced backhand ball and see open space crosscourt.", "Your backhand lands in the crosscourt space you chose.", "Backhand placement", "The backhand contact and the open crosscourt target are shown separately."),
+      p(4.5, "A deep ball reaches your backhand on an important point.", "Your backhand reply lands in the back third of the opposite court.", "Deep backhand under pressure", "Use a backhand contact to reach the deep target; power alone is not the criterion.")
+    ],
+    drive: [
+      p(3, "A comfortable, waist-high ball bounces to you near the baseline.", "Your firm groundstroke clears the net and lands inside the court.", "Drive control", "A drive travels on a firmer, lower flight than a drop."),
+      p(3.5, "You drive a playable ball toward opponents at the kitchen line.", "Your drive reaches their contact area below net height.", "Drive height", "Follow the low flight and the below-net contact area in the height view."),
+      p(4, "A short, high return gives you time to set up an attacking third shot.", "You place your drive into the gap between the opponents.", "Drive placement", "Take the short ball from inside the baseline and aim between the defenders."),
+      p(4.5, "Your third-shot drive draws a short block. You choose a fifth-shot drop.", "Your fifth shot clears the net and lands softly in the kitchen.", "Drive-to-drop sequence", "Watch shot 3: drive, shot 4: block, and shot 5: drop. Judge only your fifth shot.")
+    ],
+    third_shot_drop: [
+      p(3, "The return has bounced. You play a soft third shot from near the baseline.", "Your drop clears the net and lands in the kitchen.", "Drop control", "The ball rises over the net, descends, and bounces inside the kitchen."),
+      p(3.5, "You play a third-shot drop toward opponents at the kitchen line.", "Your drop falls below net height before reaching their contact area.", "Drop height", "Watch the ball descend below the net-height guide before the opponent\u2019s contact area."),
+      p(4, "A deep, low return leaves you balanced but without a comfortable drive opportunity.", "You choose a soft drop instead of forcing a hard attack from below net height.", "Third-shot choice", "A low contact and defenders at the kitchen favour a controlled soft ball. Count the decision, not the point won."),
+      p(4.5, "On an important point, a deep return reaches your backhand.", "Your backhand drop clears the net and falls below net height near the opponents.", "Backhand drop under pressure", "The backhand contact sends a soft arc down below net height at the receiving side.")
+    ],
+    dinking: [
+      p(3, "During a kitchen rally, you receive three playable, bouncing dinks.", "All three of your replies bounce in the opposing kitchen.", "Dink sequence", "Each incoming dink bounces before your contact. Count all three outgoing replies as one sequence.", { contacts: 3 }),
+      p(3.5, "You receive a neutral dink while balanced at the kitchen line.", "Your reply descends below net height before reaching the opponent\u2019s contact area.", "Dink height", "A kitchen landing alone is not enough: watch the height where the opponent could contact it."),
+      p(4, "A crosscourt dink pulls you toward the sideline.", "After your soft reply, you recover toward your ready position before the next opponent contact.", "Dink recovery", "Reply from the wide position, move back toward coverage, and get ready as the opponent hits."),
+      p(4.5, "On a close point, you receive three playable backhand dinks in one rally.", "All three replies fall below net height near the opponents.", "Backhand dink sequence", "Follow three backhand replies and their low receiving-side contact heights.", { contacts: 3 })
+    ],
+    dink_strategy: [
+      p(3, "You receive a low dink while the opponents are ready at the kitchen.", "You choose a soft reply rather than forcing a downward attack from below net height.", "Low-ball decision", "The ball is below the net at your contact. The controlled soft reply is the decision being assessed."),
+      p(3.5, "A low dink is followed by a high ball within your comfortable reach.", "You wait through the low ball and choose the high, balanced contact for a downward attack.", "Attack selection", "Compare the first low contact with the next high contact. Above-net height alone is not enough if you are off balance."),
+      p(4, "After a wide dink, an opponent moves back toward the middle.", "Your next dink lands in the space they just left.", "Dink placement", "Watch the opponent move inward, then target the newly open sideline space."),
+      p(4.5, "On an important point, the opponents keep sending low dinks and offer no comfortable attack.", "You keep choosing controlled soft replies instead of forcing a hard attack.", "Patience under pressure", "Two low exchanges show the repeated decision. Count one such rally as one opportunity.")
+    ],
+    speedups: [
+      p(3, "At the kitchen line, a high ball reaches you while you are balanced.", "Your faster attack stays inside the court.", "Speedup control", "The attack begins above net height and travels down into the court."),
+      p(3.5, "After a legal speedup, the opponent is about to counter.", "Your paddle is back in front and you are balanced by their contact.", "Paddle readiness", "Attack, return the paddle to ready position, and settle before the counter."),
+      p(4, "You have a comfortable attackable ball and see space beside an opponent\u2019s ready paddle.", "Your speedup goes through the space you chose.", "Speedup placement", "The visible paddle marks the defended area; the target is beside it."),
+      p(4.5, "An opponent counters your speedup on an important point.", "Your next reply stays inside the court.", "Speedup follow-up", "Your attack, their counter, then your controlled reply. Judge the final reply.")
+    ],
+    counters: [
+      p(3, "A medium-paced attack comes toward your body at the kitchen line.", "Your block sends the ball back inside the court.", "Block control", "Absorb the incoming ball with a compact contact in front of the body."),
+      p(3.5, "An opponent speeds up toward your body from the kitchen.", "Your reply stays in court using a compact contact rather than a large backswing.", "Compact counter", "The short paddle action stays close to the ready position."),
+      p(4, "An opponent\u2019s fast ball is travelling high and long beyond your baseline.", "You let it go untouched and it lands out.", "Recognizing out balls", "Track the ball past you to an out-of-court bounce. Do not count balls you leave that land in."),
+      p(4.5, "On an important point, you face three playable balls in a fast volley exchange.", "All three of your replies stay inside the court.", "Counter sequence", "Three incoming attacks alternate with your three controlled replies.", { contacts: 3 })
+    ],
+    volleys: [
+      p(2.5, "A comfortable ball reaches you before bouncing while you stand outside the kitchen.", "Your volley lands in court, and neither your feet nor your momentum enters the kitchen.", "Legal volley", "Contact before the bounce and stay outside the kitchen through the follow-through."),
+      p(3.5, "You receive three playable, medium-paced volleys during an exchange.", "All three of your legal volleys stay inside the court.", "Volley sequence", "Three contacts without a bounce on your side; feet remain outside the kitchen.", { contacts: 3 }),
+      p(4, "You receive a high volley while an opponent moves through midcourt.", "Your volley reaches the court near their feet.", "Volley placement", "The opponent moves forward while the ball travels down toward their feet."),
+      p(4.5, "A hard, low ball reaches your backhand on an important point.", "Your soft backhand volley clears the net and falls below net height near the opponent.", "Low backhand volley", "Contact without a bounce on the backhand side, then soften the reply.")
+    ],
+    resets_defense: [
+      p(3, "A firm ball reaches you while you are set at the kitchen line.", "Your block returns the ball inside the court.", "Defensive control", "An incoming attack meets your compact block and returns inside the court."),
+      p(3.5, "A hard ball reaches you while you are set at the kitchen line.", "Your softened reply clears the net and descends into the kitchen.", "Kitchen reset", "The outgoing ball loses pace and drops into the kitchen."),
+      p(4, "A ball reaches your feet in midcourt.", "Your soft reset clears the net and falls below net height near the opponent.", "Low transition reset", "Low contact in midcourt, a soft arc over the net, and a low receiving-side contact area."),
+      p(4.5, "A close point leaves you defending an attack from midcourt.", "Your reset clears the net and descends into the kitchen.", "Reset under pressure", "Judge your ball\u2019s height and placement, not whether the opponent chooses to attack again.")
+    ],
+    transition_play: [
+      p(3, "Your deep return gives you time to move toward the kitchen.", "You stop in a balanced ready position as the opponent contacts the next ball.", "Balanced approach", "Return deep, approach, then settle at the opponent\u2019s contact\u2014even if you have not reached the line."),
+      p(3.5, "You move forward behind a low drop.", "You make a balanced stop with your paddle ready as the opponent hits.", "Split-step timing", "The incoming reply and your stop happen together. Do not keep running through their contact."),
+      p(4, "Your drop floats high enough for an opponent to attack downward.", "You stop advancing and prepare to defend.", "Hold or advance", "The high ball is attackable. Hold your position rather than following it forward."),
+      p(4.5, "Both partners are in midcourt. Your low reset creates time to advance.", "You move forward together and are both ready as the opponent contacts the ball.", "Team transition", "Low reset first, both players advance, then both settle before the reply.")
+    ],
+    overheads_lobs: [
+      p(3, "A high ball is within comfortable overhead reach.", "Your overhead lands inside the court.", "Overhead control", "Contact the reachable ball above your head and direct it down into the court."),
+      p(3.5, "A reachable lob gives you time to choose an overhead target.", "Your overhead lands in the open side you chose.", "Overhead placement", "The lob arrives within reach. The overhead targets space away from the defenders."),
+      p(4, "Both opponents are close to the kitchen. You are balanced on a soft ball.", "Your offensive lob clears their reach and lands before the baseline.", "Offensive lob", "The high arc passes above the defenders\u2019 reach, then descends inside the baseline."),
+      p(4.5, "On an important point, a deep lob passes over you and your partner has the clearer retrieval path.", "You call \u201Cswitch\u201D and cover the vacated side while your partner turns to chase the bounce.", "Lob retrieval", "Call switch, turn and run rather than backpedalling; the covering player clears the retrieval path. Judge your coverage decision.")
+    ],
+    positioning: [
+      p(2.5, "Your team served and the return is coming back.", "You let the return bounce before your team\u2019s third-shot contact.", "Two-bounce rule", "The sequence shows serve bounce, return bounce, then the third shot."),
+      p(3.5, "Your partner is pulled toward a sideline at the kitchen.", "You shift toward them to reduce the open middle gap.", "Shared coverage", "As your partner moves wide, move with them without crowding their shot."),
+      p(4, "A playable ball travels between you and your partner.", "You make an early \u201Cmine\u201D or \u201Cyours\u201D call so one player takes it.", "Middle communication", "One player calls and contacts the ball while the other leaves a clear path."),
+      p(4.5, "Your partner has been pulled wide during a fast rally.", "You cover the middle until your partner recovers, then restore your spacing.", "Team recovery", "Your partner first moves wide, then returns inward. Your coverage adjusts in both directions.")
+    ],
+    strategy: [
+      p(2.5, "You are off balance and must contact the ball below net height.", "You choose a controlled soft reply instead of a hard winner attempt.", "Risk selection", "A low, stretched contact calls for margin. Count the choice separately from the point\u2019s result."),
+      p(3.5, "You have missed the same hard attack on a low ball twice.", "At the next comparable opportunity, you choose a controlled soft reply.", "Adjusting risk", "The earlier misses provide context; the illustrated next decision is the one to count."),
+      p(4, "Crosscourt attacks keep pulling your partner wide and opening the middle.", "You choose a low reset to slow that pattern and give your partner time to recover.", "Pattern adjustment", "A wide partner and open middle establish the problem; your low reset creates recovery time."),
+      p(4.5, "On an important point, you receive a low ball while off balance.", "You choose a controlled soft reply with margin.", "Risk under pressure", "The close score does not turn a low, off-balance contact into a comfortable attack.")
+    ]
+  };
+  var QUESTION_BANK_V3 = Object.freeze(
+    Object.entries(scenarios).flatMap(([key, prompts2], skillIndex) => {
+      const subskill = key;
+      return prompts2.map((prompt, stage) => ({
+        itemKey: `v3_${subskill}_${stage}`,
+        version: 3,
+        text: "How often do you meet this success criterion?",
+        situation: prompt.situation,
+        success: prompt.success,
+        focus: prompt.focus,
+        visualCue: prompt.cue,
+        observation: {
+          unit: prompt.contacts === 3 ? "rally" : "opportunity",
+          contacts: prompt.contacts ?? 1,
+          note: prompt.contacts === 3 ? "Out of 10 rallies where you receive all three playable balls. Count your full three-shot sequence as one success." : "Out of 10 comparable situations in recent doubles games. Count the stated action, not points won."
+        },
+        subskill,
+        domain: SUBSKILL_DOMAIN[subskill],
+        dimension: measures[subskill][stage],
+        anchorLevel: prompt.anchor,
+        weight: 1,
+        isEssential: isEssentialSubskill(subskill),
+        contradictionGroup: prompt.comparison ?? null,
+        prerequisite: stage ? { itemKey: `v3_${subskill}_${stage >= 2 ? 1 : 0}` } : null,
+        adaptive: null,
+        phase: stage === 0 ? "foundation" : "targeted",
+        order: stage * 16 + skillIndex,
+        active: true
+      }));
+    }).sort((a, b) => a.order - b.order)
+  );
+
+  // ../../pulse-pickleball/src/lib/skill/questionBankV4.ts
+  var prompts = {
+    serve: [
+      ["Start a point with your usual serve.", "How many serves land legally in the diagonal box, past the kitchen line?"],
+      ["Aim for the deepest third of the service box.", "How many legal serves reach that back third?"],
+      ["The receiver stands to one side. Aim for the open half of the box.", "How many legal serves land in the half you picked?"],
+      ["It\u2019s game point. Aim for the same deep target as usual.", "How many legal serves land in the back third of the box?"]
+    ],
+    return: [
+      ["You receive a routine serve. Let it bounce first.", "How many returns land in the other team\u2019s court?"],
+      ["You receive a medium-speed serve and aim deep.", "How many returns land in the back third of the court?"],
+      ["A spinning serve changes speed or direction after it bounces.", "How many times do you adjust and land the return in bounds?"],
+      ["At a close score, a fast serve comes to your backhand.", "How many backhand returns land in the back third of the court?"]
+    ],
+    forehand: [
+      ["A routine ball bounces on your forehand side near the baseline.", "How many forehands land in bounds?"],
+      ["In one rally you get three playable forehands near the baseline at a steady pace.", "In how many rallies do all three forehands land in bounds?"],
+      ["You\u2019re balanced near the baseline and see a gap diagonally across the court.", "How many forehands land in that gap?"],
+      ["On a big point, a deep ball pushes you back.", "How many forehands land in the back third of the other court?"]
+    ],
+    backhand: [
+      ["A routine ball bounces on your backhand side near the baseline.", "How many backhands land in bounds?"],
+      ["In one rally you get three playable backhands near the baseline at a steady pace.", "In how many rallies do all three backhands land in bounds?"],
+      ["You\u2019re balanced for a backhand after the bounce. There\u2019s open space diagonally across the court.", "How many backhands land in that space?"],
+      ["On a big point, a deep ball comes to your backhand.", "How many backhands land in the back third of the other court?"]
+    ],
+    drive: [
+      ["A comfortable ball bounces waist-high near the baseline. You hit it firmly.", "How many drives land in bounds?"],
+      ["You hit a firm shot at opponents waiting at the kitchen line.", "How many drives reach them below the top of the net?"],
+      ["A short, high return gives you time to aim between your opponents.", "How many third-shot drives go through that gap?"],
+      ["They block your third-shot drive short. You try a soft fifth shot.", "How many of those fifth shots land softly in the kitchen?"]
+    ],
+    third_shot_drop: [
+      ["Their return bounces near your baseline. You try a soft third shot.", "How many drops land in the other team\u2019s kitchen?"],
+      ["You hit a soft third shot toward opponents at the kitchen line.", "How many drops dip below net height before your opponents can hit them?"],
+      ["Their return is deep and low. You\u2019re balanced, but a hard drive would be risky.", "How often do you choose a soft drop here?"],
+      ["On a big point, a deep return comes to your backhand.", "How many backhand drops dip below net height before your opponents can hit them?"]
+    ],
+    dinking: [
+      ["In one rally you get three short, soft shots that bounce in your kitchen.", "In how many rallies do all three replies bounce in their kitchen?"],
+      ["You\u2019re balanced at the kitchen line and receive a routine dink.", "How many of your soft replies dip below net height before reaching your opponents?"],
+      ["A diagonal dink pulls you wide. You play a soft reply.", "How often do you move back toward your ready spot before the next hit?"],
+      ["On a close point you get three playable backhand dinks in one rally.", "In how many rallies do all three replies dip below net height at the opponent\u2019s paddle?"]
+    ],
+    dink_strategy: [
+      ["You get a low dink. Both opponents are ready at the kitchen line.", "How often do you choose a soft reply instead of forcing an attack?"],
+      ["You get a low dink, then a high ball you can reach comfortably.", "How often do you wait for the high ball before attacking?"],
+      ["After a wide dink, an opponent moves back to the middle.", "How many dinks land in the space they just left?"],
+      ["On a big point, every dink stays too low for a comfortable attack.", "How often do you stay patient and keep playing soft replies?"]
+    ],
+    speedups: [
+      ["You\u2019re balanced at the kitchen line and get a high ball you can attack.", "How many of your faster shots stay in bounds?"],
+      ["You speed up the ball and the opponent is about to hit back.", "How often are you balanced with your paddle in front by their hit?"],
+      ["You can attack a ball into a gap beside an opponent\u2019s paddle.", "How many fast shots go through the gap you picked?"],
+      ["On a big point, the opponent hits your fast attack right back.", "How many of your next shots stay in bounds?"]
+    ],
+    counters: [
+      ["At the kitchen line, a medium-speed attack comes at your body.", "How many blocks land in bounds?"],
+      ["An opponent suddenly hits a fast shot at your body from the kitchen line.", "How many times do you use a short swing to keep the ball in play?"],
+      ["A fast, high shot is headed beyond your baseline.", "How often do you let the ball go untouched and see it land out?"],
+      ["On a big point you get three playable volleys in one fast exchange.", "In how many rallies do all three replies stay in bounds?"]
+    ],
+    volleys: [
+      ["You hit a comfortable ball before it bounces, from outside the kitchen.", "How many volleys land in without your momentum carrying you onto the kitchen line or into the kitchen?"],
+      ["In one rally you get three playable volleys at a steady pace.", "In how many rallies do you keep all three volleys legal and in bounds?"],
+      ["You have a high volley. An opponent is moving through midcourt.", "How many volleys land near their feet?"],
+      ["A hard, low ball comes to your backhand on a big point.", "How many soft backhand volleys clear the net and dip below it at the opponent\u2019s paddle?"]
+    ],
+    resets_defense: [
+      ["You\u2019re set at the kitchen line when a firm shot comes at you.", "How many blocks land in bounds?"],
+      ["At the kitchen line, you try to take the speed off a hard shot.", "How many soft blocks drop into the other kitchen?"],
+      ["A shot reaches your feet in the middle of the court.", "How many soft replies clear the net and dip below net height at the opponent\u2019s paddle?"],
+      ["You\u2019re defending from midcourt on a close point.", "How many of your soft replies drop into their kitchen?"]
+    ],
+    transition_play: [
+      ["Your deep return gives you time to move toward the kitchen.", "How often are you balanced and ready as the opponent hits?"],
+      ["You move forward behind a low drop.", "How often do you stop with your paddle ready as the opponent hits?"],
+      ["Your drop floats high enough for the other team to hit down.", "How often do you stop moving forward and get ready to defend?"],
+      ["Both of you are in midcourt. A low, soft reply gives you time to advance.", "How often do you move up together and get set before their next hit?"]
+    ],
+    overheads_lobs: [
+      ["A high ball is within easy reach above your head.", "How many overheads land in bounds?"],
+      ["A reachable lob gives you time to aim at the open side.", "How many overheads land on the side you picked?"],
+      ["Both opponents are at the kitchen line. You try to lob over them.", "How many lobs clear their reach and land in bounds?"],
+      ["On a big point a lob goes over you. Your partner has a clearer path to chase it.", "How often do you call \u201Cswitch\u201D and cover the side your partner leaves?"]
+    ],
+    positioning: [
+      ["Your team served. The other team returns the ball.", "How often do you let the return bounce before your team hits it?"],
+      ["Your partner moves wide toward the sideline at the kitchen.", "How often do you shift with them to close the gap in the middle?"],
+      ["A playable ball comes between you and your partner.", "How often do you call \u201Cmine\u201D or \u201Cyours\u201D early enough for one player to take it?"],
+      ["Your partner gets pulled wide during a fast rally.", "How often do you cover the middle and move back when they recover?"]
+    ],
+    strategy: [
+      ["You\u2019re off balance and have to hit from below net height.", "How often do you choose a soft reply instead of trying to hit a winner?"],
+      ["You\u2019ve missed two hard attacks on low balls. Another similar ball arrives.", "How often do you switch to a controlled soft shot?"],
+      ["Diagonal attacks keep pulling your partner wide and leaving the middle open.", "How often do you choose a low, soft reply to give your partner time to recover?"],
+      ["On a big point you\u2019re off balance with the ball below net height.", "How often do you choose a controlled soft reply?"]
+    ]
+  };
+  var QUESTION_BANK_V4 = Object.freeze(QUESTION_BANK_V3.map((item) => {
+    const stage = Number(item.itemKey.split("_").at(-1));
+    const [situation, text] = prompts[item.subskill][stage];
+    const rally = item.observation.unit === "rally";
+    return {
+      ...item,
+      version: 4,
+      itemKey: `v4_${item.subskill}_${stage}`,
+      situation,
+      text,
+      prerequisite: item.prerequisite ? { itemKey: item.prerequisite.itemKey.replace(/^v3_/, "v4_") } : null,
+      observation: { ...item.observation, note: rally ? "Count 10 rallies where you get all three chances. One rally counts once, only if all three succeed." : "Count the action in 10 similar chances in recent doubles games. The point can go either way." }
+    };
+  }));
+
+  // ../../pulse-pickleball/src/lib/skill/scoringV2.ts
+  var mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0;
+  var round = (v) => Math.round(v * 1e3) / 1e3;
+  function estimate(observations) {
+    if (!observations.length) return 1.5;
+    const ceiling = Math.min(4.5, Math.max(...observations.map((o) => o.item.anchorLevel)) + (observations.length >= 2 ? 0.5 : 0));
+    let best = 1.5;
+    let loss = Infinity;
+    for (let step = 150; step <= Math.round(ceiling * 100); step++) {
+      const level = step / 100;
+      let candidateLoss = 0;
+      for (const { item, frequency } of observations) {
+        const expected = 1 / (1 + Math.exp(-((level - item.anchorLevel) / 0.45 + Math.log(4))));
+        const weight = item.weight * (item.dimension ? DIMENSION_WEIGHTS[item.dimension] : 0.25);
+        candidateLoss -= weight * (frequency * Math.log(expected) + (1 - frequency) * Math.log(1 - expected));
+      }
+      if (candidateLoss < loss) {
+        loss = candidateLoss;
+        best = level;
+      }
+    }
+    return best;
+  }
+  function scoreAssessmentV2(items, responses) {
+    const modelVersion = items[0]?.version ?? 2;
+    const answered = items.filter((i) => i.active && validResponse(i.version, responses[i.itemKey]));
+    const scored = answered.flatMap((item) => {
+      const frequency = RESPONSE_MASTERY[responses[item.itemKey]];
+      return frequency === null ? [] : [{ item, frequency }];
+    });
+    const contradictions = [];
+    const subskills = SUBSKILLS.map((subskill) => {
+      const evidence = scored.filter((o) => o.item.subskill === subskill);
+      const attempts = answered.filter((i) => i.subskill === subskill);
+      const comparable = (hi, lo) => modelVersion === 2 || !!hi.item.contradictionGroup && hi.item.contradictionGroup === lo.item.contradictionGroup && hi.item.observation?.unit === lo.item.observation?.unit && hi.item.observation?.contacts === lo.item.observation?.contacts;
+      const isConflict = (hi, lo) => comparable(hi, lo) && hi.item.anchorLevel > lo.item.anchorLevel && hi.frequency - lo.frequency >= 0.4 - 1e-9;
+      const conflict = evidence.find((hi) => evidence.some((lo) => isConflict(hi, lo)));
+      if (conflict) {
+        const low = evidence.find((lo) => isConflict(conflict, lo));
+        contradictions.push({
+          group: subskill,
+          highItemKey: conflict.item.itemKey,
+          lowItemKey: low.item.itemKey,
+          note: modelVersion >= 3 ? "The same target was rated more successful under pressure. Review these comparable situations." : "Success is reported more often in a harder situation. Review whether the situations were comparable."
+        });
+      }
+      const rawLevel = estimate(evidence);
+      return {
+        subskill,
+        domain: SUBSKILL_DOMAIN[subskill],
+        rawLevel,
+        displayLevel: displayLevel(rawLevel),
+        confidence: Math.round(60 * Math.min(evidence.length / 3, 1) * (conflict ? 0.65 : 1) * (attempts.length ? evidence.length / attempts.length : 0)),
+        evidenceCount: evidence.length,
+        insufficientEvidence: evidence.length < 2
+      };
+    });
+    const domains = DOMAINS.filter((domain) => items.some((i) => i.domain === domain)).map((domain) => {
+      const skills = subskills.filter((s) => s.domain === domain && s.evidenceCount > 0);
+      const rawLevel = mean(skills.map((s) => s.rawLevel)) || 1.5;
+      return {
+        domain,
+        rawLevel,
+        displayLevel: displayLevel(rawLevel),
+        evidenceCount: skills.reduce((sum, s) => sum + s.evidenceCount, 0),
+        insufficientEvidence: !skills.length || skills.some((s) => s.insufficientEvidence)
+      };
+    });
+    const available = subskills.filter((s) => s.evidenceCount > 0);
+    const essentials = subskills.filter((s) => ESSENTIAL_SUBSKILLS.includes(s.subskill) && s.evidenceCount > 0);
+    const essentialFloor = essentials.length ? Math.min(...essentials.map((s) => s.rawLevel)) : 1.5;
+    const average = mean(available.map((s) => s.rawLevel)) || 1.5;
+    const strategy = available.find((s) => s.subskill === "strategy")?.rawLevel ?? average;
+    const raw = round(clamp(Math.min(0.65 * average + 0.2 * essentialFloor + 0.15 * strategy, essentialFloor + 0.5), 1.5, 4.5));
+    const dimensions = DIMENSIONS.map((dimension) => {
+      const evidence = scored.filter((o) => o.item.dimension === dimension);
+      return {
+        dimension,
+        answered: answered.filter((i) => i.dimension === dimension).length,
+        scored: evidence.length,
+        successRate: evidence.length ? round(mean(evidence.map((o) => o.frequency))) : null
+      };
+    });
+    const skillsCovered = subskills.filter((s) => !s.insufficientEvidence).length;
+    const essentialSkillsCovered = essentials.filter((s) => !s.insufficientEvidence).length;
+    const dimensionCoverage = dimensions.filter((d) => d.scored > 0).length / 4;
+    const coverage = (skillsCovered / 16 + essentialSkillsCovered / 6 + dimensionCoverage) / 3;
+    const knownFraction = answered.length ? scored.length / answered.length : 0;
+    const completionCoverage = round(40 * coverage * knownFraction);
+    const internalConsistency = round(20 * coverage * knownFraction * Math.max(0, 1 - contradictions.length / 6));
+    const total = Math.round(completionCoverage + internalConsistency);
+    const confidence = {
+      completionCoverage,
+      internalConsistency,
+      recentActivity: 0,
+      recentMatchVolume: 0,
+      externalCorroboration: 0,
+      total,
+      label: total < 35 ? "Low confidence" : total < 50 ? "Developing confidence" : "Moderate confidence"
+    };
+    const sufficient = scored.length >= 20 && skillsCovered >= 8 && essentialSkillsCovered === 6 && dimensionCoverage >= 0.75;
+    const limitations = ["Based on your reported game situations; no coach observation or match results were used."];
+    if (modelVersion >= 3) limitations.push("Question difficulty and the level conversion are provisional. Overheads, lobs and retrieval are distinct abilities within one broad skill category.");
+    if (essentialSkillsCovered < 6) limitations.push("Some essential doubles skills need more answers.");
+    if (dimensions.some((d) => !d.scored)) limitations.push("Some measures, including pressure if untested, have limited evidence.");
+    if (contradictions.length) limitations.push(modelVersion >= 3 ? "Comparable targets were rated more successful under pressure; review those answers." : "Some harder situations were rated above their foundations; review those answers.");
+    const width = 0.35 + (1 - total / 60) * 0.4;
+    const evaluated = subskills.filter((s) => !s.insufficientEvidence);
+    return {
+      scoringModelVersion: modelVersion,
+      estimatedLevelRaw: raw,
+      estimatedLevelDisplay: displayLevel(raw),
+      displayBand: bandForLevel(raw).label,
+      lowerBound: displayLevel(Math.max(1.5, raw - width)),
+      upperBound: displayLevel(Math.min(4.5, raw + width)),
+      confidence,
+      subskills,
+      domains,
+      contradictions,
+      primaryStyle: null,
+      secondaryStyle: null,
+      strengths: evaluated.filter((s) => s.rawLevel >= 3 && s.rawLevel >= raw + 0.25 && s.confidence >= 40).sort((a, b) => b.rawLevel - a.rawLevel).slice(0, 3).map((s) => ({ subskill: s.subskill, displayLevel: s.displayLevel, reason: `${s.evidenceCount} game-situation answers suggest a relative strength. Confirm it in play.` })),
+      developmentPriorities: evaluated.filter((s) => s.rawLevel < raw - 0.15).sort((a, b) => (ESSENTIAL_SUBSKILLS.includes(b.subskill) ? 1 : 0) - (ESSENTIAL_SUBSKILLS.includes(a.subskill) ? 1 : 0) || a.rawLevel - b.rawLevel).slice(0, 3).map((s) => ({ subskill: s.subskill, displayLevel: s.displayLevel, reason: "Practise the pictured success criteria, then count successful attempts in games." })),
+      meta: {
+        evidence: { dimensions, essentialSkillsCovered, skillsCovered, sufficient, limitations },
+        answeredCount: answered.length,
+        scoredCount: scored.length,
+        notSureCount: answered.length - scored.length,
+        contradictionSeverity: contradictions.length,
+        highestPassedAnchor: null,
+        overallMasteryByAnchor: {}
+      }
+    };
+  }
+
+  // ../../pulse-pickleball/src/lib/skill/adaptiveV2.ts
+  var ADAPTIVE_CONFIG_V2 = { minItems: 32, maxItems: 44, essentialEvidenceTarget: 2 };
+  var ADAPTIVE_CONFIG_V4 = { ...ADAPTIVE_CONFIG_V2, minItems: 37, maxItems: 48 };
+  var adaptiveConfig = (version) => version === 4 ? ADAPTIVE_CONFIG_V4 : ADAPTIVE_CONFIG_V2;
+  function selectNextV2(bank, responses, config = adaptiveConfig(bank[0]?.version)) {
+    const items = bank.filter((i) => i.active);
+    const answered = items.filter((i) => validResponse(i.version, responses[i.itemKey]));
+    if (answered.length >= config.maxItems) return null;
+    const unasked = items.filter((i) => !answered.includes(i));
+    const foundation = unasked.find((i) => i.phase === "foundation");
+    if (foundation) return foundation.itemKey;
+    const snapshot = scoreAssessmentV2(bank, responses);
+    if (snapshot.meta.scoredCount === 0) return null;
+    const version = items[0]?.version;
+    if (version === 4) {
+      const second = unasked.find((i) => i.itemKey.endsWith("_1"));
+      if (second) return second.itemKey;
+    }
+    if (version >= 3) {
+      for (const probe of ["return_2", "counters_2", "drive_3"]) {
+        const key = `v${version}_${probe}`;
+        const item = unasked.find((i) => i.itemKey === key);
+        if (!item) continue;
+        const prerequisite = item.prerequisite?.itemKey;
+        if (prerequisite && !Object.prototype.hasOwnProperty.call(responses, prerequisite)) return prerequisite;
+        return item.itemKey;
+      }
+    }
+    const measures2 = snapshot.meta.evidence.dimensions;
+    const challenged = new Set(answered.filter((i) => i.anchorLevel >= 4 && responses[i.itemKey] !== "not_sure").map((i) => i.subskill));
+    const needsProbe = (i) => i.anchorLevel >= 4 && (version < 4 || !challenged.has(i.subskill)) && snapshot.subskills.some((s) => s.subskill === i.subskill && s.evidenceCount >= 2 && s.rawLevel >= 3.8);
+    const needsChallenge = unasked.some(needsProbe);
+    if (answered.length >= config.minItems && snapshot.meta.evidence.sufficient && measures2.every((d) => d.scored >= 2) && !needsChallenge) return null;
+    const candidates = unasked.filter((i) => !i.prerequisite?.itemKey || Object.prototype.hasOwnProperty.call(responses, i.prerequisite.itemKey));
+    const score = (i) => {
+      const skill = snapshot.subskills.find((s) => s.subskill === i.subskill);
+      const measure = measures2.find((d) => d.dimension === i.dimension);
+      const essential = ESSENTIAL_SUBSKILLS.includes(i.subskill);
+      const dimensionGap = DIMENSIONS.some((d) => measures2.find((m) => m.dimension === d).scored < 2);
+      return (essential && skill.evidenceCount < 2 ? 80 : 0) + (skill.evidenceCount < 2 ? 20 : 0) + (version === 4 && needsProbe(i) ? 18 : 0) + (dimensionGap && measure.scored < 2 ? 35 : 0) + (snapshot.contradictions.some((c) => c.group === i.subskill) ? 12 : 0) + (skill.rawLevel >= 3.8 && i.dimension === "pressure" ? 10 : 0) + 8 - Math.abs(i.anchorLevel - (skill.rawLevel + 0.5)) * 4;
+    };
+    candidates.sort((a, b) => score(b) - score(a) || a.order - b.order);
+    return candidates[0]?.itemKey ?? null;
+  }
+
+  // ../../pulse-pickleball/offline.js
+  var keys = { "serve": "SV", "return": "RT", "forehand": "FH", "backhand": "BH", "drive": "DR", "third_shot_drop": "TD", "dinking": "DK", "dink_strategy": "DS", "speedups": "SU", "counters": "CT", "volleys": "VO", "resets_defense": "RS", "transition_play": "TR", "overheads_lobs": "OL", "positioning": "PO", "strategy": "ST" };
+  var root = document.getElementById("app");
+  var answers = {};
+  var order = [];
+  var pick = null;
+  var current = null;
+  function on(id, fn) {
+    document.getElementById(id).onclick = fn;
+  }
+  function paint(html) {
+    root.innerHTML = html;
+    const el = root.querySelector("h1");
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+  function intro() {
+    answers = {};
+    order = [];
+    pick = null;
+    current = null;
+    paint('<div class="k">Private session</div><h1>Think about your recent doubles games.</h1><p>For each situation, estimate how often you meet the target in ten similar chances. A zero means you tried and none succeeded. Use Unsure when you lack evidence.</p><p>When a question asks for three replies in one rally, count ten rallies where all three chances occurred. A rally counts once and needs all three successes.</p><p class="muted">Allow about 10\u201315 minutes. Participation is optional. After you agree to the pilot, your coordinator will transcribe answers by code. This form works offline, keeps answers in this tab only and clears on reload. Do not use it on a shared display.</p><div class="actions"><button class="main" id="begin">I agreed to participate \xB7 Begin</button></div><p class="muted">To decline, close this tab. No individual score will be shown during observation.</p>');
+    on("begin", () => ask());
+  }
+  function erase() {
+    if (confirm("Erase this session from the screen and start over? This cannot be undone.")) intro();
+  }
+  function goBack() {
+    if (order.length) {
+      const key = order.pop();
+      const prev = answers[key];
+      delete answers[key];
+      ask(prev);
+    }
+  }
+  function ask(previous = null) {
+    current = selectNextV2(QUESTION_BANK_V4, answers);
+    pick = previous;
+    if (current === null) {
+      handoff(false);
+      return;
+    }
+    const item = QUESTION_BANK_V4.find((i) => i.itemKey === current);
+    const rally = item.observation.unit === "rally";
+    const list = [...Array.from({ length: 11 }, (_, i) => ["count_" + i, i]), ["not_sure", "Unsure"]];
+    paint('<div class="k">Question ' + (order.length + 1) + " \xB7 " + SUBSKILL_LABELS[item.subskill] + '</div><p class="cue">' + item.situation + "</p><h1>" + item.text + '</h1><div class="muted">' + (rally ? "Out of 10 complete three-chance rallies. Each needs all three successes." : "Out of 10 similar chances. Count the action even if you lose the point.") + '</div><div role="group" aria-label="Answer out of ten" class="choice">' + list.map(([k, v]) => '<button type="button" data-value="' + k + '" aria-pressed="' + (pick === k) + '">' + v + "</button>").join("") + '</div><small>0 = none succeeded. Unsure = too little evidence.</small><div class="actions"><button id="back" ' + (!order.length ? "disabled" : "") + '>Back</button><button class="main" id="next" ' + (!pick ? "disabled" : "") + '>Confirm answer</button></div><button class="flat" id="stop">Stop early</button> <button class="flat" id="erase">Withdraw and erase</button>');
+    for (const b of root.querySelectorAll("[data-value]")) b.onclick = () => {
+      pick = b.dataset.value;
+      for (const x of root.querySelectorAll("[data-value]")) x.setAttribute("aria-pressed", String(x === b));
+      document.getElementById("next").disabled = false;
+    };
+    on("next", () => {
+      if (!pick) return;
+      answers[current] = pick;
+      order.push(current);
+      ask();
+    });
+    on("back", goBack);
+    on("erase", erase);
+    on("stop", () => {
+      if (confirm("End early and hand confirmed answers to the coordinator? To withdraw instead, cancel and choose Withdraw and erase.")) handoff(true);
+    });
+  }
+  function handoff(stopped) {
+    paint('<div class="k">Player handoff</div><h1>' + order.length + ' confirmed answers</h1><p>Hand the screen to the coordinator. Keep the coaches out of view. Do not reload before transcription.</p><div class="actions"><button id="back" ' + (!order.length ? "disabled" : "") + '>Back to last answer</button><button class="main" id="reveal">Coordinator view</button></div><button class="flat" id="erase">Withdraw and erase</button>');
+    on("back", goBack);
+    on("erase", erase);
+    on("reveal", () => report(stopped));
+  }
+  function report(stopped) {
+    const s = scoreAssessmentV2(QUESTION_BANK_V4, answers);
+    const band = stopped ? "Stopped" : s.meta.evidence.sufficient ? s.displayBand : "No score";
+    const cell = (i) => {
+      const value = answers[i.itemKey];
+      return value === void 0 ? stopped && i.itemKey === current ? "M" : "N" : value === "not_sure" ? "U" : value.slice(6);
+    };
+    let table = "<table><thead><tr><th>Sheet row</th><th>0</th><th>1</th><th>2</th><th>3</th></tr></thead><tbody>";
+    for (let i = 0; i < 16; i++) {
+      table += "<tr><th>" + keys[QUESTION_BANK_V4[i].subskill] + "</th>";
+      for (let j = 0; j < 4; j++) {
+        const q = QUESTION_BANK_V4[i + 16 * j];
+        table += "<td><span>" + keys[q.subskill] + j + "</span>" + cell(q) + "</td>";
+      }
+      table += "</tr>";
+    }
+    paint('<div class="k">Coordinator only \xB7 V4</div><h1>Transcribe, check, erase</h1><p class="tag">Baseline band / status \xB7 ' + band + '</p><p class="wide">' + order.length + " shown and confirmed \xB7 " + s.meta.scoredCount + " numeric \xB7 " + (order.length - s.meta.scoredCount) + ' unsure</p><p class="muted">Copy by column from top to bottom, 0 through 3. U means Unsure. N means outside the retained path. M means shown but unconfirmed. Discard a stopped retake. Do not reveal the band during data collection.</p>' + table + '</tbody></table><div class="actions"><button id="erase" class="main">Erase session</button></div>');
+    on("erase", erase);
+  }
+  window.addEventListener("pagehide", intro);
+  intro();
+})();
+</script></body></html>
